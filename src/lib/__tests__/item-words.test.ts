@@ -73,6 +73,10 @@ describe('the words', () => {
     expect(code('app/check/page.tsx')).toMatch(/<CheckResultCard encoded=\{encodeForCache\(card\)\}/)
   })
 
+  it('an item nobody has spoken about: its page has no "Nobody trusts this agent yet" block (the card says it, in a tool\'s words)', () => {
+    expect(code('app/check/[id]/page.tsx')).toMatch(/story\.events\.length === 0 \? card\.origin === 'item' \? null : \(/)
+  })
+
   it('the trust dialog: the checkbox is required, in the copy\'s words', () => {
     const dialog = code('components/attest/AttestButton.tsx')
     expect(dialog).toMatch(/<span>\{USED_IT_MYSELF\}<\/span>/)

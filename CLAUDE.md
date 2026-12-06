@@ -61,6 +61,10 @@ Detail calls warm it; list calls read it. Automatic invalidation on new stake.
 - `src/lib/early-trust.ts` — the trust dialog's two amounts (simulated deposit, then the contract's answers)
 - `src/lib/trust-age.ts` / `src/lib/vault-history.ts` — since when a position counts (replay of deposits / redemptions)
 - `src/lib/agent-card.ts` — A2A-compatible agent card schema
+- `src/lib/item-address.ts` — an address becomes one atom (ARP's recipe, copied word for word; pure). With it:
+  `item-data.ts` (server lookup: the atom, who trusts it), `item-existence.ts` (GitHub / npm / PyPI only),
+  `item-pin.ts` (pins a new item's record), `seed-items.ts` (the 45 addresses), `items-list.ts` + `item-tiles.ts`
+  (what the list and `/stats` make of them)
 
 ## Conventions
 
@@ -113,6 +117,41 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 - **Being early (Etap 10a, thesis P7)**: new Trust is on curve 2. Before signing, the dialog shows two amounts
   read from the contract — `src/lib/early-trust.ts`, an `eth_simulateV1` of the deposit, nothing sent. A failed
   read shows no number and disables the button. A position's value is always `previewRedeem`, never shares × price.
+
+## Items: a tool or agent named by its address (Etap 10b)
+
+- **One tool = one atom, shared with ARP.** The atom is a pure function of the address
+  (`itemOfAddress` in `src/lib/item-address.ts`): the `Thing` document, its CID, `atomIdOfUri`. The recipe is
+  copied from `github.com/intuition-box/ARP` and pinned by tests against real atoms ARP created. NEVER derive a
+  tool's atom any other way and never mint a second shape: one changed character is a second atom, forever.
+  An existing atom of the same address in another letter case is used as it is (lookup folds case, `item-data.ts`).
+- **Never fetch an address a person typed (SSRF).** Whether the thing exists is asked only of
+  `EXISTENCE_HOSTS` (`item-existence.ts`: api.github.com, github.com, registry.npmjs.org, pypi.org), with a path
+  built from name parts that already passed the parser. Three answers: exists · missing (a typo never becomes
+  an atom) · unchecked. A website, an MCP URL, a Docker image is never requested. Seeds are known: no host is asked.
+- **`/check` takes an address** (`/check?q=github.com/owner/repo`): atom exists → the card at `/check/<atomId>`;
+  no atom → the "Nobody has said anything about this yet." card, drawn on `/check` itself (no permalink before the atom).
+  Every item page carries `ITEM_NOT_AFFILIATED`; the list's sections carry `ITEMS_NOT_AFFILIATED`. Name and address
+  only: no logo, no brand asset, no image fetched for an item (a test reads the components).
+- **The first person creates the item** (`attest-service.ts` `newItem`, `intuition.ts` `createItemAtom`,
+  `ITEM_ATOM_GAS`): pin the record (`POST /api/items/pin`, an app route, not `/api/v1`; the browser compares the
+  answered URI with the one it derived and signs nothing unless equal) → `createAtoms` → `createTriples` on curve 2,
+  all through FeeProxy. The dialog names the extra signature and its cost, and its button stays disabled until
+  "I've used this myself." (`USED_IT_MYSELF`) is ticked by the person. No pin backend configured → 503
+  `pin_not_configured`, the dialog stops before any wallet window; an existing atom needs no pin.
+  Simulation, nothing sent: `scripts/simulate-first-statement.ts`.
+- **The list** (`/agents`, `agents-client.tsx`): "People have spoken" (agents and items with anybody live) ·
+  "Tools people use" (seeds nobody has spoken about) · "Registry agents: nobody has spoken yet" (collapsed).
+  The items part is `getAgentsListData()` (`agents-page-data.ts`), used ONLY by the `/agents` page and
+  `/api/v1/agents/page`. The resolver, the gate, the landing and the stats tiers keep `getAgentsPageData()`:
+  a failed items read must never make their answers incomplete.
+- **Stats** (additions only): `items` = listed agents + item tiles that are not already agents; `itemsWithPeople` =
+  those with a person counted or pending past the dust floor; `parts.items`. `agentsEstablished` / `agentsVerified`
+  still count listed agents only (the gate takes an address in Etap 13).
+- **The badge** takes an address too (`/badge/github.com%2Fowner%2Frepo.svg`). Nobody behind it, atom or not, agent
+  or item, is the invitation "Used it? Say so", never "0 people".
+- The trust dialog never grows taller than the screen (it scrolls inside itself), and its cost line prints
+  6 decimals rounded up (`costAmount` in `AttestCost.tsx`), the exact amounts in the line's `title`.
 
 ## GraphQL quirks (Intuition Hasura)
 
@@ -173,6 +212,9 @@ npm run dev:fresh    # kill ports 3000-3002 + clear .next + start (nuclear optio
 - `NEXT_PUBLIC_NETWORK` — `testnet` or `mainnet`
 - `NEXT_PUBLIC_INTUITION_GRAPHQL_URL` — Hasura endpoint
 - `NEXT_PUBLIC_WC_PROJECT_ID` — WalletConnect project ID
+- Server only, optional: `ITEM_PIN_SPONSOR_URL` / `INTUITION_PIN_API_KEY` / `PINATA_JWT` — where a new item's
+  record is pinned (`src/lib/item-pin.ts`, tried in that order; none → new items cannot be created, existing
+  atoms still work); `GITHUB_TOKEN` — a higher rate limit for the GitHub existence check. See `.env.example`.
 
 ## MCP Server (12 tools at `/api/mcp`)
 

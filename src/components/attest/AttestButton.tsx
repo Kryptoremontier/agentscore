@@ -360,7 +360,9 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
               // overrode -translate-x-1/2 and left the dialog right of center on desktop.
               className="fixed inset-x-4 top-[8%] md:inset-x-0 md:mx-auto md:w-full md:max-w-md z-50"
             >
-              <div className="glass-card overflow-hidden rounded-2xl" style={{ background: 'rgba(15,17,19,0.95)', border: '1px solid rgba(139,92,246,0.2)' }}>
+              {/* Never taller than the screen (Etap 10b): the first statement about an item adds lines, and on a
+                  phone the checkbox and the button were below the fold with nothing to scroll. The dialog scrolls inside itself. */}
+              <div className="glass-card overflow-x-hidden overflow-y-auto overscroll-contain max-h-[calc(92dvh-1rem)] rounded-2xl" data-testid="trust-dialog" style={{ background: 'rgba(15,17,19,0.95)', border: '1px solid rgba(139,92,246,0.2)' }}>
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-white/10" style={{ background: 'rgba(139,92,246,0.08)' }}>
                   <h2 className="text-base font-semibold text-white flex items-center gap-2">

@@ -29,6 +29,9 @@ import { TRUST_CURVE_ID } from '../curves'
 import { itemOfAddress } from '../item-address'
 import { pinItemDocument, pinBackends } from '../item-pin'
 import { USED_IT_MYSELF, newItemNote, WORDS_NOT_ON_AGENT_SCREENS } from '../people-copy'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { AttestCostLine, costAmount } from '../../components/attest/AttestCost'
 
 const DOMAIN = CANONICAL_DOMAINS_REGISTRY[1] // AI / Coding
 const ITEM = itemOfAddress('github.com/modelcontextprotocol/servers') // a seed item with no atom (2026-12-06)
@@ -229,5 +232,23 @@ describe('the dialog', () => {
     expect(newItemNote('0.0010')).toBe('You’d be the first. This also puts it on the list: one extra signature, 0.0010 tTRUST.')
     expect(dialog).toMatch(/preview\.newItemWei > 0n \?[\s\S]{0,260}newItemNote\(fmt\(preview\.newItemWei\)\)/)
     for (const word of WORDS_NOT_ON_AGENT_SCREENS) expect(newItemNote('0.0010').toLowerCase()).not.toContain(word)
+  })
+
+  it('the cost line prints 6 decimals, rounded up, and keeps the exact amounts in its title', () => {
+    // The simulated first statement (scripts/simulate-first-statement.ts): creation costs end a few wei past a round number.
+    expect(costAmount(1_050_000_000_075_000n)).toBe('0.001051')
+    expect(costAmount(43_050_000_003_075_000n)).toBe('0.043051')
+    expect(costAmount(1_000_000_000_000_000n)).toBe('0.001') // a round amount stays what it is
+    expect(costAmount(1n)).toBe('0.000001') // never less than what the wallet is asked for
+    expect(costAmount(0n)).toBe('0')
+    const preview = { stakeWei: 40_000_000_000_000_000n, fixedFeeWei: 0n, percentageFeeWei: 1_050_000_000_075_000n, totalWei: 43_050_000_003_075_000n }
+    const html = renderToStaticMarkup(createElement(AttestCostLine, { preview: preview as never }))
+    expect(html).toContain('>0.04 tTRUST behind it · fee 0.001051 tTRUST · total 0.043051 tTRUST, plus gas<')
+    expect(html).toContain('fee 0.001050000000075 tTRUST · total 0.043050000003075 tTRUST')
+  })
+
+  it('never taller than the screen: the dialog scrolls inside itself (a phone, the new-item lines)', () => {
+    expect(dialog).toMatch(/className="glass-card [^"]*overflow-y-auto[^"]*max-h-\[calc\(92dvh-1rem\)\][^"]*" data-testid="trust-dialog"/)
+    expect(dialog).toMatch(/className="fixed inset-x-4 top-\[8%\]/) // 8% from the top + 92dvh − 1rem ends on the screen
   })
 })
