@@ -189,9 +189,11 @@ describe('/api/v1/stats — part by part, never a whole-route 500', () => {
       evaluators: null, totalStaked: null, activeStakers: null, topDomain: null, topAgent: null,
       // Etap 9 — the North Star fields: unread is null, and the gate-call counter (no store here) is unavailable — never 0.
       agentsEstablished: null, agentsVerified: null, trustEvents7d: null, gateCalls7d: null,
+      // Etap 10b — the list's size: unread is null.
+      items: null, itemsWithPeople: null,
       parts: {
         corpus: 'failed', skills: 'failed', attesters: 'failed', claims: 'failed', evaluators: 'failed', domains: 'failed',
-        tiers: 'failed', trustEvents: 'failed', gateCalls: 'unavailable',
+        tiers: 'failed', trustEvents: 'failed', gateCalls: 'unavailable', items: 'failed',
       },
     })
   })
@@ -203,6 +205,7 @@ describe('/api/v1/stats — part by part, never a whole-route 500', () => {
     expect(data.parts).toEqual({
       corpus: 'ok', skills: 'ok', attesters: 'ok', claims: 'ok', evaluators: 'ok', domains: 'ok',
       tiers: 'ok', trustEvents: 'ok', gateCalls: 'unavailable', // no counter configured: not a failed read, so still cacheable
+      items: 'ok',
     })
   })
 

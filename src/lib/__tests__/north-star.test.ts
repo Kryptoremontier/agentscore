@@ -8,7 +8,7 @@ import {
   INTERNAL_HEADER, GATE_COUNT_TIMEOUT_MS, type GateCallStore,
 } from '../gate-calls'
 import { fakeNextCache } from './fake-next-cache'
-import { installFakeHasura, type FakeTable } from './fake-hasura'
+import { installFakeHasura, ITEM_TABLES, type FakeTable } from './fake-hasura'
 
 /**
  * Etap 9 commit 5 — the North Star is readable: /api/v1/stats (and MCP platform_stats) gain
@@ -74,6 +74,7 @@ const indexer = { failing: (_q: string) => false as boolean }
 function tables(): FakeTable[] {
   return [
     { match: (q) => q.includes('ApiAgents'), field: 'atoms', rows: CORPUS },
+    ...ITEM_TABLES, // Etap 10b: the seed list, no tool atom yet
     { match: (q) => q.includes('FindTrustTriple'), field: 'triples', rows: [] },
     {
       match: (q) => q.includes('GetAttestationTriple'), field: 'triples',
@@ -180,7 +181,7 @@ describe('agentsEstablished / agentsVerified — the tier rule\'s own answer, co
 
   it('no new rule: calculateAgentTier over the list\'s own attestations', () => {
     const src = readFileSync(path.join(__dirname, '..', 'north-star.ts'), 'utf8')
-    expect(src).toMatch(/calculateAgentTier\(summarizeAttesters\(view\.attestations\.get\(id\) \?\? \[\]\)\)\.tier/)
+    expect(src).toMatch(/out\.set\(id, calculateAgentTier\(summarizeAttesters\(view\.attestations\.get\(id\) \?\? \[\]\)\)\)/)
     expect(src).toMatch(/getAgentsPageData\(\)/)
     expect(src).not.toMatch(/minAttesters|minAttestedWei|AGENT_TIER_LADDER/)
   })
@@ -295,7 +296,8 @@ describe('MCP platform_stats — the same answer', () => {
     await gate(VERA)
     const viaMcp = await mcp('platform_stats', {})
     expect(viaMcp).toMatchObject({ agentsVerified: 1, agentsEstablished: 2, trustEvents7d: 5, gateCalls7d: 1 })
-    expect(viaMcp.parts).toMatchObject({ tiers: 'ok', trustEvents: 'ok', gateCalls: 'ok' })
+    expect(viaMcp.parts).toMatchObject({ tiers: 'ok', trustEvents: 'ok', gateCalls: 'ok', items: 'ok' })
+    expect(viaMcp).toMatchObject({ items: 50, itemsWithPeople: 4 })
   })
 })
 
@@ -305,7 +307,9 @@ describe('only additions', () => {
     expect(Object.keys(data)).toEqual([
       'agents', 'agentsTruncated', 'skills', 'domains', 'claims', 'attesters', 'evaluators', 'totalStaked', 'activeStakers', 'topDomain', 'topAgent',
       'parts', 'agentsEstablished', 'agentsVerified', 'trustEvents7d', 'gateCalls7d',
+      // Etap 10b — after everything that was there.
+      'items', 'itemsWithPeople',
     ])
-    expect(Object.keys(data.parts)).toEqual(['corpus', 'skills', 'attesters', 'claims', 'evaluators', 'domains', 'tiers', 'trustEvents', 'gateCalls'])
+    expect(Object.keys(data.parts)).toEqual(['corpus', 'skills', 'attesters', 'claims', 'evaluators', 'domains', 'tiers', 'trustEvents', 'gateCalls', 'items'])
   })
 })

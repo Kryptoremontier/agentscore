@@ -580,6 +580,8 @@ const handler = createMcpHandler(
           'their sum is the number of agents that pass the default trust gate. trustEvents7d = times someone began to trust an agent ' +
           'in the last 7 days. gateCalls7d = outside trust-gate calls in the last 7 days; null with parts.gateCalls "unavailable" ' +
           'when no counter is configured — never 0. ' +
+          'items = everything the list holds (the listed agents, the seed list of tools named by their address, the tool atoms people trust); ' +
+          'itemsWithPeople = the ones with at least one person who counts, or will once their position is 7 days old. ' +
           'Use this for a quick overview of the ecosystem.',
         inputSchema: {},
       },

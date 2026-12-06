@@ -8,15 +8,21 @@
  * shared complete-reads cache) — the same reader and the same rule as every card. Only listed
  * agents count: trusting an atom that is not a listed agent moves nothing here.
  *
+ * Etap 10b adds `items` and `itemsWithPeople`: the size of the list (the listed agents, the seed
+ * list, the tool atoms people trust by address) and how much of it has a person who counts or will.
+ * The two tier fields keep their meaning: listed agents only. A tool joins them when the gate
+ * takes an address (Etap 13).
+ *
  * Every part has its own status. A part that couldn't be read is null with `parts.<part>:
  * 'failed'` — never 0 (REPO_MAP §7 rule 5). A list that stopped at a cap is not a count either.
  */
 
 import { getPlatformStats, type StatsPartStatus } from './api-data'
-import { getAgentsPageData } from './agents-page-data'
+import { getAgentsPageData, loadItems } from './agents-page-data'
 import { agentsPageView, type AgentsPagePayload } from './agents-page-types'
 import { summarizeAttesters } from './agent-profile'
-import { calculateAgentTier } from './agent-tier'
+import { calculateAgentTier, type AgentTierResult } from './agent-tier'
+import { itemCountsOf, itemTilesOf, type ItemsRead } from './item-tiles'
 import { fetchTrustEvents7d } from './trust-events'
 import { readGateCalls7d } from './gate-calls'
 import { recordLiveRead, unknownOnFailure } from './server-cache'
@@ -42,8 +48,8 @@ export interface TierCounts {
   verified: number
 }
 
-/** Listed agents per tier; null when a read the count needs failed or stopped at a cap. */
-export function tierCountsOf(payload: AgentsPagePayload | null): TierCounts | null {
+/** Every listed agent's tier result, by id; null when a read it needs failed or stopped at a cap. */
+function listedAgentTiers(payload: AgentsPagePayload | null): Map<string, AgentTierResult> | null {
   if (!payload) return null
   const view = agentsPageView(payload)
   if (view.agentScore.status !== 'ok' || view.cohort.status !== 'ok') return null
@@ -52,27 +58,61 @@ export function tierCountsOf(payload: AgentsPagePayload | null): TierCounts | nu
   if (payload.agentScore.status !== 'ok' || !payload.agentScore.value.attestations) return null
   if (payload.cohortAttestations.status !== 'ok' || !view.attestations) return null
   const ids = new Set([...view.agentScore.rows.map((r) => r.term_id), ...view.cohort.agents.map((c) => c.termId)])
+  const out = new Map<string, AgentTierResult>()
+  for (const id of ids) out.set(id, calculateAgentTier(summarizeAttesters(view.attestations.get(id) ?? [])))
+  return out
+}
+
+/** Listed agents per tier; null when a read the count needs failed or stopped at a cap. */
+export function tierCountsOf(payload: AgentsPagePayload | null): TierCounts | null {
+  const tiers = listedAgentTiers(payload)
+  if (!tiers) return null
   const counts: TierCounts = { established: 0, verified: 0 }
-  for (const id of ids) {
-    const tier = calculateAgentTier(summarizeAttesters(view.attestations.get(id) ?? [])).tier
+  for (const { tier } of tiers.values()) {
     if (tier === 'trusted') counts.established++
     else if (tier === 'verified') counts.verified++
   }
   return counts
 }
 
+export interface ItemCounts {
+  /** Everything the list holds: the listed agents, the seed list, the tool atoms people trust. */
+  items: number
+  /** How many of them have at least one person who counts, or will once their position is 7 days old. */
+  itemsWithPeople: number
+}
+
+/**
+ * Etap 10b — the list's size and how much of it people have spoken about. An agent and a tool are
+ * counted by one rule (calculateAgentTier of summarizeAttesters): a person past the dust floor,
+ * counted or still waiting out the 7 days. An atom that is both an agent and a tool is one item.
+ * null when the agents' reads or the items' read failed: half a list is not a count.
+ */
+export function itemCountsWithAgents(payload: AgentsPagePayload | null, items: ItemsRead | null, now: number = Date.now()): ItemCounts | null {
+  const agents = listedAgentTiers(payload)
+  if (!agents || !items) return null
+  const tools = itemTilesOf(items, now).filter((t) => !agents.has(t.id))
+  const ofTools = itemCountsOf(tools)
+  const agentsWithPeople = [...agents.values()].filter((t) => t.attesters + t.attestersPending > 0).length
+  return { items: agents.size + ofTools.items, itemsWithPeople: agentsWithPeople + ofTools.itemsWithPeople }
+}
+
 export type GateCallsPartStatus = StatsPartStatus | 'unavailable'
 
 /** /api/v1/stats and MCP platform_stats: the platform stats as before, plus the North Star fields. */
 export async function getStatsWithNorthStar() {
-  const [stats, page, trustEvents7d, gateCalls] = await Promise.all([
+  const [stats, page, items, trustEvents7d, gateCalls] = await Promise.all([
     getPlatformStats(),
     within(getAgentsPageData().catch(() => null), TIERS_READ_CAP_MS), // each of its parts settles (and records itself) on its own
+    // The list's items (Etap 10b), under the same cap: unread → the two counts are null, never 0.
+    within(unknownOnFailure('items', loadItems()), TIERS_READ_CAP_MS),
     unknownOnFailure('trust-events-7d', fetchTrustEvents7d()),
     readGateCalls7d(),
   ])
   const tiers = tierCountsOf(page)
   if (!page) recordLiveRead('agent-tiers', false) // not read in time: the answer is incomplete, never cached
+  const itemCounts = itemCountsWithAgents(page, items)
+  if (!itemCounts) recordLiveRead('item-counts', false) // unread, or not in time: never cached as an answer
   const status = (read: boolean): StatsPartStatus => (read ? 'ok' : 'failed')
   return {
     ...stats,
@@ -84,11 +124,19 @@ export async function getStatsWithNorthStar() {
     trustEvents7d,
     /** Outside calls to the trust gate (REST + MCP) over the last 7 UTC days; null = not counted or unread. */
     gateCalls7d: gateCalls.status === 'ok' ? gateCalls.value : null,
+    /**
+     * Etap 10b — everything the list holds: the listed agents, the seed list (lib/seed-items.ts)
+     * and the tool atoms people trust by their address. null = unread.
+     */
+    items: itemCounts ? itemCounts.items : null,
+    /** Of those, the ones with at least one person who counts or will after 7 days. null = unread. */
+    itemsWithPeople: itemCounts ? itemCounts.itemsWithPeople : null,
     parts: {
       ...stats.parts,
       tiers: status(tiers !== null),
       trustEvents: status(trustEvents7d !== null),
       gateCalls: (gateCalls.status === 'ok' ? 'ok' : gateCalls.status) as GateCallsPartStatus,
+      items: status(itemCounts !== null),
     },
   }
 }
