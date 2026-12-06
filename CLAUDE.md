@@ -53,7 +53,8 @@ Detail calls warm it; list calls read it. Automatic invalidation on new stake.
 - `src/lib/composite-trust.ts` — 4-pillar composite score
 - `src/lib/evaluator-score.ts` — accuracy-weighted evaluator weights (0.5x–1.5x)
 - `src/lib/attestation-gate.ts` — Layer 7 sybil defense
-- `src/lib/pnl-engine.ts` — position PNL computation (unrealized/realized)
+- `src/lib/pnl-engine.ts` — position PNL (unrealized/realized); a position's value is the contract's
+  `previewRedeem` on its own curve, never shares × share price; a value not read = no PNL
 - `src/lib/api-data.ts` — central data fetching layer (REST + MCP share this)
 - `src/lib/intuition.ts` — all on-chain writes (createAtom, deposit, FeeProxy pattern)
 - `src/lib/on-chain-pricing.ts` — cached MultiVault reads (15s TTL)

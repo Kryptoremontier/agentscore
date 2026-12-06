@@ -51,6 +51,10 @@ export interface PnLPosition {
   side: 'for' | 'against'
   shares: string          // raw wei string (18 decimals)
   totalShares: string     // vault total_shares raw wei string
+  /** The curve of the vault the shares are on ("1", "2") — a term has one vault per curve. */
+  curveId: string
+  /** tTRUST put in and not taken out (deposits after fees − redemptions, never below 0), raw wei string. */
+  putInWei: string
   updatedAt: string
   // claim-specific
   claimSubject?: string

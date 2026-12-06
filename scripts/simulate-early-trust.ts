@@ -57,6 +57,20 @@ async function main() {
   // What the first person's position pays once all eleven are in (the plan's 0.0611).
   const after = await run([...calls, { from: who(1), to: MULTIVAULT, abi: mv, fn: 'previewRedeem', args: [TRIPLE, 2n, shares[0]], value: 0n }])
   console.log(`the 1st person, after the other ${PEOPLE - 1} came: redeem now ${f((after[PEOPLE] as readonly [bigint, bigint])[0])} tTRUST`)
+  // PnL (lib/pnl-engine.ts): a position's value is the contract's previewRedeem, not shares × price.
+  // With three people in, the first person's position, both ways.
+  const three = calls.slice(0, 3)
+  const pnl = await run([
+    ...three,
+    { from: who(1), to: MULTIVAULT, abi: mv, fn: 'currentSharePrice', args: [TRIPLE, 2n], value: 0n },
+    { from: who(1), to: MULTIVAULT, abi: mv, fn: 'previewRedeem', args: [TRIPLE, 2n, shares[0]], value: 0n },
+    { from: who(3), to: MULTIVAULT, abi: mv, fn: 'previewRedeem', args: [TRIPLE, 2n, shares[2]], value: 0n },
+  ])
+  const price = pnl[3] as bigint
+  for (const [label, held, out] of [['1st', shares[0], pnl[4]], ['3rd', shares[2], pnl[5]]] as const) {
+    const [value] = out as readonly [bigint, bigint]
+    console.log(`the ${label} of 3: shares ${held} wei · share price ${price} wei · shares × price ${(held * price) / 10n ** 18n} wei · previewRedeem ${value} wei`)
+  }
   console.log('Nothing was signed or sent.')
 }
 main().catch((err) => { console.error(err); process.exit(1) })
