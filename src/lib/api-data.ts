@@ -16,6 +16,7 @@ import { calculateHybridScore, getHybridLevel } from './hybrid-trust'
 import { calculateCompositeTrust, calculateStableDays, findPeakPrice } from './composite-trust'
 import { calculateWeightedTrust } from './reputation-decay'
 import { getOnChainSharePrice } from './on-chain-pricing'
+import { DEFAULT_CURVE_ID } from './curves'
 import { computeScoreEnvelope } from './scoring/engine'
 import { qualityCacheGet, qualityCacheSet } from './scoring/quality-cache'
 import type { ScoreEnvelope } from './scoring/types'
@@ -730,7 +731,7 @@ export async function getAgentTrustBreakdown(termId: string): Promise<AgentTrust
 
   const positionsData = { positions: sortPositions(snap.positions, 'shares-desc') }
   // On-chain (not the indexer). A failed read falls back below — that answer is not complete.
-  const sharePriceWei = await getOnChainSharePrice(serverPublicClient, termId as `0x${string}`).catch(() => null)
+  const sharePriceWei = await getOnChainSharePrice(serverPublicClient, termId as `0x${string}`, DEFAULT_CURVE_ID).catch(() => null)
   if (sharePriceWei === null) recordLiveRead('share-price', false)
 
   // Oppose and stakers from the same positions read — stakers through the one live rule.

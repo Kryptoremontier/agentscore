@@ -26,6 +26,11 @@
  *   - Atom payloads are verified against the registry term_id (pure hash)
  *     BEFORE any create tx is sent — a corrupted registry can never mint a
  *     stray atom.
+ *
+ * CURVE (Etap 10a, thesis P7): every new Trust position — the deposit and the
+ * triple-creating deposit alike — goes on TRUST_CURVE_ID (lib/curves.ts), the
+ * Offset Progressive Curve. A missing context atom is still created on the
+ * protocol's default curve: an atom is not a Trust position.
  */
 
 import { MultiVaultAbi } from '@0xintuition/protocol'
@@ -46,6 +51,7 @@ import {
   type WriteConfig,
 } from './intuition'
 import { IS_SKILLED_IN, type CanonicalDomainDef } from './canonical-domains'
+import { TRUST_CURVE_ID } from './curves'
 import { trustingFor, TRUST_TESTNET_ONLY, FEE_UNREAD } from './people-copy'
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
@@ -331,7 +337,7 @@ export async function attestAgentSkill(
     if (plan.path === 'deposit') {
       // Triple exists — stake into its vault (FeeProxy, slippage-guarded).
       onProgress?.(`Staking on ${domain.label}…`)
-      const { transactionHash } = await depositToVault(config, plan.tripleId, stakeWei)
+      const { transactionHash } = await depositToVault(config, plan.tripleId, stakeWei, undefined, TRUST_CURVE_ID)
       await assertTxSucceeded(config.publicClient, transactionHash, 'deposit')
       return { tripleId: plan.tripleId, transactionHash, path: plan.path }
     }
@@ -363,6 +369,7 @@ export async function attestAgentSkill(
       IS_SKILLED_IN.termId,
       domain.termId,
       stakeWei,
+      TRUST_CURVE_ID,
     )
     await assertTxSucceeded(config.publicClient, transactionHash, 'create_triple')
     return { tripleId: plan.tripleId, transactionHash, path: plan.path }

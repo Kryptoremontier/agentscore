@@ -223,6 +223,7 @@ export function PnLTab({ positions }: Props) {
     ;(async () => {
       try {
         const { getSharePriceFloat } = await import('@/lib/on-chain-pricing')
+        const { DEFAULT_CURVE_ID } = await import('@/lib/curves')
         const prices: Record<string, number> = {}
         // Batch fetch in parallel (max 10 concurrent)
         for (let i = 0; i < vaultIds.length; i += 10) {
@@ -230,7 +231,7 @@ export function PnLTab({ positions }: Props) {
           const results = await Promise.allSettled(
             batch.map(async id => {
               const hex = id.startsWith('0x') ? id as `0x${string}` : `0x${id}` as `0x${string}`
-              const price = await getSharePriceFloat(pub, hex)
+              const price = await getSharePriceFloat(pub, hex, DEFAULT_CURVE_ID)
               return { id, price }
             })
           )

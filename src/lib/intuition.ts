@@ -23,6 +23,20 @@ import {
 } from './gql-filters'
 import { type AgentCardData, serializeAgentCard } from './agent-card'
 import { INTUITION_HUB_URL } from './intuition-links'
+import { DEFAULT_CURVE_ID } from './curves'
+
+/**
+ * Gas budgets for the two FeeProxy writes a Trust position uses, from measured use on testnet
+ * 13579 (Etap 10a; simulated at block 9,585,461 and checked against real receipts):
+ *   deposit       — curve 1: 252,944–289,741 used (real); curve 2: 452,128 for a wallet's first
+ *                   deposit into a term's empty curve-2 vault, 291,484 for a later one.
+ *   createTriples — curve 1: 667,383–740,038 used (real); curve 2: 857,602.
+ * One budget per operation, about 1.5× the largest measurement. The earlier budgets (200,000 and
+ * 300,000) were below what these calls use; they went through only because the wallets that sent
+ * them estimated gas themselves.
+ */
+export const DEPOSIT_GAS = 700_000n
+export const CREATE_TRIPLE_GAS = 1_300_000n
 
 // ============================================================================
 // Fee Proxy
@@ -1118,13 +1132,17 @@ export async function createSkillAtom(
 /**
  * Create Triple statement (subject-predicate-object) via FeeProxy.
  * Platform fee applies. Receiver = msg.sender = user (shares go to user).
+ *
+ * `curveId` is the curve the deposit lands on: the default curve unless the caller says otherwise.
+ * A new Trust position passes TRUST_CURVE_ID (lib/curves.ts; lib/attest-service.ts is the caller).
  */
 export async function createTriple(
   config: WriteConfig,
   subjectId: `0x${string}`,
   predicateId: `0x${string}`,
   objectId: `0x${string}`,
-  depositAmount: bigint
+  depositAmount: bigint,
+  curveId: bigint = DEFAULT_CURVE_ID,
 ) {
   await ensureFeeProxyApproved(config)
 
@@ -1155,11 +1173,11 @@ export async function createTriple(
     address: FEE_PROXY_ADDRESS,
     abi: FeeProxyAbi,
     functionName: 'createTriples',
-    args: [recipientAddress, [subjectId], [predicateId], [objectId], [depositAmount], 1n],
+    args: [recipientAddress, [subjectId], [predicateId], [objectId], [depositAmount], curveId],
     value: totalValue,
     account: config.walletClient.account!,
     chain: config.walletClient.chain ?? intuitionTestnet,
-    gas: 300_000n,
+    gas: CREATE_TRIPLE_GAS,
   })
 
   await config.publicClient.waitForTransactionReceipt({ hash })
@@ -1180,12 +1198,15 @@ export async function createTriple(
  * @param vaultId - Vault ID (Atom ID or Triple ID)
  * @param amount - Amount to deposit to MultiVault (in wei) — fee is added on top
  * @param recipient - Optional recipient address (defaults to sender)
+ * @param curveId - The vault's curve: the default curve unless the caller says otherwise. A new
+ *   Trust position passes TRUST_CURVE_ID (lib/curves.ts).
  */
 export async function depositToVault(
   config: WriteConfig,
   vaultId: `0x${string}`,
   amount: bigint,
-  recipient?: `0x${string}`
+  recipient?: `0x${string}`,
+  curveId: bigint = DEFAULT_CURVE_ID,
 ) {
   const recipientAddress = recipient || config.walletClient.account?.address
   if (!recipientAddress) {
@@ -1204,7 +1225,7 @@ export async function depositToVault(
   let minShares = 0n
   try {
     const { previewDeposit } = await import('./on-chain-pricing')
-    const preview = await previewDeposit(config.publicClient, vaultId, amount)
+    const preview = await previewDeposit(config.publicClient, vaultId, curveId, amount)
     minShares = preview.shares * 98n / 100n // 2% slippage tolerance
   } catch {
     // RPC failure — proceed without slippage guard (same as before)
@@ -1217,13 +1238,13 @@ export async function depositToVault(
     args: [
       recipientAddress,
       vaultId,
-      1n,  // curveId = 1 (default bonding curve)
+      curveId,
       minShares,
     ],
     value: totalValue,
     account: config.walletClient.account!,
     chain: config.walletClient.chain ?? intuitionTestnet,
-    gas: 200_000n,
+    gas: DEPOSIT_GAS,
   })
 
   const receipt = await config.publicClient.waitForTransactionReceipt({ hash })
@@ -1241,14 +1262,14 @@ export async function depositToVault(
  * @param vaultId - Vault ID (Atom ID or Triple ID)
  * @param shares - Number of shares to redeem
  * @param recipient - Optional recipient address (defaults to sender)
- * @param curveId - The vault's curve (defaults to 1, the default curve every AgentScore deposit uses)
+ * @param curveId - The vault's curve (defaults to the protocol's default curve; a Trust position made since Etap 10a is on TRUST_CURVE_ID)
  */
 export async function redeemFromVault(
   config: WriteConfig,
   vaultId: `0x${string}`,
   shares: bigint,
   recipient?: `0x${string}`,
-  curveId: bigint = 1n,
+  curveId: bigint = DEFAULT_CURVE_ID,
 ) {
   const recipientAddress = recipient || config.walletClient.account?.address
   if (!recipientAddress) {

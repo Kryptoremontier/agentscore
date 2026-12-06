@@ -5,13 +5,14 @@
  * Replaces local bonding-curve.ts approximations with real on-chain data.
  *
  * All monetary values are in wei (18 decimals) unless noted otherwise.
+ *
+ * Every read takes the vault's curve as an argument (Etap 10a): a term has one vault per curve, and
+ * new Trust positions are on curve 2 (lib/curves.ts). No curve is assumed here.
  */
 
 import { type PublicClient } from 'viem'
 import { MultiVaultAbi } from '@0xintuition/protocol'
 import { getMultiVaultAddress } from './intuition'
-
-const CURVE_ID = 1n
 
 // ── Cache ────────────────────────────────────────────────────────────────────
 
@@ -41,8 +42,9 @@ function setCache(key: string, value: unknown) {
 export async function getOnChainSharePrice(
   pub: PublicClient,
   termId: `0x${string}`,
+  curveId: bigint,
 ): Promise<bigint> {
-  const k = `price-${termId}`
+  const k = `price-${termId}-${curveId}`
   const c = cached<bigint>(k)
   if (c !== null) return c
 
@@ -50,7 +52,7 @@ export async function getOnChainSharePrice(
     address: getMultiVaultAddress(pub.chain?.id),
     abi: MultiVaultAbi,
     functionName: 'currentSharePrice',
-    args: [termId, CURVE_ID],
+    args: [termId, curveId],
   }) as bigint
 
   setCache(k, price)
@@ -63,8 +65,9 @@ export async function getOnChainSharePrice(
 export async function getSharePriceFloat(
   pub: PublicClient,
   termId: `0x${string}`,
+  curveId: bigint,
 ): Promise<number> {
-  const wei = await getOnChainSharePrice(pub, termId)
+  const wei = await getOnChainSharePrice(pub, termId, curveId)
   return Number(wei) / 1e18
 }
 
@@ -75,13 +78,14 @@ export async function getSharePriceFloat(
 export async function previewDeposit(
   pub: PublicClient,
   termId: `0x${string}`,
+  curveId: bigint,
   assetsWei: bigint,
 ): Promise<{ shares: bigint; assetsAfterFees: bigint }> {
   const result = await pub.readContract({
     address: getMultiVaultAddress(pub.chain?.id),
     abi: MultiVaultAbi,
     functionName: 'previewDeposit',
-    args: [termId, CURVE_ID, assetsWei],
+    args: [termId, curveId, assetsWei],
   }) as readonly [bigint, bigint]
 
   return { shares: result[0], assetsAfterFees: result[1] }
@@ -94,13 +98,14 @@ export async function previewDeposit(
 export async function previewRedeem(
   pub: PublicClient,
   termId: `0x${string}`,
+  curveId: bigint,
   sharesWei: bigint,
 ): Promise<{ assetsAfterFees: bigint; sharesUsed: bigint }> {
   const result = await pub.readContract({
     address: getMultiVaultAddress(pub.chain?.id),
     abi: MultiVaultAbi,
     functionName: 'previewRedeem',
-    args: [termId, CURVE_ID, sharesWei],
+    args: [termId, curveId, sharesWei],
   }) as readonly [bigint, bigint]
 
   return { assetsAfterFees: result[0], sharesUsed: result[1] }
@@ -112,13 +117,14 @@ export async function previewRedeem(
 export async function convertToShares(
   pub: PublicClient,
   termId: `0x${string}`,
+  curveId: bigint,
   assetsWei: bigint,
 ): Promise<bigint> {
   return await pub.readContract({
     address: getMultiVaultAddress(pub.chain?.id),
     abi: MultiVaultAbi,
     functionName: 'convertToShares',
-    args: [termId, CURVE_ID, assetsWei],
+    args: [termId, curveId, assetsWei],
   }) as bigint
 }
 
@@ -128,13 +134,14 @@ export async function convertToShares(
 export async function convertToAssets(
   pub: PublicClient,
   termId: `0x${string}`,
+  curveId: bigint,
   sharesWei: bigint,
 ): Promise<bigint> {
   return await pub.readContract({
     address: getMultiVaultAddress(pub.chain?.id),
     abi: MultiVaultAbi,
     functionName: 'convertToAssets',
-    args: [termId, CURVE_ID, sharesWei],
+    args: [termId, curveId, sharesWei],
   }) as bigint
 }
 
@@ -144,8 +151,9 @@ export async function convertToAssets(
 export async function getVaultState(
   pub: PublicClient,
   termId: `0x${string}`,
+  curveId: bigint,
 ): Promise<{ totalAssets: bigint; totalShares: bigint }> {
-  const k = `vault-${termId}`
+  const k = `vault-${termId}-${curveId}`
   const c = cached<{ totalAssets: bigint; totalShares: bigint }>(k)
   if (c !== null) return c
 
@@ -153,7 +161,7 @@ export async function getVaultState(
     address: getMultiVaultAddress(pub.chain?.id),
     abi: MultiVaultAbi,
     functionName: 'getVault',
-    args: [termId, CURVE_ID],
+    args: [termId, curveId],
   }) as readonly [bigint, bigint]
 
   const state = { totalAssets: result[0], totalShares: result[1] }
@@ -168,12 +176,13 @@ export async function getUserShares(
   pub: PublicClient,
   account: `0x${string}`,
   termId: `0x${string}`,
+  curveId: bigint,
 ): Promise<bigint> {
   return await pub.readContract({
     address: getMultiVaultAddress(pub.chain?.id),
     abi: MultiVaultAbi,
     functionName: 'getShares',
-    args: [account, termId, CURVE_ID],
+    args: [account, termId, curveId],
   }) as bigint
 }
 
@@ -184,12 +193,13 @@ export async function getMaxRedeem(
   pub: PublicClient,
   account: `0x${string}`,
   termId: `0x${string}`,
+  curveId: bigint,
 ): Promise<bigint> {
   return await pub.readContract({
     address: getMultiVaultAddress(pub.chain?.id),
     abi: MultiVaultAbi,
     functionName: 'maxRedeem',
-    args: [account, termId, CURVE_ID],
+    args: [account, termId, curveId],
   }) as bigint
 }
 

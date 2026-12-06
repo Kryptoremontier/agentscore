@@ -370,11 +370,12 @@ function ClaimsPageContent() {
       if (publicClient) {
         try {
           const { getSharePriceFloat } = await import('@/lib/on-chain-pricing')
+          const { DEFAULT_CURVE_ID } = await import('@/lib/curves')
           const hex = termId.startsWith('0x') ? termId as `0x${string}` : `0x${termId}` as `0x${string}`
           const [sup, opp, sharePrice] = await Promise.all([
             getVaultSupply(publicClient, termId),
             counterTermId ? getVaultSupply(publicClient, counterTermId) : Promise.resolve(0),
-            getSharePriceFloat(publicClient, hex).catch(() => null),
+            getSharePriceFloat(publicClient, hex, DEFAULT_CURVE_ID).catch(() => null),
           ])
           setSupportSupply(sup); setOpposeSupply(opp); setClaimSupplyUnread(false)
           if (sharePrice !== null) {
