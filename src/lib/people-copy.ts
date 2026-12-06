@@ -57,33 +57,65 @@ export const VOUCHED_FOR_CONTEXT = 'for'
 /** The dialog's no-tTRUST step. */
 export const NEED_TTRUST = 'You need a little testnet tTRUST to trust an agent — it’s free.'
 
-// ─── Taking trust back (Etap 9c) ─────────────────────────────────────────────
-// The "Your trust" block: the connected wallet's trust in this agent, one row per trust context, each
-// with "Withdraw". Trust words only — no market words in this block (a test reads it).
+// ─── Your early Trust (Etap 9c; Etap 10a: Intuition's words, thesis P7) ──────
+// The block only the person sees: their Trust in this agent, one row per trust context, with what
+// they put in, what the contract pays if they redeem now, their place among the people who trust
+// it, who pays a gain, and "Redeem". No market words in this block (a test reads it).
 
-export const YOUR_TRUST_HEADING = 'Your trust'
-export const YOUR_TRUST_NOTE = 'Changed your mind? You can take your trust back at any time.'
+export const YOUR_TRUST_HEADING = 'Your early Trust'
+/** Who pays (thesis P7, the owner's sentence), and what redeeming does to the count. */
+export const EARLY_WHO_PAYS = 'A gain is paid from the deposits of people who came later; when early people redeem, later positions are worth less.'
+export const REDEEM_STOPS_COUNTING = 'If you redeem, you stop counting here.'
+export const YOUR_TRUST_NOTE = `${EARLY_WHO_PAYS} ${REDEEM_STOPS_COUNTING}`
 export const YOUR_TRUST_UNREAD = 'Can’t read your trust right now. Try again in a minute.'
-export const WITHDRAW = 'Withdraw'
-export const WITHDRAW_KEEP = 'Keep it'
-/** The amount on a row: what this wallet put behind it, in tTRUST. */
-export const yourTrustAmount = (amount: string) => `${amount} behind it`
-/** The live preview, read from the contract before signing. */
-export const withdrawPreview = (amount: string) => `You get back ${amount}, plus gas.`
-export const WITHDRAW_PREVIEW_READING = 'Reading what comes back…'
-export const WITHDRAW_PREVIEW_FAILED = 'Can’t read what comes back right now. Try again in a minute.'
-export const WITHDRAW_RETRY = 'Try again'
-export const withdrawSign = (contextLabel: string) => `Withdraw my trust for ${contextLabel}`
-export const WITHDRAW_PENDING = 'Confirm in your wallet. Do not close this window.'
-export const WITHDRAW_CANCELLED = 'You cancelled in your wallet. Nothing changed.'
-export const WITHDRAW_FAILED = 'The withdrawal didn’t go through. Nothing changed.'
-export const withdrawDone = (contextLabel: string) => `Done. You no longer trust it for ${contextLabel}.`
-export const WITHDRAW_COUNTING = 'Reading who trusts it now…'
-export const WITHDRAW_COUNT_UNREAD = 'Couldn’t read who trusts it now. The page will catch up.'
-export const WITHDRAW_INDEXING = 'The count may take a minute to catch up (indexing).'
+export const REDEEM = 'Redeem'
+export const REDEEM_HELPER = 'Take your trust back at any time.'
+export const REDEEM_KEEP = 'Keep it'
+/** "1st", "2nd", "3rd", "4th", "11th", "21st". */
+export function ordinal(n: number): string {
+  const tens = n % 100
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'
+  return `${n}${suffix}`
+}
+/** A row's first line: what this wallet put in and has not taken out, in tTRUST. */
+export const youPutIn = (amount: string) => `You put in ${amount}.`
+/** …and what the contract pays for it now (its own preview, after its fees). */
+export const ifYouRedeemNow = (amount: string) => `If you redeem now: ${amount}, after fees.`
+/** In place of an amount that could not be read. Never a number. */
+export const EARLY_UNREAD = 'We couldn’t read this right now.'
+/** A row's second line: the person's place among the people who trust it for this context. */
+export const yourPlace = (place: number, of: number) => `You were ${ordinal(place)} of ${of}.`
+export const trustingSince = (ms: number) => `Since ${dayOf(ms)}.`
+/** The live preview in the confirm step, read from the contract before signing. */
+export const redeemPreview = (amount: string) => `You get back ${amount}, plus gas.`
+export const REDEEM_PREVIEW_READING = 'Reading what comes back…'
+export const REDEEM_PREVIEW_FAILED = 'Can’t read what comes back right now. Try again in a minute.'
+export const REDEEM_RETRY = 'Try again'
+export const redeemSign = (contextLabel: string) => `Redeem my trust for ${contextLabel}`
+export const REDEEM_PENDING = 'Confirm in your wallet. Do not close this window.'
+export const REDEEM_CANCELLED = 'You cancelled in your wallet. Nothing changed.'
+export const REDEEM_FAILED = 'The redemption didn’t go through. Nothing changed.'
+export const redeemDone = (contextLabel: string) => `Done. You no longer trust it for ${contextLabel}.`
+export const REDEEM_COUNTING = 'Reading who trusts it now…'
+export const REDEEM_COUNT_UNREAD = 'Couldn’t read who trusts it now. The page will catch up.'
+export const REDEEM_INDEXING = 'The count may take a minute to catch up (indexing).'
+
+// ─── Before signing a Trust: being early (Etap 10a) ───────────────────────────
+// Only in the person's own dialog. Never on a card, a badge or the builder's block.
+
+/** "You’d be the 4th person." */
+export const youdBeNth = (n: number) => `You’d be the ${ordinal(n)} person.`
+export const EARLY_RULE = 'Rewards of being early: if more people trust it after you, your Trust can grow. If people before you redeem, it shrinks.'
+export const EARLY_RIGHT_AWAY = 'If you redeem right away'
+export const EARLY_AFTER_OTHERS = 'If everyone before you redeems first'
+export const EARLY_READING = 'Reading what comes back…'
+export const EARLY_FAILED = `${EARLY_UNREAD} Try again in a minute.`
+export const EARLY_RETRY = 'Try again'
+/** After the Trust is confirmed: from when this person counts. */
+export const youCountFrom = (ms: number) => `You count toward its tier from ${dayOf(ms)}.`
 /** "just now" / "12 s ago" / "3 min ago" — how old a read is. */
 export const readAgo = (seconds: number) => seconds < 5 ? 'just now' : seconds < 60 ? `${Math.floor(seconds)} s ago` : `${Math.floor(seconds / 60)} min ago`
-/** After a withdrawal, from a new read: "Now: 1 person trusts it · Unverified · read 4 s ago". */
+/** After a redemption, from a new read: "Now: 1 person trusts it · Unverified · read 4 s ago". */
 export const trustNowLine = (n: number, tierLabel: string, age: string) => `Now: ${peopleVouch(n)} · ${tierLabel} · read ${age}`
 
 // ─── Who trusts it: the count and the trust contexts ─────────────────────────

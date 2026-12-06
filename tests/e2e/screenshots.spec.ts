@@ -67,8 +67,8 @@ const SHOTS: Shot[] = [
   { name: 'trust-dialog-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: trustDialog, check: trustDialogDefault },
   { name: 'trust-dialog-below-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: async (page) => { await openTrustDialog(page); await belowDefault(page) }, target: trustDialog, check: trustDialogBelowDefault },
   { name: 'trust-dialog-fee-unread', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page, { feeReadFails: true }), target: trustDialog, check: trustDialogFeeUnread },
-  // Etap 9c: "Your trust" — the harness wallet presents the owner's test wallet (read-only: it signs
-  // nothing), which trusts Luda for Social. The block, the withdraw step with the contract's preview,
+  // Etap 9c: "Your trust" (Etap 10a: "Your early Trust") — the harness wallet presents the owner's test wallet (read-only: it signs
+  // nothing), which trusts Luda for Social. The block, the redeem step with the contract's preview,
   // the preview read failed, and the block on Luda's profile.
   { name: 'your-trust-check-luda', url: ROUTES.checkCard(AGENTS.luda), prepare: (page) => showYourTrust(page, checkCardReady), target: yourTrustBlock, check: yourTrustRows },
   { name: 'your-trust-withdraw-preview', url: ROUTES.checkCard(AGENTS.luda), prepare: async (page) => { await showYourTrust(page, checkCardReady); await openWithdraw(page, 'ok') }, target: yourTrustBlock, check: withdrawPreviewRead },
@@ -712,13 +712,15 @@ async function openWithdraw(page: Page, state: 'ok' | 'failed') {
 }
 async function yourTrustRows(page: Page) {
   const block = page.getByTestId('your-trust')
-  await expect(block.locator('p.eyebrow')).toHaveText('Your trust')
-  await expect(page.getByTestId('your-trust-note')).toHaveText('Changed your mind? You can take your trust back at any time.')
+  await expect(block.locator('p.eyebrow')).toHaveText('Your early Trust')
+  await expect(page.getByTestId('your-trust-note')).toHaveText('A gain is paid from the deposits of people who came later; when early people redeem, later positions are worth less. If you redeem, you stop counting here.')
+  await expect(page.getByTestId('redeem-helper')).toHaveText('Take your trust back at any time.')
   const rows = page.getByTestId('your-trust-row')
   expect(await rows.count(), 'one row per trust context').toBeGreaterThan(0)
   const social = rows.first()
-  await expect(social.getByTestId('your-trust-amount')).toHaveText(/^\d+\.\d+ tTRUST behind it$/)
-  await expect(social.getByTestId('withdraw-open')).toHaveText('Withdraw')
+  // What was put in, and what the contract pays for it now (its own previewRedeem), read live.
+  await expect(social.getByTestId('your-trust-amount')).toHaveText(/^You put in \d+\.\d+ tTRUST\. If you redeem now: \d+\.\d+ tTRUST, after fees\.$/)
+  await expect(social.getByTestId('withdraw-open')).toHaveText('Redeem')
   const text = await block.innerText()
   expect(text, 'no market words in the block').not.toMatch(/\bstake|\bsell|bonding curve/i)
   console.log(`your trust (${TRUSTING_WALLET} on Luda): ${(await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`)
@@ -727,7 +729,7 @@ async function yourTrustRows(page: Page) {
 async function withdrawPreviewRead(page: Page) {
   await expect(page.getByTestId('withdraw-preview')).toHaveText(/^You get back \d+\.\d+ tTRUST, plus gas\.$/)
   await expect(page.getByTestId('withdraw-sign')).toBeEnabled()
-  await expect(page.getByTestId('withdraw-sign')).toHaveText(/^Withdraw my trust for .+$/)
+  await expect(page.getByTestId('withdraw-sign')).toHaveText(/^Redeem my trust for .+$/)
   console.log(`withdraw preview: ${await page.getByTestId('withdraw-preview').innerText()}`)
 }
 async function withdrawPreviewFailed(page: Page) {

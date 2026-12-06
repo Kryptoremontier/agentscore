@@ -1,5 +1,7 @@
 /**
- * "Your trust" (Etap 9c): the connected wallet's trust in one agent, and taking it back.
+ * "Your early Trust" (Etap 9c "Your trust"; Etap 10a): the connected wallet's trust in one agent,
+ * what the contract pays for it now, the wallet's place among the people who trust it, and
+ * redeeming it.
  *
  * Trust in an agent for a trust context = this wallet's shares on the triple
  * `<agent> — is skilled in — <context>` (the attestation; lib/attestation-reader.ts). The rows come
@@ -7,8 +9,12 @@
  * what the block shows is what the wallet holds when it was read. The preview of what comes back is
  * the contract's own `previewRedeem`. No amount is ever estimated: a read that fails is an error.
  *
- * Taking trust back = `redeem` on the triple's vault, sent DIRECTLY to MultiVault (CLAUDE.md: redeem
+ * Redeeming = `redeem` on the triple's vault, sent DIRECTLY to MultiVault (CLAUDE.md: redeem
  * goes direct, no FeeProxy, no fee) through `redeemFromVault` in lib/intuition.ts.
+ *
+ * Etap 10a: every row also carries what a redeem pays now (`previewRedeem`, per row, read with the
+ * rows; null when that read failed — the block then says so and prints no number), since when the
+ * wallet has trusted it for that context, and its place among the people who do ("1st of 3").
  *
  * After the transaction, who trusts it and the tier are read again (the same reader and rule as
  * every agent surface: fetchAgentAttestations → summarizeAttesters → calculateAgentTier), with the
@@ -23,6 +29,7 @@ import { getMultiVaultAddress, redeemFromVault, type WriteConfig } from './intui
 import { fetchAgentAttestations, summarizeAttesters } from './agent-profile'
 import { calculateAgentTier, type AgentTierResult } from './agent-tier'
 import { isLivePosition } from './live-position'
+import type { AttestedEntry } from './attestation-reader'
 
 export interface YourTrustRow {
   /** The attestation triple — its vault is what the wallet holds shares in. */
@@ -36,6 +43,28 @@ export interface YourTrustRow {
    * after fees minus redemptions — the amount the tier counts (lib/attestation-reader.ts).
    */
   putInWei: bigint
+  /** What the contract pays if this row is redeemed now, after its fees (wei). null = that read failed. */
+  redeemNowWei: bigint | null
+  /** The wallet's place among the people who trust the agent for this context. null = not established. */
+  place: TrustPlace | null
+  /** Since when the wallet has trusted it for this context (epoch ms, lib/trust-age.ts). null = not established. */
+  since: number | null
+}
+
+export interface TrustPlace { place: number; of: number }
+
+/**
+ * A wallet's place among the people who trust an agent for one context: people in the order their
+ * current positions started. Pure. null when the wallet is not among them, or when any start is
+ * unknown — a place is never guessed.
+ */
+export function placeOf(entry: Pick<AttestedEntry, 'attesterStakes'> | undefined, wallet: string): TrustPlace | null {
+  const people = (entry?.attesterStakes ?? []).filter((a) => isLivePosition({ shares: a.shares }))
+  const lower = wallet.toLowerCase()
+  const me = people.find((a) => a.wallet.toLowerCase() === lower)
+  if (!me || people.some((a) => typeof a.since !== 'number')) return null
+  const earlier = people.filter((a) => (a.since as number) < (me.since as number)).length
+  return { place: earlier + 1, of: people.length }
 }
 
 export interface IndexedTriple { term_id: string; object_id: string }
@@ -58,7 +87,8 @@ function toBigInt(v: string | number | bigint): bigint | null {
  * The rows the indexer says this wallet has: one per (trust context, curve) with live shares, in the
  * registry's order — a position made before Etap 10a is on curve 1, a new one on curve 2, and a
  * wallet with both has two rows for that context. Pure. `shares` here is the indexer's;
- * readYourTrust replaces it with the chain's. Throws when a live row's amounts can't be read.
+ * readYourTrust replaces it with the chain's and fills `redeemNowWei`, `place` and `since`.
+ * Throws when a live row's amounts can't be read.
  */
 export function rowsFromIndex(triples: readonly IndexedTriple[], positions: readonly IndexedPosition[]): YourTrustRow[] {
   const contextOf = new Map<string, CanonicalDomainDef>()
@@ -79,7 +109,7 @@ export function rowsFromIndex(triples: readonly IndexedTriple[], positions: read
     const putIn = deposited > redeemed ? deposited - redeemed : 0n
     const key = `${p.term_id.toLowerCase()}:${curveId}`
     const prev = rows.get(key)
-    rows.set(key, { tripleId: p.term_id as `0x${string}`, curveId, context: ctx, shares: (prev?.shares ?? 0n) + shares, putInWei: (prev?.putInWei ?? 0n) + putIn })
+    rows.set(key, { tripleId: p.term_id as `0x${string}`, curveId, context: ctx, shares: (prev?.shares ?? 0n) + shares, putInWei: (prev?.putInWei ?? 0n) + putIn, redeemNowWei: null, place: null, since: null })
   }
   return [...rows.values()].sort((a, b) => (CONTEXT_ORDER.get(a.context.termId) ?? 0) - (CONTEXT_ORDER.get(b.context.termId) ?? 0) || Number(a.curveId - b.curveId))
 }
@@ -131,11 +161,23 @@ export async function readYourTrust(publicClient: PublicClient, agentId: string,
     functionName: 'getShares',
     args: [account, r.tripleId, r.curveId],
   }) as Promise<bigint>))
-  return indexed.map((r, i) => ({ ...r, shares: onChain[i] })).filter((r) => r.shares > 0n)
+  const held = indexed.map((r, i) => ({ ...r, shares: onChain[i] })).filter((r) => r.shares > 0n)
+  if (held.length === 0) return []
+  // What each row pays now, and where this wallet stands among the people who trust it. Either
+  // read may fail on its own: the row is still the wallet's, and says what it couldn't read.
+  const [values, entries] = await Promise.all([
+    Promise.all(held.map((r) => previewWithdraw(publicClient, r).catch(() => null))),
+    fetchAgentAttestations(agentId).catch(() => null),
+  ])
+  return held.map((r, i) => {
+    const entry = entries?.find((e) => e.domain.termId === r.context.termId)
+    const mine = entry?.attesterStakes.find((a) => a.wallet.toLowerCase() === account.toLowerCase())
+    return { ...r, redeemNowWei: values[i], place: placeOf(entry, account), since: mine?.since ?? null }
+  })
 }
 
-/** What comes back if this row is withdrawn now: the contract's `previewRedeem` (after its fees), wei. Throws on a failed read. */
-export async function previewWithdraw(publicClient: PublicClient, row: YourTrustRow): Promise<bigint> {
+/** What comes back if this row is redeemed now: the contract's `previewRedeem` (after its fees), wei. Throws on a failed read. */
+export async function previewWithdraw(publicClient: PublicClient, row: Pick<YourTrustRow, 'tripleId' | 'curveId' | 'shares'>): Promise<bigint> {
   const [assetsAfterFees] = await publicClient.readContract({
     address: getMultiVaultAddress(publicClient.chain?.id),
     abi: MultiVaultAbi,
