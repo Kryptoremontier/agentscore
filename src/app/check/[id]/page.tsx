@@ -73,11 +73,14 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
               name={card.name}
               people={card.attesters ? card.attesters.length : null}
               initialSlug={(ask ?? best)?.slug ?? null}
+              // An item's link is by its address (Etap 10b): the same link works before and after its atom exists.
+              address={card.origin === 'item' ? card.item?.address ?? null : null}
             />
           )}
           {typeof card !== 'string' && story && (
             story.status !== 'ok' ? <TrustOverTimeUnread compact />
-            : story.events.length === 0 ? (
+            // An item nobody has spoken about (Etap 10b): its card already says so, in the words for a tool.
+            : story.events.length === 0 ? card.origin === 'item' ? null : (
               <div className="rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="trust-over-time" data-state="none">
                 <p className="eyebrow text-[#7A838D]">{STORY_SECTIONS.overTime.label}</p>
                 <p className="mt-3 text-sm text-[#B5BDC6]">{OVER_TIME_NOBODY}</p>

@@ -170,7 +170,7 @@ describe('the dialog: two amounts, or no number', () => {
     expect(canSignTrust(false, ok, false)).toBe(false)
     expect(canSignTrust(true, ok, true)).toBe(false)
     const dialog = code('components/attest/AttestButton.tsx')
-    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
+    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
     expect(dialog).toMatch(/\.catch\(\(\) => \{ if \(!cancelled\) setEarly\(\{ status: 'failed' \}\) \}\)/)
   })
   it('the person\'s place: the people already here plus one; nothing when they were not read or the wallet is one of them', () => {

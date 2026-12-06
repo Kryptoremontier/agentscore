@@ -27,6 +27,15 @@
  *     BEFORE any create tx is sent — a corrupted registry can never mint a
  *     stray atom.
  *
+ * AN ITEM NAMED BY ITS ADDRESS (Etap 10b): when the subject is a tool or agent nobody has said
+ * anything about, its atom does not exist. The first person's statement then does, in order:
+ *   (1) pin the Thing document (our server derives it from the address; POST /api/items/pin),
+ *   (2) compare the returned URI with the one derived here — a mismatch stops everything,
+ *   (3) create the item's atom via FeeProxy (one extra signature, no deposit on its own vault),
+ *   (4) createTriples on TRUST_CURVE_ID with the person's amount,
+ * and nothing is signed before (1) and (2) hold. The atom's data and id are ARP's recipe
+ * (lib/item-address.ts): ONE TOOL = ONE ATOM, never a second shape.
+ *
  * CURVE (Etap 10a, thesis P7): every new Trust position — the deposit and the
  * triple-creating deposit alike — goes on TRUST_CURVE_ID (lib/curves.ts), the
  * Offset Progressive Curve. A missing context atom is still created on the
@@ -38,6 +47,7 @@ import { ATTEST_CHAIN_ID } from './attest-gate'
 import { stringToHex, type Hex, type PublicClient } from 'viem'
 import { calculateAtomId as sdkCalculateAtomId } from '@0xintuition/sdk'
 import {
+  createItemAtom,
   createSimpleAtom,
   createTriple,
   depositToVault,
@@ -52,7 +62,11 @@ import {
 } from './intuition'
 import { IS_SKILLED_IN, type CanonicalDomainDef } from './canonical-domains'
 import { TRUST_CURVE_ID } from './curves'
-import { trustingFor, TRUST_TESTNET_ONLY, FEE_UNREAD, TRUST_NO_FUNDS, TRUST_AMOUNT_INVALID } from './people-copy'
+import {
+  trustingFor, TRUST_TESTNET_ONLY, FEE_UNREAD, TRUST_NO_FUNDS, TRUST_AMOUNT_INVALID,
+  ITEM_PUBLISHING, ITEM_CREATING, ITEM_PIN_UNAVAILABLE, ITEM_PIN_MISMATCH, ITEM_PIN_REFUSED,
+} from './people-copy'
+import { atomIdOfUri, toolAtomUri } from './item-address'
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
 
@@ -66,6 +80,9 @@ export type AttestErrorCode =
   | 'INSUFFICIENT_FUNDS'
   | 'TX_FAILED'
   | 'FEE_UNREAD'           // the FeeProxy fee couldn't be read: nothing is signed, nothing is guessed
+  | 'PIN_UNAVAILABLE'      // a new item's document couldn't be pinned: nothing is signed
+  | 'PIN_MISMATCH'         // the pinned document's URI is not the derived one: nothing is signed
+  | 'PIN_REFUSED'          // our server will not pin this address (a typo, an address we can't use)
 
 /** Which write in the plan a TX_FAILED error came from. */
 export type AttestStep = 'create_atom' | 'create_triple' | 'deposit'
@@ -136,12 +153,41 @@ export function assertTestnet(chainId: number | undefined, source: string): void
 
 export type AttestPath = 'deposit' | 'create_triple' | 'create_atoms_and_triple'
 
+/** The subject, when it is an item named by its address (Etap 10b): what its atom is made of. */
+export interface ItemSubject {
+  /** The address — the atom's label: the normalised URL without `https://`. */
+  address: string
+  /** The atom's data: `ipfs://<cid>` of the Thing document, derived from the address. */
+  atomUri: string
+}
+
 export interface AttestPlan {
   path: AttestPath
   /** Deterministic triple term_id (from MultiVault.calculateTripleId). */
   tripleId: `0x${string}`
   /** Registry atoms that must be minted first (domain and/or predicate). */
   missingAtoms: CanonicalDomainDef[]
+  /**
+   * Etap 10b — the subject is an item whose atom does not exist yet: it is created first, by this
+   * person (one extra signature). Absent / null = the subject exists.
+   */
+  newItem?: ItemSubject | null
+}
+
+/**
+ * An item's atom is only ever the recipe's: the URI must be the one its address derives, and the
+ * id the one that URI hashes to. Pure — checked before any RPC call and again before any signature.
+ */
+export function assertItemSubject(item: ItemSubject, termId: `0x${string}`): void {
+  let derived: string
+  try {
+    derived = toolAtomUri(`https://${item.address}`)
+  } catch {
+    throw new AttestError('PAYLOAD_MISMATCH', `"${item.address}" is not an address an item can be named by.`)
+  }
+  if (derived !== item.atomUri || atomIdOfUri(item.atomUri).toLowerCase() !== termId.toLowerCase()) {
+    throw new AttestError('PAYLOAD_MISMATCH', `The atom of "${item.address}" is not the one its address derives. Refusing to create it.`)
+  }
 }
 
 /**
@@ -156,8 +202,11 @@ export async function resolveAttestPlan(
   publicClient: PublicClient,
   agentTermId: `0x${string}`,
   domain: CanonicalDomainDef,
+  /** Etap 10b — the subject is an item named by its address: when its atom is missing, the plan creates it. */
+  item?: ItemSubject | null,
 ): Promise<AttestPlan> {
   assertTestnet(publicClient.chain?.id, 'RPC client')
+  if (item) assertItemSubject(item, agentTermId)
   // agentTermId typically comes from a URL param — validate before any RPC call
   if (!TERM_ID_RE.test(agentTermId)) {
     throw new AttestError('AGENT_NOT_FOUND', `Invalid agent id "${agentTermId}" — expected a bytes32 term_id.`)
@@ -186,12 +235,14 @@ export async function resolveAttestPlan(
     isCreated(IS_SKILLED_IN.termId),
   ])
 
-  if (!agentExists) {
+  // An agent that is not on-chain is an error. An item that is not is the first statement about it.
+  if (!agentExists && !item) {
     throw new AttestError('AGENT_NOT_FOUND', 'Agent atom not found on-chain — is this agent registered on the testnet?')
   }
+  const newItem = agentExists ? null : item ?? null
 
   if (tripleExists) {
-    return { path: 'deposit', tripleId, missingAtoms: [] }
+    return { path: 'deposit', tripleId, missingAtoms: [], newItem: null }
   }
 
   const missingAtoms: CanonicalDomainDef[] = []
@@ -202,6 +253,7 @@ export async function resolveAttestPlan(
     path: missingAtoms.length > 0 ? 'create_atoms_and_triple' : 'create_triple',
     tripleId,
     missingAtoms,
+    newItem,
   }
 }
 
@@ -224,6 +276,11 @@ export interface AttestCostPreview {
   percentageFeeWei: bigint
   /** Exactly what leaves the wallet (excl. gas): stake + creation + fees. */
   totalWei: bigint
+  /**
+   * Etap 10b — everything the extra signature for a new item carries (the atom's cost and the fee
+   * on it), already inside the sums above. 0n = the item exists; no extra signature.
+   */
+  newItemWei: bigint
   /** Number of transactions the user will sign (excl. one-time approval). */
   txCount: number
   /** True when this wallet has no cached FeeProxy DEPOSIT approval yet — an
@@ -254,6 +311,7 @@ export async function previewAttestCost(
   let fixedFeeWei = 0n
   let percentageFeeWei = 0n
   let txCount = 0
+  let newItemWei = 0n
 
   if (plan.path === 'deposit') {
     const b = getFeeBreakdown(stakeWei, fees)
@@ -262,11 +320,22 @@ export async function previewAttestCost(
     txCount = 1
   } else {
     const [atomCost, tripleCost] = await Promise.all([
-      plan.missingAtoms.length > 0
+      plan.missingAtoms.length > 0 || plan.newItem
         ? publicClient.readContract({ address: FEE_PROXY_ADDRESS, abi: FeeProxyCostAbi, functionName: 'getAtomCost' }) as Promise<bigint>
         : Promise.resolve(0n),
       publicClient.readContract({ address: FEE_PROXY_ADDRESS, abi: FeeProxyCostAbi, functionName: 'getTripleCost' }) as Promise<bigint>,
     ])
+
+    // The item's own atom (createItemAtom): its creation cost and nothing deposited — the same
+    // base the write path charges the fee on.
+    if (plan.newItem) {
+      const b = getFeeBreakdown(atomCost, fees)
+      creationCostWei += atomCost
+      fixedFeeWei += b.fixedFee
+      percentageFeeWei += b.percentageFee
+      newItemWei = b.totalCost
+      txCount++
+    }
 
     // One createAtoms tx per missing atom (createSimpleAtom), each with the
     // registry default deposit — same base the write path charges fees on.
@@ -294,6 +363,7 @@ export async function previewAttestCost(
     fixedFeeWei,
     percentageFeeWei,
     totalWei: stakeWei + creationCostWei + fixedFeeWei + percentageFeeWei,
+    newItemWei,
     txCount,
     approvalPending: userAddress ? !isFeeProxyApproved(userAddress) : false,
   }
@@ -307,6 +377,32 @@ export interface AttestResult {
   path: AttestPath
 }
 
+/** Pin a new item's document and answer with the URI it was pinned under. Throws AttestError when it can't. */
+export type PinItem = (item: ItemSubject) => Promise<string>
+
+/**
+ * The app's pin: our own server derives the document from the address (it is never sent bytes)
+ * and pins it — POST /api/items/pin. 503 = no pin right now; 502 = pinned under another URI;
+ * anything else it refuses is an address it will not put on the list.
+ */
+export const pinItemViaServer: PinItem = async (item) => {
+  let res: Response
+  try {
+    res = await fetch('/api/items/pin', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: item.address }),
+    })
+  } catch {
+    throw new AttestError('PIN_UNAVAILABLE', ITEM_PIN_UNAVAILABLE)
+  }
+  const body = await res.json().catch(() => null) as { data?: { uri?: unknown } } | null
+  if (res.status === 200 && typeof body?.data?.uri === 'string') return body.data.uri
+  if (res.status === 502) throw new AttestError('PIN_MISMATCH', ITEM_PIN_MISMATCH)
+  if (res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422) throw new AttestError('PIN_REFUSED', ITEM_PIN_REFUSED)
+  throw new AttestError('PIN_UNAVAILABLE', ITEM_PIN_UNAVAILABLE)
+}
+
 /**
  * Execute an attestation: [agent] — is skilled in — [domain] + stake.
  * Find-or-create-then-stake; see module header for paths + invariants.
@@ -317,6 +413,8 @@ export async function attestAgentSkill(
   domain: CanonicalDomainDef,
   stakeWei: bigint,
   onProgress?: (step: string) => void,
+  /** Etap 10b — the subject is an item named by its address; `pin` is the app's unless a test hands one in. */
+  opts: { item?: ItemSubject | null; pin?: PinItem } = {},
 ): Promise<AttestResult> {
   // Guards — all BEFORE any tx is built
   if (!config.walletClient.account?.address) {
@@ -329,11 +427,27 @@ export async function attestAgentSkill(
   }
 
   onProgress?.('Checking on-chain state…')
-  const plan = await resolveAttestPlan(config.publicClient, agentTermId, domain)
+  const plan = await resolveAttestPlan(config.publicClient, agentTermId, domain, opts.item)
 
   try {
     // The fee before any wallet window: unreadable → FEE_UNREAD, and nothing is signed.
     await getFeeConfig(config.publicClient)
+
+    // A new item (Etap 10b): its document is pinned and the URI compared BEFORE the first wallet
+    // window. Unpinned, or pinned under any other URI → stop; nothing has been signed.
+    if (plan.newItem) {
+      assertItemSubject(plan.newItem, agentTermId)
+      onProgress?.(ITEM_PUBLISHING)
+      const pinned = await (opts.pin ?? pinItemViaServer)(plan.newItem)
+      if (pinned !== plan.newItem.atomUri) throw new AttestError('PIN_MISMATCH', ITEM_PIN_MISMATCH)
+      onProgress?.(ITEM_CREATING)
+      const created = await createItemAtom(config, plan.newItem.atomUri)
+      if (created.termId.toLowerCase() !== agentTermId.toLowerCase()) {
+        // Unreachable given the checks above; fail loudly if the rails drift.
+        throw new AttestError('PAYLOAD_MISMATCH', `Created term_id ${created.termId} != the item's ${agentTermId}.`)
+      }
+      await assertTxSucceeded(config.publicClient, created.transactionHash, 'create_atom')
+    }
     if (plan.path === 'deposit') {
       // Triple exists — stake into its vault (FeeProxy, slippage-guarded).
       onProgress?.(trustingFor(domain.label))

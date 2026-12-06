@@ -12,10 +12,25 @@ import { FEE_UNREAD, FEE_RETRY, trustCostLine } from '@/lib/people-copy'
 /** Fixed fee + percentage fee, over every transaction of the plan. Creation costs are not a fee. */
 export const feeOf = (p: Pick<AttestCostPreview, 'fixedFeeWei' | 'percentageFeeWei'>) => p.fixedFeeWei + p.percentageFeeWei
 
+/**
+ * A charged amount with at most 6 decimals, rounded up: the line never says less than the wallet is
+ * asked for. Creating an atom or a triple costs a few wei past a round number (0.001000000001), which
+ * printed in full is fifteen digits nobody can read; the exact amount stays in the line's title.
+ */
+export function costAmount(wei: bigint): string {
+  const unit = 10n ** 12n
+  return formatEther(((wei + unit - 1n) / unit) * unit)
+}
+
 export function AttestCostLine({ preview }: { preview: AttestCostPreview }) {
+  const fee = feeOf(preview)
   return (
-    <p className="text-xs font-medium text-white" data-testid="trust-cost-line">
-      {trustCostLine(formatEther(preview.stakeWei), formatEther(feeOf(preview)), formatEther(preview.totalWei))}
+    <p
+      className="text-xs font-medium text-white"
+      data-testid="trust-cost-line"
+      title={trustCostLine(formatEther(preview.stakeWei), formatEther(fee), formatEther(preview.totalWei))}
+    >
+      {trustCostLine(formatEther(preview.stakeWei), costAmount(fee), costAmount(preview.totalWei))}
     </p>
   )
 }

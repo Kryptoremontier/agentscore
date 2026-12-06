@@ -3,6 +3,10 @@
  * "AgentScore · {tier label} · N people trust it · {age}". Pure: the route (app/badge/[id])
  * reads the /check card and this module only draws it.
  *
+ * Etap 10b — with nobody behind it the badge never shows a zero: it invites ("Used it? Say so on
+ * AgentScore"). And an item's badge is asked for by its address (`/badge/github.com%2Fowner%2Frepo.svg`),
+ * so the same picture goes from the invitation to the count when the first person speaks.
+ *
  * The age is the read's absolute time ("as of 2026-11-18 19:40 UTC"): the image is cached for 5
  * minutes and READMEs proxy it, so "3 min ago" would be wrong by the time anyone sees it — a
  * timestamp never is. A failed read is a grey "AgentScore · unknown": never the last numbers,
@@ -10,10 +14,12 @@
  */
 
 import type { AgentTier } from './agent-tier'
-import { TIER_LABEL, peopleVouch } from './people-copy'
+import { TIER_LABEL, peopleVouch, BADGE_INVITE, BADGE_INVITE_LABEL } from './people-copy'
 
 export type BadgeState =
   | { kind: 'ok'; tier: AgentTier; people: number; readAt: string }
+  /** Read, and nobody has spoken: an invitation, never "0 people". */
+  | { kind: 'invite' }
   /** The read failed: we can't say anything about this agent right now. */
   | { kind: 'unknown' }
   | { kind: 'not-found' }
@@ -28,6 +34,8 @@ export const BADGE_CACHE_OK = 'public, max-age=300'
 export const BADGE_CACHE_GREY = 'public, max-age=60'
 
 const GREY = '#6b7280'
+/** The invitation's colour: none of the tiers', and not the grey of "we can't say". */
+const INVITE = '#1d4ed8'
 const TIER_COLOR: Record<AgentTier, string> = { verified: '#b45309', trusted: '#15803d', unverified: '#4b5563' }
 
 /** "as of 2026-11-18 19:40 UTC" — the read's own time; '' when it isn't a time (then no age is claimed). */
@@ -41,11 +49,12 @@ export function badgeMessage(state: BadgeState): string {
   if (state.kind === 'unknown') return BADGE_UNKNOWN
   if (state.kind === 'not-found') return BADGE_NOT_FOUND
   if (state.kind === 'ambiguous') return BADGE_AMBIGUOUS
+  if (state.kind === 'invite') return BADGE_INVITE
   return [TIER_LABEL[state.tier], peopleVouch(state.people), badgeAge(state.readAt)].filter(Boolean).join(' · ')
 }
 
 /** The whole badge as words (the image's accessible name). */
-export const badgeLabel = (state: BadgeState) => `${BADGE_BRAND} · ${badgeMessage(state)}`
+export const badgeLabel = (state: BadgeState) => (state.kind === 'invite' ? BADGE_INVITE_LABEL : `${BADGE_BRAND} · ${badgeMessage(state)}`)
 
 /**
  * Text width at 11px Verdana, by character class — close enough to lay the two halves out; the
@@ -68,7 +77,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 export function badgeSvg(state: BadgeState): string {
   const message = badgeMessage(state)
-  const color = state.kind === 'ok' ? TIER_COLOR[state.tier] : GREY
+  const color = state.kind === 'ok' ? TIER_COLOR[state.tier] : state.kind === 'invite' ? INVITE : GREY
   const pad = 7
   const lw = textWidth(BADGE_BRAND)
   const mw = textWidth(message)
@@ -93,10 +102,13 @@ export function badgeSvg(state: BadgeState): string {
 /** `/badge/<id>.svg` — the id as it was asked for (a term id, `8453:1380`, a name). */
 export const badgePath = (id: string) => `/badge/${encodeURIComponent(id)}.svg`
 
-/** Copy-ready snippets: the badge, linking to the agent's /check card. */
-export function badgeSnippets(siteUrl: string, id: string): { markdown: string; html: string } {
-  const img = `${siteUrl}${badgePath(id)}`
-  const href = `${siteUrl}/check/${id}`
+/**
+ * Copy-ready snippets: the badge, linking to the agent's /check card. An item (Etap 10b) is named
+ * by its address in both the picture and the link, so they work before its atom exists.
+ */
+export function badgeSnippets(siteUrl: string, id: string, address: string | null = null): { markdown: string; html: string } {
+  const img = `${siteUrl}${badgePath(address ?? id)}`
+  const href = address ? `${siteUrl}/check?q=${encodeURI(address)}` : `${siteUrl}/check/${id}`
   return {
     markdown: `[![AgentScore](${img})](${href})`,
     html: `<a href="${href}"><img src="${img}" alt="AgentScore" height="20"></a>`,

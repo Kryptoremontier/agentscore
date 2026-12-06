@@ -89,13 +89,17 @@ export async function previewEarlyTrust(
     publicClient.getBlockNumber(),
     read<{ registry: `0x${string}` } | readonly [`0x${string}`, bigint]>('getBondingCurveConfig'),
     plan.path === 'deposit' ? Promise.resolve(0n) : read<bigint>('getTripleCost'),
-    plan.missingAtoms.length > 0 ? read<bigint>('getAtomCost') : Promise.resolve(0n),
+    plan.missingAtoms.length > 0 || plan.newItem ? read<bigint>('getAtomCost') : Promise.resolve(0n),
   ])
   const registry = Array.isArray(curveConfig) ? curveConfig[0] : (curveConfig as { registry: `0x${string}` }).registry
   if (!registry) throw new Error('early trust: curve registry not read')
 
   // What has to exist before the deposit, in the order the app creates it (lib/attest-service.ts).
   const before: Call[] = []
+  // A new item (Etap 10b): its atom first — the same data the app's write creates it with.
+  if (plan.newItem) {
+    before.push({ to: multiVault, abi: MV, fn: 'createAtoms', args: [[stringToHex(plan.newItem.atomUri)], [atomCost]], value: atomCost })
+  }
   for (const atom of plan.missingAtoms) {
     before.push({ to: multiVault, abi: MV, fn: 'createAtoms', args: [[stringToHex(atom.payload)], [atomCost]], value: atomCost })
   }

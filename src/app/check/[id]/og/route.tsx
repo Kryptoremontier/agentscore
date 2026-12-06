@@ -5,7 +5,7 @@ import { personName } from '@/lib/person-names'
 import { updatedAgoLabel } from '@/lib/agents-page-types'
 import { AGENT_TIER_DISPLAY, AGENT_TIER_LADDER } from '@/lib/agent-tier'
 import { SEAL_SLOTS } from '@/components/agents/seal-slots'
-import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_IMAGE_UNREAD, ORIGIN_LABEL, checkImageAge, tierNote, SEAL_OPEN, sealAreas } from '@/lib/people-copy'
+import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_IMAGE_UNREAD, originLabel, checkImageAge, tierNote, SEAL_OPEN, sealAreas } from '@/lib/people-copy'
 
 /**
  * GET /check/[id]/og — the /check/[id] link preview (Etap 7 Run B): the same card, drawn from the
@@ -56,7 +56,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     <Frame>
       <div style={{ display: 'flex', flexDirection: 'column', marginTop: 44 }}>
         <div style={{ display: 'flex', fontSize: card.name.length > 28 ? 56 : 76, fontWeight: 800, lineHeight: 1.05 }}>{card.name}</div>
-        <div style={{ display: 'flex', fontSize: 24, color: MUTED, marginTop: 10 }}>{ORIGIN_LABEL[card.origin]}</div>
+        <div style={{ display: 'flex', fontSize: 24, color: MUTED, marginTop: 10 }}>{originLabel(card.origin, card.item?.kind)}</div>
         <div style={{ display: 'flex', fontSize: 40, color: card.line.kind === 'some' ? ACCENT : '#B5BDC6', marginTop: 28, fontWeight: 600 }}>
           {card.line.claim ?? CHECK_IMAGE_UNREAD}
         </div>

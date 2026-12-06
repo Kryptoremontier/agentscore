@@ -629,7 +629,7 @@ export const loadErc8004Cohort = completeReadCache(
 )
 
 /** One subject's attestations — what the cohort read doesn't hold. Per agent, SERVER_CACHE_TTL.agentDetail seconds. */
-const loadSubjectAttestations = completeReadCache(
+export const loadSubjectAttestations = completeReadCache(
   'agent-attestations',
   // fetchAttestations throws on a failed or capped read: nothing incomplete reaches the cache.
   async (termId: string) => ({ value: await fetchAttestations({ subjectId: termId }), complete: true }),

@@ -10,7 +10,7 @@ import { decodeFromCache, encodeForCache } from '../json-codec'
 import type { AgentsPagePayload } from '../agents-page-types'
 import type { EvaluatorProfile } from '../evaluator-score'
 import { fakeNextCache } from './fake-next-cache'
-import { installFakeHasura, type FakeTable } from './fake-hasura'
+import { installFakeHasura, ITEM_TABLES, type FakeTable } from './fake-hasura'
 
 /**
  * Etap 7c commit 2 — a last-good snapshot that survives deploys. The Data Cache keys change with
@@ -175,6 +175,7 @@ describe('the /agents list after a deploy with a slow indexer', () => {
   const OPEN_CLAW = '0x0d579846f21a66f35efafb2339d182e27560ec9f9d8ea64f7f1d9929d20a2d7d'
   const DACKIE = '0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb'
   const TABLES: FakeTable[] = [
+    ...ITEM_TABLES,
     { match: (q) => q.includes('ApiAgents'), field: 'atoms', rows: [{
       term_id: OPEN_CLAW, label: 'Agent: OPEN CLAW from Kryptoremontier - test', data: null, type: 'Thing', emoji: null,
       created_at: '2026-03-01T00:00:00+00:00', creator: { label: 'x', id: '0x0' },
@@ -197,7 +198,7 @@ describe('the /agents list after a deploy with a slow indexer', () => {
     await page() // build N, live
     await settleBackgroundForTests()
     expect([...store.data.keys()].map((k) => k.split(':').slice(3, 5).join(':')).sort())
-      .toEqual([`agent-corpus:${SNAPSHOT_VERSION.agentCorpus}`, `cohort-attestations:${SNAPSHOT_VERSION.cohortAttestations}`, 'erc8004-cohort:1'])
+      .toEqual([`agent-corpus:${SNAPSHOT_VERSION.agentCorpus}`, `cohort-attestations:${SNAPSHOT_VERSION.cohortAttestations}`, 'erc8004-cohort:1', `items:${SNAPSHOT_VERSION.items}`])
 
     // A deploy: new keys, nothing in the Data Cache. Two hours later the indexer doesn't answer.
     cache = fakeNextCache(clock)
@@ -215,9 +216,11 @@ describe('the /agents list after a deploy with a slow indexer', () => {
     expect(body.agentScore.status === 'ok' && body.agentScore.value.rows.map((r) => r.term_id)).toEqual([OPEN_CLAW])
     expect(body.cohort).toMatchObject({ status: 'ok', dataAgeSeconds: 2 * 3600 })
     expect(body.cohortAttestations).toMatchObject({ status: 'ok', dataAgeSeconds: 2 * 3600 })
+    // Etap 10b: the list's items come from their snapshot the same way.
+    expect(body.items).toMatchObject({ status: 'ok', dataAgeSeconds: 2 * 3600 })
     open()
     await settleBackgroundForTests()
-    expect(cache.store.size).toBe(3) // one refill each
+    expect(cache.store.size).toBe(4) // one refill each
   })
 })
 

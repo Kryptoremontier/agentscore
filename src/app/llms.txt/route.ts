@@ -119,6 +119,11 @@ default trust gate (tier Established or above, by the tier rule). trustEvents7d 
 times someone began to trust an agent for a trust context in the last 7 days.
 gateCalls7d = outside trust-gate calls (REST + MCP) in the last 7 days; null with
 parts.gateCalls "unavailable" when no counter is configured.
+items = everything the list holds: the listed agents, the seed list of tools named by
+their address (a GitHub repository, an npm or PyPI package, an MCP server URL, a
+website) and the tool atoms people trust. itemsWithPeople = the ones with at least one
+person who counts, or will once their position is 7 days old. The two tier fields count
+listed agents only.
 
 GET ${API_V1_ENDPOINTS.api_index}
 Index of every route in the Trust API, machine-readable.

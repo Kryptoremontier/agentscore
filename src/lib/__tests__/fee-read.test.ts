@@ -89,7 +89,7 @@ describe('the dialog\'s cost, before the first wallet window', () => {
     expect(html).toContain('>Try again</button>')
     const dialog = code('components/attest/AttestButton.tsx')
     expect(dialog).toMatch(/\{errorCode === 'FEE_UNREAD' && <FeeUnread onRetry=/)
-    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
+    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
     expect(canSignTrust(false, { status: 'ok', redeemRightAwayWei: 1n, redeemAfterOthersWei: 1n }, false)).toBe(false) // no cost read → no signing
     expect(dialog).toMatch(/\.catch\(err => \{\s*if \(cancelled\) return\s*setPreview\(null\)/) // a failed read leaves no stale preview
     expect(dialog).toMatch(/<AttestCostLine preview=\{preview\} \/>/)

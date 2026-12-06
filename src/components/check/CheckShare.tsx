@@ -9,7 +9,7 @@
 
 import Link from 'next/link'
 import { SITE_URL } from '@/lib/site'
-import { CHECK_PERMALINK, CHECK_SHARE, checkShareText, builderShareLead } from '@/lib/people-copy'
+import { CHECK_PERMALINK, CHECK_SHARE, checkShareText, builderShareLead, itemShareLead } from '@/lib/people-copy'
 import type { TrustContext } from '@/lib/trust-contexts'
 
 export function checkPermalink(id: string): string {
@@ -25,13 +25,30 @@ export function trustLink(id: string, context: Pick<TrustContext, 'slug'> | null
   return context ? `${checkPermalink(id)}?for=${context.slug}` : checkPermalink(id)
 }
 
+/** An address in a query string: slashes stay readable, everything else is escaped. */
+const addressParam = (address: string) => encodeURIComponent(address).replace(/%2F/gi, '/')
+
+/**
+ * An item's trust link (Etap 10b): by its address, so it works before the item has an atom —
+ * `/check?q=<address>&for=<slug>`. The page derives the atom id from the address every time.
+ */
+export function itemTrustLink(address: string, context: Pick<TrustContext, 'slug'> | null): string {
+  return `/check?q=${addressParam(address)}${context ? `&for=${context.slug}` : ''}`
+}
+
 /**
  * Nobody trusts it yet and a trust context is chosen → the builder's post ("I listed {name} …
  * Trust it for {context}:" + the trust link). Otherwise Etap 7's post + the card's permalink.
  */
-export function shareOnXUrl(name: string, people: number, id: string, context: Pick<TrustContext, 'slug' | 'label'> | null = null): string {
+export function shareOnXUrl(
+  name: string, people: number, id: string, context: Pick<TrustContext, 'slug' | 'label'> | null = null,
+  /** An item's address (Etap 10b): the post asks who used it, and the link is the item's own. */
+  address: string | null = null,
+): string {
   const q = people === 0 && context
-    ? new URLSearchParams({ text: builderShareLead(name, context.label), url: `${SITE_URL}${trustLink(id, context)}` })
+    ? address
+      ? new URLSearchParams({ text: itemShareLead(address, context.label), url: `${SITE_URL}${itemTrustLink(address, context)}` })
+      : new URLSearchParams({ text: builderShareLead(name, context.label), url: `${SITE_URL}${trustLink(id, context)}` })
     : new URLSearchParams({ text: checkShareText(name, people), url: `${SITE_URL}${checkPermalink(id)}` })
   return `https://x.com/intent/post?${q}`
 }

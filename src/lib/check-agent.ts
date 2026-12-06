@@ -22,6 +22,8 @@ import { cleanAtomName } from '@/types/claim'
 import { isAgentOwner } from '@/components/agents/agent-owner'
 import { TRUST_CONTEXTS, type TrustContext } from './trust-contexts'
 import { mapOasfToBucket } from './oasf-domain-map'
+import type { AttestedEntry } from './attestation-reader'
+import type { ItemAddress, ItemKind } from './item-address'
 
 // ─── The box ──────────────────────────────────────────────────────────────────
 
@@ -160,7 +162,13 @@ export function resolveCheckQuery(
 export interface CheckCard {
   id: string
   name: string
-  origin: 'agentscore' | 'erc8004'
+  /** `item` (Etap 10b): a tool or agent named by its address — `name` is the address, `item` says the rest. */
+  origin: 'agentscore' | 'erc8004' | 'item'
+  /**
+   * Only with `origin: 'item'`. `atom: false` = nobody has said anything about it: the atom does not
+   * exist yet, and `id` is the id it will have (lib/item-address.ts — derived, never looked up).
+   */
+  item?: { address: string; url: string; kind: ItemKind; atomUri: string; atom: boolean }
   /** "2 people vouch · for 3 areas" — the /agents card's line (unread → no claim). */
   line: CardAttesterLine
   /** Who vouches, most tTRUST first — the seals. null = the attestation read failed. */
@@ -206,6 +214,34 @@ export function checkCardOf(id: string, payload: AgentsPagePayload, view: Agents
     backing: measuredScore(entry.trust, entry.measured),
     backingTip: noScoreTooltip(entry.reading),
     ...ageOf(row ? [payload.agentScore] : [payload.cohort, payload.cohortAttestations], now),
+  }
+}
+
+/**
+ * The card of an item named by its address (Etap 10b): the same people, tier and line as an
+ * agent's, by the same rule. No backing score: an item's own vault decides nothing and is not read.
+ * `entries`: null = who trusts it couldn't be read; `atom: false` = no atom yet (then `entries` is []).
+ */
+export function itemCardOf(
+  item: ItemAddress,
+  entries: readonly AttestedEntry[] | null,
+  atom: boolean,
+  age: { dataAgeSeconds: number; dataReadAt: string },
+): CheckCard {
+  const views = new Map(entries ? [[item.atomId as string, cardAttestationView(entries)] as const] : [])
+  const attesters = entries ? summarizeAttesters(entries) : null
+  return {
+    id: item.atomId,
+    name: item.address,
+    origin: 'item',
+    item: { address: item.address, url: item.url, kind: item.kind, atomUri: item.atomUri, atom },
+    line: attesterLineOf(entries ? views : null, item.atomId),
+    attesters,
+    tier: attesters ? calculateAgentTier(attesters) : null,
+    backing: null,
+    backingTip: '',
+    dataAgeSeconds: age.dataAgeSeconds,
+    dataReadAt: age.dataReadAt,
   }
 }
 

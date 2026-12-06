@@ -19,7 +19,7 @@
  */
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import path from 'node:path'
-import { AGENTS, ROUTES } from './shots-routes'
+import { AGENTS, ITEMS, ROUTES } from './shots-routes'
 import { installMockWallet, type MockWalletOptions } from './mock-wallet'
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 
@@ -95,6 +95,16 @@ const SHOTS: Shot[] = [
   { name: 'check-luda-builder-block', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social#builder`, prepare: checkCardReady, target: async (page) => page.getByTestId('builder-door') },
   { name: 'badge-luda', url: ROUTES.check, prepare: (page) => showBadge(page, ROUTES.badge(AGENTS.luda)), target: async (page) => page.getByTestId('shot-badge'), check: (page) => badgeSays(page, ROUTES.badge(AGENTS.luda), /^AgentScore · (Unverified|Established|Verified) · \d+ (person trusts it|people trust it) · as of \d{4}-\d\d-\d\d \d\d:\d\d UTC$/, 'public, max-age=300') },
   { name: 'badge-unknown-id', url: ROUTES.check, prepare: (page) => showBadge(page, ROUTES.badge('no-such-agent-anywhere')), target: async (page) => page.getByTestId('shot-badge'), check: (page) => badgeSays(page, ROUTES.badge('no-such-agent-anywhere'), /^AgentScore · not found$/, 'public, max-age=60') },
+  // Etap 10b — items named by their address. A card whose atom exists (ARP made it), the same card
+  // for an address with no atom yet, the message for a package npm does not have, the trust dialog
+  // for a new item (the extra signature and its cost, the required checkbox), and the invitation badge.
+  { name: 'item-card-atom', url: ROUTES.checkAddress(ITEMS.withAtom), prepare: itemCardReady, check: (page) => itemCardChecks(page, ITEMS.withAtom, true) },
+  { name: 'item-card-no-atom', url: ROUTES.checkAddress(ITEMS.noAtom), prepare: itemCardReady, check: (page) => itemCardChecks(page, ITEMS.noAtom, false) },
+  { name: 'item-unknown-package', url: ROUTES.checkAddress(ITEMS.unknownPackage), prepare: async (page) => { await page.getByTestId('check-item-message').waitFor({ timeout: WAIT_CAP * 2 }) }, check: unknownPackageChecks },
+  { name: 'trust-dialog-new-item', url: ROUTES.checkAddress(ITEMS.noAtom, 'ai-coding'), prepare: (page) => openItemTrustDialog(page), target: itemTrustDialogWhole, check: newItemDialogChecks },
+  { name: 'badge-item-invite', url: ROUTES.check, prepare: (page) => showBadge(page, ROUTES.badge(encodeURIComponent(ITEMS.noAtom))), target: async (page) => page.getByTestId('shot-badge'), check: (page) => badgeSays(page, ROUTES.badge(encodeURIComponent(ITEMS.noAtom)), /^Used it\? Say so on AgentScore$/, 'public, max-age=300') },
+  // Etap 10b: the list's second section on its own — the seeds nobody has spoken about.
+  { name: 'agents-list-tools', url: ROUTES.agents, prepare: agentsListReady, target: async (page) => withoutFixedChrome(page.getByTestId('items-quiet')), check: toolsSectionChecks },
   // Etap 9c: the nav — Start (the three jobs) and a closed "More"; the phone's bottom nav (first screen).
   { name: 'nav', url: ROUTES.landing, prepare: navReady, target: navTarget, firstScreen: true, check: navWords },
   // Etap 9c: "More" opened — the sidebar's list (remembered across a reload), the phone's sheet.
@@ -578,6 +588,176 @@ async function checkCardReady(page: Page) {
   await trustCardSettled(page)
 }
 
+/** Etap 10b: an item's card answered — its address as the name, who has spoken (or nobody), the data's age. */
+async function itemCardReady(page: Page) {
+  const card = page.getByTestId('check-result')
+  await card.waitFor({ timeout: WAIT_CAP * 2 })
+  await expect(card).toHaveAttribute('data-origin', 'item')
+  await expect(card.getByTestId('check-people')).toHaveText(/Nobody has said anything about this yet\.|trusts? it/i, { timeout: WAIT_CAP })
+  await expect(card.getByTestId('check-age')).toHaveText(/^Updated /, { timeout: WAIT_CAP })
+}
+
+/**
+ * The item card: the address read back, name and address only (no picture), "Used it?", what Trust
+ * means, the fixed not-affiliated line — and never "0 people". With an atom it sits at its
+ * permalink; without one it is drawn by address and says nothing was created.
+ */
+async function itemCardChecks(page: Page, address: string, atom: boolean) {
+  const card = page.getByTestId('check-result')
+  await expect(card).toHaveAttribute('data-atom', String(atom))
+  await expect(card.getByTestId('check-name')).toHaveText(address)
+  await expect(card).toContainText('We read this as')
+  await expect(card.getByTestId('check-origin')).toContainText('GitHub repository')
+  await expect(card.getByTestId('item-link')).toHaveAttribute('href', `https://${address}`)
+  await expect(card.getByTestId('item-used-it')).toHaveText('Used it?')
+  await expect(card.getByTestId('item-trust-means')).toHaveText('Trust: it worked for me')
+  await expect(card.getByTestId('not-affiliated')).toHaveText('AgentScore is not affiliated with this tool or its makers.')
+  expect(await card.locator('img, svg image').count(), 'no logo, no brand asset on an item card').toBe(0)
+  const text = (await card.innerText()).replace(/\s+/g, ' ')
+  expect(text, 'never a zero').not.toMatch(/\b0 (people|person)\b/)
+  expect(text, 'the early line is not on a card').not.toMatch(/being early/i)
+  if (atom) await expect(page).toHaveURL(/\/check\/0x[0-9a-f]{64}$/)
+  else {
+    await expect(page).toHaveURL(/\/check\?q=/)
+    await expect(card.getByTestId('check-people')).toHaveAttribute('data-state', 'nobody')
+    await expect(card).toContainText('That is not a yes and not a no.')
+  }
+  // The builder's block: the trust link and the badge are by address, so they work before the atom exists.
+  const door = page.getByTestId('builder-door')
+  // The link is shown once a trust context is picked. A pick made before the page hydrates changes
+  // the <select> and not the component, so it is made again until the link is there.
+  await expect(async () => {
+    await door.getByTestId('builder-context').selectOption('')
+    await door.getByTestId('builder-context').selectOption('ai-coding')
+    await expect(door.getByTestId('builder-link')).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: WAIT_CAP })
+  await expect(door.getByTestId('builder-link')).toHaveValue(new RegExp(`/check\\?q=${address.replace(/[.]/g, '\\.')}`))
+  await expect(door.getByTestId('badge-markdown')).toHaveValue(new RegExp(`/badge/${encodeURIComponent(address).replace(/[.]/g, '\\.')}\\.svg\\)\\]\\(https://[^)]+/check\\?q=`))
+  const drawn = await door.getByTestId('badge-preview').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+  expect(drawn, 'the badge image loaded').toBe(true)
+  expect((await door.innerText()), 'the early line is not on the builder block').not.toMatch(/being early/i)
+  await pageFitsViewport(page)
+}
+
+/** A package name npm does not have: a plain message, no card, nothing to trust or create. */
+async function unknownPackageChecks(page: Page) {
+  const message = page.getByTestId('check-item-message')
+  await expect(message).toHaveAttribute('data-state', 'missing')
+  await expect(message).toContainText(`npm says there is no package at ${ITEMS.unknownPackage}. Check the spelling.`)
+  await expect(page.getByTestId('check-result')).toHaveCount(0)
+  await expect(page.getByTestId('attest-cta')).toHaveCount(0)
+  await pageFitsViewport(page)
+}
+
+/** The trust dialog on an item with no atom yet, with the harness wallet (it signs nothing). */
+async function openItemTrustDialog(page: Page) {
+  await installMockWallet(page)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await itemCardReady(page)
+  const modal = page.getByTestId('connect-wallet-modal')
+  await clickUntil(page.getByTestId('attest-cta').first(), () => expect(modal).toBeVisible({ timeout: 2_000 }))
+  await modal.getByRole('button', { name: /Browser Wallet/ }).first().click()
+  await (await itemTrustDialog(page)).waitFor({ timeout: WAIT_CAP })
+  await expect(page.getByTestId('trust-cost').or(page.getByTestId('fee-unread')).first()).toBeVisible({ timeout: 30_000 })
+}
+async function itemTrustDialog(page: Page): Promise<Locator> {
+  return page.locator('.glass-card').filter({ hasText: `Trust ${ITEMS.noAtom}` }).first()
+}
+/**
+ * A section taller than the screen is captured in one piece, and the fixed header, the phone's
+ * bottom nav and the floating buttons would be painted over it. They are hidden for the capture
+ * (as unfixModal does) and put back before the checks (window.__restoreShotChrome).
+ */
+async function withoutFixedChrome(el: Locator): Promise<Locator> {
+  await el.evaluate((node: HTMLElement) => {
+    const hidden: HTMLElement[] = []
+    for (const other of document.body.querySelectorAll<HTMLElement>('*')) {
+      if (node.contains(other) || other.contains(node)) continue
+      const pos = getComputedStyle(other).position
+      if (pos === 'fixed' || pos === 'sticky') {
+        other.setAttribute('data-shot-hidden', '')
+        hidden.push(other)
+      }
+    }
+    const style = document.createElement('style')
+    style.textContent = '[data-shot-hidden], [data-shot-hidden] * { visibility: hidden !important; transition: none !important; }'
+    document.head.appendChild(style)
+    ;(window as unknown as { __restoreShotChrome?: () => void }).__restoreShotChrome = () => {
+      style.remove()
+      for (const n of hidden) n.removeAttribute('data-shot-hidden')
+    }
+  })
+  return el
+}
+
+/**
+ * The dialog scrolls inside itself when it is taller than the screen (a phone). For the capture
+ * only, it is laid out at its full height and every other fixed or sticky element (the phone's
+ * header and bottom nav, the backdrop) is hidden, as unfixModal does; both are put back before
+ * the checks (window.__restoreShotChrome), which run on the real layout.
+ */
+async function itemTrustDialogWhole(page: Page): Promise<Locator> {
+  const dialog = await withoutFixedChrome(await itemTrustDialog(page))
+  await dialog.evaluate((el: HTMLElement) => {
+    const wrap = el.parentElement as HTMLElement
+    const before = { maxHeight: el.style.maxHeight, position: wrap.style.position }
+    const w = window as unknown as { __restoreShotChrome?: () => void }
+    const restoreChrome = w.__restoreShotChrome
+    el.style.maxHeight = 'none'
+    wrap.style.position = 'absolute'
+    w.__restoreShotChrome = () => {
+      restoreChrome?.()
+      el.style.maxHeight = before.maxHeight
+      wrap.style.position = before.position
+    }
+  })
+  return dialog
+}
+
+/**
+ * The first statement about an item: before any wallet window the dialog says it also puts the item
+ * on the list — one extra signature and what it costs — and the button stays off until the person
+ * ticks "I've used this myself." Both amounts are read from the contract for the whole sequence.
+ */
+async function newItemDialogChecks(page: Page) {
+  const dialog = await itemTrustDialog(page)
+  const note = page.getByTestId('new-item-note')
+  await expect(note).toHaveText(/^You’d be the first\. This also puts it on the list: one extra signature, [\d.]+ tTRUST\.$/)
+  expect(Number(await note.getAttribute('data-signatures')), 'signatures the person will be asked for').toBeGreaterThanOrEqual(2)
+  await expect(page.getByTestId('trust-amount')).toHaveValue('0.04')
+  await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.04 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
+  await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
+  const sign = dialog.locator('button.btn-primary')
+  // On a phone the dialog is taller than the screen: it must fit it and scroll inside itself, so the
+  // checkbox and the button can be reached.
+  const box = await dialog.boundingBox()
+  expect(box!.y + box!.height, 'the dialog ends on the screen').toBeLessThanOrEqual(page.viewportSize()!.height)
+  await expect(page.getByTestId('used-it-box')).not.toBeChecked()
+  await expect(sign).toBeDisabled()
+  await tickUsedIt(page)
+  await expect(sign).toBeEnabled()
+  console.log(`trust dialog, new item: ${await note.innerText()} | ${await page.getByTestId('trust-cost-line').innerText()} | ${(await page.getByTestId('early-trust').innerText()).replace(/\s+/g, ' ')}`)
+}
+
+/**
+ * "Tools people use": the seeds nobody has spoken about. Every tile is a name and an address, asks
+ * "Used it?", and never shows a zero; the not-affiliated line is under them.
+ */
+async function toolsSectionChecks(page: Page) {
+  const section = page.getByTestId('items-quiet')
+  const n = Number(await section.getAttribute('data-count'))
+  expect(n, 'seeds nobody has spoken about').toBeGreaterThan(0)
+  await expect(section.locator('h2')).toHaveText(`Tools people use (${n})`)
+  const tiles = section.getByTestId('item-tile')
+  await expect(tiles).toHaveCount(n)
+  await expect(section.getByTestId('item-tile-invite')).toHaveCount(n)
+  expect(await section.locator('img').count(), 'no logo on the list').toBe(0)
+  expect((await section.innerText()), 'never a zero').not.toMatch(/\b0 (people|person)\b/)
+  await expect(section.getByTestId('not-affiliated')).toHaveText('AgentScore is not affiliated with these tools or their makers.')
+  await expect(section.locator(`[data-address="${ITEMS.withAtom}"]`)).toHaveAttribute('href', /^\/check\/0x[0-9a-f]{64}$/)
+  await expect(section.locator(`[data-address="${ITEMS.noAtom}"]`)).toHaveAttribute('href', `/check?q=${ITEMS.noAtom}`)
+}
+
 /** Nothing on the page reaches past the viewport (no sideways scroll). */
 async function pageFitsViewport(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
@@ -644,6 +824,14 @@ async function belowDefault(page: Page) {
 /** The confirm button: "Trust it for <context>" (the dialog's only btn-primary). */
 const signButton = (page: Page) => page.locator('.glass-card').filter({ hasText: 'Trust Luda' }).first().locator('button.btn-primary')
 
+/** Etap 10b: "I've used this myself." — required. Ticked by the person, never for them. */
+async function tickUsedIt(page: Page) {
+  const box = page.getByTestId('used-it-box')
+  await expect(page.getByTestId('used-it')).toHaveText('I’ve used this myself.')
+  await box.check()
+  await expect(box).toBeChecked()
+}
+
 async function trustDialogDefault(page: Page) {
   await expect(page.getByTestId('trust-amount')).toHaveValue('0.04')
   // The fee is read live from the FeeProxy: whatever it is, the line is whole.
@@ -652,6 +840,10 @@ async function trustDialogDefault(page: Page) {
   console.log(`trust dialog, default trust: ${line}`)
   await expect(page.getByTestId('trust-below-default')).toHaveCount(0)
   await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 }) // the button waits for the two amounts
+  // Everything is read, and the button is still off: the person has not said they used it.
+  await expect(page.getByTestId('used-it-box')).not.toBeChecked()
+  await expect(signButton(page)).toBeDisabled()
+  await tickUsedIt(page)
   await expect(signButton(page)).toBeEnabled()
   await expect(signButton(page)).toHaveText(/Trust it for Social/)
 }
@@ -662,6 +854,7 @@ async function trustDialogTwoAmounts(page: Page) {
   await expect(page.getByTestId('early-rule')).toContainText('Rewards of being early: if more people trust it after you, your Trust can grow. If people before you redeem, it shrinks.')
   await expect(page.getByTestId('early-right-away')).toHaveText(/^If you redeem right away\s*\d+\.\d{4} tTRUST$/)
   await expect(page.getByTestId('early-after-others')).toHaveText(/^If everyone before you redeems first\s*\d+\.\d{4} tTRUST$/)
+  await tickUsedIt(page)
   await expect(signButton(page)).toBeEnabled()
   const text = (await early.innerText()).replace(/\s+/g, ' ')
   expect(text, 'no market words in the dialog').not.toMatch(/\bstak|\bsell|\bbuy|bonding curve|\bprofit|\byield/i)
@@ -674,12 +867,14 @@ async function trustDialogEarlyUnread(page: Page) {
   await expect(page.getByTestId('early-right-away')).toHaveCount(0) // no amount on screen
   await expect(page.getByTestId('early-after-others')).toHaveCount(0)
   await expect(page.getByTestId('trust-cost-line')).toBeVisible() // the fee was read: only being early was not
+  await tickUsedIt(page) // the checkbox alone never turns the button on
   await expect(signButton(page)).toBeDisabled()
 }
 async function trustDialogBelowDefault(page: Page) {
   await expect(page.getByTestId('trust-below-default')).toHaveText('Below 0.04, three people may not reach Verified.')
   await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.02 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
   await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
+  await tickUsedIt(page)
   await expect(signButton(page)).toBeEnabled() // the person may still choose less
 }
 async function trustDialogFeeUnread(page: Page) {
@@ -915,7 +1110,7 @@ async function modalCoversFooter(page: Page) {
   expect(onTop, 'footer links painted over the open modal').toEqual([])
 }
 
-/** Etap 9: open "Not trusted yet" if the list is in two sections and it is closed. */
+/** Etap 9: open the registry section ("Registry agents: nobody has spoken yet") if the list is in sections and it is closed. */
 async function openUntrusted(page: Page) {
   const toggle = page.getByTestId('agents-untrusted-toggle')
   if ((await toggle.count()) === 0) return
@@ -925,22 +1120,28 @@ async function openUntrusted(page: Page) {
 }
 
 /**
- * Etap 9: /agents in two sections — "People trust these (N)" with N cards, every one of them
- * trusted, then "Not trusted yet (M)" collapsed. The header's counts stay the full totals:
- * N + M = the results line's count.
+ * Etap 9, three sections since Etap 10b: "People have spoken (N + items)" with N agent cards, every
+ * one of them trusted, and the items somebody has spoken about; "Tools people use" (the seeds
+ * nobody has spoken about); then the registry's agents, collapsed. The header's counts stay the
+ * agents' full totals: N + M = the results line's count.
  */
 async function twoSections(page: Page) {
   const trusted = page.getByTestId('agents-trusted')
   if ((await trusted.count()) === 0) return // who trusts some row wasn't read: one list, no claim
   const n = Number(await trusted.getAttribute('data-count'))
-  await expect(trusted.locator('h2')).toHaveText(`People trust these (${n})`)
+  const spokenItems = Number(await trusted.getAttribute('data-items'))
+  await expect(trusted.locator('h2')).toHaveText(`People have spoken (${n + spokenItems})`)
+  await expect(trusted.getByTestId('item-tile')).toHaveCount(spokenItems)
+  // The three sections, in the plan's order.
+  const order = await page.locator('[data-testid="agents-trusted"], [data-testid="items-quiet"], [data-testid="agents-untrusted"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.testid))
+  expect(order, 'people → tools → registry').toEqual(['agents-trusted', 'items-quiet', 'agents-untrusted'])
   await expect(trusted.locator('[data-term-id]')).toHaveCount(n)
   const lines = await trusted.locator('[data-testid="card-attester-line"]').allInnerTexts()
   for (const l of lines) expect(l, 'a trusted card says who trusts it').toMatch(/trusts? it/)
   const untrusted = page.getByTestId('agents-untrusted')
   const m = (await untrusted.count()) ? Number(await untrusted.getAttribute('data-count')) : 0
   if (m > 0) {
-    await expect(page.getByTestId('agents-untrusted-toggle')).toHaveText(`Not trusted yet (${m})`)
+    await expect(page.getByTestId('agents-untrusted-toggle')).toHaveText(`Registry agents: nobody has spoken yet (${m})`)
     await expect(page.getByTestId('agents-untrusted-toggle')).toHaveAttribute('aria-expanded', 'false')
     await expect(untrusted.locator('[data-term-id]'), 'collapsed').toHaveCount(0)
   }

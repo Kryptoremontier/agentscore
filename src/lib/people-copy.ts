@@ -29,6 +29,7 @@ import { formatTTrust } from './format'
 import { INTUITION_HUB_URL } from './intuition-links'
 import { plural, pluralize as count } from './plural'
 import { COUNTS_AFTER_DAYS } from './trust-age'
+import type { ItemKind, ItemUnusableReason } from './item-address'
 
 /** "1 person" / "2 people". */
 export const people = (n: number) => count(n, 'person', 'people')
@@ -383,8 +384,8 @@ export const CHECK_BUILDER_REGISTER = 'Not listed yet? Register it'
 export const CHECK_TITLE = 'Check an agent'
 export const CHECK_EYEBROW = 'Before you pay or delegate'
 export const CHECK_SUB = 'Who trusts it, for what — and how old that is.'
-export const CHECK_LABEL = 'Agent name, AgentScore id, ERC-8004 id or wallet'
-export const CHECK_PLACEHOLDER = 'Luda, 8453:1380, 0x45078a…'
+export const CHECK_LABEL = 'A GitHub repo, an MCP server URL, an npm or PyPI package, a website, an ERC-8004 id, a wallet, or a name.'
+export const CHECK_PLACEHOLDER = 'github.com/owner/repo, Luda, 8453:1380'
 export const CHECK_BUTTON = 'Check'
 export const CHECK_TRY = 'Try'
 export const CHECK_PICK = 'More than one agent fits. Which one?'
@@ -436,11 +437,82 @@ export const BADGE_MARKDOWN = 'Markdown'
 export const BADGE_HTML = 'HTML'
 export const BADGE_COPY = 'Copy'
 export const BADGE_ALT = 'AgentScore badge for this agent'
+// Etap 10b — a badge with nobody behind it never shows a zero: it asks. The picture reads
+// "AgentScore | Used it? Say so"; as words (its accessible name) it is the sentence below.
+export const BADGE_INVITE = 'Used it? Say so'
+export const BADGE_INVITE_LABEL = 'Used it? Say so on AgentScore'
+export const BADGE_NOTE_INVITE = 'Until somebody has spoken, the badge asks “Used it?” and shows no number.'
+export const ITEM_BADGE_ALT = 'AgentScore badge for this address'
 /** On the Open Graph image, under the card: the data's age, printed on the picture itself. */
 export const checkImageAge = (readAt: string, ageLabel: string) => `Data read ${readAt.slice(0, 16).replace('T', ' ')} UTC · ${ageLabel}`
 export const CHECK_IMAGE_ALT = 'Who trusts this agent on AgentScore'
 export const CHECK_IMAGE_UNREAD = 'Couldn’t read this agent right now — no numbers shown.'
 export const ORIGIN_LABEL: Record<'agentscore' | 'erc8004', string> = { agentscore: 'via AgentScore', erc8004: 'ERC-8004' }
+
+// ── Items: a tool or agent named by its address (Etap 10b, lib/item-address.ts) ──
+// Name and address only: no logo, no brand asset, and the fixed line below on every item page.
+/** What kind of thing an address names — from the address itself, never from a declaration. */
+export const ITEM_KIND_LABEL: Record<ItemKind, string> = {
+  'github-repo': 'GitHub repository',
+  'github-skill': 'Skill in a GitHub repository',
+  npm: 'npm package',
+  pypi: 'PyPI package',
+  docker: 'Docker image',
+  'x-account': 'X account',
+  'mcp-server': 'MCP server',
+  website: 'Website',
+}
+/** The line under a card's name: where an agent comes from, or what kind of thing an address names. */
+export const originLabel = (origin: 'agentscore' | 'erc8004' | 'item', kind?: ItemKind) =>
+  origin === 'item' ? (kind ? ITEM_KIND_LABEL[kind] : ITEM_KIND_LABEL.website) : ORIGIN_LABEL[origin]
+export const ITEM_READ_AS = 'We read this as'
+/** The fixed line on every item page. */
+export const ITEM_NOT_AFFILIATED = 'AgentScore is not affiliated with this tool or its makers.'
+/** The same line under a list of items. */
+export const ITEMS_NOT_AFFILIATED = 'AgentScore is not affiliated with these tools or their makers.'
+export const ITEM_NOBODY = 'Nobody has said anything about this yet.'
+export const ITEM_NOBODY_NOTE = 'That is not a yes and not a no.'
+export const ITEM_USED_IT = 'Used it?'
+/** An address of a kind we never look up (a website, an MCP server URL): nobody checked that it exists. */
+export const ITEM_NOT_LOOKED_UP = 'We did not look this address up. Check the spelling before you say anything about it.'
+const ITEM_HOST_NAME = { github: 'GitHub', npm: 'npm', pypi: 'PyPI' } as const
+const ITEM_HOST_THING = { github: 'repository', npm: 'package', pypi: 'project' } as const
+/** A typo, or a thing that does not exist: said plainly, and nothing is created for it. */
+export const itemMissing = (host: keyof typeof ITEM_HOST_NAME, address: string) =>
+  `${ITEM_HOST_NAME[host]} says there is no ${ITEM_HOST_THING[host]} at ${address}. Check the spelling.`
+/** The host did not answer: not a "no", and nothing is created on a guess. */
+export const itemUnchecked = (host: keyof typeof ITEM_HOST_NAME, address: string) =>
+  `Couldn’t ask ${ITEM_HOST_NAME[host]} about ${address} right now — this is not a “not found”. Try again in a minute.`
+export const ITEM_UNUSABLE: Record<ItemUnusableReason, string> = {
+  'github-not-a-repo': 'That GitHub link is not a repository. Paste a link like github.com/owner/repo.',
+  'npm-not-a-package': 'That npm link is not a package. Paste a link like npmjs.com/package/name.',
+  'pypi-not-a-project': 'That PyPI link is not a project. Paste a link like pypi.org/project/name.',
+  'docker-not-an-image': 'That Docker Hub link is not an image. Paste a link like hub.docker.com/r/org/image.',
+  'x-not-an-account': 'That X link is not an account. Paste a link like x.com/handle.',
+  'private-host': 'That address is not on the public internet. Paste a public link.',
+  'has-port': 'Paste the address without a port number.',
+  'has-credentials': 'That link carries a username or a password. Paste it without them.',
+}
+export const ITEM_SEARCH_BY_NAME = 'Or search by name.'
+// ── The first statement about an item (Etap 10b, lib/attest-service.ts) ──
+/** The required checkbox in the trust dialog: a declaration, not a proof — and we don't pretend otherwise. */
+export const USED_IT_MYSELF = 'I’ve used this myself.'
+/** The button on an item's card, and what it means, under it. */
+export const ITEM_TRUST_CTA = 'Trust'
+export const ITEM_TRUST_MEANS = 'Trust: it worked for me'
+/** The cost block's first line when the item has no atom yet: the extra signature and its cost, before any wallet window. */
+export const newItemNote = (extra: string) =>
+  `You’d be the first. This also puts it on the list: one extra signature, ${extra} tTRUST.`
+export const ITEM_PUBLISHING = 'Publishing this item’s record…'
+export const ITEM_CREATING = 'Putting it on the list (signature 1 of 2)…'
+export const ITEM_PIN_UNAVAILABLE = 'We couldn’t publish this item’s record right now, so nothing was signed. Try again in a minute.'
+export const ITEM_PIN_MISMATCH = 'The record that got published is not the one this item’s id comes from. Nothing was signed.'
+export const ITEM_PIN_REFUSED = 'We can’t put this address on the list. Nothing was signed.'
+// The builder's door on an item: anyone can copy the link, and it names nobody as the maker.
+export const ITEM_BUILDER_HEADING = 'Built it? Get its trust link'
+export const ITEM_BUILDER_SEND_NOTE = 'Anyone can copy this link. It does not say who built it.'
+/** The post for an item nobody has said anything about; the link follows it. */
+export const itemShareLead = (address: string, contextLabel: string) => `Used ${address}? Say so on AgentScore. Trust it for ${contextLabel}:`
 export const LANDING_CTA_DEVELOPERS = 'For developers & agents (MCP / REST)'
 export const EXAMPLE_HEADING = 'Most trusted right now'
 export const EXAMPLE_UNREAD = 'Couldn’t load an example right now — the list is one tap away.'
@@ -610,10 +682,19 @@ export const LANDING_CHECKS = ['TESTNET tTRUST IS FREE', 'ALL TRUST IS ON-CHAIN'
 
 /** /agents (Etap 7a): the list draws its first rows, then this button adds the next ones. */
 export const showMoreAgents = (n: number) => `Show ${n} more`
-/** /agents in two sections (Etap 9): who people trust first; the rest collapsed. The header's counts stay the full totals. */
-export const agentsTrustedHeading = (n: number) => `People trust these (${n})`
-export const agentsUntrustedHeading = (n: number) => `Not trusted yet (${n})`
-export const AGENTS_TRUSTED_NONE = 'Nobody trusts an agent in this view yet. Open one below and be the first.'
+/**
+ * /agents in three sections (Etap 10b, plan §5.7): whatever somebody has spoken about (agents and
+ * tools, counted by one rule) → the tools people use that nobody has spoken about yet (the seed
+ * list) → the registry's agents nobody has spoken about, collapsed. The header's counts stay the
+ * full totals.
+ */
+export const agentsTrustedHeading = (n: number) => `People have spoken (${n})`
+export const toolsHeading = (n: number) => `Tools people use (${n})`
+export const TOOLS_NOTE = 'Nobody has said anything about these yet. Used one? Open it and say so.'
+export const agentsUntrustedHeading = (n: number) => `Registry agents: nobody has spoken yet (${n})`
+export const AGENTS_TRUSTED_NONE = 'Nobody has spoken in this view yet. Open one below and be the first.'
+/** An item's tile on the list: what the address names, without its host (the kind line names the host). */
+export const itemTileName = (address: string) => address.replace(/^(?:github\.com|npmjs\.com\/package|pypi\.org\/project)\//, '')
 
 // ─── The landing tells the story (Etap 8b) ────────────────────────────────────
 // Numbered sections, each under a mono eyebrow "■ 0N / …". Headlines are set uppercase by CSS;

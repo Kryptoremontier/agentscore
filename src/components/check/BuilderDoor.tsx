@@ -17,14 +17,17 @@ import { SITE_URL } from '@/lib/site'
 import { TRUST_CONTEXTS, contextBySlug } from '@/lib/trust-contexts'
 import {
   BUILDER_HEADING, BUILDER_CONTEXT_LABEL, BUILDER_PICK_CONTEXT, BUILDER_COPY, BUILDER_COPIED, BUILDER_SEND, BUILDER_SEND_NOTE,
-  BUILDER_COPY_MESSAGE, builderShareText, CHECK_SHARE, BADGE_HEADING, BADGE_NOTE, BADGE_MARKDOWN, BADGE_HTML, BADGE_COPY, BADGE_ALT,
+  BUILDER_COPY_MESSAGE, builderShareText, CHECK_SHARE, BADGE_HEADING, BADGE_NOTE, BADGE_MARKDOWN, BADGE_HTML, BADGE_COPY, BADGE_ALT, BADGE_NOTE_INVITE, ITEM_BADGE_ALT,
+  ITEM_BUILDER_HEADING, ITEM_BUILDER_SEND_NOTE, itemShareLead,
 } from '@/lib/people-copy'
 import { badgePath, badgeSnippets } from '@/lib/badge'
-import { BUILDER_ANCHOR, shareOnXUrl, trustLink } from './CheckShare'
+import { BUILDER_ANCHOR, itemTrustLink, shareOnXUrl, trustLink } from './CheckShare'
 
-export function BuilderDoor({ id, name, people, initialSlug }: {
+export function BuilderDoor({ id, name, people, initialSlug, address = null }: {
   id: string
   name: string
+  /** Etap 10b — an item named by its address: the link is `/check?q=<address>&for=<slug>`, which works before the item has an atom. */
+  address?: string | null
   /** Distinct people who trust it now; null = that read failed (then no post text — only the link). */
   people: number | null
   /** The best-matching trust context's slug; null = none known. */
@@ -32,9 +35,9 @@ export function BuilderDoor({ id, name, people, initialSlug }: {
 }) {
   const [slug, setSlug] = useState(initialSlug ?? '')
   const [copied, setCopied] = useState<'link' | 'message' | 'markdown' | 'html' | null>(null)
-  const snippets = badgeSnippets(SITE_URL, id)
+  const snippets = badgeSnippets(SITE_URL, id, address)
   const context = contextBySlug(slug)
-  const link = context ? `${SITE_URL}${trustLink(id, context)}` : null
+  const link = context ? `${SITE_URL}${address ? itemTrustLink(address, context) : trustLink(id, context)}` : null
 
   useEffect(() => {
     if (!copied) return
@@ -60,7 +63,7 @@ export function BuilderDoor({ id, name, people, initialSlug }: {
       data-context={context?.slug ?? ''}
       aria-labelledby="builder-door-heading"
     >
-      <h2 id="builder-door-heading" className="text-base sm:text-lg font-semibold text-white">{BUILDER_HEADING}</h2>
+      <h2 id="builder-door-heading" className="text-base sm:text-lg font-semibold text-white">{address ? ITEM_BUILDER_HEADING : BUILDER_HEADING}</h2>
 
       <label className="mt-4 block text-xs text-[#7A838D]" htmlFor="builder-context">{BUILDER_CONTEXT_LABEL}</label>
       <select
@@ -94,14 +97,14 @@ export function BuilderDoor({ id, name, people, initialSlug }: {
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => copy('message', builderShareText(name, context.label, link))}
+                onClick={() => copy('message', address ? `${itemShareLead(address, context.label)} ${link}` : builderShareText(name, context.label, link))}
                 className="btn-secondary h-10 px-4 text-sm"
                 data-testid="builder-copy-message"
               >
                 {copied === 'message' ? BUILDER_COPIED : BUILDER_COPY_MESSAGE}
               </button>
               <a
-                href={shareOnXUrl(name, 0, id, context)}
+                href={shareOnXUrl(name, 0, id, context, address)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-secondary h-10 px-4 text-sm"
@@ -115,13 +118,13 @@ export function BuilderDoor({ id, name, people, initialSlug }: {
       )}
 
       <p className="mt-4 text-sm text-white" data-testid="builder-send">{BUILDER_SEND}</p>
-      <p className="mt-1 text-xs text-[#7A838D]">{BUILDER_SEND_NOTE}</p>
+      <p className="mt-1 text-xs text-[#7A838D]">{address ? ITEM_BUILDER_SEND_NOTE : BUILDER_SEND_NOTE}</p>
 
       <div className="mt-5 pt-5 border-t border-white/[0.07]" data-testid="badge-snippets">
         <h3 className="text-sm font-semibold text-white">{BADGE_HEADING}</h3>
         {/* The badge itself, from this site (the snippets carry the production address). */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={badgePath(id)} alt={BADGE_ALT} height={20} className="mt-3 h-5 max-w-full" data-testid="badge-preview" />
+        <img src={badgePath(address ?? id)} alt={address ? ITEM_BADGE_ALT : BADGE_ALT} height={20} className="mt-3 h-5 max-w-full" data-testid="badge-preview" />
         {([['markdown', BADGE_MARKDOWN, snippets.markdown], ['html', BADGE_HTML, snippets.html]] as const).map(([key, label, text]) => (
           <div key={key} className="mt-3">
             <p className="text-xs text-[#7A838D]">{label}</p>
@@ -140,7 +143,7 @@ export function BuilderDoor({ id, name, people, initialSlug }: {
             </div>
           </div>
         ))}
-        <p className="mt-3 text-xs text-[#7A838D]">{BADGE_NOTE}</p>
+        <p className="mt-3 text-xs text-[#7A838D]">{BADGE_NOTE}{people === 0 ? ` ${BADGE_NOTE_INVITE}` : ''}</p>
       </div>
     </section>
   )

@@ -248,6 +248,7 @@ describe('resolveAttestPlan', () => {
       path: 'create_atoms_and_triple',
       tripleId: TRIPLE_ID,
       missingAtoms: [DOMAIN],
+      newItem: null, // Etap 10b: the subject exists
     })
   })
 })

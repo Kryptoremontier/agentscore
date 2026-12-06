@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { getAgentsPageData } from '@/lib/agents-page-data'
+import { getAgentsListData } from '@/lib/agents-page-data'
 import { encodeForCache } from '@/lib/json-codec'
 import { AgentsPageSkeleton } from '@/components/agents/AgentsPageSkeleton'
 import { AgentsPageClient } from './agents-client'
@@ -28,7 +28,7 @@ export default function AgentsPage() {
 
 async function AgentsWithList() {
   // A failure here is the page's own "couldn't load" state (the client reads the API itself).
-  const payload = await getAgentsPageData().catch(() => null)
+  const payload = await getAgentsListData().catch(() => null)
   return (
     <AgentsPageClient
       initial={payload ? { payload: encodeForCache(payload), renderedAt: Date.now() } : null}

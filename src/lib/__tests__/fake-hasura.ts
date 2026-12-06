@@ -23,6 +23,16 @@ export interface FakeTable {
   count?: number | ((query: string, variables: Vars) => number)
 }
 
+/**
+ * The list's items read (Etap 10b, lib/items-list.ts) answered as an indexer that holds no tool
+ * atom: nobody has trusted a tool, and no seed has its atom yet. A fixture adds these to answer
+ * the /agents list's `items` part; its attestation read goes to the fixture's own tables.
+ */
+export const ITEM_TABLES: FakeTable[] = [
+  { match: (q) => q.includes('ItemTrustTriple'), field: 'triples', rows: [] },
+  { match: (q) => q.includes('SeedItemAtoms'), field: 'atoms', rows: [] },
+]
+
 export interface FakeHasuraOptions {
   tables: FakeTable[]
   /** Answer anything the tables don't match (return the `data` object), or undefined. */

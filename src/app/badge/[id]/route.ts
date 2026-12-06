@@ -10,6 +10,9 @@ import { badgeSvg, BADGE_CACHE_OK, BADGE_CACHE_GREY } from '@/lib/badge'
  * A failed read — the list, or who trusts this agent — is a grey "AgentScore · unknown": never the
  * last numbers, never "0 people". Always 200 with an image: a README shows a broken picture for
  * anything else.
+ *
+ * Etap 10b — the id may be an item's address, percent-encoded (`github.com%2Fowner%2Frepo.svg`).
+ * With nobody behind it the badge is an invitation ("Used it? Say so on AgentScore"), not a zero.
  */
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +23,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
   return new Response(badgeSvg(state), {
     headers: {
       'Content-Type': 'image/svg+xml; charset=utf-8',
-      'Cache-Control': state.kind === 'ok' ? BADGE_CACHE_OK : BADGE_CACHE_GREY,
+      'Cache-Control': state.kind === 'ok' || state.kind === 'invite' ? BADGE_CACHE_OK : BADGE_CACHE_GREY,
       'X-Content-Type-Options': 'nosniff',
     },
   })

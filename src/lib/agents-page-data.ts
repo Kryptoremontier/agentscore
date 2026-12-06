@@ -32,6 +32,7 @@ import { gqlRequest, type GqlRequest } from './gql-pager'
 import { MODAL_PARTS, type AgentModalPayload, type AgentsPagePayload, type CohortIdentity, type ModalPart, type PagePart } from './agents-page-types'
 import { encodeCohortAttestations, encodeCohortCard } from './cohort-wire'
 import { fetchAgentTrustEvents, fetchFirstTrust } from './trust-events'
+import { readItems } from './items-list'
 
 /** Server reads bypass Next's fetch cache: the complete-reads cache decides what is kept. */
 const serverRequest: GqlRequest = (query, variables) => gqlRequest(query, variables, { cache: 'no-store' })
@@ -87,6 +88,29 @@ const loadCohortAttestations = completeReadCache(
   async (ids: string[]) => ({ value: await fetchAttestationsForSubjects(ids), complete: true }),
   { revalidate: SERVER_CACHE_TTL.cohortAttestations, hardCeilingSeconds: SERVER_CACHE_CEILING.cohortAttestations, snapshot: SNAPSHOT_VERSION.cohortAttestations, tags: () => [] },
 )
+
+/**
+ * The list's items: the seed list, the tool atoms people trust, who trusts each (Etap 10b). One
+ * entry: the seed list is a file, so the key has no arguments. Throws on any failed or cut-off part.
+ */
+export const loadItems = completeReadCache(
+  'items',
+  async () => ({ value: await readItems(), complete: true }),
+  { revalidate: SERVER_CACHE_TTL.items, hardCeilingSeconds: SERVER_CACHE_CEILING.items, snapshot: SNAPSHOT_VERSION.items, tags: () => [] },
+)
+
+/**
+ * The list's answer: the agents' parts and the items (Etap 10b). Only the /agents page and its route
+ * ask for the items: the resolver, the gate, the landing and /stats' tiers read getAgentsPageData,
+ * so none of them waits on the items or goes uncached when that one read fails.
+ */
+export async function getAgentsListData(): Promise<AgentsPagePayload> {
+  const [page, items] = await Promise.all([
+    getAgentsPageData(),
+    pagePart('items', SERVER_CACHE_TTL.items, () => loadItems()),
+  ])
+  return { ...page, items }
+}
 
 export async function getAgentsPageData(): Promise<AgentsPagePayload> {
   const [agentScoreRaw, cohort] = await Promise.all([

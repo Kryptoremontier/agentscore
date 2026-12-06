@@ -56,7 +56,7 @@ describe('1 — the hero\'s second door', () => {
 
   it('the found card opens on its builder block', () => {
     expect(BUILDER_ANCHOR).toBe('builder')
-    expect(code('app/check/page.tsx')).toMatch(/redirect\(checkPermalink\(lookup\.resolution\.id\) \+ \(builder \? `#\$\{BUILDER_ANCHOR\}` : ''\)\)/)
+    expect(code('app/check/page.tsx')).toMatch(/redirect\(checkPermalink\(lookup\.resolution\.id\) \+ \(ask \? `\?for=\$\{ask\.slug\}` : ''\) \+ \(builder \? `#\$\{BUILDER_ANCHOR\}` : ''\)\)/)
     const door = renderToStaticMarkup(createElement(BuilderDoor, { id: '0x' + 'ab'.repeat(32), name: 'Luda', people: 2, initialSlug: 'social' }))
     expect(door).toMatch(/<section id="builder" class="scroll-mt-24 /)
   })
@@ -79,9 +79,10 @@ describe('2 — /agents in two sections', () => {
   })
 
   it('the headings carry the counts', () => {
-    expect(agentsTrustedHeading(3)).toBe('People trust these (3)')
-    expect(agentsUntrustedHeading(269)).toBe('Not trusted yet (269)')
-    expect(AGENTS_TRUSTED_NONE).toBe('Nobody trusts an agent in this view yet. Open one below and be the first.')
+    // Etap 10b: three sections — whatever somebody has spoken about, the tools people use, the registry.
+    expect(agentsTrustedHeading(3)).toBe('People have spoken (3)')
+    expect(agentsUntrustedHeading(269)).toBe('Registry agents: nobody has spoken yet (269)')
+    expect(AGENTS_TRUSTED_NONE).toBe('Nobody has spoken in this view yet. Open one below and be the first.')
   })
 
   const client = code('app/agents/agents-client.tsx')
@@ -89,7 +90,7 @@ describe('2 — /agents in two sections', () => {
     expect(client).toMatch(/const sections = trustSections\(sorted\)/)
     expect(client).toMatch(/const \[untrustedShown, setUntrustedShown\] = useState<boolean \| null>\(null\)/)
     expect(client).toMatch(/const untrustedOpen = untrustedShown \?\? \(searchTerm\.trim\(\) !== '' \|\| qualityFilter !== 'all'\)/)
-    expect(client).toMatch(/data-testid="agents-trusted"[\s\S]*agentsTrustedHeading\(sections\.trusted\.length\)[\s\S]*renderRows\(sections\.trusted\)/)
+    expect(client).toMatch(/data-testid="agents-trusted"[\s\S]*agentsTrustedHeading\(sections\.trusted\.length \+ itemGroups\.spoken\.length\)[\s\S]*renderRows\(sections\.trusted\)/)
     expect(client).toMatch(/data-testid="agents-untrusted"[\s\S]*aria-expanded=\{untrustedOpen\}[\s\S]*agentsUntrustedHeading\(sections\.untrusted\.length\)/)
     expect(client).toMatch(/\{untrustedOpen && \(\s*<div id="agents-untrusted-rows">\s*\{renderRows\(sections\.untrusted\.slice\(0, shownCount\)\)\}/)
     // The trusted section before the untrusted one.
