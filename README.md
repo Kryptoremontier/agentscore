@@ -424,7 +424,7 @@ npm run demo:gate    # Trust gate demo: OPEN CLAW chooses who to pay (no payment
 * On-chain pricing (MultiVault contract reads, bonding curves)
 * Hybrid Trust Score (AGENTSCORE): 60% economic confidence + 40% quality metrics; no soft gate
 * Composite Trust Score (4 pillars): signal ratio (40%), staker diversity (25%), stability (25%), price retention (10%)
-* 7-layer anti-manipulation: log diversity, min stake threshold, variance checks, diversity-weighted ratio, whale detection, accuracy-weighted staking, and attestation gate
+* Defences (one current list in `docs/TRUST_SCORING.md`): people count, not money (dust floor, 7 days, on any curve); on backing: log diversity, min stake threshold, diversity-weighted ratio (whale dampening), time-weighted signals, accuracy-weighted staking, and the attestation gate
 * Contextual Trust Scoring: per-skill trust breakdown via triple vaults — each `[Agent] [hasAgentSkill] [Skill]` triple scored independently
 * Agent Domains: domain leaderboards with per-domain agent rankings — "who is best FOR this skill?"
 * Accuracy-Weighted Staking (Evaluator System): staker track record determines influence weight (0.5x–1.5x), evaluator tiers (Newcomer→Scout→Analyst→Oracle→Sage), /evaluators leaderboard

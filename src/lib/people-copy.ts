@@ -13,6 +13,16 @@
  * Tier labels: Unverified · Established · Verified — `unverified` / `trusted` / `verified` on the
  * API, unchanged ("Trusted" as a tier name fought the verb: "1 person trusts it · not Trusted").
  * API field names, query params, tool names and enum values never change with this copy.
+ *
+ * Vocabulary (Etap 10a; docs/NEW_CORE_PLAN.md §2, the owner's decision): where Intuition has a
+ * word, it is used; where it has none, plain English that fits it. `WORDS` below holds each one
+ * once. The positive side is "Trust" (Intuition's FOR vault), the negative side "Against"
+ * (AGAINST; on screen from Etap 11), taking it back is "Redeem", what an agent is trusted for is
+ * a "trust context", a person's own block is "Your early Trust", and the rule about arriving
+ * first is "Rewards of being early" (in the person's own dialog only). The words in
+ * `WORDS_NOT_ON_AGENT_SCREENS` appear in no string of this module and nowhere in the trust
+ * dialog or "Your early Trust"; "stake" and "signal" belong to developer docs and to the backing
+ * screens, which are not trust.
  */
 
 import { formatTTrust } from './format'
@@ -23,18 +33,39 @@ import { COUNTS_AFTER_DAYS } from './trust-age'
 /** "1 person" / "2 people". */
 export const people = (n: number) => count(n, 'person', 'people')
 
+// ─── Vocabulary (Etap 10a, plan §2) ───────────────────────────────────────────
+
+/** Intuition's words, each written once. A word that changes is one edit here. */
+export const WORDS = {
+  /** The positive side: Intuition's FOR vault; its consumer app says "Trust". */
+  trust: 'Trust',
+  /** The negative side: Intuition's AGAINST (counter) vault. On screen from Etap 11. */
+  against: 'Against',
+  /** Taking it back: Intuition's "redeem". */
+  redeem: 'Redeem',
+  /** What an agent is trusted for (an `area` / `domain` on the API). */
+  trustContext: 'trust context',
+  /** The person's own block. */
+  yourEarlyTrust: 'Your early Trust',
+  /** The rule about arriving first — in the person's own dialog, nowhere else. */
+  rewardsOfBeingEarly: 'Rewards of being early',
+} as const
+
+/** On no agent screen (plan §2). Tests read this module, the trust dialog and "Your early Trust" against the list. */
+export const WORDS_NOT_ON_AGENT_SCREENS = ['stake', 'sell', 'buy', 'bonding curve', 'market', 'investment', 'returns', 'profit', 'yield', 'APY'] as const
+
 // ─── Trusting: the action ────────────────────────────────────────────────────
 
 /** The page's one primary CTA (desktop section button, phone sticky bar). */
 export const VOUCH_CTA = 'Trust this agent'
 /** The card's inline CTA after its people line. */
-export const VOUCH_SHORT = 'Trust'
+export const VOUCH_SHORT = WORDS.trust
 /** Screen-reader name of a card's CTA, and the trust dialog's title. */
 export const vouchFor = (agentName: string) => `Trust ${agentName}`
 /** Why the wallet-connect modal opened, and the dialog's disconnected step. */
 export const connectToVouch = (agentName: string) => `Connect a wallet to trust ${agentName}.`
 export const VOUCH_WRONG_NETWORK = 'Your wallet is on another network. Trust lives on Intuition Testnet.'
-export const VOUCH_AREA_LABEL = 'Trust context'
+export const VOUCH_AREA_LABEL = 'Trust context' // WORDS.trustContext, as a label
 export const VOUCH_PICK_AREA = 'Choose a trust context'
 /** The dialog's confirm button once a trust context is chosen. */
 export const vouchIn = (areaLabel: string) => `Trust it for ${areaLabel}`
@@ -43,12 +74,25 @@ export const vouchIn = (areaLabel: string) => `Trust it for ${areaLabel}`
 export const FEE_UNREAD = 'Can’t read the fee right now. Try again in a minute.'
 export const FEE_RETRY = 'Try again'
 /** Before the first wallet window: the whole cost, the fee read live from the contract. */
-export const trustCostLine = (stake: string, fee: string, total: string) => `${stake} tTRUST behind it · fee ${fee} tTRUST · total ${total} tTRUST, plus gas`
+export const trustCostLine = (amount: string, fee: string, total: string) => `${behindIt(amount)} · fee ${fee} tTRUST · total ${total} tTRUST, plus gas`
+/** "0.04 tTRUST behind it" — the amount a person puts behind their Trust. */
+export const behindIt = (amount: string) => `${amount} tTRUST behind it`
+/** The dialog's amount field, and the rows of its cost breakdown. */
+export const TRUST_AMOUNT_LABEL = 'Amount (tTRUST)'
+export const COST_ROW = {
+  amount: 'Behind it',
+  creation: 'One-time creation cost',
+  fixedFee: 'Fixed fee',
+  percentageFee: 'Percentage fee',
+  total: 'Total charged',
+} as const
+export const TRUST_NO_FUNDS = 'Not enough tTRUST for the amount and the fees.'
+export const TRUST_AMOUNT_INVALID = 'The amount must be greater than zero.'
 export const trustBelowDefault = (defaultAmount: string) => `Below ${defaultAmount}, three people may not reach Verified.`
 /** The cost preview's note when this deposit creates the claim on-chain. */
 export const firstVouchNote = (areaLabel: string, txCount: number) =>
   `First to trust this agent for ${areaLabel} — includes a one-time on-chain setup (${count(txCount, 'transaction', 'transactions')}).`
-/** "You trusted it for 📚 Knowledge / Productivity · stake …". */
+/** "You trusted it for 📚 Knowledge / Productivity · 0.04 tTRUST behind it". */
 export const VOUCH_SUCCESS = 'You trusted it for'
 export const VOUCH_INDEXING = 'New trust may take a minute to show up here (indexing).'
 /** The read-back under the button: "You trust Luda for …" — VOUCHED_FOR, the name, VOUCHED_FOR_CONTEXT, the contexts. */
@@ -62,13 +106,13 @@ export const NEED_TTRUST = 'You need a little testnet tTRUST to trust an agent �
 // they put in, what the contract pays if they redeem now, their place among the people who trust
 // it, who pays a gain, and "Redeem". No market words in this block (a test reads it).
 
-export const YOUR_TRUST_HEADING = 'Your early Trust'
+export const YOUR_TRUST_HEADING = WORDS.yourEarlyTrust
 /** Who pays (thesis P7, the owner's sentence), and what redeeming does to the count. */
 export const EARLY_WHO_PAYS = 'A gain is paid from the deposits of people who came later; when early people redeem, later positions are worth less.'
 export const REDEEM_STOPS_COUNTING = 'If you redeem, you stop counting here.'
 export const YOUR_TRUST_NOTE = `${EARLY_WHO_PAYS} ${REDEEM_STOPS_COUNTING}`
 export const YOUR_TRUST_UNREAD = 'Can’t read your trust right now. Try again in a minute.'
-export const REDEEM = 'Redeem'
+export const REDEEM = WORDS.redeem
 export const REDEEM_HELPER = 'Take your trust back at any time.'
 export const REDEEM_KEEP = 'Keep it'
 /** "1st", "2nd", "3rd", "4th", "11th", "21st". */
@@ -105,7 +149,7 @@ export const REDEEM_INDEXING = 'The count may take a minute to catch up (indexin
 
 /** "You’d be the 4th person." */
 export const youdBeNth = (n: number) => `You’d be the ${ordinal(n)} person.`
-export const EARLY_RULE = 'Rewards of being early: if more people trust it after you, your Trust can grow. If people before you redeem, it shrinks.'
+export const EARLY_RULE = `${WORDS.rewardsOfBeingEarly}: if more people trust it after you, your Trust can grow. If people before you redeem, it shrinks.`
 export const EARLY_RIGHT_AWAY = 'If you redeem right away'
 export const EARLY_AFTER_OTHERS = 'If everyone before you redeems first'
 export const EARLY_READING = 'Reading what comes back…'
@@ -223,7 +267,7 @@ export const BACKING_IS_NOT_VOUCHING = `Put tTRUST behind this agent. ${BACKING_
 
 /** The pre-canonical skill claims list, below who trusts it. */
 export const LEGACY_CLAIMS_NOTE =
-  'Older hasAgentSkill / isTrustedFor claims with free-text objects — real stake, not trust for a trust context. To trust it, use “Trust this agent” above.'
+  'Older hasAgentSkill / isTrustedFor claims with free-text objects — real tTRUST behind them, not trust for a trust context. To trust it, use “Trust this agent” above.'
 /** The same list on the agent's tabs: counted, not shown as trust. */
 export const LEGACY_CLAIMS_COUNTED = 'predicate, free-text objects) — counted here, not shown as trust.'
 
@@ -269,7 +313,7 @@ export const DETAILS_CAIP = 'ERC-8004 id'
 export const BACKING_LABEL = 'Backing'
 export const BACKING_SCORE = 'Backing score'
 export const BACKING_SCORE_TIP =
-  `${BACKING_EXPLAINER} From the tTRUST staked on this agent: support vs oppose — how much money is behind it, not who trusts it.`
+  `${BACKING_EXPLAINER} From the tTRUST put behind this agent: support vs oppose — how much money is behind it, not who trusts it.`
 export const NOT_SCORED_TIP = 'Only agents registered through AgentScore get a backing score.'
 /** The list's filter by the backing score's buckets (same buckets as before, secondary). */
 export const BACKING_LEVEL = 'Backing level'
@@ -291,7 +335,7 @@ export const STAKERS_TAB = 'Stakers'
 export const STAKERS_HEADING = 'Stakers'
 export const NO_STAKERS_YET = 'No stakers yet'
 /** The agent modal's and the skill page's claim picker (support / oppose a claim about something). */
-export const CLAIM_PICK = 'Choose the claim to stake on, about'
+export const CLAIM_PICK = 'Choose the claim to back, about'
 /** The report form's cost notice, after its bold "On-chain report:". */
 export const REPORT_COST_NOTE = 'Submitting this report creates an on-chain claim (a triple) and costs ~0.03 tTRUST (atom creation + triple deposit).'
 /** The trust dialog's progress line while the deposit goes through. */

@@ -320,7 +320,7 @@ const handler = createMcpHandler(
           'tier (Newcomer/Scout/Analyst/Oracle/Sage), track record ' +
           '(which agents they backed and whether those picks were correct; currentTrust and correct ' +
           'are null when that agent\'s oppose read failed — unknown picks are left out of accuracy), ' +
-          'and attestation gate status (Layer 7 anti-manipulation): ' +
+          'and attestation gate status: ' +
           'attestationCount, meetsAttestationThreshold, attestationGateActive. ' +
           'evaluatorWeight is capped at 1.0x if attestation threshold is not met.',
         inputSchema: {

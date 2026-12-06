@@ -9,17 +9,25 @@
 
 ## Overview
 
-AgentScore uses a three-layer scoring system that combines economic
-confidence with multi-dimensional quality metrics. The main score
-displayed to users is the **AGENTSCORE** (Hybrid Trust Score).
+AgentScore's backing score has two parts: economic confidence (Trust Score)
+and multi-dimensional quality metrics (Composite Trust Score). The published
+score is the **AGENTSCORE** (Hybrid Trust Score):
 
 ```
-AGENTSCORE = (Trust Score × 0.60 + Composite Score × 0.40) × soft_gate
+AGENTSCORE = Trust Score × 0.60 + Composite Score × 0.40
 ```
+
+Nothing else multiplies it: there is no soft gate (removed in April 2026, see
+"What the code does not do"). The score is about **backing** — capital on an
+agent's own vault. An agent's **tier** and the trust gate do not use it: they
+count people (see "Agent Tiers").
+
+This document describes what the code does today. Parts are named, not
+numbered: there is no list of "layers".
 
 ---
 
-## Layer 1: Trust Score (Economic Confidence)
+## Trust Score (Economic Confidence)
 
 **Weight in AGENTSCORE: 60%**
 
@@ -62,7 +70,7 @@ trustScore = anchored + momentum
 
 ---
 
-## Layer 2: Composite Trust Score (Quality Metrics)
+## Composite Trust Score (Quality Metrics)
 
 **Weight in AGENTSCORE: 40%**
 
@@ -111,7 +119,9 @@ diversity = min(100, log2(qualified) / log2(100) × 100)
 | 100+ | 100 |
 
 **Anti-sybil protection:** Only stakers with ≥ 0.1 tTRUST count
-toward diversity. 20 wallets with dust amounts (0.001 tTRUST each)
+toward diversity. The threshold is applied by the caller, before this
+pillar is computed (`MIN_STAKE = 0.1` in `src/lib/api-data.ts`); it is a
+rule about backing only, never about who counts as a person. 20 wallets with dust amounts (0.001 tTRUST each)
 produce 0 diversity score. Gaming diversity costs real money.
 
 **Why logarithmic?** Linear scale (old model) maxed out at 20 stakers.
@@ -121,69 +131,36 @@ to reach 100%.
 
 ### Pillar 3: Stability (25% of Composite)
 
-Days maintaining trust ratio above 50%, with variance penalty.
+Days maintaining trust ratio above 50%.
 
 ```
-baseStability = min(100, stableDays / 30 × 100)
-variancePenalty = max(0, 1 - stdDev / 50)
-stability = baseStability × variancePenalty
+stability = min(100, stableDays / 30 × 100)
 ```
 
-- Agent stable at 70% for 30 days → 100 × ~1.0 = ~100
-- Agent bouncing 49–51% daily for 30 days → 100 × ~0.5 = ~50
-- Agent stable at 70% for 15 days → 50 × ~1.0 = ~50
+- Agent stable at 70% for 30 days → 100
+- Agent stable at 70% for 15 days → 50
 
-**Variance penalty** ensures that consistent performance is rewarded
-over volatile oscillation, even if both spend the same number of days
-above 50%.
+`isStable` turns true at 7 stable days (`STABLE_AFTER_DAYS` in
+`src/lib/composite-trust.ts`) — the same 7 days after which a person counts
+(`src/lib/trust-age.ts`).
+
+There is no variance penalty: the code holds the factor at 1.0.
 
 ### Pillar 4: Price Retention (10% of Composite)
 
-Current on-chain share price vs all-time high.
+Current share price vs the highest price seen.
 
 ```
-priceRetention = (currentSharePrice / allTimeHigh) × 100
+priceRetention = min(1, currentPrice / peakPrice) × 100
 ```
 
-- Read from MultiVault `currentSharePrice()` — on-chain, real-time
-- Measures market confidence — declining price = declining trust
+- The current price is MultiVault `currentSharePrice()` when it was read.
+- The peak is the on-chain peak when the page has read one; otherwise
+  `findPeakPrice` rebuilds it from the signal history with a linear model
+  (base price + slope × shares).
 - Lower weight (10%) because new agents always start at 100% retention
-  (ATH = current price), making it less informative early on
-
----
-
-## Soft Gate (Anti-Gaming Protection)
-
-The soft gate ensures agents with low support can never achieve
-high scores, regardless of diversity, stability, or price retention.
-
-### Formula
-
-```
-if supportRatio < 50%:
-  finalScore = hybridScore × (supportRatio / 50)
-else:
-  finalScore = hybridScore
-```
-
-### How it scales
-
-| Support Ratio | Scale Factor | Example (raw=60) |
-|---------------|-------------|-------------------|
-| 10% | × 0.20 | 12.0 |
-| 20% | × 0.40 | 24.0 |
-| 30% | × 0.60 | 36.0 |
-| 40% | × 0.80 | 48.0 |
-| 50%+ | × 1.00 | 60.0 (full) |
-
-**No hard cutoff.** Smooth, continuous scaling. An agent at 29% support
-scores proportionally lower than one at 31% — no sudden jumps.
-
-**Why this matters:** Without the soft gate, an agent with 10% support
-but high diversity (many stakers opposing it) and high stability
-(consistently low support) could achieve a Composite score of 60+.
-The soft gate caps this to ~12, reflecting reality: most people
-don't trust this agent.
+  (peak = current price). On the linear curve (curve 1) the price barely
+  moves, so this pillar sits near 100.
 
 ---
 
@@ -206,17 +183,33 @@ an agent's current momentum vs its historical average.
 
 ## Agent Tiers
 
-An agent's tier is derived **only from attestations** (thesis §6 "Agent tiers",
-`src/lib/agent-tier.ts` `calculateAgentTier`): distinct live attesters (wallets with
-shares > 0 on attestation triples) and tTRUST attested on those triples. Backing on the
-agent's atom vault never changes its tier. A single wallet can never lift an agent above
-Unverified. No age, support ratio or vault staker count enters it.
+An agent's tier is derived **only from people** (thesis §6 "Agent tiers" and "Who counts",
+`src/lib/agent-tier.ts` `calculateAgentTier`). Backing on the agent's atom vault never
+changes its tier, and neither does the AGENTSCORE. A single wallet can never lift an agent
+above Unverified.
 
-| Tier | Distinct live attesters | tTRUST attested |
-|------|-------------------------|-----------------|
-| ⭐ Verified | ≥ 3 | ≥ 0.1 |
-| ✓ Trusted | ≥ 2 | ≥ 0.05 |
-| ○ Unverified | otherwise | — |
+A **person** is a wallet with live shares on an attestation triple
+(`<agent> — is skilled in — <trust context>`), on any curve: positions made before Etap 10a
+are on curve 1, new Trust is on curve 2 (`TRUST_CURVE_ID`). Their **amount** is the tTRUST
+they put in minus what they took out, summed across curves — never shares, never the
+position's current value.
+
+A person **counts** for a trust context once:
+
+- they are past the dust floor: a deposit of at least 0.01 tTRUST there (0.0098 put in after
+  the vault's fees; `DUST_FLOOR_WEI`). Past it, the amount decides nothing;
+- their current position is 7 days old (`src/lib/trust-age.ts`): the clock starts at the
+  first deposit after their last full exit, replayed from the indexer's deposits and
+  redemptions. A start that cannot be read is no start: the person is shown and not counted.
+
+| Tier (API value) | On screen | People who count | tTRUST they put in |
+|------|-----------|------------------|--------------------|
+| `verified` | ⭐ Verified | ≥ 3 | ≥ 0.1 |
+| `trusted` | ✓ Established | ≥ 2 | ≥ 0.05 |
+| `unverified` | ○ Unverified | otherwise | — |
+
+People who are here and do not count yet are shown with "counts from <date>"; the tier
+says from when it changes (`tier.pending` on the API).
 
 ## Vault Tiers (skills, claims, IntuForge projects)
 
@@ -235,34 +228,64 @@ Thresholds calibrated for testnet. Mainnet thresholds will be higher.
 
 ---
 
-## Anti-Manipulation: Four Layers of Protection
+## Defences: one current list
 
-| Layer | What it prevents |
-|-------|-----------------|
-| **Soft gate** | High scores for unpopular agents |
-| **Logarithmic diversity** | Whales inflating trust alone |
-| **Minimum stake threshold** | Sybil attacks with dust wallets |
-| **Variance penalty** | Artificially maintaining 50%+ through oscillation |
+What the code does today, by name. Each row was checked in the file it names.
 
-Combined, these make gaming AgentScore economically expensive
-and technically difficult. Real trust — backed by meaningful stake
-from diverse participants over sustained time — is the only way
-to achieve a high score.
+### People (the tier, the trust gate, the North Star)
+
+| Defence | Where | What it does |
+|---------|-------|--------------|
+| **Distinct live people** | `agent-tier.ts`, `agent-profile.ts` | The tier counts wallets, not money. One wallet lifts nothing. |
+| **Dust floor** | `agent-tier.ts` (`DUST_FLOOR_WEI`) | A person counts for a trust context from a 0.01 tTRUST deposit. Below it they are shown, not counted. |
+| **7 days** | `trust-age.ts` (`COUNTS_AFTER_DAYS`) | A person counts once their current position is 7 days old. Leaving and coming back starts the clock again. |
+| **Two reads must agree** | `attestation-reader.ts` | A wallet's position is replayed from deposits and redemptions; if the replay and the indexer's position row disagree, the wallet is not counted. |
+| **A failed read is not data** | `trust-gate.ts`, the readers | The gate answers `unknown` (do not pay) when a read fails; a tier is never computed from a partial read. |
+| **Junk filter and folding** | `agent-junk-filter.ts`, `atom-fold.ts` | Test objects are cut from the lists; duplicates fold into one. |
+
+### Backing (the AGENTSCORE)
+
+| Defence | Where | What it does |
+|---------|-------|--------------|
+| **Whale dampening** | `diversity-weight.ts` | A wallet holding > 50% of a side weighs 0.5×; > 25% weighs 0.75×, in the support / oppose ratio. |
+| **Minimum stake for diversity** | `api-data.ts` (`MIN_STAKE = 0.1`) | Only wallets with ≥ 0.1 tTRUST count toward the Staker Diversity pillar. |
+| **Logarithmic diversity** | `composite-trust.ts` | Staker Diversity grows with log2 of the qualified stakers: 10 → 50, 100 → 100. |
+| **Time-weighted signals** | `reputation-decay.ts` | A signal loses half its weight every 90 days; the first 7 days weigh 1.5×. |
+| **Evaluator weight** | `evaluator-score.ts` | A staker's effective stake is multiplied by 0.5×–1.5× by track record. A pick is "profitable" by the contract's `previewRedeem`, not by shares × price (`pnl-engine.ts`). |
+| **Attestation gate** | `attestation-gate.ts` | An evaluator weight above 1.0× requires inbound attestations from N distinct wallets, never the wallet's own (testnet: N = 1). Without them the weight is capped at 1.0×. |
+
+### What the code does not do
+
+| Named in older documents | In the code |
+|--------------------------|-------------|
+| **Soft gate** (`score × supportRatio / 50` under 50% support) | Removed in April 2026. The Trust Score already falls below 50 when oppose outweighs support; a separate gate penalised the same signal again. `calculateHybridScore` ignores its `supportRatio` argument, and `softGateActive` on the API is informational. |
+| **Variance penalty** on Stability | Never enabled: the factor is the constant 1.0. |
+| **"Four layers" / "Layer 7"** | There is no numbered list of layers. The evaluator rule once called "Layer 7" is the attestation gate. |
+
+Two helpers are labels in the interface only and enforce nothing: the daily
+sell limit on the Claims page (`getMaxDailySell`) and the loyalty labels
+(`getLoyaltyMultiplier`). The contract lets a person redeem at any time.
 
 ---
 
 ## On-Chain Data Sources
 
-All pricing data comes from Intuition MultiVault contract:
+Prices and position values come from the Intuition MultiVault contract. Every read takes
+the vault's curve: a term has one vault per curve.
 
 | Function | Used for |
 |----------|---------|
-| `currentSharePrice(termId, curveId)` | Price Retention pillar, UI display |
-| `previewDeposit(termId, curveId, assets)` | Buy preview, slippage protection |
-| `previewRedeem(termId, curveId, shares)` | Sell preview, P&L valuation |
-| `convertToAssets(termId, curveId, shares)` | Position current value |
+| `currentSharePrice(termId, curveId)` | Price Retention pillar, the price of the next share in the backing UI |
+| `previewDeposit(termId, curveId, assets)` | Deposit preview, slippage protection |
+| `previewRedeem(termId, curveId, shares)` | What a position pays now: "Your early Trust", the redeem step, the trust dialog's two amounts, P&L (`pnl-engine.ts`) |
+| `convertToAssets(termId, curveId, shares)` | The gross amount behind the same shares (the dialog's fee share) |
 
-15-second cache. Automatic fallback to local approximation if RPC fails.
+A position's value is never shares × share price: the share price is the price of the next
+share, and on curve 2 every share already held was priced lower.
+
+`on-chain-pricing.ts` caches a read for 15 seconds. On the people surfaces (the trust
+dialog, "Your early Trust", P&L) a read that fails shows no number. The backing screens for
+skills and claims still fall back to a local linear model when the RPC does not answer.
 
 ---
 
@@ -289,4 +312,4 @@ delegations and higher economic stakes.
 
 ---
 
-*AgentScore Trust Scoring System v2.0 — March 2026*
+*AgentScore Trust Scoring System v2.1 — December 2026 (Etap 10a)*

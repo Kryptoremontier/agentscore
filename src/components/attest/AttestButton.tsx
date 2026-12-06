@@ -56,7 +56,7 @@ import { useConnectModal } from '@/components/wallet/ConnectModal'
 import {
   VOUCH_CTA, vouchFor, connectToVouch, VOUCH_WRONG_NETWORK, VOUCH_AREA_LABEL, VOUCH_PICK_AREA, vouchIn,
   firstVouchNote, VOUCH_SUCCESS, VOUCH_INDEXING, VOUCHED_FOR, VOUCHED_FOR_CONTEXT, NEED_TTRUST, trustBelowDefault,
-  youCountFrom,
+  youCountFrom, behindIt, TRUST_AMOUNT_LABEL, COST_ROW,
 } from '@/lib/people-copy'
 
 interface AttestButtonProps {
@@ -123,7 +123,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
   const [earlyRetry, setEarlyRetry] = useState(0)
   // Who trusts it now, for "You’d be the 4th person". null = not read (the line is then left out).
   const [entries, setEntries] = useState<AttestedEntry[] | null>(null)
-  const [result, setResult] = useState<(AttestResult & { domain: CanonicalDomainDef; stake: string; countsFrom: number | null }) | null>(null)
+  const [result, setResult] = useState<(AttestResult & { domain: CanonicalDomainDef; amount: string; countsFrom: number | null }) | null>(null)
 
   const step: AttestStep = attestStep({ connected: isConnected, chainId, balance: balanceReadOf(balanceQuery) })
   const wrongNetwork = step === 'wrong-network'
@@ -250,7 +250,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
           .then(b => Number(b.timestamp) * 1000 + COUNTS_AFTER_MS)
           .catch(() => null)
       }
-      setResult({ ...res, domain, stake: amount, countsFrom })
+      setResult({ ...res, domain, amount, countsFrom })
       setStatus('success')
       requestRefresh(agentId) // the receipt is confirmed: refill what this trust changed (Etap 9d)
     } catch (err) {
@@ -294,7 +294,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
             <p style={{ color: '#2ECC71' }}>
               {VOUCHED_FOR} <span className="font-semibold">{agentName}</span> {VOUCHED_FOR_CONTEXT}{' '}
               <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span>
-              {' '}· stake {result.stake} tTRUST
+              {' '}· {behindIt(result.amount)}
             </p>
             <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.4)' }}>
               On-chain confirmed · may take a minute to appear in stats (indexing)
@@ -356,7 +356,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                         <Check className="w-6 h-6" style={{ color: '#2ECC71' }} />
                       </div>
                       <p className="text-sm text-white">
-                        {VOUCH_SUCCESS} <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span> · stake {result.stake} tTRUST
+                        {VOUCH_SUCCESS} <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span> · {behindIt(result.amount)}
                       </p>
                       {result.countsFrom !== null && (
                         <p className="text-xs text-white" data-testid="you-count-from">{youCountFrom(result.countsFrom)}</p>
@@ -419,7 +419,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                         <div>
                           <div className="flex justify-between items-center mb-1.5">
                             <label className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
-                              Stake (tTRUST)
+                              {TRUST_AMOUNT_LABEL}
                             </label>
                             <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.3)' }}>
                               Balance: {balanceStr} tTRUST
@@ -450,14 +450,14 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                           {isFirstInDomain && (
                             <p className="text-[10px] pb-1" style={{ color: '#F59E0B' }}>{firstVouchNote(domain.label, preview.txCount)}</p>
                           )}
-                          <Row label="Your stake" value={`${fmt(preview.stakeWei)} tTRUST`} />
+                          <Row label={COST_ROW.amount} value={`${fmt(preview.stakeWei)} tTRUST`} />
                           {preview.creationCostWei > 0n && (
-                            <Row label="One-time creation cost" value={`${fmt(preview.creationCostWei)} tTRUST`} />
+                            <Row label={COST_ROW.creation} value={`${fmt(preview.creationCostWei)} tTRUST`} />
                           )}
-                          <Row label="Fixed fee" value={`${fmt(preview.fixedFeeWei)} tTRUST`} />
-                          <Row label="Protocol fee (2.5%)" value={`${fmt(preview.percentageFeeWei)} tTRUST`} />
+                          <Row label={COST_ROW.fixedFee} value={`${fmt(preview.fixedFeeWei)} tTRUST`} />
+                          <Row label={COST_ROW.percentageFee} value={`${fmt(preview.percentageFeeWei)} tTRUST`} />
                           <div className="flex justify-between text-[11px] pt-1.5 border-t" style={{ borderColor: 'rgba(255,255,255,0.07)' }}>
-                            <span style={{ color: 'rgba(255,255,255,0.55)' }}>Total charged</span>
+                            <span style={{ color: 'rgba(255,255,255,0.55)' }}>{COST_ROW.total}</span>
                             <span className="font-mono font-semibold" style={{ color: '#8B5CF6' }}>
                               {fmt(preview.totalWei)} tTRUST
                             </span>

@@ -52,7 +52,7 @@ import {
 } from './intuition'
 import { IS_SKILLED_IN, type CanonicalDomainDef } from './canonical-domains'
 import { TRUST_CURVE_ID } from './curves'
-import { trustingFor, TRUST_TESTNET_ONLY, FEE_UNREAD } from './people-copy'
+import { trustingFor, TRUST_TESTNET_ONLY, FEE_UNREAD, TRUST_NO_FUNDS, TRUST_AMOUNT_INVALID } from './people-copy'
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
 
@@ -108,7 +108,7 @@ export function mapWriteError(err: unknown): AttestError {
     return new AttestError('USER_REJECTED', 'Transaction rejected in wallet.')
   }
   if (lower.includes('insufficient funds') || lower.includes('exceeds the balance')) {
-    return new AttestError('INSUFFICIENT_FUNDS', 'Insufficient tTRUST balance for stake + fees.')
+    return new AttestError('INSUFFICIENT_FUNDS', TRUST_NO_FUNDS)
   }
   return new AttestError('TX_FAILED', msg || 'Transaction failed')
 }
@@ -325,7 +325,7 @@ export async function attestAgentSkill(
   assertTestnet(config.walletClient.chain?.id, 'Wallet')
   assertTestnet(config.publicClient.chain?.id, 'RPC client')
   if (stakeWei <= 0n) {
-    throw new AttestError('INVALID_STAKE', 'Stake amount must be greater than zero.')
+    throw new AttestError('INVALID_STAKE', TRUST_AMOUNT_INVALID)
   }
 
   onProgress?.('Checking on-chain state…')
@@ -336,7 +336,7 @@ export async function attestAgentSkill(
     await getFeeConfig(config.publicClient)
     if (plan.path === 'deposit') {
       // Triple exists — stake into its vault (FeeProxy, slippage-guarded).
-      onProgress?.(`Staking on ${domain.label}…`)
+      onProgress?.(trustingFor(domain.label))
       const { transactionHash } = await depositToVault(config, plan.tripleId, stakeWei, undefined, TRUST_CURVE_ID)
       await assertTxSucceeded(config.publicClient, transactionHash, 'deposit')
       return { tripleId: plan.tripleId, transactionHash, path: plan.path }

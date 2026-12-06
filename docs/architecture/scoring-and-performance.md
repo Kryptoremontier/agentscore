@@ -56,9 +56,9 @@ Key: `${termId}:${lastSignalAt}` — automatic invalidation when new stake arriv
 
 Deprecated alias: `agentScore` field kept for one release = `objectScore ?? trustScore`.
 
-### Soft gate
+### Soft gate (removed)
 
-Layer 1 anti-manipulation: if `supportRatio < 50%`, `score × (supportRatio / 50)`. Encoded in `trustScore` itself — `softGateActive` is informational only.
+There is no soft gate. It scaled the score by `supportRatio / 50` under 50% support and was removed in April 2026: `trustScore` already falls below 50 when oppose outweighs support. `softGateActive` on the API is informational only. The current list of defences is in `docs/TRUST_SCORING.md`.
 
 ---
 

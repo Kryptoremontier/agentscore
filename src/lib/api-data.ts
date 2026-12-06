@@ -1292,7 +1292,7 @@ export async function getEvaluatorProfile(address: string) {
     bestPick: profile.bestPick,
     worstPick: profile.worstPick,
     trackRecord,
-    // Attestation Gate (Layer 7)
+    // Attestation gate
     attestationCount: profile.attestationCount,
     attestationThreshold: cfg.minAttestations,
     meetsAttestationThreshold: profile.meetsAttestationThreshold,

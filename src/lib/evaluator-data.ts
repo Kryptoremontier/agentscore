@@ -335,7 +335,7 @@ async function readEvaluatorLeaderboard(): Promise<CompleteRead<EvaluatorProfile
     if (rows.every((r) => r !== null)) stakerPos.pnl = sumPositionPNL(rows as PositionPNL[])
   }
 
-  // Batch-fetch attestation counts for all evaluator wallets (Layer 7)
+  // Batch-fetch attestation counts for all evaluator wallets (the attestation gate)
   const allAddresses = Array.from(accountPositions.keys())
   const attestationMap = await batchGetAttestationCounts(allAddresses, getAttestationConfig())
 
