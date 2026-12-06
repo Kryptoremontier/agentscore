@@ -11,7 +11,7 @@ import { loadErc8004Cohort } from './api-data'
 import { bestContextFor, checkCardOf, parseCheckQuery, resolveCheckQuery, type CheckCard, type CheckResolution } from './check-agent'
 import type { TrustContext } from './trust-contexts'
 import { parseItemAddress } from './item-address'
-import { itemCardById, lookupItem, type ItemAnswer } from './item-data'
+import { itemCardById, lookupItemForServer, type ItemAnswer } from './item-data'
 
 async function snapshot(): Promise<{ payload: AgentsPagePayload; view: AgentsPageView } | null> {
   const payload = await getAgentsPageData().catch(() => null)
@@ -68,7 +68,7 @@ export async function checkLookup(raw: string | null | undefined): Promise<Check
         return { resolution, card: snap && resolution.status === 'found' ? checkCardOf(resolution.id, snap.payload, snap.view) : null, address: null }
       }
     }
-    const answer = await lookupItem(text)
+    const answer = await lookupItemForServer(text)
     if (answer?.status === 'atom') return { resolution: { status: 'found', id: answer.card.id }, card: answer.card, address: null }
     if (answer?.status === 'unread') return { resolution: { status: 'unread' }, card: null, address: null }
     if (answer) return { resolution: { status: 'not-found', query: { kind: 'name', name: text } }, card: null, address: answer }

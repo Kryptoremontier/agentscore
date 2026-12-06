@@ -37,6 +37,13 @@ import { DEFAULT_CURVE_ID } from './curves'
  */
 export const DEPOSIT_GAS = 700_000n
 export const CREATE_TRIPLE_GAS = 1_300_000n
+/** Gas for one `createAtoms` of a registry or agent atom (the budget every such call has used). */
+export const CREATE_ATOM_GAS = 300_000n
+/**
+ * Gas for creating an item's atom (Etap 10b): a Thing named by its `ipfs://` URI, no deposit.
+ * 410,952 used in simulation on testnet 13579, block 9,593,273 (scripts/simulate-first-statement.ts).
+ */
+export const ITEM_ATOM_GAS = 700_000n
 
 // ============================================================================
 // Fee Proxy
@@ -317,7 +324,8 @@ function assertTransactionSucceeded(
 async function createAtomViaProxy(
   config: WriteConfig,
   atomText: string,
-  depositAmount: bigint
+  depositAmount: bigint,
+  gas: bigint = CREATE_ATOM_GAS,
 ): Promise<{ termId: `0x${string}`; transactionHash: `0x${string}`; state: { termId: `0x${string}` } }> {
   await ensureFeeProxyApproved(config)
 
@@ -359,11 +367,20 @@ async function createAtomViaProxy(
     value: totalValue,
     account: config.walletClient.account!,
     chain: config.walletClient.chain ?? intuitionTestnet,
-    gas: 300_000n,
+    gas,
   })
 
   await config.publicClient.waitForTransactionReceipt({ hash })
   return { termId, transactionHash: hash, state: { termId } }
+}
+
+/**
+ * Create the atom of an item named by its address (Etap 10b) via FeeProxy: the atom's data are the
+ * `ipfs://` URI the recipe derives from the address (lib/item-address.ts), and nothing is deposited
+ * on the item's own vault — the person's amount goes on the trust triple, in the next transaction.
+ */
+export async function createItemAtom(config: WriteConfig, atomUri: string) {
+  return await createAtomViaProxy(config, atomUri, 0n, ITEM_ATOM_GAS)
 }
 
 // ============================================================================

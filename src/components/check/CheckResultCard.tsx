@@ -12,12 +12,13 @@
  * With no atom yet the card says "Nobody has said anything about this yet" — not a yes, not a no.
  */
 
+import { useRouter } from 'next/navigation'
 import { decodeFromCache } from '@/lib/json-codec'
 import { updatedAgoLabel } from '@/lib/agents-page-types'
 import type { CheckCard } from '@/lib/check-agent'
 import {
   originLabel, WHO_VOUCHES_UNREAD, DETAILS_HEADING, builderAsk,
-  ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP,
+  ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA, ITEM_TRUST_MEANS,
 } from '@/lib/people-copy'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { SealRow } from '@/components/agents/SealRow'
@@ -34,6 +35,7 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
   /** Etap 10b — false: an address of a kind we never look up (a website, an MCP server URL), with no atom yet. */
   lookedUp?: boolean
 }) {
+  const router = useRouter()
   const ask = contextBySlug(askSlug)
   const card = decodeFromCache<CheckCard>(encoded)
   const item = card.origin === 'item' ? card.item ?? null : null
@@ -114,7 +116,23 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
       <div className="mt-5">
         {item && <p className="mb-2 text-sm font-medium text-white" data-testid="item-used-it">{ITEM_USED_IT}</p>}
         {ask && <p className="mb-2 text-sm text-[#B5BDC6]" data-testid="trust-ask" data-context={ask.slug}>{builderAsk(ask.label)}</p>}
-        {(!item || item.atom) && <AttestButton agentId={card.id} agentName={card.name} variant="hero" preselect={ask} />}
+        {item ? (
+          <>
+            {/* The first statement about an item creates it (lib/attest-service.ts); after it, the page reads the card again. */}
+            <AttestButton
+              agentId={card.id}
+              agentName={card.name}
+              variant="hero"
+              preselect={ask}
+              item={{ address: item.address, atomUri: item.atomUri }}
+              label={ITEM_TRUST_CTA}
+              onDone={() => router.refresh()}
+            />
+            <p className="mt-2 text-xs text-[#7A838D]" data-testid="item-trust-means">{ITEM_TRUST_MEANS}</p>
+          </>
+        ) : (
+          <AttestButton agentId={card.id} agentName={card.name} variant="hero" preselect={ask} />
+        )}
       </div>
 
       {item && <p className="mt-4 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEM_NOT_AFFILIATED}</p>}

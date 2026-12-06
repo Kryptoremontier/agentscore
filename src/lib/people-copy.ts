@@ -486,6 +486,20 @@ export const ITEM_UNUSABLE: Record<ItemUnusableReason, string> = {
   'has-credentials': 'That link carries a username or a password. Paste it without them.',
 }
 export const ITEM_SEARCH_BY_NAME = 'Or search by name.'
+// ── The first statement about an item (Etap 10b, lib/attest-service.ts) ──
+/** The required checkbox in the trust dialog: a declaration, not a proof — and we don't pretend otherwise. */
+export const USED_IT_MYSELF = 'I’ve used this myself.'
+/** The button on an item's card, and what it means, under it. */
+export const ITEM_TRUST_CTA = 'Trust'
+export const ITEM_TRUST_MEANS = 'Trust: it worked for me'
+/** The cost block's first line when the item has no atom yet: the extra signature and its cost, before any wallet window. */
+export const newItemNote = (extra: string) =>
+  `You’d be the first. This also puts it on the list: one extra signature, ${extra} tTRUST.`
+export const ITEM_PUBLISHING = 'Publishing this item’s record…'
+export const ITEM_CREATING = 'Putting it on the list (signature 1 of 2)…'
+export const ITEM_PIN_UNAVAILABLE = 'We couldn’t publish this item’s record right now, so nothing was signed. Try again in a minute.'
+export const ITEM_PIN_MISMATCH = 'The record that got published is not the one this item’s id comes from. Nothing was signed.'
+export const ITEM_PIN_REFUSED = 'We can’t put this address on the list. Nothing was signed.'
 // The builder's door on an item: anyone can copy the link, and it names nobody as the maker.
 export const ITEM_BUILDER_HEADING = 'Built it? Get its trust link'
 export const ITEM_BUILDER_SEND_NOTE = 'Anyone can copy this link. It does not say who built it.'

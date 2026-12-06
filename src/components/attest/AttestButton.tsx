@@ -23,6 +23,11 @@
  * window the dialog also shows what the contract pays back "If you redeem right away" and "If
  * everyone before you redeems first" (lib/early-trust.ts, a simulation: nothing is sent). Either
  * read failing leaves no number on screen and the button disabled.
+ *
+ * Etap 10b — "I've used this myself." is a required checkbox: a declaration, not a proof; without
+ * it the button stays disabled. And the subject may be an item named by its address (`item`): when
+ * nobody has said anything about it, its atom does not exist and this person's statement creates
+ * it — the cost block says so (one extra signature, and its cost) before any wallet window.
  */
 
 import { useState, useEffect, useMemo } from 'react'
@@ -46,6 +51,7 @@ import {
   type AttestPlan,
   type AttestCostPreview,
   type AttestResult,
+  type ItemSubject,
 } from '@/lib/attest-service'
 import { attestStep, balanceReadOf, type AttestStep } from '@/lib/attest-gate'
 import { AttestCostLine, FeeUnread } from './AttestCost'
@@ -56,7 +62,7 @@ import { useConnectModal } from '@/components/wallet/ConnectModal'
 import {
   VOUCH_CTA, vouchFor, connectToVouch, VOUCH_WRONG_NETWORK, VOUCH_AREA_LABEL, VOUCH_PICK_AREA, vouchIn,
   firstVouchNote, VOUCH_SUCCESS, VOUCH_INDEXING, VOUCHED_FOR, VOUCHED_FOR_CONTEXT, NEED_TTRUST, trustBelowDefault,
-  youCountFrom, behindIt, TRUST_AMOUNT_LABEL, COST_ROW,
+  youCountFrom, behindIt, TRUST_AMOUNT_LABEL, COST_ROW, USED_IT_MYSELF, newItemNote,
 } from '@/lib/people-copy'
 
 interface AttestButtonProps {
@@ -77,6 +83,16 @@ interface AttestButtonProps {
    * already picked. Only a starting point: the picker stays, the person can choose another.
    */
   preselect?: CanonicalDomainDef | null
+  /**
+   * Etap 10b — the subject is an item named by its address (a tool, a repo, a package): `agentId`
+   * is the atom id its address derives, and when that atom does not exist yet this person's
+   * statement creates it first (lib/attest-service.ts). Absent = an agent, as before.
+   */
+  item?: ItemSubject | null
+  /** The trigger's label; the default is "Trust this agent". */
+  label?: string
+  /** Called when the dialog is closed after a statement went through (the page reads the card again). */
+  onDone?: () => void
 }
 
 // Etap 6b: the one primary style (globals.css .btn-primary — paper fill, ink text, 2px corners,
@@ -92,7 +108,7 @@ type Status = 'pick' | 'preview' | 'pending' | 'success' | 'error'
 
 const fmt = (wei: bigint) => parseFloat(formatEther(wei)).toFixed(4)
 
-export function AttestButton({ agentId, agentName, className, variant = 'card', preselect = null }: AttestButtonProps) {
+export function AttestButton({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, onDone }: AttestButtonProps) {
   const { isConnected, address, chainId } = useAccount()
   const { data: walletClient } = useWalletClient()
   const publicClient = usePublicClient()
@@ -124,6 +140,15 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
   // Who trusts it now, for "You’d be the 4th person". null = not read (the line is then left out).
   const [entries, setEntries] = useState<AttestedEntry[] | null>(null)
   const [result, setResult] = useState<(AttestResult & { domain: CanonicalDomainDef; amount: string; countsFrom: number | null }) | null>(null)
+  // "I've used this myself." — required, and never ticked for the person.
+  const [usedIt, setUsedIt] = useState(false)
+  // The item's two strings, not the object: a parent that builds it inline must not restart the reads.
+  const itemAddress = item?.address ?? null
+  const itemAtomUri = item?.atomUri ?? null
+  const subject = useMemo<ItemSubject | null>(
+    () => (itemAddress && itemAtomUri ? { address: itemAddress, atomUri: itemAtomUri } : null),
+    [itemAddress, itemAtomUri],
+  )
 
   const step: AttestStep = attestStep({ connected: isConnected, chainId, balance: balanceReadOf(balanceQuery) })
   const wrongNetwork = step === 'wrong-network'
@@ -144,14 +169,14 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
     if (!open || !domain || !publicClient || wrongNetwork) return
     setPlan(null)
     setPreview(null)
-    resolveAttestPlan(publicClient, agentId as `0x${string}`, domain)
+    resolveAttestPlan(publicClient, agentId as `0x${string}`, domain, subject)
       .then(p => { if (!cancelled) { setPlan(p); setErrorMsg('') } })
       .catch(err => {
         if (cancelled) return
         setErrorMsg(err instanceof AttestError ? err.message : 'Failed to load on-chain state.')
       })
     return () => { cancelled = true }
-  }, [open, domain, publicClient, wrongNetwork, agentId])
+  }, [open, domain, publicClient, wrongNetwork, agentId, subject])
 
   // Honest cost preview — recomputed when the plan or stake changes
   useEffect(() => {
@@ -209,6 +234,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
     setErrorMsg('')
     setErrorCode(null)
     setProgressStep('')
+    setUsedIt(false)
   }
 
   /** Open the dialog; from a trust link, on the context the link names. */
@@ -222,12 +248,14 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
 
   function close() {
     if (status === 'pending') return
+    const done = status === 'success'
     setOpen(false)
     reset()
+    if (done) onDone?.()
   }
 
   async function execute() {
-    if (!walletClient || !publicClient || !domain || !stakeWei) return
+    if (!walletClient || !publicClient || !domain || !stakeWei || !usedIt) return
     setStatus('pending')
     setErrorMsg('')
     try {
@@ -238,6 +266,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
         domain,
         stakeWei,
         step => setProgressStep(step),
+        { item: subject },
       )
       // From when this person counts: only for a wallet that was not here before (read, not
       // assumed), with an amount past the dust floor, and with the block's own time.
@@ -280,7 +309,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
         className={TRIGGER_STYLES[variant].className}
       >
         <Award className="w-4 h-4" />
-        {VOUCH_CTA}
+        {label ?? VOUCH_CTA}
       </button>
 
       {/* Task 4 — minimal read-back: persistent confirmation after success */}
@@ -447,7 +476,12 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                       {domain && preview && (
                         <div className="rounded-lg px-3 py-2.5 space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="trust-cost">
                           <AttestCostLine preview={preview} />
-                          {isFirstInDomain && (
+                          {/* A new item: the extra signature and what it costs, before any wallet window. */}
+                          {preview.newItemWei > 0n ? (
+                            <p className="text-[11px] pb-1 leading-snug" style={{ color: '#F59E0B' }} data-testid="new-item-note" data-signatures={preview.txCount}>
+                              {newItemNote(fmt(preview.newItemWei))}
+                            </p>
+                          ) : isFirstInDomain && (
                             <p className="text-[10px] pb-1" style={{ color: '#F59E0B' }}>{firstVouchNote(domain.label, preview.txCount)}</p>
                           )}
                           <Row label={COST_ROW.amount} value={`${fmt(preview.stakeWei)} tTRUST`} />
@@ -490,10 +524,24 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                         </p>
                       )}
 
+                      {/* Required: the person's own declaration. Without it the button stays disabled. */}
+                      {domain && (
+                        <label className="flex items-start gap-2.5 text-sm text-white cursor-pointer select-none" data-testid="used-it">
+                          <input
+                            type="checkbox"
+                            checked={usedIt}
+                            onChange={e => setUsedIt(e.target.checked)}
+                            className="mt-0.5 h-4 w-4 flex-shrink-0 accent-[#C8963C]"
+                            data-testid="used-it-box"
+                          />
+                          <span>{USED_IT_MYSELF}</span>
+                        </label>
+                      )}
+
                       {/* Confirm */}
                       <button
                         onClick={execute}
-                        disabled={!domain || !stakeWei || !canSignTrust(!!preview, early, wrongNetwork)}
+                        disabled={!domain || !stakeWei || !usedIt || !canSignTrust(!!preview, early, wrongNetwork)}
                         className="btn-primary w-full"
                         data-testid="trust-sign"
                       >

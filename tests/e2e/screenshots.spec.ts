@@ -644,6 +644,14 @@ async function belowDefault(page: Page) {
 /** The confirm button: "Trust it for <context>" (the dialog's only btn-primary). */
 const signButton = (page: Page) => page.locator('.glass-card').filter({ hasText: 'Trust Luda' }).first().locator('button.btn-primary')
 
+/** Etap 10b: "I've used this myself." — required. Ticked by the person, never for them. */
+async function tickUsedIt(page: Page) {
+  const box = page.getByTestId('used-it-box')
+  await expect(page.getByTestId('used-it')).toHaveText('I’ve used this myself.')
+  await box.check()
+  await expect(box).toBeChecked()
+}
+
 async function trustDialogDefault(page: Page) {
   await expect(page.getByTestId('trust-amount')).toHaveValue('0.04')
   // The fee is read live from the FeeProxy: whatever it is, the line is whole.
@@ -652,6 +660,10 @@ async function trustDialogDefault(page: Page) {
   console.log(`trust dialog, default trust: ${line}`)
   await expect(page.getByTestId('trust-below-default')).toHaveCount(0)
   await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 }) // the button waits for the two amounts
+  // Everything is read, and the button is still off: the person has not said they used it.
+  await expect(page.getByTestId('used-it-box')).not.toBeChecked()
+  await expect(signButton(page)).toBeDisabled()
+  await tickUsedIt(page)
   await expect(signButton(page)).toBeEnabled()
   await expect(signButton(page)).toHaveText(/Trust it for Social/)
 }
@@ -662,6 +674,7 @@ async function trustDialogTwoAmounts(page: Page) {
   await expect(page.getByTestId('early-rule')).toContainText('Rewards of being early: if more people trust it after you, your Trust can grow. If people before you redeem, it shrinks.')
   await expect(page.getByTestId('early-right-away')).toHaveText(/^If you redeem right away\s*\d+\.\d{4} tTRUST$/)
   await expect(page.getByTestId('early-after-others')).toHaveText(/^If everyone before you redeems first\s*\d+\.\d{4} tTRUST$/)
+  await tickUsedIt(page)
   await expect(signButton(page)).toBeEnabled()
   const text = (await early.innerText()).replace(/\s+/g, ' ')
   expect(text, 'no market words in the dialog').not.toMatch(/\bstak|\bsell|\bbuy|bonding curve|\bprofit|\byield/i)
@@ -674,12 +687,14 @@ async function trustDialogEarlyUnread(page: Page) {
   await expect(page.getByTestId('early-right-away')).toHaveCount(0) // no amount on screen
   await expect(page.getByTestId('early-after-others')).toHaveCount(0)
   await expect(page.getByTestId('trust-cost-line')).toBeVisible() // the fee was read: only being early was not
+  await tickUsedIt(page) // the checkbox alone never turns the button on
   await expect(signButton(page)).toBeDisabled()
 }
 async function trustDialogBelowDefault(page: Page) {
   await expect(page.getByTestId('trust-below-default')).toHaveText('Below 0.04, three people may not reach Verified.')
   await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.02 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
   await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
+  await tickUsedIt(page)
   await expect(signButton(page)).toBeEnabled() // the person may still choose less
 }
 async function trustDialogFeeUnread(page: Page) {

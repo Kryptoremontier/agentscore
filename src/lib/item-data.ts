@@ -127,6 +127,11 @@ export async function lookupItem(raw: string, deps: ItemLookupDeps = {}): Promis
   return { status: 'unread' }
 }
 
+/** The lookup every server surface runs (the /check page, the pin route): the same order, the same answers. */
+export function lookupItemForServer(raw: string): Promise<ItemAnswer | null> {
+  return lookupItem(raw)
+}
+
 /** The card for an atom id that is a tool atom; `not-found` when it is not one. */
 export async function itemCardById(id: string): Promise<CheckCard | 'unread' | 'not-found'> {
   let item: ItemAddress | null
