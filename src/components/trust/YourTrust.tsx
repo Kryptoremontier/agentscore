@@ -92,7 +92,7 @@ export function YourTrustView(p: YourTrustViewProps) {
             const key = rowKey(row)
             const open = p.openKey === key
             return (
-              <li key={key} className="py-3" data-testid="your-trust-row" data-context={row.context.label}>
+              <li key={key} className="py-3" data-testid="your-trust-row" data-context={row.context.label} data-curveid={String(row.curveId)}>
                 <div className="flex items-center gap-3">
                   <ContextIcon label={row.context.label} className="w-4 h-4 shrink-0 text-[#C8963C]" />
                   <div className="min-w-0 flex-1">

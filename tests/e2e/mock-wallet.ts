@@ -32,6 +32,13 @@ export interface MockWalletOptions {
   failSelectors?: string[]
   /** Etap 9d: pretend a setDepositFixedFee went through (see above). */
   simulateFixedFeeChange?: { before: bigint; after: bigint }
+  /** Etap 10a: JSON-RPC methods that fail (e.g. `eth_simulateV1`, the trust dialog's two amounts). */
+  failMethods?: string[]
+  /**
+   * Etap 10a: stand-in answers for exact `eth_call`s — lowercase calldata → return data
+   * (tests/e2e/early-trust-standin.ts). In this browser only; alone or inside a Multicall3 batch.
+   */
+  callAnswers?: Record<string, `0x${string}`>
 }
 
 /** The made-up hash a simulated send answers with — no transaction has it. */
@@ -75,6 +82,18 @@ export async function installMockWallet(page: Page, opts: MockWalletOptions = {}
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify(Array.isArray(body) ? answers : answers[0]) })
       }
     }
+    if (opts.failMethods?.length) {
+      const calls = Array.isArray(body) ? body : [body]
+      if (calls.some((c) => opts.failMethods!.includes(c.method))) {
+        // The batch's other calls stay real; only the named methods fail.
+        const real = calls.every((c) => opts.failMethods!.includes(c.method)) ? [] : (await (await route.fetch()).json()) as RpcAnswer | RpcAnswer[]
+        const realOf = (id: number) => (Array.isArray(real) ? real : [real]).find((x) => x.id === id)
+        const answers = calls.map((c) => opts.failMethods!.includes(c.method)
+          ? { jsonrpc: '2.0', id: c.id, error: { code: -32603, message: 'harness: this read fails' } }
+          : realOf(c.id) ?? { jsonrpc: '2.0', id: c.id, error: { code: -32603, message: 'harness: no answer' } })
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify(Array.isArray(body) ? answers : answers[0]) })
+      }
+    }
     const sim = opts.simulateFixedFeeChange
     const patchOpts = { ...opts, fixedFeeNow: sim ? (state.sent ? sim.after : sim.before) : undefined }
     if (!needsPatch(body, patchOpts)) return route.continue()
@@ -114,6 +133,7 @@ function needsPatch(body: RpcCall | RpcCall[], opts: PatchOptions): boolean {
   const text = JSON.stringify(body).toLowerCase()
   return text.includes(MOCK_ACCOUNT.slice(2)) || failing(opts).some((s) => text.includes(s.slice(2)))
     || (opts.fixedFeeNow !== undefined && text.includes(FIXED_FEE_SELECTOR.slice(2)))
+    || Object.keys(opts.callAnswers ?? {}).some((data) => text.includes(data.slice(2)))
 }
 
 function patch(call: RpcCall, answer: RpcAnswer | undefined, opts: PatchOptions): RpcAnswer {
@@ -122,6 +142,9 @@ function patch(call: RpcCall, answer: RpcAnswer | undefined, opts: PatchOptions)
   if (call.method === 'eth_getBalance' && String(call.params?.[0]).toLowerCase() === MOCK_ACCOUNT) {
     return { ...answer, result: '0x' + ONE_TTRUST.toString(16) }
   }
+  // A stand-in answer for this exact call (the real one may well revert: nothing is there on chain).
+  const standIn = call.method === 'eth_call' && p0.data ? opts.callAnswers?.[p0.data.toLowerCase()] : undefined
+  if (standIn) return { jsonrpc: '2.0', id: call.id, result: standIn }
   if (call.method !== 'eth_call' || !p0.data || answer.result === undefined) return answer
   const fails = (data: string) => failing(opts).some((s) => data.toLowerCase().startsWith(s))
   if (fails(p0.data)) return { jsonrpc: '2.0', id: call.id, error: { code: -32603, message: 'harness: this read fails' } }
@@ -135,6 +158,8 @@ function patch(call: RpcCall, answer: RpcAnswer | undefined, opts: PatchOptions)
     const data = c.callData.toLowerCase()
     if (data.startsWith(GET_ETH_BALANCE) && data.endsWith(MOCK_ACCOUNT.slice(2))) {
       results[i] = { success: true, returnData: encodeAbiParameters([{ type: 'uint256' }], [ONE_TTRUST]) }
+    } else if (opts.callAnswers?.[data]) {
+      results[i] = { success: true, returnData: opts.callAnswers[data] }
     } else if (fails(data)) {
       results[i] = { success: false, returnData: '0x' }
     } else if (feeNow !== undefined && data.startsWith(FIXED_FEE_SELECTOR)) {
