@@ -624,7 +624,13 @@ async function itemCardChecks(page: Page, address: string, atom: boolean) {
   }
   // The builder's block: the trust link and the badge are by address, so they work before the atom exists.
   const door = page.getByTestId('builder-door')
-  await door.getByTestId('builder-context').selectOption('ai-coding') // the link is shown once a trust context is picked
+  // The link is shown once a trust context is picked. A pick made before the page hydrates changes
+  // the <select> and not the component, so it is made again until the link is there.
+  await expect(async () => {
+    await door.getByTestId('builder-context').selectOption('')
+    await door.getByTestId('builder-context').selectOption('ai-coding')
+    await expect(door.getByTestId('builder-link')).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: WAIT_CAP })
   await expect(door.getByTestId('builder-link')).toHaveValue(new RegExp(`/check\\?q=${address.replace(/[.]/g, '\\.')}`))
   await expect(door.getByTestId('badge-markdown')).toHaveValue(new RegExp(`/badge/${encodeURIComponent(address).replace(/[.]/g, '\\.')}\\.svg\\)\\]\\(https://[^)]+/check\\?q=`))
   const drawn = await door.getByTestId('badge-preview').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
