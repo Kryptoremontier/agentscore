@@ -26,6 +26,7 @@ export interface RefreshStep { key: string; args: unknown[] }
  * - that agent's reads: its vault positions, its attestations, its trust events, its timeline;
  * - the tiers part of /stats (agentsEstablished / agentsVerified): the AgentScore corpus (it carries
  *   its agents' attestations) and the ERC-8004 cohort's attestations;
+ * - the list's items (Etap 10b): the id may be a tool's atom, and the first trust puts it on the list;
  * - /stats: the counts (attesters among them) and the 7-day trust events.
  */
 export function refreshPlan(agentId: string, cohortIds: readonly string[] | null): RefreshStep[] {
@@ -36,6 +37,7 @@ export function refreshPlan(agentId: string, cohortIds: readonly string[] | null
     { key: 'agent-timeline', args: [agentId] },
     { key: 'agent-corpus', args: [] },
     ...(cohortIds ? [{ key: 'cohort-attestations', args: [[...cohortIds].sort()] }] : []),
+    { key: 'items', args: [] },
     { key: 'platform-stats', args: [] },
     { key: 'trust-events-7d', args: [] },
   ]

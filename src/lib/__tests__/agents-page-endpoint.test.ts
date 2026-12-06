@@ -6,6 +6,7 @@ import { feedFreshnessLabel, partIsStale, type AgentModalPayload, type AgentsPag
 import type { EvaluatorProfile } from '../evaluator-score'
 import { fakeNextCache } from './fake-next-cache'
 import { installFakeHasura, type FakeTable } from './fake-hasura'
+import { SEED_ENTRIES } from '../seed-items'
 
 /**
  * Etap 4c commit 1 — GET /api/v1/agents/page and /api/v1/agents/page/:id: the /agents page's
@@ -26,6 +27,7 @@ const OC_TRIPLE = '0x878e39f7a99f4646d35896a515616f7957a9b412a7fe351c459c8eec36e
 const OC_COUNTER = '0xfbd687182999fc0e358820da5e11be79b3a1f6ecca5c175fefcb6b89ef16e1a7'
 const DACKIE = '0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb'
 const STAKER = '0x139219107C1eBE569f543C581b3B807Cf6740006'
+const ARP = '0x6c55098b3dd4758ace3fd2ca1be35ec9e06d7c77feb56304e800880dd9d32e31'
 const row = (term_id: string, label: string, shares: string, triple?: [string, string]) => ({
   term_id, label, data: null, type: 'Thing', emoji: null, created_at: '2026-03-01T00:00:00+00:00',
   creator: { label: 'x', id: '0x0' },
@@ -47,6 +49,9 @@ function tables(): FakeTable[] {
     { match: (q) => q.includes('FindTrustTriple'), field: 'triples', rows: (_q, v) => (v.subjectId === OPEN_CLAW ? [{ term_id: OC_TRIPLE, counter_term_id: OC_COUNTER }] : []) },
     { match: (q) => q.includes('VaultPositions'), field: 'positions', rows: (_q, v) => POSITIONS.filter((p) => (v.vaultIds as string[] | undefined)?.includes(p.term_id) ?? true) },
     { match: (q) => q.includes('GetAttestationTriple'), field: 'triples', rows: [] },
+    // Etap 10b — the list's items: nobody has trusted a tool; one seed (ARP) has its atom.
+    { match: (q) => q.includes('ItemTrustTriple'), field: 'triples', rows: [] },
+    { match: (q) => q.includes('SeedItemAtoms'), field: 'atoms', rows: [{ term_id: ARP }] },
     { match: (q) => /query GetErc8004Cohort[(R]/.test(q), field: 'triples', rows: SAME_AS },
     { match: (q) => q.includes('GetErc8004CohortCount'), field: 'triples', rows: SAME_AS },
     { match: (q) => q.includes('GetCohortClassification'), field: 'triples', rows: [] },
@@ -122,6 +127,16 @@ describe('GET /api/v1/agents/page — the list in one answer, part by part', () 
     expect(view.cohort).toMatchObject({ status: 'ok', agents: [{ termId: DACKIE }] })
     expect(view.attestations?.get(DACKIE)).toEqual([])
     expect(feedFreshnessLabel([body.agentScore, body.cohort, body.cohortAttestations], 'GraphQL live feed', clock.t)).toBe('GraphQL live feed')
+    // Etap 10b — the items: the whole seed list in its order, each with its derived atom id; only
+    // ARP's atom exists; nobody has spoken, so no attestation is sent and every tile invites.
+    expect(body.items).toMatchObject({ status: 'ok', complete: true, dataAgeSeconds: 0 })
+    const items = body.items?.status === 'ok' ? body.items.value : null
+    expect(items?.items.map((i) => i.address)).toEqual(SEED_ENTRIES.map((s) => s.address))
+    expect(items?.items.filter((i) => i.atom).map((i) => i.id)).toEqual([ARP])
+    expect(items?.attestations).toEqual({})
+    expect(view.items).toHaveLength(SEED_ENTRIES.length)
+    expect(view.items?.every((t) => t.people === 0)).toBe(true)
+    expect(view.parts).toHaveLength(4)
   })
 
   it('indexer down, cache cold → every part failed: no rows, no counts standing in for them; not cacheable', async () => {
@@ -129,7 +144,9 @@ describe('GET /api/v1/agents/page — the list in one answer, part by part', () 
     const { status, cacheControl, body } = await page()
     expect(status).toBe(200)
     expect(cacheControl).toBe('no-store')
-    expect(body).toEqual({ agentScore: { status: 'failed' }, cohort: { status: 'failed' }, cohortAttestations: { status: 'failed' } })
+    expect(body).toEqual({ agentScore: { status: 'failed' }, cohort: { status: 'failed' }, cohortAttestations: { status: 'failed' }, items: { status: 'failed' } })
+    // An unread list of items is no item at all, never "nobody has spoken".
+    expect((await import('../agents-page-types')).agentsPageView(body).items).toBeNull()
     expect(feedFreshnessLabel([body.agentScore, body.cohort], 'GraphQL live feed', clock.t)).toBeNull()
   })
 

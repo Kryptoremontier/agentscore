@@ -66,7 +66,7 @@ function view(over: Partial<AgentsPageView> = {}): AgentsPageView {
       // An atom the list doesn't show (junk-filtered): never counted.
       ['0xjunk', [entry('0xjunk', 'test fixture', CRYPTO, [[CCA0, E18]])]],
     ]),
-    parts: [], unreachable: false,
+    items: null, parts: [], unreachable: false,
     ...over,
   }
 }

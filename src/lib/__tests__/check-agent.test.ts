@@ -59,6 +59,7 @@ function view(opts: { attestations?: boolean; corpusTruncated?: boolean | null; 
     },
     attestations: opts.attestations === false ? null : att,
     parts: [],
+    items: null,
     unreachable: false,
   }
 }

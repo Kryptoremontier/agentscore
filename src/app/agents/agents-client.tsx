@@ -53,7 +53,7 @@ import { CouldNotRead } from '@/components/shared/CouldNotRead'
 import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
-import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, PEOPLE_TAB, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND } from '@/lib/people-copy'
+import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, PEOPLE_TAB, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { fetchVaultBackers, sortPositions, sumSharesByVault, type VaultPositionWithMeta } from '@/lib/vault-positions'
@@ -74,6 +74,8 @@ import { AgentsStatusLine } from '@/components/agents/AgentsStatusLine'
 import { isAgentOwner } from '@/components/agents/agent-owner'
 import { isRegisteredByUser } from '@/lib/registrant-store'
 import { Explainer } from '@/components/shared/Explainer'
+import { listItemSections, type ItemTile } from '@/lib/item-tiles'
+import { ItemTiles } from '@/components/items/ItemTiles'
 import {
   agentsPageView, feedFreshnessLabel, modalFreshnessLabel, isLiveAfterOwnTx, FEED_UNREACHABLE, OWN_TX_LIVE_MS,
   MODAL_PARTS, MODAL_HEADER_PARTS, MODAL_REST_PARTS, type ModalPart,
@@ -244,6 +246,18 @@ function listStateOf(view: AgentsPageView) {
     // A subject whose part failed is absent: its card makes no claim (cardViewFor → unread).
     attested: view.attestations,
   }
+}
+
+/** "Tools people use": item tiles under one heading, with the fixed not-affiliated line (Etap 10b). */
+function ToolsSection({ tiles }: { tiles: ItemTile[] }) {
+  return (
+    <section className="mt-8" data-testid="items-quiet" data-count={tiles.length} aria-labelledby="items-quiet-heading">
+      <h2 id="items-quiet-heading" className="text-sm font-semibold text-white">{toolsHeading(tiles.length)}</h2>
+      <p className="mt-1 mb-3 text-sm text-[#7A838D]">{TOOLS_NOTE}</p>
+      <ItemTiles tiles={tiles} testId="items-quiet-tiles" />
+      <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
+    </section>
+  )
 }
 
 function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
@@ -1860,6 +1874,10 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             // Etap 9 — two sections: the agents people trust, then the rest (collapsed). Only when who
             // trusts each listed agent was read: an unread row is neither (lib/agent-list.ts trustSections).
             const sections = trustSections(sorted)
+            // Etap 10b — the items (tools and agents named by an address): the ones somebody has spoken
+            // about join the first section; the seeds nobody has spoken about are the second.
+            const itemGroups = listItemSections(pageView?.items, { origin: originFilter, quality: qualityFilter, search: searchTerm })
+            const itemsShown = itemGroups.spoken.length + itemGroups.quiet.length
             // Someone searching or filtering is looking for a row: the second section opens by itself.
             const untrustedOpen = untrustedShown ?? (searchTerm.trim() !== '' || qualityFilter !== 'all')
 
@@ -2108,7 +2126,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 </div>
               </div>
 
-              {sorted.length === 0 ? (
+              {sorted.length === 0 && itemsShown === 0 ? (
                 <div className="text-center py-16">
                   <p className="text-[#7A838D] text-sm">
                     {searchTerm ? <>No agents match &quot;{searchTerm}&quot;{qualityFilter !== 'all' ? ' in this filter' : ''}</> : 'No agents match this filter'}
@@ -2123,12 +2141,20 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               ) : sections ? (
                 <>
                   {/* Etap 9 — who people trust first; the rest one click away. The header's counts stay the full totals. */}
-                  <section data-testid="agents-trusted" data-count={sections.trusted.length} aria-labelledby="agents-trusted-heading">
-                    <h2 id="agents-trusted-heading" className="mb-3 text-sm font-semibold text-white">{agentsTrustedHeading(sections.trusted.length)}</h2>
-                    {sections.trusted.length > 0
-                      ? renderRows(sections.trusted)
-                      : <p className="text-sm text-[#7A838D]" data-testid="agents-trusted-none">{AGENTS_TRUSTED_NONE}</p>}
+                  <section data-testid="agents-trusted" data-count={sections.trusted.length} data-items={itemGroups.spoken.length} aria-labelledby="agents-trusted-heading">
+                    <h2 id="agents-trusted-heading" className="mb-3 text-sm font-semibold text-white">{agentsTrustedHeading(sections.trusted.length + itemGroups.spoken.length)}</h2>
+                    {sections.trusted.length > 0 && renderRows(sections.trusted)}
+                    {itemGroups.spoken.length > 0 && (
+                      <div className={sections.trusted.length > 0 ? 'mt-4' : ''}>
+                        <ItemTiles tiles={itemGroups.spoken} testId="items-spoken" />
+                        <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
+                      </div>
+                    )}
+                    {sections.trusted.length + itemGroups.spoken.length === 0 && (
+                      <p className="text-sm text-[#7A838D]" data-testid="agents-trusted-none">{AGENTS_TRUSTED_NONE}</p>
+                    )}
                   </section>
+                  {itemGroups.quiet.length > 0 && <ToolsSection tiles={itemGroups.quiet} />}
                   {sections.untrusted.length > 0 && (
                     <section className="mt-8" data-testid="agents-untrusted" data-count={sections.untrusted.length} data-open={untrustedOpen ? 'yes' : 'no'}>
                       <h2 className="mb-3">
@@ -2164,7 +2190,13 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     </section>
                   )}
                 </>
-              ) : renderRows(visible)}
+              ) : (
+                <>
+                  {renderRows(visible)}
+                  {/* Who trusts the agents was not read: the list stays one list, and the items follow it. */}
+                  {itemsShown > 0 && <ToolsSection tiles={[...itemGroups.spoken, ...itemGroups.quiet]} />}
+                </>
+              )}
               {!sections && sorted.length > visible.length && (
                 <div className="mt-6 flex justify-center">
                   <button

@@ -19,6 +19,7 @@ import {
   type ItemAddress, type ItemAtomRow, type ItemExistenceRef, type ItemKind, type ItemUnusableReason,
 } from './item-address'
 import { checkItemExists, type ItemExistence } from './item-existence'
+import { SEED_BY_LOWER } from './seed-items'
 
 /** What the box's address came to. */
 export type ItemAnswer =
@@ -129,7 +130,8 @@ export async function lookupItem(raw: string, deps: ItemLookupDeps = {}): Promis
 
 /** The lookup every server surface runs (the /check page, the pin route): the same order, the same answers. */
 export function lookupItemForServer(raw: string): Promise<ItemAnswer | null> {
-  return lookupItem(raw)
+  // An address on our own list is known to exist: its host is not asked, and it keeps the list's spelling.
+  return lookupItem(raw, { known: SEED_BY_LOWER })
 }
 
 /** The card for an atom id that is a tool atom; `not-found` when it is not one. */

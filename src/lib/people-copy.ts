@@ -462,6 +462,8 @@ export const originLabel = (origin: 'agentscore' | 'erc8004' | 'item', kind?: It
 export const ITEM_READ_AS = 'We read this as'
 /** The fixed line on every item page. */
 export const ITEM_NOT_AFFILIATED = 'AgentScore is not affiliated with this tool or its makers.'
+/** The same line under a list of items. */
+export const ITEMS_NOT_AFFILIATED = 'AgentScore is not affiliated with these tools or their makers.'
 export const ITEM_NOBODY = 'Nobody has said anything about this yet.'
 export const ITEM_NOBODY_NOTE = 'That is not a yes and not a no.'
 export const ITEM_USED_IT = 'Used it?'
@@ -674,10 +676,19 @@ export const LANDING_CHECKS = ['TESTNET tTRUST IS FREE', 'ALL TRUST IS ON-CHAIN'
 
 /** /agents (Etap 7a): the list draws its first rows, then this button adds the next ones. */
 export const showMoreAgents = (n: number) => `Show ${n} more`
-/** /agents in two sections (Etap 9): who people trust first; the rest collapsed. The header's counts stay the full totals. */
-export const agentsTrustedHeading = (n: number) => `People trust these (${n})`
-export const agentsUntrustedHeading = (n: number) => `Not trusted yet (${n})`
-export const AGENTS_TRUSTED_NONE = 'Nobody trusts an agent in this view yet. Open one below and be the first.'
+/**
+ * /agents in three sections (Etap 10b, plan §5.7): whatever somebody has spoken about (agents and
+ * tools, counted by one rule) → the tools people use that nobody has spoken about yet (the seed
+ * list) → the registry's agents nobody has spoken about, collapsed. The header's counts stay the
+ * full totals.
+ */
+export const agentsTrustedHeading = (n: number) => `People have spoken (${n})`
+export const toolsHeading = (n: number) => `Tools people use (${n})`
+export const TOOLS_NOTE = 'Nobody has said anything about these yet. Used one? Open it and say so.'
+export const agentsUntrustedHeading = (n: number) => `Registry agents: nobody has spoken yet (${n})`
+export const AGENTS_TRUSTED_NONE = 'Nobody has spoken in this view yet. Open one below and be the first.'
+/** An item's tile on the list: what the address names, without its host (the kind line names the host). */
+export const itemTileName = (address: string) => address.replace(/^(?:github\.com|npmjs\.com\/package|pypi\.org\/project)\//, '')
 
 // ─── The landing tells the story (Etap 8b) ────────────────────────────────────
 // Numbered sections, each under a mono eyebrow "■ 0N / …". Headlines are set uppercase by CSS;

@@ -68,8 +68,8 @@ describe('the refresh triggers exactly the expected refills', () => {
     expect(refresh.mock.calls.map(([k, a]) => [k, a])).toEqual([
       // its own reads first, together
       ['agent-vault', [LUDA]], ['agent-attestations', [LUDA]], ['agent-trust-events', [LUDA]], ['agent-timeline', [LUDA]],
-      // then the shared ones, one at a time: tiers (corpus + cohort attestations), counts (attesters), 7-day events
-      ['agent-corpus', []], ['cohort-attestations', [['0xaa', '0xbb']]], ['platform-stats', []], ['trust-events-7d', []],
+      // then the shared ones, one at a time: tiers (corpus + cohort attestations), the list's items (Etap 10b), counts (attesters), 7-day events
+      ['agent-corpus', []], ['cohort-attestations', [['0xaa', '0xbb']]], ['items', []], ['platform-stats', []], ['trust-events-7d', []],
     ])
     expect(done.every((d) => d.outcome === 'refreshed')).toBe(true)
   })

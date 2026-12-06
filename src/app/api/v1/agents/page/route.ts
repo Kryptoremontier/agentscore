@@ -1,5 +1,5 @@
 import { apiError, apiSuccess, corsOptions, withReadLedger } from '@/lib/api-helpers'
-import { getAgentsPageData } from '@/lib/agents-page-data'
+import { getAgentsListData } from '@/lib/agents-page-data'
 import { encodeForCache } from '@/lib/json-codec'
 
 /**
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 
 async function handleGET() {
   try {
-    return apiSuccess(encodeForCache(await getAgentsPageData()))
+    return apiSuccess(encodeForCache(await getAgentsListData()))
   } catch (error) {
     console.error('[API] /agents/page error:', error)
     return apiError('Internal server error', 500)

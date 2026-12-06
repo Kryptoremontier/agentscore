@@ -6,7 +6,7 @@ import { decodeFromCache } from '../json-codec'
 import type { AgentsPagePayload } from '../agents-page-types'
 import type { EvaluatorProfile } from '../evaluator-score'
 import { fakeNextCache } from './fake-next-cache'
-import { installFakeHasura, type FakeTable } from './fake-hasura'
+import { installFakeHasura, ITEM_TABLES, type FakeTable } from './fake-hasura'
 
 /**
  * Etap 7a follow-up — the cache must not depend on the warm-up job (warm-cache.yml runs late or
@@ -38,6 +38,7 @@ const POSITIONS = [
 const SAME_AS = [{ term_id: '0xsa1', created_at: '2026-07-01T00:00:00Z', subject_id: DACKIE, subject: { term_id: DACKIE, label: 'Captain Dackie' }, object: { label: 'eip155:8453/erc721:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432/1380' } }]
 
 const TABLES: FakeTable[] = [
+  ...ITEM_TABLES,
   { match: (q) => q.includes('ApiAgents'), field: 'atoms', rows: CORPUS },
   { match: (q) => q.includes('VaultPositions'), field: 'positions', rows: (_q, v) => POSITIONS.filter((p) => (v.vaultIds as string[] | undefined)?.includes(p.term_id) ?? true) },
   { match: (q) => q.includes('GetAttestationTriple'), field: 'triples', rows: [] },
@@ -100,7 +101,7 @@ describe('24 h ceiling for the shared, slow-changing reads', () => {
   it('the corpus, cohort, cohort attestations and /stats\' parts get 24 h; everything else keeps 1 h', () => {
     expect(HARD_CEILING_SECONDS).toBe(3600)
     expect(SERVER_CACHE_CEILING).toEqual({
-      agentCorpus: 86_400, erc8004Cohort: 86_400, cohortAttestations: 86_400,
+      agentCorpus: 86_400, erc8004Cohort: 86_400, cohortAttestations: 86_400, items: 86_400,
       platformStats: 86_400, domains: 86_400, evaluatorLeaderboard: 86_400,
     })
     const src = (f: string) => readFileSync(path.join(__dirname, '..', f), 'utf8')

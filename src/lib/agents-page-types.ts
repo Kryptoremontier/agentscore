@@ -17,6 +17,7 @@ import type { AgentSignals } from './agent-signals'
 import type { AgentReport } from './agent-profile'
 import type { FirstTrust, TrustEvent } from './trust-events-view'
 import type { fetchAgentSkillTriples } from './intuition'
+import { itemTilesOf, type ItemsRead, type ItemTile } from './item-tiles'
 
 export type PagePart<T> =
   | {
@@ -58,6 +59,13 @@ export interface AgentsPagePayload {
    * Failed whenever the cohort is.
    */
   cohortAttestations: PagePart<Record<string, AttestedEntry[]>>
+  /**
+   * The list's items (Etap 10b, lib/items-list.ts): the seed list and the tool atoms people trust,
+   * with the attestations of the ones that have any. A read of its own: when it fails the agents
+   * are still listed, and the page shows no item rather than "nobody". Only the list's own answer
+   * carries it (getAgentsListData); absent from the answer the resolver, the gate and /stats read.
+   */
+  items?: PagePart<ItemsRead>
 }
 
 /** GET /api/v1/agents/page/:id — what the modal reads beyond the list, for one agent. */
@@ -152,6 +160,8 @@ export interface AgentsPageView {
     | { status: 'error' }
   cohort: { status: 'ok'; agents: CohortCard[]; total: number | null; truncated: boolean | null } | { status: 'error' }
   attestations: Map<string, AttestedEntry[]> | null
+  /** The list's items, one tile each; null = that read failed (no item is shown, none is called empty). */
+  items: ItemTile[] | null
   /** The parts that were served, for the freshness line. */
   parts: Array<PagePart<unknown>>
   /** Nothing at all could be read and nothing was cached: the page's error. */
@@ -162,6 +172,7 @@ export function agentsPageView(payload: AgentsPagePayload | null): AgentsPageVie
   const a = payload?.agentScore ?? { status: 'failed' as const }
   const c = payload?.cohort ?? { status: 'failed' as const }
   const ca = payload?.cohortAttestations ?? { status: 'failed' as const }
+  const it = payload?.items ?? { status: 'failed' as const }
   const cohortAgents = c.status === 'ok' ? c.value.cards.map(decodeCohortCard) : null
   const read: Array<Record<string, AttestedEntry[]>> = []
   if (a.status === 'ok' && a.value.attestations) read.push(a.value.attestations)
@@ -172,7 +183,8 @@ export function agentsPageView(payload: AgentsPagePayload | null): AgentsPageVie
       : { status: 'error' },
     cohort: c.status === 'ok' && cohortAgents ? { status: 'ok', agents: cohortAgents, total: c.value.total, truncated: c.value.truncated } : { status: 'error' },
     attestations: read.length ? new Map(read.flatMap((r) => Object.entries(r))) : null,
-    parts: [a, c, ca].filter((p) => p.status === 'ok'),
+    items: it.status === 'ok' ? itemTilesOf(it.value) : null,
+    parts: [a, c, ca, ...(payload?.items ? [it] : [])].filter((p) => p.status === 'ok'),
     unreachable: a.status !== 'ok' && c.status !== 'ok',
   }
 }

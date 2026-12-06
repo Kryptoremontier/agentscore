@@ -16,8 +16,8 @@ const client = code('app/agents/agents-client.tsx')
 describe('the server page', () => {
   it('is a server component that reads the cached list (no "use client", the same reader as the API)', () => {
     expect(page).not.toMatch(/['"]use client['"]/)
-    expect(page).toMatch(/import \{ getAgentsPageData \} from '@\/lib\/agents-page-data'/)
-    expect(code('app/api/v1/agents/page/route.ts')).toMatch(/getAgentsPageData\(\)/)
+    expect(page).toMatch(/import \{ getAgentsListData \} from '@\/lib\/agents-page-data'/)
+    expect(code('app/api/v1/agents/page/route.ts')).toMatch(/getAgentsListData\(\)/)
     expect(page).toMatch(/export const dynamic = 'force-dynamic'/)
   })
 
@@ -27,7 +27,7 @@ describe('the server page', () => {
   })
 
   it('hands the answer over encoded as the API sends it, with the render instant; a failure → no initial list', () => {
-    expect(page).toMatch(/await getAgentsPageData\(\)\.catch\(\(\) => null\)/)
+    expect(page).toMatch(/await getAgentsListData\(\)\.catch\(\(\) => null\)/)
     expect(page).toMatch(/initial=\{payload \? \{ payload: encodeForCache\(payload\), renderedAt: Date\.now\(\) \} : null\}/)
   })
 })
