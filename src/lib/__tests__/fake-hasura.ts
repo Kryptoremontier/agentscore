@@ -43,6 +43,45 @@ export interface FakeHasura {
 
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ data }) })
 
+/**
+ * The amount columns the attestation reader selects (Etap 10a). A fixture row that doesn't spell
+ * them out is answered as the real indexer answers a curve-1 position that never redeemed
+ * (verified live 2026-12-06 on every such row of our triples): deposits after fees equal its
+ * shares, redemptions are 0, curve 1. A row that sets any of them keeps what it says.
+ */
+const AMOUNT_COLUMNS = ['total_deposit_assets_after_total_fees', 'total_redeem_assets_for_receiver', 'curve_id'] as const
+function withAmounts(row: unknown): unknown {
+  const r = row as Record<string, unknown>
+  if (!r || typeof r !== 'object') return row
+  return {
+    curve_id: '1',
+    total_deposit_assets_after_total_fees: typeof r.shares === 'string' ? r.shares : '0',
+    total_redeem_assets_for_receiver: '0',
+    ...r,
+  }
+}
+
+/**
+ * The vault history the attestation reader replays (Etap 10a, lib/vault-history.ts). A fixture that
+ * gives no `deposits` / `redemptions` table is answered as the real indexer answers positions that
+ * were opened once, long ago, and never redeemed: one deposit per live position row, for its
+ * shares, on 2026-01-01; no redemptions. So a fixture's people have held their positions for more
+ * than 7 days unless it says otherwise.
+ */
+export const FIXTURE_DEPOSIT_AT = '2026-01-01T00:00:00+00:00'
+function historyFromPositions(opts: FakeHasuraOptions, query: string, variables: Vars): unknown[] | null {
+  const table = opts.tables.find((t) => t.field === 'positions' && (t.match('query VaultPositions', variables) || t.match(query, variables)))
+  if (!table) return null
+  const rows = (typeof table.rows === 'function' ? table.rows('query VaultPositions', variables) : table.rows) as Array<Record<string, unknown>>
+  const wanted = Array.isArray(variables.vaultIds) ? new Set(variables.vaultIds as string[]) : null
+  return rows
+    .filter((r) => r && typeof r.shares === 'string' && r.shares !== '0' && (!wanted || wanted.has(String(r.term_id))))
+    .map((r, i) => ({
+      id: `0xfixture${i}-0`, term_id: r.term_id, curve_id: r.curve_id ?? '1', receiver_id: r.account_id,
+      shares: r.shares, created_at: FIXTURE_DEPOSIT_AT, block_number: String(1000 + i), log_index: '0',
+    }))
+}
+
 export function installFakeHasura(opts: FakeHasuraOptions): FakeHasura {
   const calls: FakeHasura['calls'] = []
   vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init?: RequestInit) => {
@@ -80,9 +119,23 @@ export function installFakeHasura(opts: FakeHasuraOptions): FakeHasura {
         const offset = typeof variables.offset === 'number' ? variables.offset : 0
         const limit = typeof variables.limit === 'number' ? variables.limit : Infinity
         const n = Math.min(limit, SERVER_ROW_CAP[t.field])
-        data[t.field] = all.slice(offset, offset + n)
+        const page = all.slice(offset, offset + n)
+        data[t.field] = t.field === 'positions' && query.includes(AMOUNT_COLUMNS[0]) ? page.map(withAmounts) : page
       }
       return ok(data)
+    }
+    // The reader's history queries, when the fixture names no such table (see historyFromPositions).
+    const history = /query (VaultDeposits|VaultRedemptions)/.exec(query)
+    if (history) {
+      const field = history[1] === 'VaultDeposits' ? 'deposits' : 'redemptions'
+      const all = field === 'deposits' ? historyFromPositions(opts, query, variables) : []
+      if (all) {
+        const offset = typeof variables.offset === 'number' ? variables.offset : 0
+        const data: Record<string, unknown> = {}
+        if (query.includes(`${field}_aggregate`)) data[`${field}_aggregate`] = { aggregate: { count: all.length } }
+        if (new RegExp(`\\b${field}\\s*\\(`).test(query)) data[field] = all.slice(offset, offset + SERVER_ROW_CAP[field])
+        return ok(data)
+      }
     }
     const data = opts.other?.(query, variables)
     if (data === undefined) throw new Error(`fake-hasura: unmatched query ${query.slice(0, 120)}`)

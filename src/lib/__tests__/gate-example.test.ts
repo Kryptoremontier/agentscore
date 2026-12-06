@@ -26,7 +26,7 @@ describe('the captured example', () => {
     if (!parsed.ok) throw new Error(parsed.error)
     const attested = aggregateAttestations([{
       tripleId: '0xe8565630aee28d221ca6e33461ca76faaa2e20e8865b0e9be2fbd8875186f906', agentId: DACKIE, agentName: 'Captain Dackie', domainTermId: CRYPTO,
-      supportPositions: [{ wallet: '0x139219107C1eBE569f543C581b3B807Cf6740006', shares: 9_900_000_000_000_000n }], opposePositions: [],
+      supportPositions: [{ wallet: '0x139219107C1eBE569f543C581b3B807Cf6740006', shares: 9_900_000_000_000_000n, putInWei: 9_900_000_000_000_000n, since: 0 }], opposePositions: [],
     }])
     // Etap 9: the answer also says which agent it is about (agentId) — the decision is decideTrustGate's, unchanged.
     const { agentId, ...decision } = EXAMPLE_GATE.answer.data

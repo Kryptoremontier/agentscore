@@ -1401,7 +1401,7 @@ floor the amount decides nothing; one wallet can lift nothing and dispute nothin
 it. An agent that asks (`should_i_trust`, MCP or REST) gets allow / deny / unknown under its own
 policy. A read we can't make is `unknown`, and unknown is not a yes.
 
-**Early is rewarded; money never counts.** We deposit on curve 2, as your consumer app does. A
+**Early is rewarded; money never counts.** A
 person who trusts, or is against, an item before others agree can gain when they do: that is the
 protocol's reward, never ours, and it never changes the count.
 

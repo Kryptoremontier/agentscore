@@ -1,13 +1,15 @@
 'use client'
 
 /**
- * "Your trust" (Etap 9c) — on the agent modal, /agents/[id] and /check/[id], when a wallet is
- * connected: every trust context this wallet trusts the agent for, its amount, and "Withdraw".
+ * "Your early Trust" (Etap 9c "Your trust"; Etap 10a) — on the agent modal, /agents/[id] and
+ * /check/[id], when a wallet is connected, and only for that wallet: every trust context it trusts
+ * the agent for, with "You put in X", "If you redeem now: Y" (the contract's own preview), its
+ * place among the people who trust it ("1st of 3"), who pays a gain (thesis P7), and "Redeem".
  *
- * Withdraw opens a confirm step with the contract's live preview of what comes back (re-read every
- * 15 s while open). No preview, no signing: a failed read disables the button. The withdrawal is a
- * redeem straight on MultiVault (lib/your-trust.ts) — no FeeProxy, no fee. Afterwards "N people
- * trust it" and the tier come from a new read, with its age.
+ * Redeem opens a confirm step with the contract's live preview of what comes back (re-read every
+ * 15 s while open). No preview, no signing: a failed read disables the button and shows no number.
+ * The redemption goes straight to MultiVault (lib/your-trust.ts) — no FeeProxy, no fee. Afterwards
+ * "N people trust it" and the tier come from a new read, with its age.
  *
  * Trust words only in this block — no market words (src/lib/__tests__/your-trust.test.ts reads it).
  */
@@ -23,11 +25,14 @@ import {
   type YourTrustRow, type TrustNow,
 } from '@/lib/your-trust'
 import {
-  YOUR_TRUST_HEADING, YOUR_TRUST_NOTE, YOUR_TRUST_UNREAD, WITHDRAW, WITHDRAW_KEEP, yourTrustAmount,
-  withdrawPreview, WITHDRAW_PREVIEW_READING, WITHDRAW_PREVIEW_FAILED, WITHDRAW_RETRY, withdrawSign,
-  WITHDRAW_PENDING, WITHDRAW_CANCELLED, WITHDRAW_FAILED, withdrawDone, WITHDRAW_COUNTING,
-  WITHDRAW_COUNT_UNREAD, WITHDRAW_INDEXING, readAgo, trustNowLine, VOUCH_WRONG_NETWORK, TIER_LABEL,
+  YOUR_TRUST_HEADING, YOUR_TRUST_NOTE, YOUR_TRUST_UNREAD, REDEEM, REDEEM_HELPER, REDEEM_KEEP,
+  youPutIn, ifYouRedeemNow, EARLY_UNREAD, yourPlace, trustingSince, countsFromLine,
+  redeemPreview, REDEEM_PREVIEW_READING, REDEEM_PREVIEW_FAILED, REDEEM_RETRY, redeemSign,
+  REDEEM_PENDING, REDEEM_CANCELLED, REDEEM_FAILED, redeemDone, REDEEM_COUNTING,
+  REDEEM_COUNT_UNREAD, REDEEM_INDEXING, readAgo, trustNowLine, VOUCH_WRONG_NETWORK, TIER_LABEL,
 } from '@/lib/people-copy'
+import { isPastDustFloor } from '@/lib/agent-tier'
+import { countsAt, countsFromOf } from '@/lib/trust-age'
 import { requestRefresh } from '@/lib/refresh-client'
 import { ContextIcon } from './ContextIcon'
 
@@ -43,6 +48,8 @@ export const trustAmount = (wei: bigint) => formatTTrust(wei, { decimals: wei < 
 
 export const rowKey = (r: Pick<YourTrustRow, 'tripleId' | 'curveId'>) => `${r.tripleId.toLowerCase()}:${r.curveId}`
 
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 /** The sign button is enabled only with a preview read from the contract, nothing pending, on the right network. */
 export function canSignWithdraw(preview: PreviewState | null, pending: boolean, wrongNetwork: boolean): boolean {
   return !!preview && preview.status === 'ok' && !pending && !wrongNetwork
@@ -57,7 +64,7 @@ export interface YourTrustViewProps {
   wrongNetwork: boolean
   error: string | null
   result: WithdrawResult | null
-  /** "now" for the age of the after-withdraw read (ms). */
+  /** "now" for the age of the after-redeem read and for "counts from" (ms). */
   now: number
   onOpen?: (key: string) => void
   onCancel?: () => void
@@ -73,6 +80,7 @@ export function YourTrustView(p: YourTrustViewProps) {
     <section className="rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="your-trust" aria-label={YOUR_TRUST_HEADING}>
       <p className="eyebrow text-[#7A838D]">{YOUR_TRUST_HEADING}</p>
       <p className="mt-2 text-sm text-[#B5BDC6]" data-testid="your-trust-note">{YOUR_TRUST_NOTE}</p>
+      <p className="mt-1 text-xs text-[#7A838D]" data-testid="redeem-helper">{REDEEM_HELPER}</p>
 
       {p.rows === 'unread' && (
         <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="your-trust-unread">{YOUR_TRUST_UNREAD}</p>
@@ -84,23 +92,40 @@ export function YourTrustView(p: YourTrustViewProps) {
             const key = rowKey(row)
             const open = p.openKey === key
             return (
-              <li key={key} className="py-3" data-testid="your-trust-row" data-context={row.context.label}>
+              <li key={key} className="py-3" data-testid="your-trust-row" data-context={row.context.label} data-curveid={String(row.curveId)}>
                 <div className="flex items-center gap-3">
                   <ContextIcon label={row.context.label} className="w-4 h-4 shrink-0 text-[#C8963C]" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm text-white truncate">{row.context.label}</p>
-                    <p className="text-xs text-[#7A838D]" data-testid="your-trust-amount">{yourTrustAmount(trustAmount(row.shares))}</p>
+                    {/* What the wallet put in, and what the contract pays for it now — or that we couldn't read it. Never a guess. */}
+                    <p className="text-xs text-[#B5BDC6]" data-testid="your-trust-amount">
+                      {youPutIn(trustAmount(row.putInWei))}{' '}
+                      {row.redeemNowWei !== null
+                        ? <span data-testid="your-trust-redeem-now" data-state="ok">{ifYouRedeemNow(trustAmount(row.redeemNowWei))}</span>
+                        : <span className="text-[#F59E0B]" data-testid="your-trust-redeem-now" data-state="failed">{EARLY_UNREAD}</span>}
+                    </p>
+                    {(row.place || row.since !== null) && (
+                      <p className="text-xs text-[#7A838D]" data-testid="your-trust-place">
+                        {[
+                          row.place ? yourPlace(row.place.place, row.place.of) : null,
+                          row.since !== null ? trustingSince(row.since) : null,
+                          row.since !== null && isPastDustFloor(row.putInWei) && !countsAt(row.since, p.now) ? `${capital(countsFromLine(countsFromOf(row.since)))}.` : null,
+                        ].filter(Boolean).join(' ')}
+                      </p>
+                    )}
                   </div>
                   {!open && (
-                    <button
-                      type="button"
-                      className="btn-secondary !min-h-[40px] !px-4 !py-2 text-sm"
-                      onClick={() => p.onOpen?.(key)}
-                      disabled={p.pending}
-                      data-testid="withdraw-open"
-                    >
-                      {WITHDRAW}
-                    </button>
+                    <div className="shrink-0 text-right">
+                      <button
+                        type="button"
+                        className="btn-secondary !min-h-[40px] !px-4 !py-2 text-sm"
+                        onClick={() => p.onOpen?.(key)}
+                        disabled={p.pending}
+                        data-testid="withdraw-open"
+                      >
+                        {REDEEM}
+                      </button>
+                    </div>
                   )}
                 </div>
                 {open && <WithdrawConfirm row={row} {...p} />}
@@ -121,32 +146,32 @@ function WithdrawConfirm({ row, preview, pending, wrongNetwork, error, onCancel,
     <div className="mt-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 space-y-3" data-testid="withdraw-confirm">
       {(!preview || preview.status === 'reading') && (
         <p className="text-xs flex items-center gap-1.5 text-[#7A838D]" data-testid="withdraw-preview" data-state="reading">
-          <Loader2 className="w-3 h-3 animate-spin" /> {WITHDRAW_PREVIEW_READING}
+          <Loader2 className="w-3 h-3 animate-spin" /> {REDEEM_PREVIEW_READING}
         </p>
       )}
       {preview?.status === 'ok' && (
-        <p className="text-sm text-white" data-testid="withdraw-preview" data-state="ok">{withdrawPreview(trustAmount(preview.wei))}</p>
+        <p className="text-sm text-white" data-testid="withdraw-preview" data-state="ok">{redeemPreview(trustAmount(preview.wei))}</p>
       )}
       {preview?.status === 'failed' && (
         <div className="text-xs text-[#F59E0B] flex items-start gap-1.5" data-testid="withdraw-preview" data-state="failed">
           <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
           <span>
-            {WITHDRAW_PREVIEW_FAILED}{' '}
-            <button type="button" className="underline hover:text-white" onClick={onRetryPreview}>{WITHDRAW_RETRY}</button>
+            {REDEEM_PREVIEW_FAILED}{' '}
+            <button type="button" className="underline hover:text-white" onClick={onRetryPreview}>{REDEEM_RETRY}</button>
           </span>
         </div>
       )}
       {wrongNetwork && <p className="text-xs text-[#F59E0B]">{VOUCH_WRONG_NETWORK}</p>}
       {pending && (
-        <p className="text-xs flex items-center gap-1.5 text-[#B5BDC6]"><Loader2 className="w-3 h-3 animate-spin" /> {WITHDRAW_PENDING}</p>
+        <p className="text-xs flex items-center gap-1.5 text-[#B5BDC6]"><Loader2 className="w-3 h-3 animate-spin" /> {REDEEM_PENDING}</p>
       )}
       {error && !pending && <p className="text-xs text-[#EF4444]" data-testid="withdraw-error">{error}</p>}
       <div className="flex flex-col sm:flex-row gap-2">
         <button type="button" className="btn-primary flex-1 !px-4" disabled={!enabled} onClick={onConfirm} data-testid="withdraw-sign">
-          {withdrawSign(row.context.label)}
+          {redeemSign(row.context.label)}
         </button>
         <button type="button" className="btn-secondary !px-4" disabled={pending} onClick={onCancel} data-testid="withdraw-keep">
-          {WITHDRAW_KEEP}
+          {REDEEM_KEEP}
         </button>
       </div>
     </div>
@@ -156,17 +181,17 @@ function WithdrawConfirm({ row, preview, pending, wrongNetwork, error, onCancel,
 function ResultLine({ result, now }: { result: WithdrawResult; now: number }) {
   return (
     <div className="mt-3 rounded-xl px-3 py-2.5 text-sm" style={{ background: 'rgba(46,204,113,0.08)', border: '1px solid rgba(46,204,113,0.25)' }} data-testid="withdraw-result" data-state={result.status}>
-      <p className="flex items-start gap-2 text-[#2ECC71]"><Check className="w-4 h-4 mt-0.5 shrink-0" /> {withdrawDone(result.contextLabel)}</p>
+      <p className="flex items-start gap-2 text-[#2ECC71]"><Check className="w-4 h-4 mt-0.5 shrink-0" /> {redeemDone(result.contextLabel)}</p>
       {result.status === 'counting' && (
-        <p className="mt-1 text-xs text-[#B5BDC6] flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> {WITHDRAW_COUNTING}</p>
+        <p className="mt-1 text-xs text-[#B5BDC6] flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> {REDEEM_COUNTING}</p>
       )}
-      {result.status === 'count-unread' && <p className="mt-1 text-xs text-[#B5BDC6]">{WITHDRAW_COUNT_UNREAD}</p>}
+      {result.status === 'count-unread' && <p className="mt-1 text-xs text-[#B5BDC6]">{REDEEM_COUNT_UNREAD}</p>}
       {result.status === 'counted' && (
         <>
           <p className="mt-1 text-xs text-white" data-testid="withdraw-now" title={new Date(result.now.readAt).toISOString()}>
             {trustNowLine(result.now.people, TIER_LABEL[result.now.tier.tier], readAgo(Math.max(0, (now - result.now.readAt) / 1000)))}
           </p>
-          {!result.now.caughtUp && <p className="mt-1 text-xs text-[#7A838D]">{WITHDRAW_INDEXING}</p>}
+          {!result.now.caughtUp && <p className="mt-1 text-xs text-[#7A838D]">{REDEEM_INDEXING}</p>}
         </>
       )}
     </div>
@@ -247,7 +272,7 @@ export function YourTrust({ agentId, onChanged, className }: { agentId: string; 
       if (receipt.status !== 'success') throw new Error('reverted')
     } catch (err) {
       setPending(false)
-      setError(isUserRejection(err) ? WITHDRAW_CANCELLED : WITHDRAW_FAILED)
+      setError(isUserRejection(err) ? REDEEM_CANCELLED : REDEEM_FAILED)
       return
     }
     setPending(false)

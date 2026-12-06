@@ -21,7 +21,7 @@ const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\
 /** What a deposit becomes in the vault (the tier counts shares). */
 const asShares = (wei: bigint) => (wei * (10_000n - VAULT_ENTRY_FEE_BPS)) / 10_000n
 const people = (n: number, depositWei: bigint): AttesterSummary[] =>
-  Array.from({ length: n }, (_, i) => ({ wallet: `0x${String(i + 1).padStart(40, '0')}`, domains: ['Social'], totalStake: asShares(depositWei) }))
+  Array.from({ length: n }, (_, i) => ({ wallet: `0x${String(i + 1).padStart(40, '0')}`, domains: ['Social'], totalStake: asShares(depositWei), countedStake: asShares(depositWei) }))
 
 describe('the default trust', () => {
   it('is 0.04 tTRUST, and the input shows it as "0.04"', () => {
@@ -61,7 +61,7 @@ describe('the default trust', () => {
 
 describe('the promise, and below the default', () => {
   it('the line, on the landing (How it works, 02) and on /check (the builder block)', () => {
-    expect(TIER_PROMISE).toBe('Two people make it Established. Three make it Verified.')
+    expect(TIER_PROMISE).toBe('Two people make it Established. Three make it Verified. Each counts after 7 days.')
     expect(STORY_STEPS[1].line).toContain(TIER_PROMISE)
     expect(BUILDER_SEND).toContain(TIER_PROMISE)
   })

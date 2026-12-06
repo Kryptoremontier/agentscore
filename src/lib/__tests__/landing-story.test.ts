@@ -40,7 +40,7 @@ const [CRYPTO, AI, KNOWLEDGE, SOCIAL] = CANONICAL_DOMAINS_REGISTRY
 
 const entry = (agentId: string, agentName: string, domain: (typeof CANONICAL_DOMAINS_REGISTRY)[number], stakes: Array<[string, bigint]>): AttestedEntry => ({
   agentId, agentName, domain, distinctAttesters: stakes.filter(([, s]) => s > 0n).length, attesters: stakes.map(([w]) => w),
-  attesterStakes: stakes.map(([wallet, shares]) => ({ wallet, shares })), totalStake: stakes.reduce((a, [, s]) => a + s, 0n),
+  attesterStakes: stakes.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares, since: 0 })), totalStake: stakes.reduce((a, [, s]) => a + s, 0n),
   opposeStake: 0n, positionCount: stakes.length, score: stakes.length * 10,
 })
 
@@ -120,7 +120,7 @@ describe('the copy (from the spec)', () => {
   it('01: find it, trust it, agents ask — should_i_trust printed as code', () => {
     expect(STORY_STEPS.map((s) => `${s.num} ${s.title}`)).toEqual(['01 Find it', '02 Trust it', '03 Agents ask'])
     expect(STORY_STEPS[0].line).toBe('Any agent: AgentScore or the ERC-8004 registry.')
-    expect(STORY_STEPS[1].line).toBe('Choose a trust context and sign. Two people make it Established. Three make it Verified.')
+    expect(STORY_STEPS[1].line).toBe('Choose a trust context and sign. Two people make it Established. Three make it Verified. Each counts after 7 days.')
     expect(`${STORY_STEPS[2].line} ${STORY_STEPS[2].code} ${STORY_STEPS[2].after}`).toBe('Before an agent pays or delegates, it asks should_i_trust and gets yes, no or unknown.')
   })
   it('closing block and footer', () => {
@@ -272,7 +272,7 @@ describe('03: the gate, from a real answer', () => {
   it('the answer is the gate\'s own JSON (dataAgeSeconds in it), from trustGate on the server — never hand-typed', () => {
     const answer = {
       decision: 'allow' as const, reason: '1 person trusts this agent for Knowledge / Productivity; your policy needs at least 1.', tier: 'unverified' as const,
-      peopleVouching: 1, areas: [{ area: 'Knowledge / Productivity', people: 1, tTrust: '0.03069' }], policy: { minPeople: 1, area: 'Knowledge / Productivity' },
+      peopleVouching: 1, peoplePending: 0, areas: [{ area: 'Knowledge / Productivity', people: 1, tTrust: '0.03069' }], policy: { minPeople: 1, area: 'Knowledge / Productivity' },
       meta: { dataAgeSeconds: 12, dataReadAt: '2026-11-15T10:00:00.000Z' },
     }
     const html = renderToStaticMarkup(createElement(GateExample, { gate: { status: 'ok', value: { agentId: LUDA, agentName: 'Luda', policy: answer.policy, answer } } }))

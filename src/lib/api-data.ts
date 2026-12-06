@@ -16,6 +16,7 @@ import { calculateHybridScore, getHybridLevel } from './hybrid-trust'
 import { calculateCompositeTrust, calculateStableDays, findPeakPrice } from './composite-trust'
 import { calculateWeightedTrust } from './reputation-decay'
 import { getOnChainSharePrice } from './on-chain-pricing'
+import { DEFAULT_CURVE_ID } from './curves'
 import { computeScoreEnvelope } from './scoring/engine'
 import { qualityCacheGet, qualityCacheSet } from './scoring/quality-cache'
 import type { ScoreEnvelope } from './scoring/types'
@@ -718,6 +719,10 @@ export type AgentTrustBreakdown = {
     basis: AgentTierBasis
     nextTier: AgentTier | null
     requirements: Record<string, string>
+    /** People who trust it and do not count yet: a person counts after 7 days (Etap 10a). null = unread. */
+    attestersPending: number | null
+    /** The higher tier the people already here reach if they stay, and from when (ISO). null = none. */
+    pending: { tier: AgentTier; from: string } | null
   }
 }
 
@@ -730,7 +735,7 @@ export async function getAgentTrustBreakdown(termId: string): Promise<AgentTrust
 
   const positionsData = { positions: sortPositions(snap.positions, 'shares-desc') }
   // On-chain (not the indexer). A failed read falls back below — that answer is not complete.
-  const sharePriceWei = await getOnChainSharePrice(serverPublicClient, termId as `0x${string}`).catch(() => null)
+  const sharePriceWei = await getOnChainSharePrice(serverPublicClient, termId as `0x${string}`, DEFAULT_CURVE_ID).catch(() => null)
   if (sharePriceWei === null) recordLiveRead('share-price', false)
 
   // Oppose and stakers from the same positions read — stakers through the one live rule.
@@ -861,6 +866,8 @@ export async function getAgentTrustBreakdown(termId: string): Promise<AgentTrust
       basis: AGENT_TIER_BASIS,
       nextTier: next?.tier ?? null,
       requirements: tierRequirements,
+      attestersPending: agentTier ? agentTier.attestersPending : null,
+      pending: agentTier?.pending ? { tier: agentTier.pending.tier, from: new Date(agentTier.pending.from).toISOString() } : null,
     },
   }
 }
@@ -1285,7 +1292,7 @@ export async function getEvaluatorProfile(address: string) {
     bestPick: profile.bestPick,
     worstPick: profile.worstPick,
     trackRecord,
-    // Attestation Gate (Layer 7)
+    // Attestation gate
     attestationCount: profile.attestationCount,
     attestationThreshold: cfg.minAttestations,
     meetsAttestationThreshold: profile.meetsAttestationThreshold,

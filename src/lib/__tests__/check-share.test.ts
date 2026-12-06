@@ -20,7 +20,7 @@ vi.mock('../person-names-server', () => ({ resolvePersonNames: vi.fn(async () =>
 const DACKIE_CARD: CheckCard = {
   id: DACKIE, name: 'Captain Dackie', origin: 'erc8004',
   line: { kind: 'some', claim: '1 person trusts it for Crypto / Onchain', cta: false, attesters: 1, domains: 1 },
-  attesters: [{ wallet: KRYPTO, domains: ['Crypto / Onchain'], totalStake: 9_900_000_000_000_000n }],
+  attesters: [{ wallet: KRYPTO, domains: ['Crypto / Onchain'], totalStake: 9_900_000_000_000_000n, countedStake: 9_900_000_000_000_000n }],
   tier: null, backing: null, backingTip: '', dataAgeSeconds: 420, dataReadAt: '2026-10-18T18:01:12.000Z',
 }
 

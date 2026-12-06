@@ -5,7 +5,7 @@ import { personName } from '@/lib/person-names'
 import { updatedAgoLabel } from '@/lib/agents-page-types'
 import { AGENT_TIER_DISPLAY, AGENT_TIER_LADDER } from '@/lib/agent-tier'
 import { SEAL_SLOTS } from '@/components/agents/seal-slots'
-import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_IMAGE_UNREAD, ORIGIN_LABEL, checkImageAge, tierProgress, SEAL_OPEN, sealAreas } from '@/lib/people-copy'
+import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_IMAGE_UNREAD, ORIGIN_LABEL, checkImageAge, tierNote, SEAL_OPEN, sealAreas } from '@/lib/people-copy'
 
 /**
  * GET /check/[id]/og — the /check/[id] link preview (Etap 7 Run B): the same card, drawn from the
@@ -89,7 +89,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
               {AGENT_TIER_DISPLAY[card.tier.tier].label}
             </span>
           )}
-          {card.tier && card.tier.tier !== 'verified' && <span style={{ color: MUTED }}>{tierProgress(card.tier.attesters, needed)}</span>}
+          {card.tier && tierNote(card.tier, needed) && <span style={{ color: MUTED }}>{tierNote(card.tier, needed)}</span>}
         </div>
         <span style={{ color: MUTED, fontSize: 20 }}>{checkImageAge(card.dataReadAt, updatedAgoLabel(card.dataAgeSeconds))}</span>
       </div>

@@ -14,10 +14,10 @@ import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import {
   OVER_TIME_EVENT, OVER_TIME_FEW, OVER_TIME_CHART_LABEL, OVER_TIME_OPEN, OVER_TIME_UNREAD, FIRST_TRUST_NOTE,
-  overTimeShowing, peopleTrustItRest, trustEventsCount, tierProgress, STORY_SECTIONS, TIER_UNREAD,
+  overTimeShowing, peopleTrustItRest, trustEventsCount, tierNote, STORY_SECTIONS, TIER_UNREAD,
 } from '@/lib/people-copy'
 import { curveGeometry, eventDate, isFirstTrust, shouldDrawCurve, sortEvents, type FirstTrust, type TrustEvent } from '@/lib/trust-events-view'
-import { AGENT_TIER_LADDER, type AgentTierDisplay } from '@/lib/agent-tier'
+import { AGENT_TIER_LADDER, type AgentTierDisplay, type AgentTierResult } from '@/lib/agent-tier'
 import { PersonName } from '@/components/shared/PersonName'
 import { DataAge } from '@/components/shared/DataAge'
 import { TrustTierBadge } from '@/components/agents/TrustTierBadge'
@@ -34,7 +34,7 @@ export interface TrustOverTimeCardProps {
   /** Distinct live wallets that trust it now — the big number. */
   people: number
   /** null = the tier couldn't be read: says so, never a default. */
-  tier: { display: AgentTierDisplay; attesters: number } | null
+  tier: { display: AgentTierDisplay; attesters: number; attestersPending?: number; pending?: AgentTierResult['pending'] } | null
   /** The oldest read behind the card. */
   readAt: string
   /** Where the curve ends: the time the card was built. */
@@ -79,6 +79,7 @@ export function TrustOverTimeCard({
   const shownFrom = Math.max(0, sorted.length - maxEvents)
   const shown = sorted.slice(shownFrom)
   const curve = shouldDrawCurve(sorted)
+  const tierLine = tier ? tierNote({ tier: tier.display.tier, attesters: tier.attesters, attestersPending: tier.attestersPending, pending: tier.pending }, AGENT_TIER_LADDER.verified.minAttesters) : null
   return (
     <article
       className={`rounded-2xl border border-white/10 bg-[#111318]/85 backdrop-blur-md ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-8'}`}
@@ -139,9 +140,7 @@ export function TrustOverTimeCard({
           {tier ? (
             <>
               <TrustTierBadge tier={tier.display} size="md" />
-              {tier.display.tier !== 'verified' && (
-                <span className="text-xs text-[#7A838D]">{tierProgress(tier.attesters, AGENT_TIER_LADDER.verified.minAttesters)}</span>
-              )}
+              {tierLine && <span className="text-xs text-[#7A838D]">{tierLine}</span>}
             </>
           ) : (
             <span className="text-xs text-[#7A838D]">{TIER_UNREAD}</span>

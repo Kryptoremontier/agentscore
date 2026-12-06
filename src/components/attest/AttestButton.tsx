@@ -18,6 +18,11 @@
  * click opens the app's wallet-connect modal and, once connected, this agent's attest flow;
  * connected on another network → one button, "Switch to Intuition Testnet"; 0 tTRUST → where to
  * get it free (the Hub link the landing uses). It used to end in a native browser dialog.
+ *
+ * Etap 10a — being early (thesis P7): a new Trust sits on curve 2, so before the first wallet
+ * window the dialog also shows what the contract pays back "If you redeem right away" and "If
+ * everyone before you redeems first" (lib/early-trust.ts, a simulation: nothing is sent). Either
+ * read failing leaves no number on screen and the button disabled.
  */
 
 import { useState, useEffect, useMemo } from 'react'
@@ -27,7 +32,11 @@ import { useAccount, useWalletClient, usePublicClient, useBalance, useSwitchChai
 import { parseEther, formatEther } from 'viem'
 import { createWriteConfig, INTUITION_TESTNET } from '@/lib/intuition'
 import { CANONICAL_DOMAINS_REGISTRY, type CanonicalDomainDef } from '@/lib/canonical-domains'
-import { DEFAULT_TRUST_WEI, DEFAULT_TRUST_AMOUNT } from '@/lib/agent-tier'
+import { DEFAULT_TRUST_WEI, DEFAULT_TRUST_AMOUNT, DUST_FLOOR_DEPOSIT_WEI } from '@/lib/agent-tier'
+import { COUNTS_AFTER_MS } from '@/lib/trust-age'
+import { previewEarlyTrust } from '@/lib/early-trust'
+import { fetchAgentAttestations } from '@/lib/agent-profile'
+import type { AttestedEntry } from '@/lib/attestation-reader'
 import {
   resolveAttestPlan,
   previewAttestCost,
@@ -40,12 +49,14 @@ import {
 } from '@/lib/attest-service'
 import { attestStep, balanceReadOf, type AttestStep } from '@/lib/attest-gate'
 import { AttestCostLine, FeeUnread } from './AttestCost'
+import { EarlyTrustLines, canSignTrust, nthPerson, type EarlyState } from './EarlyTrust'
 import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { requestRefresh } from '@/lib/refresh-client'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
 import {
   VOUCH_CTA, vouchFor, connectToVouch, VOUCH_WRONG_NETWORK, VOUCH_AREA_LABEL, VOUCH_PICK_AREA, vouchIn,
   firstVouchNote, VOUCH_SUCCESS, VOUCH_INDEXING, VOUCHED_FOR, VOUCHED_FOR_CONTEXT, NEED_TTRUST, trustBelowDefault,
+  youCountFrom, behindIt, TRUST_AMOUNT_LABEL, COST_ROW,
 } from '@/lib/people-copy'
 
 interface AttestButtonProps {
@@ -107,7 +118,12 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
   // FEE_UNREAD: the FeeProxy fee couldn't be read — no preview, so nothing can be signed (Etap 9b).
   const [errorCode, setErrorCode] = useState<string | null>(null)
   const [feeRetry, setFeeRetry] = useState(0)
-  const [result, setResult] = useState<(AttestResult & { domain: CanonicalDomainDef; stake: string }) | null>(null)
+  // Being early: the two amounts the contract pays back, read before signing. null = nothing to read yet.
+  const [early, setEarly] = useState<EarlyState | null>(null)
+  const [earlyRetry, setEarlyRetry] = useState(0)
+  // Who trusts it now, for "You’d be the 4th person". null = not read (the line is then left out).
+  const [entries, setEntries] = useState<AttestedEntry[] | null>(null)
+  const [result, setResult] = useState<(AttestResult & { domain: CanonicalDomainDef; amount: string; countsFrom: number | null }) | null>(null)
 
   const step: AttestStep = attestStep({ connected: isConnected, chainId, balance: balanceReadOf(balanceQuery) })
   const wrongNetwork = step === 'wrong-network'
@@ -156,8 +172,37 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
     return () => { cancelled = true }
   }, [open, plan, publicClient, stakeWei, wrongNetwork, address, feeRetry])
 
+  // Being early — the same deposit, simulated on the latest block, and the contract's answers in
+  // that state. A short wait first: typing an amount should not send a simulation per keystroke.
+  useEffect(() => {
+    let cancelled = false
+    if (!open || !plan || !domain || !publicClient || !stakeWei || !address || wrongNetwork) {
+      setEarly(null)
+      return
+    }
+    setEarly({ status: 'reading' })
+    const timer = setTimeout(() => {
+      previewEarlyTrust(publicClient, address, agentId as `0x${string}`, domain, plan, stakeWei)
+        .then(p => { if (!cancelled) setEarly({ status: 'ok', redeemRightAwayWei: p.redeemRightAwayWei, redeemAfterOthersWei: p.redeemAfterOthersWei }) })
+        .catch(() => { if (!cancelled) setEarly({ status: 'failed' }) })
+    }, 350)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [open, plan, domain, publicClient, stakeWei, address, wrongNetwork, agentId, earlyRetry])
+
+  // Who trusts it now (the reader every agent surface uses). A failed read is no count: the line is left out.
+  useEffect(() => {
+    let cancelled = false
+    if (!open) return
+    setEntries(null)
+    fetchAgentAttestations(agentId)
+      .then(e => { if (!cancelled) setEntries(e) })
+      .catch(() => { if (!cancelled) setEntries(null) })
+    return () => { cancelled = true }
+  }, [open, agentId])
+
   function reset() {
     setStatus('pick')
+    setEarly(null)
     setDomain(null)
     setPlan(null)
     setPreview(null)
@@ -194,7 +239,18 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
         stakeWei,
         step => setProgressStep(step),
       )
-      setResult({ ...res, domain, stake: amount })
+      // From when this person counts: only for a wallet that was not here before (read, not
+      // assumed), with an amount past the dust floor, and with the block's own time.
+      const me = address?.toLowerCase()
+      const newHere = !!me && entries !== null && !entries.some(e => e.attesterStakes.some(a => a.wallet.toLowerCase() === me))
+      let countsFrom: number | null = null
+      if (newHere && stakeWei >= DUST_FLOOR_DEPOSIT_WEI) {
+        countsFrom = await publicClient.getTransactionReceipt({ hash: res.transactionHash })
+          .then(r => publicClient.getBlock({ blockNumber: r.blockNumber }))
+          .then(b => Number(b.timestamp) * 1000 + COUNTS_AFTER_MS)
+          .catch(() => null)
+      }
+      setResult({ ...res, domain, amount, countsFrom })
       setStatus('success')
       requestRefresh(agentId) // the receipt is confirmed: refill what this trust changed (Etap 9d)
     } catch (err) {
@@ -206,6 +262,8 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
 
   const balanceStr = balanceData ? parseFloat(formatEther(balanceData.value)).toFixed(3) : '—'
   const isFirstInDomain = plan != null && plan.path !== 'deposit'
+  const peopleHere = domain && entries ? (entries.find(e => e.domain.termId === domain.termId)?.attesterStakes.map(a => a.wallet) ?? []) : null
+  const nth = nthPerson(peopleHere, address)
 
   return (
     <div className={className}>
@@ -236,7 +294,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
             <p style={{ color: '#2ECC71' }}>
               {VOUCHED_FOR} <span className="font-semibold">{agentName}</span> {VOUCHED_FOR_CONTEXT}{' '}
               <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span>
-              {' '}· stake {result.stake} tTRUST
+              {' '}· {behindIt(result.amount)}
             </p>
             <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.4)' }}>
               On-chain confirmed · may take a minute to appear in stats (indexing)
@@ -298,8 +356,11 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                         <Check className="w-6 h-6" style={{ color: '#2ECC71' }} />
                       </div>
                       <p className="text-sm text-white">
-                        {VOUCH_SUCCESS} <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span> · stake {result.stake} tTRUST
+                        {VOUCH_SUCCESS} <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span> · {behindIt(result.amount)}
                       </p>
+                      {result.countsFrom !== null && (
+                        <p className="text-xs text-white" data-testid="you-count-from">{youCountFrom(result.countsFrom)}</p>
+                      )}
                       <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>{VOUCH_INDEXING}</p>
                       <a
                         href={`${INTUITION_TESTNET.explorer}/tx/${result.transactionHash}`}
@@ -358,7 +419,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                         <div>
                           <div className="flex justify-between items-center mb-1.5">
                             <label className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
-                              Stake (tTRUST)
+                              {TRUST_AMOUNT_LABEL}
                             </label>
                             <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.3)' }}>
                               Balance: {balanceStr} tTRUST
@@ -389,14 +450,14 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                           {isFirstInDomain && (
                             <p className="text-[10px] pb-1" style={{ color: '#F59E0B' }}>{firstVouchNote(domain.label, preview.txCount)}</p>
                           )}
-                          <Row label="Your stake" value={`${fmt(preview.stakeWei)} tTRUST`} />
+                          <Row label={COST_ROW.amount} value={`${fmt(preview.stakeWei)} tTRUST`} />
                           {preview.creationCostWei > 0n && (
-                            <Row label="One-time creation cost" value={`${fmt(preview.creationCostWei)} tTRUST`} />
+                            <Row label={COST_ROW.creation} value={`${fmt(preview.creationCostWei)} tTRUST`} />
                           )}
-                          <Row label="Fixed fee" value={`${fmt(preview.fixedFeeWei)} tTRUST`} />
-                          <Row label="Protocol fee (2.5%)" value={`${fmt(preview.percentageFeeWei)} tTRUST`} />
+                          <Row label={COST_ROW.fixedFee} value={`${fmt(preview.fixedFeeWei)} tTRUST`} />
+                          <Row label={COST_ROW.percentageFee} value={`${fmt(preview.percentageFeeWei)} tTRUST`} />
                           <div className="flex justify-between text-[11px] pt-1.5 border-t" style={{ borderColor: 'rgba(255,255,255,0.07)' }}>
-                            <span style={{ color: 'rgba(255,255,255,0.55)' }}>Total charged</span>
+                            <span style={{ color: 'rgba(255,255,255,0.55)' }}>{COST_ROW.total}</span>
                             <span className="font-mono font-semibold" style={{ color: '#8B5CF6' }}>
                               {fmt(preview.totalWei)} tTRUST
                             </span>
@@ -407,6 +468,10 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                             </p>
                           )}
                         </div>
+                      )}
+                      {/* Being early: two amounts from the contract, or no number at all. */}
+                      {domain && preview && (
+                        <EarlyTrustLines early={early} nth={nth} onRetry={() => setEarlyRetry(n => n + 1)} />
                       )}
                       {domain && !preview && !errorMsg && !errorCode && (
                         <p className="text-[10px] flex items-center gap-1.5" style={{ color: 'rgba(255,255,255,0.3)' }}>
@@ -428,8 +493,9 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                       {/* Confirm */}
                       <button
                         onClick={execute}
-                        disabled={!domain || !stakeWei || !preview || wrongNetwork}
+                        disabled={!domain || !stakeWei || !canSignTrust(!!preview, early, wrongNetwork)}
                         className="btn-primary w-full"
+                        data-testid="trust-sign"
                       >
                         {domain ? vouchIn(domain.label) : VOUCH_PICK_AREA}
                       </button>

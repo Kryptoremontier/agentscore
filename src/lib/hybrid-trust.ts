@@ -8,8 +8,8 @@ import type { TrustLevel } from '@/types/agent'
  * with multi-dimensional quality (Composite Trust Score).
  *
  * Formula: 60% Trust Score + 40% Composite Score
- * Soft gate: if support ratio < 50%, score is scaled linearly 0→1
- * (smooth penalty vs hard cut — avoids cliff-edge at 30%)
+ * No soft gate (removed April 2026): the Trust Score already falls below 50 when oppose
+ * outweighs support, so scaling by the support ratio penalised the same signal again.
  */
 export function calculateHybridScore(
   trustScore: number,      // 0-100, from calculateTrustScore()

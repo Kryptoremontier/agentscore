@@ -659,10 +659,13 @@ export const SERVER_CACHE_CEILING = {
  * value's shape or meaning): a new build then ignores snapshots in the old shape.
  */
 export const SNAPSHOT_VERSION = {
-  agentCorpus: 1,
+  // 2 (Etap 10a): every person in an attestation entry carries `putInWei` and `since`.
+  agentCorpus: 2,
   erc8004Cohort: 1,
-  cohortAttestations: 1,
-  platformStats: 1,
+  cohortAttestations: 2,
+  // 2 (Etap 10a): agentsEstablished / agentsVerified count people past the dust floor, after 7 days.
+  platformStats: 2,
   domains: 1,
-  evaluatorLeaderboard: 1,
+  // 2 (Etap 10a): a position's value is the contract's previewRedeem; PositionPNL carries `curveId`.
+  evaluatorLeaderboard: 2,
 } as const

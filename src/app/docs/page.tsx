@@ -13,6 +13,7 @@ import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE } from '@/lib/people-copy'
+import { WHO_COUNTS_MAPPING } from '@/lib/trust-gate'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -485,7 +486,7 @@ function TabOverview() {
             { label: 'Agent Domains', desc: 'Leaderboards ranking agents per skill domain. Find the best agent for a specific task.', color: '#38B6FF' },
             { label: 'Evaluator System', desc: 'Your track record as a staker determines your influence. Better evaluators = more weight.', color: '#2ECC71' },
             { label: 'Bonding Curve', desc: 'Price per share increases with vault size. Early supporters pay less and benefit most if conviction grows.', color: '#C8963C' },
-            { label: '6 Anti-Manipulation Layers', desc: 'Soft gate, log diversity, min stake, variance penalty, whale detection, accuracy-weighted staking.', color: '#EF4444' },
+            { label: 'Defences', desc: 'People count, not money: a dust floor and 7 days. On backing: log diversity, min stake, whale dampening, accuracy-weighted staking, the attestation gate.', color: '#EF4444' },
           ].map(c => (
             <div key={c.label} className="rounded-xl p-4"
               style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
@@ -537,12 +538,11 @@ function TabScoring() {
         <SectionTitle icon={TrendingUp} color="#2ECC71" label="AGENTSCORE Formula" />
 
         <Formula label="AGENTSCORE formula">
-          <div>AGENTSCORE = <span className="text-[#C8963C]">(Trust Score × 0.60</span>{' '}
-            + <span className="text-[#2ECC71]">Composite Score × 0.40)</span>{' '}
-            × <span className="text-[#38B6FF]">soft_gate</span>
+          <div>AGENTSCORE = <span className="text-[#C8963C]">Trust Score × 0.60</span>{' '}
+            + <span className="text-[#2ECC71]">Composite Score × 0.40</span>
           </div>
           <div className="mt-2 text-[#6B7480] text-xs">
-            soft_gate = supportRatio / 50  (if supportRatio &lt; 50%, else 1.0)
+            Nothing else multiplies it. The Trust Score already falls below 50 when oppose outweighs support.
           </div>
         </Formula>
 
@@ -593,7 +593,7 @@ function TabScoring() {
               {[
                 { pillar: 'Signal Ratio', weight: '40%', desc: 'Time-decayed support/oppose ratio — half-life 90d, freshness bonus ×1.5 for 7d', color: '#C8963C' },
                 { pillar: 'Staker Diversity', weight: '25%', desc: 'Log₂ scale of qualified stakers (≥ 0.1 tTRUST) — anti-sybil, caps at 100 stakers', color: '#2ECC71' },
-                { pillar: 'Stability', weight: '25%', desc: 'Days above 50% trust ratio, penalised for high daily variance', color: '#2EE6D6' },
+                { pillar: 'Stability', weight: '25%', desc: 'Days above 50% trust ratio', color: '#2EE6D6' },
                 { pillar: 'Price Retention', weight: '10%', desc: 'Current on-chain share price vs all-time high — from MultiVault', color: '#38B6FF' },
               ].map((row, i) => (
                 <tr key={row.pillar} style={{ background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.02)' }}>
@@ -693,9 +693,9 @@ function TabScoring() {
         <p className="text-[#9BA5B0] text-xs leading-relaxed mb-4" data-testid="glossary">
           <span className="text-white font-semibold">Glossary:</span> AgentScore uses Intuition&apos;s words: people{' '}
           <span className="text-white/80">trust</span> an agent for a{' '}
-          <span className="text-white/80">trust context</span>. {TRUST_ONCHAIN_MAPPING} A trust context is one of the
+          <span className="text-white/80">trust context</span>. {TRUST_ONCHAIN_MAPPING} {WHO_COUNTS_MAPPING} A trust context is one of the
           canonical domain buckets: <code>area</code> on the gate and in its answer. Field names don&apos;t change with
-          the words — <code>peopleVouching</code> = distinct people who trust the agent, <code>areas</code> = per trust
+          the words — <code>peopleVouching</code> = distinct people who trust the agent and count, <code>areas</code> = per trust
           context, <code>attesters</code> and <code>tier.requirements.attesters</code> = the same people.{' '}
           {ESTABLISHED_MAPPING}. Backing score (UI) = <code>score.trustScore</code> (support vs oppose on the
           agent&apos;s own vault). {BACKING_EXPLAINER} It is printed only when <code>scoreBasis</code> is{' '}
@@ -761,15 +761,15 @@ function TabScoring() {
         </div>
       </DocCard>
 
-      {/* Anti-manipulation — 6 layers */}
+      {/* Defences — the current list (docs/TRUST_SCORING.md) */}
       <DocCard>
-        <SectionTitle icon={ShieldCheck} color="#EF4444" label="Anti-Manipulation — 6 Layers" />
+        <SectionTitle icon={ShieldCheck} color="#EF4444" label="Defences" />
         <div className="grid sm:grid-cols-2 gap-3">
           {[
-            { n: '1', label: 'Soft Gate', desc: 'Agents with &lt;50% support have scores proportionally reduced. 30% support → score ×0.60. No hard cliff.', color: '#38B6FF' },
+            { n: '1', label: 'People, Not Money', desc: 'An agent\'s tier counts distinct people. One wallet lifts nothing. A person counts from a 0.01 tTRUST deposit, after 7 days; past that the amount decides nothing.', color: '#38B6FF' },
             { n: '2', label: 'Log Diversity', desc: 'Staker count contribution is logarithmic (log₂). One whale can\'t inflate score alone.', color: '#2ECC71' },
             { n: '3', label: 'Min Stake', desc: 'Wallets staking &lt;0.1 tTRUST don\'t count toward staker diversity. Sybil dust ignored.', color: '#C8963C' },
-            { n: '4', label: 'Variance Penalty', desc: 'Score oscillation is penalized. Stable agents are rewarded. Gaming by rapid stake/unstake fails.', color: '#2EE6D6' },
+            { n: '4', label: 'Attestation Gate', desc: 'An evaluator weight above 1.0× requires inbound attestations from other wallets. Without them it is capped at 1.0×.', color: '#2EE6D6' },
             { n: '5', label: 'Whale Detection', desc: 'Diversity-weighted ratio reduces whale influence on BOTH support and oppose sides.', color: '#C8963C' },
             { n: '6', label: 'Accuracy-Weighted Staking', desc: 'Staker track record determines influence weight (0.5×–1.5×). See Evaluators tab.', color: '#EF4444' },
           ].map(l => (

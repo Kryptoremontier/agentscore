@@ -38,7 +38,7 @@ export interface EvaluatorProfile {
   streakCount: number          // consecutive correct picks (most recent first)
   bestPick: string | null      // agent name with highest trust score
   worstPick: string | null     // agent name with lowest trust score
-  // Attestation Gate (Layer 7)
+  // Attestation gate
   meetsAttestationThreshold: boolean | null  // null = not yet checked
   attestationCount: number | null            // distinct wallets that attested; null = not read (never a 0 nobody counted)
   // PNL Engine
@@ -76,7 +76,7 @@ export interface StakerPosition {
  *
  * Self-created agents are EXCLUDED from track record.
  *
- * options.meetsAttestationThreshold — if provided, applies Layer 7 attestation gate:
+ * options.meetsAttestationThreshold — if provided, applies the attestation gate:
  *   evaluatorWeight > 1.0 is capped at 1.0 when attestation threshold is not met.
  *   null/undefined = gate not applied (backward-compatible).
  */
@@ -147,7 +147,7 @@ export function calculateEvaluatorScore(
   // 0.5 (worst) → 1.5 (best)
   const rawEvaluatorWeight = Math.round((0.5 + adjustedAccuracy) * 1000) / 1000
 
-  // Apply attestation gate (Layer 7): cap weight at 1.0 if threshold not met
+  // Apply the attestation gate: cap weight at 1.0 if threshold not met
   const meetsThreshold = options?.meetsAttestationThreshold
   const evaluatorWeight = meetsThreshold !== undefined
     ? (rawEvaluatorWeight > 1.0 && !meetsThreshold ? 1.0 : rawEvaluatorWeight)

@@ -52,11 +52,14 @@ Detail calls warm it; list calls read it. Automatic invalidation on new stake.
 - `src/lib/hybrid-trust.ts` — main scoring formula (60/40 split, no soft gate)
 - `src/lib/composite-trust.ts` — 4-pillar composite score
 - `src/lib/evaluator-score.ts` — accuracy-weighted evaluator weights (0.5x–1.5x)
-- `src/lib/attestation-gate.ts` — Layer 7 sybil defense
-- `src/lib/pnl-engine.ts` — position PNL computation (unrealized/realized)
+- `src/lib/attestation-gate.ts` — the attestation gate (evaluator weight > 1.0x needs inbound attestations)
+- `src/lib/pnl-engine.ts` — position PNL (unrealized/realized); a position's value is the contract's
+  `previewRedeem` on its own curve, never shares × share price; a value not read = no PNL
 - `src/lib/api-data.ts` — central data fetching layer (REST + MCP share this)
 - `src/lib/intuition.ts` — all on-chain writes (createAtom, deposit, FeeProxy pattern)
 - `src/lib/on-chain-pricing.ts` — cached MultiVault reads (15s TTL)
+- `src/lib/early-trust.ts` — the trust dialog's two amounts (simulated deposit, then the contract's answers)
+- `src/lib/trust-age.ts` / `src/lib/vault-history.ts` — since when a position counts (replay of deposits / redemptions)
 - `src/lib/agent-card.ts` — A2A-compatible agent card schema
 
 ## Conventions
@@ -90,12 +93,26 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 - Evaluator weight multiplies each staker's effective stake (0.5x newcomer → 1.5x sage)
 - Attestation gate: evaluator weight > 1.0x requires ≥1 inbound attestation (testnet)
 - **Agent tier = attestations only** (thesis §6 "Agent tiers"): `calculateAgentTier(summarizeAttesters(entries))`
-  in `src/lib/agent-tier.ts` — Verified ≥ 3 distinct live attesters and ≥ 0.1 tTRUST attested, Trusted ≥ 2 and
+  in `src/lib/agent-tier.ts` — Verified ≥ 3 distinct people who count and ≥ 0.1 tTRUST put in, Trusted ≥ 2 and
   ≥ 0.05, otherwise Unverified. Backing on the atom vault never changes it. Every agent surface (card, modal,
   profile, REST, MCP) uses only this; `calculateTier` (vault ladder) stays for skills, claims, IntuForge, My Agents.
+- **Who counts (Etap 10a, thesis §6 P3 + P7)**: a person = a wallet with live shares on an attestation triple on
+  ANY curve (old positions: curve 1; new Trust: curve 2, `TRUST_CURVE_ID` in `src/lib/curves.ts`). Their amount =
+  tTRUST put in minus taken out, summed across curves (`putInWei`), never shares, never current value. They count
+  for a trust context once past the dust floor (a 0.01 tTRUST deposit; `DUST_FLOOR_WEI` in `agent-tier.ts`) and
+  after 7 days (`src/lib/trust-age.ts`; start = first deposit after the last full exit, replayed from the
+  indexer's `deposits` / `redemptions`, never the position row's `created_at`). Younger people are shown with
+  "counts from <date>" and stay out of the tier, the gate and `agentsEstablished`. Display counts and stats
+  `attesters` are everyone live. Past the dust floor the amount decides nothing. `MIN_STAKE = 0.1` is backing only.
 - **Words on screen = Intuition's** (Etap 8a): people *trust* an agent for a *trust context* (an `area`).
   UI tier labels Unverified · Established · Verified = API `unverified` · `trusted` · `verified`.
   All UI copy lives in `src/lib/people-copy.ts`; API field names / enum values never change with it.
+  Etap 10a vocabulary (`WORDS` there): `Trust` · `Against` (Etap 11) · `Redeem` · "Your early Trust" ·
+  "Rewards of being early" (the person's own dialog only). `WORDS_NOT_ON_AGENT_SCREENS` (stake, sell, buy,
+  bonding curve, market, …) are in no string of the copy, the trust dialog or "Your early Trust" (a test reads them).
+- **Being early (Etap 10a, thesis P7)**: new Trust is on curve 2. Before signing, the dialog shows two amounts
+  read from the contract — `src/lib/early-trust.ts`, an `eth_simulateV1` of the deposit, nothing sent. A failed
+  read shows no number and disables the button. A position's value is always `previewRedeem`, never shares × price.
 
 ## GraphQL quirks (Intuition Hasura)
 
@@ -105,6 +122,12 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 - Positions are NOT nested in atoms — fetch separately
 - `atom.label` shows "json object" for JSON atoms — read `atom.data` instead
 - `_ilike` for case-insensitive match (creator.id is checksummed)
+- **`deposits` / `redemptions`: `receiver_id` is the wallet whose shares change, on both tables.** A FeeProxy
+  deposit has `sender_id` = FeeProxy; an operator's redemption has `sender_id` = the operator. Both tables cap
+  a request at 250 rows.
+- **`positions.shares` can be stale on curve 2**: after a full redeem the indexer sometimes keeps the row's
+  shares (2 of 80 recent curve-2 redemptions, 2026-12-06; the contract reads 0). The attestation reader replays
+  deposits and redemptions and does not count a wallet whose two reads disagree.
 - **Deep position JOINs always time out.** `positions(where:{vault:{term:{atom:{...}}}})` is a
   4-level JOIN that Hasura cannot execute within its timeout. Pattern: fetch atom `term_id`s first
   (label-prefix filter on atoms), then filter positions by `vault:{term_id:{_in:[...termIds]}}`.

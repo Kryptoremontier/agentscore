@@ -10,10 +10,9 @@ import {
   ChevronDown, ChevronRight, ExternalLink,
 } from 'lucide-react'
 import Link from 'next/link'
-import { usePublicClient } from 'wagmi'
 import type { PnLPosition } from '@/types/user'
 import { getAtomName, getAtomType, getPredicateConfig } from '@/types/claim'
-import { getBuyCost, getSellProceeds, getCurrentPrice } from '@/lib/bonding-curve'
+import { readPositionValues, portfolioRow } from '@/lib/pnl-engine'
 import { cn } from '@/lib/cn'
 import { formatPredicateLabel } from '@/lib/predicate-display'
 
@@ -104,12 +103,14 @@ interface Props {
 interface EnrichedPosition extends PnLPosition {
   sharesNum: number
   supplyNum: number
-  currentValue: number
+  /** What the contract pays for the position now (previewRedeem). null = not read: shown as "—", never estimated. */
+  currentValue: number | null
+  /** tTRUST put in and not taken out (the indexer's deposits and redemptions). */
   estimatedCost: number
-  pnl: number
+  pnl: number | null
   pnlPct: number           // raw % (for sorting)
   pnlPctDisplay: number | null  // sanitized for display (null = hide)
-  sharePrice: number
+  sharePrice: number | null
   displayName: string
   href: string
 }
@@ -185,7 +186,10 @@ function sanitizePnlPct(pct: number, estimatedCost: number): number | null {
   return Math.abs(capped) < 0.1 ? null : capped
 }
 
-function PnLBadge({ value, pct, size = 'sm', showPct = true }: { value: number; pct: number | null; size?: 'sm' | 'lg'; showPct?: boolean }) {
+function PnLBadge({ value, pct, size = 'sm', showPct = true }: { value: number | null; pct: number | null; size?: 'sm' | 'lg'; showPct?: boolean }) {
+  if (value === null) {
+    return <span className={cn('inline-flex px-2.5 py-1 rounded-lg font-medium text-[#7A838D]', size === 'lg' ? 'text-sm' : 'text-xs')} style={{ border: '1px solid rgba(255,255,255,0.08)' }} data-testid="pnl-unread">—</span>
+  }
   const positive = value >= 0
   const Icon = value > 0.0001 ? TrendingUp : value < -0.0001 ? TrendingDown : Minus
   const color = positive ? '#2ECC71' : '#EF4444'
@@ -212,55 +216,40 @@ export function PnLTab({ positions }: Props) {
   const [sortBy, setSortBy] = useState<SortKey>('value')
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  const pub = usePublicClient()
-
-  // Fetch on-chain share prices for all unique vaults
-  const [onChainPrices, setOnChainPrices] = useState<Record<string, number>>({})
+  // What the contract pays for each position now: previewRedeem on the position's own curve
+  // (lib/pnl-engine.ts). null = not read yet, or the read failed: no value is shown for it.
+  const [values, setValues] = useState<Array<bigint | null> | null>(null)
   useEffect(() => {
-    if (!pub || positions.length === 0) return
-    const vaultIds = [...new Set(positions.map(p => p.vaultTermId))]
     let cancelled = false
-    ;(async () => {
-      try {
-        const { getSharePriceFloat } = await import('@/lib/on-chain-pricing')
-        const prices: Record<string, number> = {}
-        // Batch fetch in parallel (max 10 concurrent)
-        for (let i = 0; i < vaultIds.length; i += 10) {
-          const batch = vaultIds.slice(i, i + 10)
-          const results = await Promise.allSettled(
-            batch.map(async id => {
-              const hex = id.startsWith('0x') ? id as `0x${string}` : `0x${id}` as `0x${string}`
-              const price = await getSharePriceFloat(pub, hex)
-              return { id, price }
-            })
-          )
-          for (const r of results) {
-            if (r.status === 'fulfilled') prices[r.value.id] = r.value.price
-          }
-        }
-        if (!cancelled) setOnChainPrices(prices)
-      } catch { /* silent — fallback to local model */ }
-    })()
+    setValues(null)
+    if (positions.length === 0) return
+    readPositionValues(positions.map(p => {
+      let shares = 0n
+      try { shares = BigInt(p.shares) } catch { /* unreadable → no value */ }
+      return { termId: p.vaultTermId.startsWith('0x') ? p.vaultTermId : `0x${p.vaultTermId}`, curveId: p.curveId || '0', shares: p.curveId ? shares : 0n }
+    }))
+      .then(v => { if (!cancelled) setValues(v) })
+      .catch(() => { if (!cancelled) setValues(positions.map(() => null)) })
     return () => { cancelled = true }
-  }, [pub, positions])
+  }, [positions])
 
   const enriched = useMemo<EnrichedPosition[]>(() => {
-    return positions.map(pos => {
+    return positions.map((pos, i) => {
       let sharesNum = 0
       let supplyNum = 0
+      let putInWei = 0n
       try { sharesNum = Number(BigInt(pos.shares)) / 1e18 } catch { /* noop */ }
       try { supplyNum = Number(BigInt(pos.totalShares)) / 1e18 } catch { /* noop */ }
+      try { putInWei = BigInt(pos.putInWei) } catch { /* noop */ }
 
-      const onChainPrice = onChainPrices[pos.vaultTermId]
-      const currentValue = onChainPrice != null
-        ? sharesNum * onChainPrice
-        : getSellProceeds(sharesNum, supplyNum)
-      const supplyBefore = Math.max(0, supplyNum - sharesNum)
-      const estimatedCost = getBuyCost(sharesNum, supplyBefore)
-      const pnl = currentValue - estimatedCost
-      const rawPct = estimatedCost > 0 ? (pnl / estimatedCost) * 100 : 0
-      const pnlPctDisplay = sanitizePnlPct(rawPct, estimatedCost)
-      const sharePrice = onChainPrice ?? getCurrentPrice(supplyNum)
+      const row = portfolioRow(putInWei, values?.[i] ?? null)
+      const currentValue = row.value
+      const estimatedCost = row.cost
+      const pnl = row.pnl
+      const rawPct = row.pnlPercent ?? 0
+      const pnlPctDisplay = pnl === null ? null : sanitizePnlPct(rawPct, estimatedCost)
+      // What one share of this position pays now (value / shares) — not the price of the next share.
+      const sharePrice = currentValue !== null && sharesNum > 0 ? currentValue / sharesNum : null
 
       return {
         ...pos,
@@ -276,15 +265,16 @@ export function PnLTab({ positions }: Props) {
         href: getHref(pos),
       }
     })
-  }, [positions, onChainPrices])
+  }, [positions, values])
 
   const filtered = useMemo(() => {
     let list = enriched
     if (filter !== 'all') list = list.filter(p => p.type === filter)
     list.sort((a, b) => {
       switch (sortBy) {
-        case 'value':  return b.currentValue - a.currentValue
-        case 'pnl':    return b.pnl - a.pnl
+        // A position whose value was not read sorts last.
+        case 'value':  return (b.currentValue ?? -Infinity) - (a.currentValue ?? -Infinity)
+        case 'pnl':    return (b.pnl ?? -Infinity) - (a.pnl ?? -Infinity)
         case 'pnlPct': return b.pnlPct - a.pnlPct
         case 'shares': return b.sharesNum - a.sharesNum
         default:       return 0
@@ -294,12 +284,14 @@ export function PnLTab({ positions }: Props) {
   }, [enriched, filter, sortBy])
 
   const totals = useMemo(() => {
-    const t = enriched.reduce(
-      (acc, p) => ({ value: acc.value + p.currentValue, cost: acc.cost + p.estimatedCost, pnl: acc.pnl + p.pnl }),
+    // Totals over the positions whose value was read; the rest are counted, not guessed.
+    const read = enriched.filter(p => p.currentValue !== null && p.pnl !== null)
+    const t = read.reduce(
+      (acc, p) => ({ value: acc.value + (p.currentValue as number), cost: acc.cost + p.estimatedCost, pnl: acc.pnl + (p.pnl as number) }),
       { value: 0, cost: 0, pnl: 0 }
     )
     const rawPct = t.cost > 0 ? (t.pnl / t.cost) * 100 : 0
-    return { ...t, pnlPct: rawPct, pnlPctDisplay: sanitizePnlPct(rawPct, t.cost) }
+    return { ...t, pnlPct: rawPct, pnlPctDisplay: sanitizePnlPct(rawPct, t.cost), unread: enriched.length - read.length }
   }, [enriched])
 
   const typeCounts = useMemo(() => ({
@@ -383,7 +375,8 @@ export function PnLTab({ positions }: Props) {
 
         {/* Disclaimer */}
         <div className="text-[#6B7480] text-[11px] mt-3 leading-relaxed">
-          Values from on-chain share price. Cost basis estimated (no purchase history on-chain).
+          Value: what the contract pays if you redeem now, after its fees. Cost: tTRUST you put in and have not taken out.
+          {values === null ? ' Reading values…' : totals.unread > 0 ? ` ${totals.unread} of ${enriched.length} not read right now: left out of the totals.` : ''}
         </div>
       </div>
 
@@ -504,7 +497,7 @@ export function PnLTab({ positions }: Props) {
                     <div className="rounded-lg px-2.5 py-2"
                       style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
                       <div className="text-[10px] text-[#6B7480] mb-0.5 uppercase">Value</div>
-                      <div className="text-sm font-bold text-white font-mono truncate">{formatTrust(pos.currentValue)}</div>
+                      <div className="text-sm font-bold text-white font-mono truncate">{pos.currentValue === null ? '—' : formatTrust(pos.currentValue)}</div>
                     </div>
                     <div className="rounded-lg px-2.5 py-2"
                       style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
@@ -513,7 +506,7 @@ export function PnLTab({ positions }: Props) {
                     </div>
                     <div className="rounded-lg px-2.5 py-2"
                       style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                      <div className="text-[10px] text-[#6B7480] mb-0.5 uppercase">Est. Cost</div>
+                      <div className="text-[10px] text-[#6B7480] mb-0.5 uppercase">Put in</div>
                       <div className="text-sm font-bold text-[#7A838D] font-mono truncate">{formatTrust(pos.estimatedCost)}</div>
                     </div>
                   </div>
@@ -597,15 +590,15 @@ export function PnLTab({ positions }: Props) {
                         <div className="rounded-lg px-3 py-2" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
                           <div className="text-[10px] text-[#6B7480] mb-0.5 uppercase tracking-wider">Shares</div>
                           <div className="text-sm font-semibold text-[#B5BDC6] font-mono">{formatShares(pos.sharesNum)}</div>
-                          <div className="text-[10px] text-[#4A5260] font-mono mt-0.5">@{pos.sharePrice.toFixed(4)}</div>
+                          {pos.sharePrice !== null && <div className="text-[10px] text-[#4A5260] font-mono mt-0.5">@{pos.sharePrice.toFixed(4)}</div>}
                         </div>
                         <div className="rounded-lg px-3 py-2" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
                           <div className="text-[10px] text-[#6B7480] mb-0.5 uppercase tracking-wider">Value</div>
-                          <div className="text-sm font-semibold text-white font-mono">{formatTrust(pos.currentValue)}</div>
+                          <div className="text-sm font-semibold text-white font-mono">{pos.currentValue === null ? '—' : formatTrust(pos.currentValue)}</div>
                           <div className="text-[10px] text-[#4A5260] mt-0.5">tTRUST</div>
                         </div>
                         <div className="rounded-lg px-3 py-2" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                          <div className="text-[10px] text-[#6B7480] mb-0.5 uppercase tracking-wider">Est. Cost</div>
+                          <div className="text-[10px] text-[#6B7480] mb-0.5 uppercase tracking-wider">Put in</div>
                           <div className="text-sm font-semibold text-[#7A838D] font-mono">{formatTrust(pos.estimatedCost)}</div>
                           <div className="text-[10px] text-[#4A5260] mt-0.5">tTRUST</div>
                         </div>

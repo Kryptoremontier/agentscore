@@ -3,7 +3,8 @@
  *
  * The endpoint caps every query at a fixed number of rows PER TABLE, whatever
  * `limit` asks for (testnet.intuition.sh, verified 2026-09-26):
- *   atoms / triples / signals → 250 rows, positions → 100 rows.
+ *   atoms / triples / signals → 250 rows, positions → 100 rows;
+ *   deposits / redemptions → 250 rows (verified 2026-12-06).
  * A query with `limit: 500` gets 250 back and nothing says so. "Fewer rows than
  * my limit" therefore does NOT mean "complete". /agents printed 249 of 263
  * ERC-8004 agents that way, reporting truncated: false.
@@ -33,6 +34,8 @@ export const SERVER_ROW_CAP = {
   triples: 250,
   signals: 250,
   positions: 100,
+  deposits: 250,
+  redemptions: 250,
 } as const
 
 /** 429 retries (one transport, so every caller backs off the same way). */

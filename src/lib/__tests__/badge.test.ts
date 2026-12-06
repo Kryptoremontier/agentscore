@@ -25,7 +25,7 @@ const checkLookup = vi.fn<(raw: string) => Promise<{ resolution: CheckResolution
 vi.mock('../check-data', () => ({ checkLookup: (raw: string) => checkLookup(raw) }))
 
 const people = (n: number, each: bigint): AttesterSummary[] =>
-  Array.from({ length: n }, (_, i) => ({ wallet: `0x${String(i + 1).padStart(40, '0')}`, domains: ['Social'], totalStake: each }))
+  Array.from({ length: n }, (_, i) => ({ wallet: `0x${String(i + 1).padStart(40, '0')}`, domains: ['Social'], totalStake: each, countedStake: each }))
 
 function cardWith(attesters: AttesterSummary[] | null): CheckCard {
   return {

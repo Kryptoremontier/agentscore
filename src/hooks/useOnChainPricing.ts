@@ -13,6 +13,7 @@ import {
   weiToFloat,
   floatToWei,
 } from '@/lib/on-chain-pricing'
+import { DEFAULT_CURVE_ID } from '@/lib/curves'
 
 // ── Share Price Hook ────────────────────────────────────────────────────────
 
@@ -26,8 +27,10 @@ interface SharePriceResult {
 /**
  * Fetches the current on-chain share price for a vault.
  * Refreshes when termId changes or on manual refresh.
+ * The hooks here default to the protocol's default curve (lib/curves.ts): they serve the skill,
+ * claim and backing vaults, which stay on curve 1. Pass the curve for anything else.
  */
-export function useSharePrice(termId?: string): SharePriceResult & { refresh: () => void } {
+export function useSharePrice(termId?: string, curveId: bigint = DEFAULT_CURVE_ID): SharePriceResult & { refresh: () => void } {
   const pub = usePublicClient()
   const [state, setState] = useState<SharePriceResult>({
     price: 0, priceWei: 0n, loading: false, error: null,
@@ -38,12 +41,12 @@ export function useSharePrice(termId?: string): SharePriceResult & { refresh: ()
     setState(s => ({ ...s, loading: true, error: null }))
     try {
       const hex = termId.startsWith('0x') ? termId as `0x${string}` : `0x${termId}` as `0x${string}`
-      const priceWei = await getOnChainSharePrice(pub, hex)
+      const priceWei = await getOnChainSharePrice(pub, hex, curveId)
       setState({ price: Number(priceWei) / 1e18, priceWei, loading: false, error: null })
     } catch (e: any) {
       setState(s => ({ ...s, loading: false, error: e?.message || 'Failed to fetch price' }))
     }
-  }, [termId, pub])
+  }, [termId, pub, curveId])
 
   useEffect(() => { fetch() }, [fetch])
 
@@ -66,7 +69,7 @@ interface BuyPreview {
  * Previews a deposit: how many shares for a given tTRUST amount?
  * Debounced — only fetches when amount stabilizes for 300ms.
  */
-export function useBuyPreview(termId?: string, amountFloat?: number): BuyPreview {
+export function useBuyPreview(termId?: string, amountFloat?: number, curveId: bigint = DEFAULT_CURVE_ID): BuyPreview {
   const pub = usePublicClient()
   const [state, setState] = useState<BuyPreview>({
     shares: 0n, sharesFloat: 0, assetsAfterFees: 0n, fee: 0, avgPrice: 0,
@@ -84,7 +87,7 @@ export function useBuyPreview(termId?: string, amountFloat?: number): BuyPreview
       try {
         const hex = termId.startsWith('0x') ? termId as `0x${string}` : `0x${termId}` as `0x${string}`
         const assetsWei = floatToWei(amountFloat)
-        const result = await previewDeposit(pub, hex, assetsWei)
+        const result = await previewDeposit(pub, hex, curveId, assetsWei)
         const sharesF = weiToFloat(result.shares)
         const assetsAfterF = weiToFloat(result.assetsAfterFees)
         const feeF = amountFloat - assetsAfterF
@@ -104,7 +107,7 @@ export function useBuyPreview(termId?: string, amountFloat?: number): BuyPreview
     }, 300)
 
     return () => clearTimeout(timer)
-  }, [termId, pub, amountFloat])
+  }, [termId, pub, amountFloat, curveId])
 
   return state
 }
@@ -123,7 +126,7 @@ interface SellPreview {
 /**
  * Previews a redeem: how much tTRUST for selling N shares?
  */
-export function useSellPreview(termId?: string, sharesFloat?: number): SellPreview {
+export function useSellPreview(termId?: string, sharesFloat?: number, curveId: bigint = DEFAULT_CURVE_ID): SellPreview {
   const pub = usePublicClient()
   const [state, setState] = useState<SellPreview>({
     assetsAfterFees: 0n, assetsFloat: 0, grossFloat: 0, fee: 0,
@@ -141,7 +144,7 @@ export function useSellPreview(termId?: string, sharesFloat?: number): SellPrevi
       try {
         const hex = termId.startsWith('0x') ? termId as `0x${string}` : `0x${termId}` as `0x${string}`
         const sharesWei = floatToWei(sharesFloat)
-        const result = await previewRedeem(pub, hex, sharesWei)
+        const result = await previewRedeem(pub, hex, curveId, sharesWei)
         const netF = weiToFloat(result.assetsAfterFees)
         // Gross ≈ net / (1 - protocolFee). On-chain fee is baked into result.
         // We don't know exact fee %, so estimate: gross = net * ~1.05 (5% Intuition fee)
@@ -160,7 +163,7 @@ export function useSellPreview(termId?: string, sharesFloat?: number): SellPrevi
     }, 300)
 
     return () => clearTimeout(timer)
-  }, [termId, pub, sharesFloat])
+  }, [termId, pub, sharesFloat, curveId])
 
   return state
 }
@@ -175,8 +178,9 @@ export async function getPositionValue(
   pub: PublicClient,
   termId: `0x${string}`,
   sharesWei: bigint,
+  curveId: bigint = DEFAULT_CURVE_ID,
 ): Promise<{ valueWei: bigint; valueFloat: number }> {
   const { convertToAssets } = await import('@/lib/on-chain-pricing')
-  const valueWei = await convertToAssets(pub, termId, sharesWei)
+  const valueWei = await convertToAssets(pub, termId, curveId, sharesWei)
   return { valueWei, valueFloat: weiToFloat(valueWei) }
 }

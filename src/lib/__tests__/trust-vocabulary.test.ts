@@ -102,7 +102,7 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
   const attested = aggregateAttestations([{
     tripleId: '0xe8565630aee28d221ca6e33461ca76faaa2e20e8865b0e9be2fbd8875186f906', agentId: DACKIE, agentName: 'Captain Dackie',
     domainTermId: '0xecc2b1dce5f8269777d9001faa532642691d7038eed3c639f04895ac5b312d42',
-    supportPositions: [{ wallet: '0x139219107C1eBE569f543C581b3B807Cf6740006', shares: 9_900_000_000_000_000n }], opposePositions: [],
+    supportPositions: [{ wallet: '0x139219107C1eBE569f543C581b3B807Cf6740006', shares: 9_900_000_000_000_000n, putInWei: 9_900_000_000_000_000n, since: 0 }], opposePositions: [],
   }])
   const meta = { dataAgeSeconds: 0, dataReadAt: '2026-11-15T00:00:00.000Z' }
 
@@ -111,7 +111,7 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     const byTier = parseGatePolicy({ minTier: 'trusted' })
     if (!byPeople.ok || !byTier.ok) throw new Error('policy')
     const a = decideTrustGate({ status: 'found', attested }, byPeople.policy, meta)
-    expect(Object.keys(a).sort()).toEqual(['areas', 'decision', 'meta', 'peopleVouching', 'policy', 'reason', 'tier'])
+    expect(Object.keys(a).sort()).toEqual(['areas', 'decision', 'meta', 'peoplePending', 'peopleVouching', 'policy', 'reason', 'tier']) // peoplePending: additive, Etap 10a
     expect(Object.keys(a.areas![0]).sort()).toEqual(['area', 'people', 'tTrust'])
     expect(a).toMatchObject({ decision: 'allow', tier: 'unverified', peopleVouching: 1, policy: { minPeople: 1, area: 'Crypto / Onchain' } })
     expect(byTier.policy).toEqual({ minTier: 'trusted' })

@@ -197,7 +197,7 @@ describe('the /agents list after a deploy with a slow indexer', () => {
     await page() // build N, live
     await settleBackgroundForTests()
     expect([...store.data.keys()].map((k) => k.split(':').slice(3, 5).join(':')).sort())
-      .toEqual(['agent-corpus:1', 'cohort-attestations:1', 'erc8004-cohort:1'])
+      .toEqual([`agent-corpus:${SNAPSHOT_VERSION.agentCorpus}`, `cohort-attestations:${SNAPSHOT_VERSION.cohortAttestations}`, 'erc8004-cohort:1'])
 
     // A deploy: new keys, nothing in the Data Cache. Two hours later the indexer doesn't answer.
     cache = fakeNextCache(clock)
@@ -222,6 +222,11 @@ describe('the /agents list after a deploy with a slow indexer', () => {
 })
 
 describe('wiring', () => {
+  it('Etap 10a: the reads whose stored value changed carry a new version, so a new build never reads the old shape', () => {
+    // Every person in an attestation entry now has `putInWei` and `since`; an entry without them must not be counted.
+    expect(SNAPSHOT_VERSION).toMatchObject({ agentCorpus: 2, cohortAttestations: 2, platformStats: 2, evaluatorLeaderboard: 2 })
+  })
+
   it('every 24 h-ceiling read keeps a snapshot, with a schema version', () => {
     expect(Object.keys(SNAPSHOT_VERSION).sort()).toEqual(Object.keys(SERVER_CACHE_CEILING).sort())
     const src = ['api-data.ts', 'agents-page-data.ts', 'evaluator-data.ts'].map((f) => readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n')

@@ -52,7 +52,7 @@ export function trustRatioOf(
   const totalWei = supportWei + (reading.opposeWei ?? 0n)
   return Math.round(Number(supportWei * 100n / totalWei))
 }
-import { fetchPositionPNL, computePositionPNL, type PositionPNL } from './pnl-engine'
+import { fetchPositionPNL, computePositionPNL, readPositionValues, sumPositionPNL, type PositionPNL } from './pnl-engine'
 
 const TRUST_PREDICATE_ID = '0xc5f40275b1a5faf84eea97536c8358352d144729ef3e0e6108d67616f96272ba'
 const FEE_PROXY_LC = '0x2f76ef07df7b3904c1350e24ad192e507fd4ec41'
@@ -201,10 +201,10 @@ async function readEvaluatorLeaderboard(): Promise<CompleteRead<EvaluatorProfile
     account_id: string
     shares: string
     term_id: string
+    curve_id: string
     total_deposit_assets_after_total_fees: string
     total_redeem_assets_for_receiver: string
     vault: {
-      current_share_price: string
       term: {
         atom: {
           term_id: string
@@ -230,10 +230,10 @@ async function readEvaluatorLeaderboard(): Promise<CompleteRead<EvaluatorProfile
         account_id
         shares
         term_id
+        curve_id
         total_deposit_assets_after_total_fees
         total_redeem_assets_for_receiver
         vault {
-          current_share_price
           term {
             atom {
               term_id
@@ -274,10 +274,20 @@ async function readEvaluatorLeaderboard(): Promise<CompleteRead<EvaluatorProfile
   // Oppose vault shares — paged; null = the read failed (trust unknown, never 0 oppose).
   const opposeSums = await readOpposeSums(Array.from(counterTermIdSet))
 
+  // What the contract pays for every position now (previewRedeem on the position's own curve) —
+  // never shares × a share price (lib/pnl-engine.ts). null = not read: that position has no PNL.
+  const values = await readPositionValues(positions.map((p) => {
+    let shares = 0n
+    try { shares = BigInt(p.shares || '0') } catch { /* unreadable → no value */ }
+    return { termId: p.term_id, curveId: p.curve_id, shares }
+  }))
+
   // Group positions by account_id, build StakerPosition[] per account
   const accountPositions = new Map<string, StakerPosition[]>()
+  // One wallet's rows on one agent, a row per curve: summed into one PNL once all are in.
+  const pnlRows = new Map<StakerPosition, Array<PositionPNL | null>>()
 
-  for (const p of positions) {
+  for (const [i, p] of positions.entries()) {
     const acct = p.account_id?.toLowerCase()
     if (!acct || acct === FEE_PROXY_LC) continue
     if (!p.shares || BigInt(p.shares || '0') <= 0n) continue
@@ -292,33 +302,40 @@ async function readEvaluatorLeaderboard(): Promise<CompleteRead<EvaluatorProfile
       atom.creator.id.toLowerCase() === acct &&
       atom.creator.id.toLowerCase() !== FEE_PROXY_LC
 
-    // Compute on-chain PNL from the already-fetched position fields
-    const pnl = computePositionPNL({
+    // PNL from the indexer's cost basis and the contract's value for this row.
+    const valueWei = values[i]
+    const pnl = valueWei === null ? null : computePositionPNL({
       termId: atom.term_id,
+      curveId: String(p.curve_id),
       sharesStr: p.shares,
       costBasisStr: p.total_deposit_assets_after_total_fees ?? '0',
       realizedValueStr: p.total_redeem_assets_for_receiver ?? '0',
-      sharePriceStr: p.vault?.current_share_price ?? '0',
+      valueWei,
     })
 
-    const stakerPos: StakerPosition = {
-      agentAtomId: atom.term_id,
-      agentName: cleanName(atom.label || 'Unknown'),
-      side: 'support',
-      currentTrustScore: trustScore,
-      isCreator,
-      pnl,
-    }
-
     if (!accountPositions.has(acct)) accountPositions.set(acct, [])
-    // Deduplicate by atom (keep only one position per agent per account)
+    // One position per agent per account; a second curve's row adds to it.
     const existing = accountPositions.get(acct)!
-    if (!existing.find(ep => ep.agentAtomId === stakerPos.agentAtomId)) {
+    let stakerPos = existing.find(ep => ep.agentAtomId === atom.term_id)
+    if (!stakerPos) {
+      stakerPos = {
+        agentAtomId: atom.term_id,
+        agentName: cleanName(atom.label || 'Unknown'),
+        side: 'support',
+        currentTrustScore: trustScore,
+        isCreator,
+      }
       existing.push(stakerPos)
+      pnlRows.set(stakerPos, [])
     }
+    pnlRows.get(stakerPos)!.push(pnl)
+  }
+  for (const [stakerPos, rows] of pnlRows) {
+    // One curve unread → the position's value is unknown as a whole: no PNL (the score falls back).
+    if (rows.every((r) => r !== null)) stakerPos.pnl = sumPositionPNL(rows as PositionPNL[])
   }
 
-  // Batch-fetch attestation counts for all evaluator wallets (Layer 7)
+  // Batch-fetch attestation counts for all evaluator wallets (the attestation gate)
   const allAddresses = Array.from(accountPositions.keys())
   const attestationMap = await batchGetAttestationCounts(allAddresses, getAttestationConfig())
 

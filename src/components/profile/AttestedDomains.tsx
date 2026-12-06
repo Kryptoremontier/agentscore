@@ -16,7 +16,9 @@ import Link from 'next/link'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { AttestedEntry } from '@/lib/attestation-reader'
 import { summarizeAttesters } from '@/lib/agent-profile'
-import { WHO_VOUCHES_HEADING, WHO_VOUCHES_UNREAD, WHO, peopleLine, people } from '@/lib/people-copy'
+import { isPastDustFloor } from '@/lib/agent-tier'
+import { countsAt, countsFromOf } from '@/lib/trust-age'
+import { WHO_VOUCHES_HEADING, WHO_VOUCHES_UNREAD, WHO, peopleLine, people, countsFromLine, notCountedYet } from '@/lib/people-copy'
 import { AttestEmptyState } from '@/components/attest/AttestEmptyState'
 import { AttestButton } from '@/components/attest/AttestButton'
 import { useMediaQuery, DESKTOP_QUERY } from '@/hooks/useMediaQuery'
@@ -96,6 +98,8 @@ export function AttestedDomains({ entries, loading, agentId, agentName, classNam
 
 function AttestedRow({ entry }: { entry: AttestedEntry }) {
   const [open, setOpen] = useState(false)
+  const now = Date.now()
+  const waiting = entry.attesterStakes.filter((a) => isPastDustFloor(a.putInWei) && !countsAt(a.since, now)).length
   return (
     <div className="rounded-xl bg-[#0F1113]/80 border border-white/[0.06]">
       {/* Etap 5a: on a phone the row stacks — the domain name on its own line (it wraps, never
@@ -114,6 +118,7 @@ function AttestedRow({ entry }: { entry: AttestedEntry }) {
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pl-7 sm:pl-0 sm:flex-shrink-0">
           <span className="text-white">{people(entry.distinctAttesters)}</span>
+          {waiting > 0 && <span className="text-[#7A838D]" data-testid="row-not-counted">{notCountedYet(waiting)}</span>}
           <span className="text-[#B5BDC6] font-mono">{fmt(entry.totalStake)} tTRUST</span>
           {entry.opposeStake > 0n && (
             <span className="font-mono" style={{ color: '#EF4444' }}>−{fmt(entry.opposeStake)} opposed</span>
@@ -130,7 +135,13 @@ function AttestedRow({ entry }: { entry: AttestedEntry }) {
               <Link href={`/profile/${a.wallet}`} className="font-mono text-[#C8963C] hover:underline">
                 <PersonName wallet={a.wallet} />
               </Link>
-              <span className="font-mono text-[#B5BDC6]">{fmt(a.shares)} tTRUST</span>
+              <span className="font-mono text-[#B5BDC6] text-right">
+                {fmt(a.putInWei)} tTRUST
+                {/* Etap 10a: here from the first minute, counted after 7 days. */}
+                {isPastDustFloor(a.putInWei) && !countsAt(a.since, now) && (
+                  <span className="block font-sans text-[10px] text-[#7A838D]" data-testid="counts-from">{countsFromLine(countsFromOf(a.since))}</span>
+                )}
+              </span>
             </div>
           ))}
         </div>

@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { UserProfile, RegisteredAgent, AgentSupport, UserStats, PnLPosition } from '@/types/user'
+import { putInOf } from '@/lib/attestation-reader'
 import { calculateExpertLevel, autoBuildBadges } from '@/lib/badges'
 import { getAddress } from 'viem'
 import { APP_CONFIG } from '@/lib/app-config'
@@ -53,7 +54,10 @@ interface GqlAtom { term_id: string; label: string; emoji: string | null }
 
 interface GqlPosition {
   term_id: string
+  curve_id: string
   shares: string
+  total_deposit_assets_after_total_fees: string | null
+  total_redeem_assets_for_receiver: string | null
   updated_at: string
   vault: {
     term_id: string
@@ -244,6 +248,8 @@ interface GqlPositionsData {
   myPositions: GqlPosition[]
 }
 
+const wei = (s: string | null | undefined): bigint => { try { return BigInt(s ?? '0') } catch { return 0n } }
+
 async function fetchProfilePositions(
   address: `0x${string}`,
   platformAtomIds: Set<string>,
@@ -268,7 +274,8 @@ async function fetchProfilePositions(
         order_by: { updated_at: desc }
         limit: 200
       ) {
-        term_id shares updated_at
+        term_id curve_id shares updated_at
+        total_deposit_assets_after_total_fees total_redeem_assets_for_receiver
         vault {
           term_id total_shares
           term {
@@ -354,6 +361,8 @@ async function fetchProfilePositions(
     }
 
     const totalShares = pos.vault?.total_shares || '0'
+    const curveId = String(pos.curve_id ?? '')
+    const putInWei = putInOf(wei(pos.total_deposit_assets_after_total_fees), wei(pos.total_redeem_assets_for_receiver)).toString()
     if (term.atom) {
       const label = term.atom.label || ''
       const tid = term.atom.term_id || ''
@@ -372,6 +381,8 @@ async function fetchProfilePositions(
           side: 'for',
           shares: pos.shares,
           totalShares,
+          curveId,
+          putInWei,
           updatedAt: pos.updated_at,
         })
       }
@@ -394,6 +405,8 @@ async function fetchProfilePositions(
           side,
           shares: pos.shares,
           totalShares,
+          curveId,
+          putInWei,
           updatedAt: pos.updated_at,
           claimSubject: subjectLabel,
           claimPredicate: t.predicate?.label,

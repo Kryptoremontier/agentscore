@@ -21,6 +21,7 @@ import { test, expect, type Page, type Locator } from '@playwright/test'
 import path from 'node:path'
 import { AGENTS, ROUTES } from './shots-routes'
 import { installMockWallet, type MockWalletOptions } from './mock-wallet'
+import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
 // Cap for each individual wait. Routes are pre-compiled by warmup.ts, so the
@@ -67,14 +68,23 @@ const SHOTS: Shot[] = [
   { name: 'trust-dialog-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: trustDialog, check: trustDialogDefault },
   { name: 'trust-dialog-below-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: async (page) => { await openTrustDialog(page); await belowDefault(page) }, target: trustDialog, check: trustDialogBelowDefault },
   { name: 'trust-dialog-fee-unread', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page, { feeReadFails: true }), target: trustDialog, check: trustDialogFeeUnread },
-  // Etap 9c: "Your trust" — the harness wallet presents the owner's test wallet (read-only: it signs
-  // nothing), which trusts Luda for Social. The block, the withdraw step with the contract's preview,
+  // Etap 9c: "Your trust" (Etap 10a: "Your early Trust") — the harness wallet presents the owner's test wallet (read-only: it signs
+  // nothing), which trusts Luda for Social. The block, the redeem step with the contract's preview,
   // the preview read failed, and the block on Luda's profile.
   { name: 'your-trust-check-luda', url: ROUTES.checkCard(AGENTS.luda), prepare: (page) => showYourTrust(page, checkCardReady), target: yourTrustBlock, check: yourTrustRows },
   { name: 'your-trust-withdraw-preview', url: ROUTES.checkCard(AGENTS.luda), prepare: async (page) => { await showYourTrust(page, checkCardReady); await openWithdraw(page, 'ok') }, target: yourTrustBlock, check: withdrawPreviewRead },
   { name: 'your-trust-preview-failed', url: ROUTES.checkCard(AGENTS.luda), prepare: async (page) => { await showYourTrust(page, checkCardReady, { failSelectors: [PREVIEW_REDEEM] }); await openWithdraw(page, 'failed') }, target: yourTrustBlock, check: withdrawPreviewFailed },
   { name: 'your-trust-profile-luda', url: ROUTES.agentProfile(AGENTS.luda), prepare: (page) => showYourTrust(page, async (p) => { await p.getByRole('heading', { level: 1 }).first().waitFor({ timeout: WAIT_CAP }) }), target: yourTrustBlock, check: yourTrustRows },
   // Etap 9c: /admin/fees, with the harness wallet presenting the admin wallet (read-only: it signs nothing).
+  // Etap 10a. The trust dialog's two amounts, read live from the contract (a simulated deposit by the
+  // harness account: nothing is sent), and the same dialog when that read fails.
+  { name: 'trust-dialog-two-amounts', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: trustDialog, check: trustDialogTwoAmounts },
+  { name: 'trust-dialog-early-unread', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page, { failMethods: ['eth_simulateV1'] }), target: trustDialog, check: trustDialogEarlyUnread },
+  // Etap 10a, with STAND-IN data (tests/e2e/early-trust-standin.ts — two positions that do not exist on
+  // chain, added in this browser only, with numbers from a read-only simulation): a curve-1 and a
+  // curve-2 position side by side in "Your early Trust", and a person who does not count yet.
+  { name: 'standin-early-trust-two-curves', url: ROUTES.agentProfile(AGENTS.luda), prepare: (page) => showStandIn(page), target: yourTrustBlock, check: standInTwoCurves },
+  { name: 'standin-counts-from', url: ROUTES.agentProfile(AGENTS.luda), prepare: async (page) => { await showStandIn(page); await openStandInPeople(page) }, target: async (page) => visible(page, 'attested-section'), check: standInCountsFrom },
   { name: 'admin-fees', url: ROUTES.adminFees, prepare: (page) => showAdminFees(page), check: adminFeesChecks },
   { name: 'admin-fees-unread', url: ROUTES.adminFees, prepare: (page) => showAdminFees(page, { feeReadFails: true }), check: adminFeesUnread },
   // Etap 9d: after a change 0.02 → 0 (simulated in this browser: nothing signed, nothing sent), undo says 0.02.
@@ -596,7 +606,7 @@ async function builderDoorChecks(page: Page) {
   await expect(door).toContainText('Built this agent? Get its trust link')
   await expect(door).toHaveAttribute('data-context', 'social')
   await expect(door.getByTestId('builder-link')).toHaveValue(new RegExp(`/check/${AGENTS.luda}\\?for=social$`))
-  await expect(door.getByTestId('builder-send')).toHaveText('Send this to 3 people who have used it. Two people make it Established. Three make it Verified.')
+  await expect(door.getByTestId('builder-send')).toHaveText('Send this to 3 people who have used it. Two people make it Established. Three make it Verified. Each counts after 7 days.')
   await expect(door.getByTestId('builder-context').locator('option')).toHaveCount(8)
   await expect(door.getByTestId('badge-markdown')).toHaveValue(/^\[!\[AgentScore\]\(https:\/\/[^)]+\/badge\/0x[0-9a-f]{64}\.svg\)\]\(https:\/\/[^)]+\/check\/0x[0-9a-f]{64}\)$/)
   await expect(door.getByTestId('badge-html')).toHaveValue(/^<a href="[^"]+"><img src="[^"]+\.svg" alt="AgentScore" height="20"><\/a>$/)
@@ -613,7 +623,7 @@ async function builderDoorChecks(page: Page) {
  * Etap 9b: open the trust dialog on Luda's card from a trust link (?for=social), with the harness
  * wallet. The routes must be installed before the page loads: the test reloads after installing.
  */
-async function openTrustDialog(page: Page, opts: { feeReadFails?: boolean } = {}) {
+async function openTrustDialog(page: Page, opts: Omit<MockWalletOptions, 'account'> = {}) {
   await installMockWallet(page, opts)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await checkCardReady(page)
@@ -641,12 +651,35 @@ async function trustDialogDefault(page: Page) {
   expect(line, 'the cost line').toMatch(/^0\.04 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
   console.log(`trust dialog, default trust: ${line}`)
   await expect(page.getByTestId('trust-below-default')).toHaveCount(0)
+  await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 }) // the button waits for the two amounts
   await expect(signButton(page)).toBeEnabled()
   await expect(signButton(page)).toHaveText(/Trust it for Social/)
+}
+/** Etap 10a: before signing, two amounts read from the contract — and the button waits for them. */
+async function trustDialogTwoAmounts(page: Page) {
+  const early = page.getByTestId('early-trust')
+  await expect(early).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
+  await expect(page.getByTestId('early-rule')).toContainText('Rewards of being early: if more people trust it after you, your Trust can grow. If people before you redeem, it shrinks.')
+  await expect(page.getByTestId('early-right-away')).toHaveText(/^If you redeem right away\s*\d+\.\d{4} tTRUST$/)
+  await expect(page.getByTestId('early-after-others')).toHaveText(/^If everyone before you redeems first\s*\d+\.\d{4} tTRUST$/)
+  await expect(signButton(page)).toBeEnabled()
+  const text = (await early.innerText()).replace(/\s+/g, ' ')
+  expect(text, 'no market words in the dialog').not.toMatch(/\bstak|\bsell|\bbuy|bonding curve|\bprofit|\byield/i)
+  console.log(`trust dialog, being early (live simulation): ${text}`)
+}
+async function trustDialogEarlyUnread(page: Page) {
+  const early = page.getByTestId('early-trust')
+  await expect(early).toHaveAttribute('data-state', 'failed', { timeout: 30_000 })
+  await expect(early).toContainText('We couldn’t read this right now. Try again in a minute.')
+  await expect(page.getByTestId('early-right-away')).toHaveCount(0) // no amount on screen
+  await expect(page.getByTestId('early-after-others')).toHaveCount(0)
+  await expect(page.getByTestId('trust-cost-line')).toBeVisible() // the fee was read: only being early was not
+  await expect(signButton(page)).toBeDisabled()
 }
 async function trustDialogBelowDefault(page: Page) {
   await expect(page.getByTestId('trust-below-default')).toHaveText('Below 0.04, three people may not reach Verified.')
   await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.02 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
+  await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
   await expect(signButton(page)).toBeEnabled() // the person may still choose less
 }
 async function trustDialogFeeUnread(page: Page) {
@@ -701,6 +734,51 @@ async function showYourTrust(page: Page, ready: (page: Page) => Promise<void>, o
   await page.getByTestId('your-trust-row').first().waitFor({ timeout: 20_000 })
   await page.getByTestId('your-trust').scrollIntoViewIfNeeded()
 }
+/** Etap 10a: the profile with the stand-in positions (see early-trust-standin.ts), presented wallet connected. */
+async function showStandIn(page: Page) {
+  await installEarlyTrustStandIn(page, TRUSTING_WALLET)
+  await showYourTrust(page, async (p) => { await p.getByRole('heading', { level: 1 }).first().waitFor({ timeout: WAIT_CAP }) }, { callAnswers: standInCallAnswers(TRUSTING_WALLET) })
+}
+/** The first visible element with this test id (the profile mounts a desktop and a phone layout). */
+async function visible(page: Page, testId: string): Promise<Locator> {
+  const all = page.getByTestId(testId)
+  await all.first().waitFor({ state: 'attached', timeout: WAIT_CAP })
+  for (let i = 0; i < await all.count(); i++) if (await all.nth(i).isVisible()) return all.nth(i)
+  return all.first()
+}
+async function openStandInPeople(page: Page) {
+  const section = await visible(page, 'attested-section')
+  await section.scrollIntoViewIfNeeded()
+  const row = section.getByTestId('attested-row').filter({ hasText: 'Knowledge / Productivity' })
+  await clickUntil(row, () => expect(section.getByTestId('counts-from')).toBeVisible({ timeout: 2_000 }))
+}
+async function standInTwoCurves(page: Page) {
+  const block = await visible(page, 'your-trust')
+  const rows = block.getByTestId('your-trust-row').filter({ hasText: 'Knowledge / Productivity' })
+  await expect(rows, 'the same trust context, once per curve').toHaveCount(2)
+  expect((await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-curveid')))).sort()).toEqual(['1', '2'])
+  const old = block.locator('[data-testid="your-trust-row"][data-curveid="1"]').filter({ hasText: 'Knowledge / Productivity' })
+  const early = block.locator('[data-testid="your-trust-row"][data-curveid="2"]')
+  // Curve 1: the live position, read from the chain as it is.
+  await expect(old.getByTestId('your-trust-amount')).toHaveText(/^You put in \d+\.\d+ tTRUST\. If you redeem now: \d+\.\d+ tTRUST, after fees\.$/)
+  // Curve 2 (stand-in): 0.0396 put in; the simulated contract pays 0.0419 once the second person is in.
+  await expect(early.getByTestId('your-trust-amount')).toHaveText('You put in 0.0396 tTRUST. If you redeem now: 0.0419 tTRUST, after fees.')
+  await expect(early.getByTestId('your-trust-place')).toHaveText(/^You were 1st of 2\. Since \w+ \d+\.$/)
+  await expect(early.getByTestId('withdraw-open')).toHaveText('Redeem')
+  console.log(`STAND-IN, your early trust: ${(await block.getByTestId('your-trust-row').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`)
+}
+async function standInCountsFrom(page: Page) {
+  const section = await visible(page, 'attested-section')
+  const row = section.locator('div.rounded-xl').filter({ hasText: 'Knowledge / Productivity' }).first()
+  await expect(row.getByTestId('row-not-counted')).toHaveText('1 person not counted yet')
+  // 2 days old → counts 5 days from now: the date, never a guess.
+  const from = new Date(Date.now() + 5 * 86_400_000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  await expect(row.getByTestId('counts-from')).toHaveText(`counts from ${from}`)
+  await expect(row.getByTestId('counts-from')).toHaveCount(1) // the person who has been here for months counts
+  console.log(`STAND-IN, counts from (${STAND_IN_PERSON}): ${(await row.innerText()).replace(/\s+/g, ' ')}`)
+  const chip = await visible(page, 'agent-tier-chip').catch(() => null)
+  if (chip) console.log(`STAND-IN, tier chip: ${(await chip.innerText()).replace(/\s+/g, ' ')}`)
+}
 async function yourTrustBlock(page: Page): Promise<Locator> {
   const block = page.getByTestId('your-trust').first()
   await block.waitFor({ timeout: WAIT_CAP }) // a miss: the page is shot instead, and the check says why
@@ -712,13 +790,15 @@ async function openWithdraw(page: Page, state: 'ok' | 'failed') {
 }
 async function yourTrustRows(page: Page) {
   const block = page.getByTestId('your-trust')
-  await expect(block.locator('p.eyebrow')).toHaveText('Your trust')
-  await expect(page.getByTestId('your-trust-note')).toHaveText('Changed your mind? You can take your trust back at any time.')
+  await expect(block.locator('p.eyebrow')).toHaveText('Your early Trust')
+  await expect(page.getByTestId('your-trust-note')).toHaveText('A gain is paid from the deposits of people who came later; when early people redeem, later positions are worth less. If you redeem, you stop counting here.')
+  await expect(page.getByTestId('redeem-helper')).toHaveText('Take your trust back at any time.')
   const rows = page.getByTestId('your-trust-row')
   expect(await rows.count(), 'one row per trust context').toBeGreaterThan(0)
   const social = rows.first()
-  await expect(social.getByTestId('your-trust-amount')).toHaveText(/^\d+\.\d+ tTRUST behind it$/)
-  await expect(social.getByTestId('withdraw-open')).toHaveText('Withdraw')
+  // What was put in, and what the contract pays for it now (its own previewRedeem), read live.
+  await expect(social.getByTestId('your-trust-amount')).toHaveText(/^You put in \d+\.\d+ tTRUST\. If you redeem now: \d+\.\d+ tTRUST, after fees\.$/)
+  await expect(social.getByTestId('withdraw-open')).toHaveText('Redeem')
   const text = await block.innerText()
   expect(text, 'no market words in the block').not.toMatch(/\bstake|\bsell|bonding curve/i)
   console.log(`your trust (${TRUSTING_WALLET} on Luda): ${(await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`)
@@ -727,7 +807,7 @@ async function yourTrustRows(page: Page) {
 async function withdrawPreviewRead(page: Page) {
   await expect(page.getByTestId('withdraw-preview')).toHaveText(/^You get back \d+\.\d+ tTRUST, plus gas\.$/)
   await expect(page.getByTestId('withdraw-sign')).toBeEnabled()
-  await expect(page.getByTestId('withdraw-sign')).toHaveText(/^Withdraw my trust for .+$/)
+  await expect(page.getByTestId('withdraw-sign')).toHaveText(/^Redeem my trust for .+$/)
   console.log(`withdraw preview: ${await page.getByTestId('withdraw-preview').innerText()}`)
 }
 async function withdrawPreviewFailed(page: Page) {

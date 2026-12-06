@@ -130,7 +130,7 @@ describe('Captain Dackie — the first cohort attestation', () => {
 
 describe('cardAttesterLine — states (REPO_MAP §7 rule 5: failed ≠ empty)', () => {
   const entry = (domain: string, wallets: Array<[string, bigint]>) => ({
-    domain: { label: domain }, attesterStakes: wallets.map(([wallet, shares]) => ({ wallet, shares })),
+    domain: { label: domain }, attesterStakes: wallets.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares, since: 0 })),
     totalStake: wallets.reduce((sum, [, shares]) => sum + shares, 0n),
   }) as unknown as AttestedEntry
 

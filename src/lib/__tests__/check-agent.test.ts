@@ -27,7 +27,7 @@ const NOW = Date.parse('2026-10-18T18:00:00Z')
 const term = (label: string) => CANONICAL_DOMAINS_REGISTRY.find((d) => d.label === label)!.termId
 const attest = (agent: string, rows: Array<[string, string, bigint]>): AttestedEntry[] => aggregateAttestations(rows.map(([area, wallet, shares], i) => ({
   tripleId: `${agent}-${i}`, agentId: agent, agentName: agent, domainTermId: term(area),
-  supportPositions: [{ wallet, shares }], opposePositions: [],
+  supportPositions: [{ wallet, shares, putInWei: shares, since: 0 }], opposePositions: [],
 })))
 
 const row = (term_id: string, label: string, shares: string, created_at: string, positions: AgentListAtom['__vaultPositions'] = []): AgentListAtom => ({

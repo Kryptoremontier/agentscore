@@ -17,6 +17,7 @@ import { previewAttestCost, mapWriteError, AttestError, type AttestPlan } from '
 import { DEFAULT_TRUST_WEI } from '../agent-tier'
 import { FEE_UNREAD } from '../people-copy'
 import { AttestCostLine, FeeUnread } from '../../components/attest/AttestCost'
+import { canSignTrust } from '../../components/attest/EarlyTrust'
 
 const SRC = path.join(__dirname, '..', '..')
 const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
@@ -88,7 +89,8 @@ describe('the dialog\'s cost, before the first wallet window', () => {
     expect(html).toContain('>Try again</button>')
     const dialog = code('components/attest/AttestButton.tsx')
     expect(dialog).toMatch(/\{errorCode === 'FEE_UNREAD' && <FeeUnread onRetry=/)
-    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !preview \|\| wrongNetwork\}/)
+    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
+    expect(canSignTrust(false, { status: 'ok', redeemRightAwayWei: 1n, redeemAfterOthersWei: 1n }, false)).toBe(false) // no cost read → no signing
     expect(dialog).toMatch(/\.catch\(err => \{\s*if \(cancelled\) return\s*setPreview\(null\)/) // a failed read leaves no stale preview
     expect(dialog).toMatch(/<AttestCostLine preview=\{preview\} \/>/)
   })

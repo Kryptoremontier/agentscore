@@ -20,6 +20,7 @@ const person = (n: number, stake: bigint, domains = ['Knowledge / Productivity']
   wallet: `0x${String(n).padStart(4, '0')}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`,
   domains,
   totalStake: stake,
+  countedStake: stake,
 })
 const NO_ENS = '0x2c55ceea12675b91839585e8452b64a20841c3b8'
 
@@ -96,13 +97,13 @@ describe('<SealRow> — the same slots at three sizes', () => {
   })
 
   it.each(['sm', 'md', 'lg'] as const)('%s: a person is named through <PersonName> — the short hex until a name resolves', (size) => {
-    const html = render([{ wallet: NO_ENS, domains: ['Crypto / Onchain'], totalStake: T }], size)
+    const html = render([{ wallet: NO_ENS, domains: ['Crypto / Onchain'], totalStake: T, countedStake: T }], size)
     expect(html).toContain('>0x2c55...c3b8<')
     expect(html).toContain(`title="${NO_ENS}"`)
   })
 
   it('lg and md name the area under the person; sm carries it on hover', () => {
-    const p = { wallet: NO_ENS, domains: ['Crypto / Onchain', 'Knowledge / Productivity'], totalStake: T }
+    const p = { wallet: NO_ENS, domains: ['Crypto / Onchain', 'Knowledge / Productivity'], totalStake: T, countedStake: T }
     expect(render([p], 'lg')).toContain('>Crypto / Onchain · Knowledge / Productivity<')
     expect(render([p], 'md')).toContain('>Crypto / Onchain · Knowledge / Productivity<')
     expect(render([p], 'sm')).not.toContain('>Crypto / Onchain · Knowledge / Productivity<')
@@ -132,7 +133,7 @@ describe('where the seals are — beside the words, never instead of them (sourc
 describe('SealRow md', () => {
   it('SealRow md: a column per slot — the seal, then the name and the area under it; open slots keep the height', () => {
     const p = (n: number, stake: bigint, domains: string[]): AttesterSummary =>
-      ({ wallet: `0x${String(n).padStart(4, '0')}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`, domains, totalStake: stake })
+      ({ wallet: `0x${String(n).padStart(4, '0')}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`, domains, totalStake: stake, countedStake: stake })
     const html = renderToStaticMarkup(createElement(SealRow, { attesters: [p(1, 2n * T, ['Knowledge / Productivity'])], size: 'md' }))
     expect(html).toMatch(/<ul aria-label="1 person trusts it\. Verified takes 3 people\." class="grid grid-cols-3 gap-1\.5">/)
     const filled = html.match(/<li[^>]*data-seal="filled"[^>]*>([\s\S]*?)<\/li>/)!

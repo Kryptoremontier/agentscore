@@ -20,6 +20,8 @@ import { APP_CONFIG } from './app-config'
 import { AGENT_WHERE_STR } from './gql-filters'
 import { TRUST_PREDICATE_TERM_ID } from './intuition'
 import { fetchAttestations, isLivePosition, type AttestedEntry } from './attestation-reader'
+import { isPastDustFloor } from './agent-tier'
+import { countsAt, countsFromOf } from './trust-age'
 import { fetchAllRows, gqlRequest, SERVER_ROW_CAP } from './gql-pager'
 import { fetchVaultPositions } from './vault-positions'
 import { countLiveStakers, type PositionLike } from './live-position'
@@ -51,11 +53,41 @@ export interface Backer {
   opposeShares: bigint
 }
 
+/** One person who trusts the agent: a wallet with live shares on at least one of its attestation triples. */
 export interface AttesterSummary {
   wallet: string
   /** Canonical domain labels this wallet attested for the agent. */
   domains: string[]
+  /** tTRUST this wallet put in (and has not taken out) across those domains, wei. */
   totalStake: bigint
+  /**
+   * The part of `totalStake` that counts toward the tier, the gate and the North Star: the amounts
+   * in the domains where the wallet is past the dust floor (lib/agent-tier.ts) and has held its
+   * position for 7 days (lib/trust-age.ts). 0n = this person is shown and does not count.
+   */
+  countedStake: bigint
+  /**
+   * Amounts past the dust floor that do not count yet (Etap 10a, the 7-day rule): one per trust
+   * context. `countsFrom` is when it starts to count, epoch ms; null = the position's start could
+   * not be read, so it never counts until it can. Absent or empty = nothing waiting.
+   */
+  pending?: PendingTrust[]
+}
+
+export interface PendingTrust {
+  domain: string
+  wei: bigint
+  countsFrom: number | null
+}
+
+/**
+ * When a person who does not count yet starts to: the earliest date among their waiting amounts.
+ * undefined = they already count (or have nothing past the dust floor); null = no date could be read.
+ */
+export function personCountsFrom(a: AttesterSummary): number | null | undefined {
+  if (a.countedStake > 0n || !a.pending?.length) return undefined
+  const dates = a.pending.map((p) => p.countsFrom).filter((d): d is number => d !== null)
+  return dates.length ? Math.min(...dates) : null
 }
 
 /** null = that read failed — "couldn't read", never "none" (REPO_MAP §7 rule 5). */
@@ -182,22 +214,40 @@ export function aggregateBackers(
  * Both counts use the same predicate, isLivePosition: a wallet that sold out is
  * not an attester. aggregateAttestations already drops 0-share rows. The check
  * runs here too, so a count can't disagree with the rule whatever built the entries.
+ *
+ * `now` decides who counts yet (the 7-day rule, lib/trust-age.ts): the list is everyone live,
+ * `countedStake` and `pending` say who counts at `now`.
  */
-export function summarizeAttesters(entries: readonly AttestedEntry[]): AttesterSummary[] {
+export function summarizeAttesters(entries: readonly AttestedEntry[], now: number = Date.now()): AttesterSummary[] {
   const acc = new Map<string, AttesterSummary>()
   for (const e of entries ?? []) {
-    for (const { wallet, shares } of e.attesterStakes ?? []) {
+    for (const { wallet, shares, putInWei, since } of e.attesterStakes ?? []) {
       if (!wallet || !isLivePosition({ shares })) continue
       const key = wallet.toLowerCase()
-      const s = acc.get(key) ?? { wallet, domains: [], totalStake: 0n }
+      const s = acc.get(key) ?? { wallet, domains: [], totalStake: 0n, countedStake: 0n }
       if (!s.domains.includes(e.domain.label)) s.domains.push(e.domain.label)
-      s.totalStake += shares
+      s.totalStake += putInWei
+      // The dust floor is per trust context (plan §5.5): what counts is an amount past it there,
+      // held for 7 days. Younger, or with a start that could not be read: shown, waiting.
+      if (isPastDustFloor(putInWei)) {
+        if (countsAt(since, now)) s.countedStake += putInWei
+        else (s.pending ??= []).push({ domain: e.domain.label, wei: putInWei, countsFrom: countsFromOf(since) })
+      }
       acc.set(key, s)
     }
   }
   return [...acc.values()].sort((a, b) =>
     a.totalStake === b.totalStake ? 0 : a.totalStake > b.totalStake ? -1 : 1,
   )
+}
+
+/**
+ * The people who count toward the tier, the gate and the North Star: the summary's rows with an
+ * amount that counts (`countedStake > 0n`). The one filter every decision reads; lists and
+ * headers that show who trusts an agent read the whole summary.
+ */
+export function countedAttesters(attesters: readonly AttesterSummary[]): AttesterSummary[] {
+  return (attesters ?? []).filter((a) => !!a?.wallet && a.countedStake > 0n)
 }
 
 export interface ModalStatSummary {

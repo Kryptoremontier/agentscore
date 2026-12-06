@@ -1,5 +1,6 @@
 /**
- * Attestation Gate — Layer 7 of anti-manipulation.
+ * Attestation gate (once called "Layer 7"; there is no numbered list of layers —
+ * docs/TRUST_SCORING.md "Defences: one current list").
  *
  * evaluatorWeight ABOVE 1.0x requires inbound attestation triples
  * from N distinct wallets in the Intuition knowledge graph.

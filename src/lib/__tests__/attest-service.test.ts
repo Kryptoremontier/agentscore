@@ -32,6 +32,7 @@ import {
   type WriteConfig,
 } from '../intuition'
 import { CANONICAL_DOMAINS_REGISTRY, IS_SKILLED_IN } from '../canonical-domains'
+import { TRUST_CURVE_ID } from '../curves'
 
 const DOMAIN = CANONICAL_DOMAINS_REGISTRY[0] // Crypto / Onchain
 const AGENT_ID = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as const
@@ -91,7 +92,7 @@ describe('attestAgentSkill — three paths', () => {
     expect(res.path).toBe('deposit')
     expect(res.tripleId).toBe(TRIPLE_ID)
     expect(res.transactionHash).toBe('0xdep')
-    expect(depositToVault).toHaveBeenCalledExactlyOnceWith(cfg, TRIPLE_ID, STAKE)
+    expect(depositToVault).toHaveBeenCalledExactlyOnceWith(cfg, TRIPLE_ID, STAKE, undefined, TRUST_CURVE_ID) // Etap 10a: curve 2
     expect(createTriple).not.toHaveBeenCalled()
     expect(createSimpleAtom).not.toHaveBeenCalled()
   })
@@ -101,7 +102,7 @@ describe('attestAgentSkill — three paths', () => {
     const res = await attestAgentSkill(cfg, AGENT_ID, DOMAIN, STAKE)
     expect(res.path).toBe('create_triple')
     expect(res.transactionHash).toBe('0xtri')
-    expect(createTriple).toHaveBeenCalledExactlyOnceWith(cfg, AGENT_ID, IS_SKILLED_IN.termId, DOMAIN.termId, STAKE)
+    expect(createTriple).toHaveBeenCalledExactlyOnceWith(cfg, AGENT_ID, IS_SKILLED_IN.termId, DOMAIN.termId, STAKE, TRUST_CURVE_ID)
     expect(createSimpleAtom).not.toHaveBeenCalled()
     expect(depositToVault).not.toHaveBeenCalled()
   })
@@ -111,7 +112,7 @@ describe('attestAgentSkill — three paths', () => {
     const res = await attestAgentSkill(cfg, AGENT_ID, DOMAIN, STAKE)
     expect(res.path).toBe('create_atoms_and_triple')
     expect(createSimpleAtom).toHaveBeenCalledExactlyOnceWith(cfg, DOMAIN.payload)
-    expect(createTriple).toHaveBeenCalledExactlyOnceWith(cfg, AGENT_ID, IS_SKILLED_IN.termId, DOMAIN.termId, STAKE)
+    expect(createTriple).toHaveBeenCalledExactlyOnceWith(cfg, AGENT_ID, IS_SKILLED_IN.termId, DOMAIN.termId, STAKE, TRUST_CURVE_ID)
     expect(depositToVault).not.toHaveBeenCalled()
   })
 

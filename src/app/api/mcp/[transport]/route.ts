@@ -320,7 +320,7 @@ const handler = createMcpHandler(
           'tier (Newcomer/Scout/Analyst/Oracle/Sage), track record ' +
           '(which agents they backed and whether those picks were correct; currentTrust and correct ' +
           'are null when that agent\'s oppose read failed — unknown picks are left out of accuracy), ' +
-          'and attestation gate status (Layer 7 anti-manipulation): ' +
+          'and attestation gate status: ' +
           'attestationCount, meetsAttestationThreshold, attestationGateActive. ' +
           'evaluatorWeight is capped at 1.0x if attestation threshold is not met.',
         inputSchema: {
@@ -693,7 +693,8 @@ const handler = createMcpHandler(
         description:
           'Call this BEFORE you pay or delegate a task to another AI agent. ' +
           'Returns decision "allow" | "deny" | "unknown" under YOUR policy, a one-sentence reason, ' +
-          'who trusts the agent and for what (peopleVouching = distinct people who trust it; areas = per trust context: people and tTRUST), ' +
+          'who trusts the agent and for what (peopleVouching = distinct people who trust it and count; areas = per trust context: people and tTRUST; ' +
+          'peoplePending = people who trust it and do not count yet: a person counts once they have trusted it for 7 days), ' +
           'the agent tier, and how old the data is (meta.dataAgeSeconds). ' +
           'Policy: minTier "trusted" (the default; Established on screen — at least 2 distinct people and 0.05 tTRUST) or "verified" ' +
           '(at least 3 and 0.1); or minPeople N — at least N distinct people who trust it, optionally for one trust context (area). ' +
