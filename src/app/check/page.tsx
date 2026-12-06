@@ -92,7 +92,7 @@ function AddressAnswer({ answer, askSlug }: { answer: NonNullable<CheckLookup['a
     return (
       <div className="space-y-4">
         <CheckResultCard encoded={encodeForCache(card)} askSlug={askSlug} lookedUp={answer.checked} />
-        <BuilderDoor id={card.id} name={card.name} people={0} initialSlug={askSlug} address={card.name} badge={false} />
+        <BuilderDoor id={card.id} name={card.name} people={0} initialSlug={askSlug} address={card.name} />
       </div>
     )
   }

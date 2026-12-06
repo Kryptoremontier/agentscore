@@ -437,6 +437,12 @@ export const BADGE_MARKDOWN = 'Markdown'
 export const BADGE_HTML = 'HTML'
 export const BADGE_COPY = 'Copy'
 export const BADGE_ALT = 'AgentScore badge for this agent'
+// Etap 10b — a badge with nobody behind it never shows a zero: it asks. The picture reads
+// "AgentScore | Used it? Say so"; as words (its accessible name) it is the sentence below.
+export const BADGE_INVITE = 'Used it? Say so'
+export const BADGE_INVITE_LABEL = 'Used it? Say so on AgentScore'
+export const BADGE_NOTE_INVITE = 'Until somebody has spoken, the badge asks “Used it?” and shows no number.'
+export const ITEM_BADGE_ALT = 'AgentScore badge for this address'
 /** On the Open Graph image, under the card: the data's age, printed on the picture itself. */
 export const checkImageAge = (readAt: string, ageLabel: string) => `Data read ${readAt.slice(0, 16).replace('T', ' ')} UTC · ${ageLabel}`
 export const CHECK_IMAGE_ALT = 'Who trusts this agent on AgentScore'

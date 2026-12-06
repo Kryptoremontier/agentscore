@@ -21,7 +21,7 @@ const LUDA = '0x' + 'ab'.repeat(32)
 const READ_AT = '2026-11-18T19:40:12.000Z'
 const E18 = 10n ** 18n
 
-const checkLookup = vi.fn<(raw: string) => Promise<{ resolution: CheckResolution; card: CheckCard | null }>>()
+const checkLookup = vi.fn<(raw: string) => Promise<{ resolution: CheckResolution; card: CheckCard | null; address?: unknown }>>()
 vi.mock('../check-data', () => ({ checkLookup: (raw: string) => checkLookup(raw) }))
 
 const people = (n: number, each: bigint): AttesterSummary[] =>
@@ -65,7 +65,8 @@ describe('GET /badge/<id>.svg', () => {
       checkLookup.mockResolvedValue(found(attesters))
       return (await get(`${LUDA}.svg`)).svg.match(/aria-label="([^"]*)"/)![1]
     }
-    expect(await said([])).toBe('AgentScore · Unverified · 0 people trust it · as of 2026-11-18 19:40 UTC')
+    // Etap 10b: nobody behind it is an invitation, never "0 people" (item-words.test.ts).
+    expect(await said([])).toBe('Used it? Say so on AgentScore')
     expect(await said(people(1, E18))).toBe('AgentScore · Unverified · 1 person trusts it · as of 2026-11-18 19:40 UTC')
     expect(await said(people(2, E18 / 40n))).toBe('AgentScore · Established · 2 people trust it · as of 2026-11-18 19:40 UTC')
     // 2 people with too little tTRUST behind their trust: the rule says Unverified, and so does the badge.
@@ -87,7 +88,7 @@ describe('GET /badge/<id>.svg', () => {
     }
     // The lookup itself throwing is a failed read too.
     expect(readFileSync(path.join(SRC, 'lib/badge-data.ts'), 'utf8'))
-      .toMatch(/await checkLookup\(raw\)\.catch\(\(\) => \(\{ resolution: \{ status: 'unread' as const \}, card: null \}\)\)/)
+      .toMatch(/await checkLookup\(raw\)\.catch\(\(\) => \(\{ resolution: \{ status: 'unread' as const \}, card: null, address: null \}\)\)/)
   })
 
   it('an unknown id → grey "AgentScore · not found" (a failed read is never this); a name that fits several says so', async () => {
