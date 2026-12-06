@@ -56,7 +56,7 @@ describe('1 — the hero\'s second door', () => {
 
   it('the found card opens on its builder block', () => {
     expect(BUILDER_ANCHOR).toBe('builder')
-    expect(code('app/check/page.tsx')).toMatch(/redirect\(checkPermalink\(lookup\.resolution\.id\) \+ \(builder \? `#\$\{BUILDER_ANCHOR\}` : ''\)\)/)
+    expect(code('app/check/page.tsx')).toMatch(/redirect\(checkPermalink\(lookup\.resolution\.id\) \+ \(ask \? `\?for=\$\{ask\.slug\}` : ''\) \+ \(builder \? `#\$\{BUILDER_ANCHOR\}` : ''\)\)/)
     const door = renderToStaticMarkup(createElement(BuilderDoor, { id: '0x' + 'ab'.repeat(32), name: 'Luda', people: 2, initialSlug: 'social' }))
     expect(door).toMatch(/<section id="builder" class="scroll-mt-24 /)
   })

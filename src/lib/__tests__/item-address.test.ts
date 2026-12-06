@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { stringToHex } from 'viem'
+import { calculateAtomId as sdkCalculateAtomId } from '@0xintuition/sdk'
 import {
+  ilikeExact, itemOfAtom,
   atomIdOfUri, itemOfAddress, normaliseToolUrl, parseItemAddress, thingDocument, toolAtomUri, toolThing, toolThingDocument,
   InvalidToolUrlError, TOOL_THING_DESCRIPTION, type ItemAddress,
 } from '../item-address'
@@ -187,5 +190,36 @@ describe('what a person pastes → one address, and its kind from the host', () 
   it('itemOfAddress: a canonical address back to its item; anything else throws', () => {
     expect(itemOfAddress('github.com/intuition-box/ARP').atomId).toBe(VECTORS[0].id)
     expect(() => itemOfAddress('Luda')).toThrow(InvalidToolUrlError)
+  })
+})
+
+describe('the atom id and reading an atom back', () => {
+  it("atomIdOfUri is the SDK's calculateAtomId, on every vector", () => {
+    for (const v of VECTORS) expect(atomIdOfUri(v.uri)).toBe(sdkCalculateAtomId(stringToHex(v.uri)))
+  })
+
+  it("an atom with the recipe's shape is an item, in the atom's own spelling", () => {
+    for (const v of VECTORS) {
+      const item = itemOfAtom({ term_id: v.id, label: v.address, type: 'Thing', data: v.uri })
+      expect(item?.address).toBe(v.address)
+      expect(item?.atomId).toBe(v.id)
+    }
+    // ARP keeps a Docker image's capitals; our parser would lowercase them. The atom stands as it is.
+    const upper = itemOfAddress('github.com/SonarSource/sonarqube-mcp-server')
+    expect(itemOfAtom({ term_id: upper.atomId, label: upper.address, type: 'Thing', data: upper.atomUri })?.kind).toBe('github-repo')
+  })
+
+  it('anything else is not a tool atom: another type, other data, a label that is not canonical', () => {
+    const v = VECTORS[0]
+    expect(itemOfAtom({ term_id: v.id, label: v.address, type: 'TextObject', data: v.uri })).toBeNull()
+    expect(itemOfAtom({ term_id: v.id, label: v.address, type: 'Thing', data: 'ipfs://bafkreiauvy35boolvn6gkkr7osxnp72no47uj45bmnvj25mwmzkeauqsya' })).toBeNull()
+    expect(itemOfAtom({ term_id: v.id, label: `https://${v.address}`, type: 'Thing', data: v.uri })).toBeNull()
+    expect(itemOfAtom({ term_id: VECTORS[1].id, label: v.address, type: 'Thing', data: v.uri })).toBeNull()
+    expect(itemOfAtom({ term_id: v.id, label: null, type: 'Thing', data: v.uri })).toBeNull()
+  })
+
+  it('ilikeExact: only the letter case may vary', () => {
+    expect(ilikeExact('github.com/a_b/c%d')).toBe('github.com/a\\_b/c\\%d')
+    expect(ilikeExact('github.com/intuition-box/ARP')).toBe('github.com/intuition-box/ARP')
   })
 })

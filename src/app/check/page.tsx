@@ -5,11 +5,17 @@ import { checkLookup } from '@/lib/check-data'
 import type { CheckResolution } from '@/lib/check-agent'
 import { redirect } from 'next/navigation'
 import { CheckBox } from '@/components/check/CheckBox'
+import { CheckResultCard } from '@/components/check/CheckResultCard'
+import { BuilderDoor } from '@/components/check/BuilderDoor'
 import { checkPermalink, BUILDER_ANCHOR } from '@/components/check/CheckShare'
+import { contextBySlug } from '@/lib/trust-contexts'
+import { encodeForCache } from '@/lib/json-codec'
+import type { CheckLookup } from '@/lib/check-data'
 import {
   CHECK_TITLE, CHECK_SUB, CHECK_TRY,
   CHECK_PICK, checkPickMore, CHECK_NOT_FOUND, CHECK_WALLET_NOT_FOUND, CHECK_WALLET_PROFILE, CHECK_BROWSE,
   CHECK_UNREAD, ORIGIN_LABEL, NOBODY_VOUCHES, peopleVouch, CHECK_BUILDER_NOTE, CHECK_BUILDER_REGISTER,
+  itemMissing, itemUnchecked, ITEM_UNUSABLE, ITEM_SEARCH_BY_NAME,
 } from '@/lib/people-copy'
 
 /**
@@ -18,6 +24,12 @@ import {
  * one card at its permalink, /check/[id] (lib/check-agent.ts, from the /agents answer in the shared
  * cache). A name that fits more than one agent is a short pick list, never a guess; nothing that
  * fits says so with a way on. A plain GET form: it works before any JS has loaded.
+ *
+ * Etap 10b — the box also takes an address (a GitHub repo, an npm or PyPI package, an MCP server
+ * URL, a website). Its atom id is derived from the address. The atom exists → its card, at the
+ * same permalink. No atom yet → the card is drawn here, by address: "Nobody has said anything about
+ * this yet", and the trust link `/check?q=<address>&for=<slug>`. A typo or an unknown package
+ * (asked of GitHub, npm and PyPI only) gets a plain message, and nothing is created for it.
  */
 export const dynamic = 'force-dynamic'
 
@@ -26,16 +38,20 @@ export const metadata: Metadata = {
   description: CHECK_SUB,
 }
 
-const EXAMPLES = ['Luda', 'Captain Dackie', '8453:1380'] as const
+const EXAMPLES = ['github.com/intuition-box/ARP', 'Luda', '8453:1380'] as const
 
-export default async function CheckPage({ searchParams }: { searchParams: { q?: string | string[]; builder?: string | string[] } }) {
+export default async function CheckPage({ searchParams }: { searchParams: { q?: string | string[]; builder?: string | string[]; for?: string | string[] } }) {
   const q = typeof searchParams.q === 'string' ? searchParams.q : ''
   // Builder mode (Etap 9): from the landing's second door. The same lookup; the card opens on its builder block.
   const builder = searchParams.builder !== undefined
   // Looked up before the page renders (the /agents answer is a warm cached read — milliseconds), so
   // one agent is a real redirect to its card's permalink, the address a person shares.
   const lookup = q.trim() ? await checkLookup(q) : null
-  if (lookup?.resolution.status === 'found') redirect(checkPermalink(lookup.resolution.id) + (builder ? `#${BUILDER_ANCHOR}` : ''))
+  // A trust link by address (`?q=<address>&for=<slug>`) keeps its trust context through the redirect.
+  const ask = contextBySlug(typeof searchParams.for === 'string' ? searchParams.for : undefined)
+  if (lookup?.resolution.status === 'found') {
+    redirect(checkPermalink(lookup.resolution.id) + (ask ? `?for=${ask.slug}` : '') + (builder ? `#${BUILDER_ANCHOR}` : ''))
+  }
   return (
     <PageBackground image="wave" opacity={0.2}>
       <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16">
@@ -48,7 +64,9 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
         )}
 
         <div className="mt-8">
-          {lookup ? (
+          {lookup?.address ? (
+            <AddressAnswer answer={lookup.address} askSlug={ask?.slug ?? null} />
+          ) : lookup ? (
             <CheckAnswer resolution={lookup.resolution} anchor={builder ? `#${BUILDER_ANCHOR}` : ''} />
           ) : (
             <p className="text-sm text-[#7A838D]" data-testid="check-empty">
@@ -64,6 +82,33 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
         </div>
       </main>
     </PageBackground>
+  )
+}
+
+/** An address with no card at a permalink: nobody has said anything yet, or we can't make an item of it. */
+function AddressAnswer({ answer, askSlug }: { answer: NonNullable<CheckLookup['address']>; askSlug: string | null }) {
+  if (answer.status === 'no-atom') {
+    const { card } = answer
+    return (
+      <div className="space-y-4">
+        <CheckResultCard encoded={encodeForCache(card)} askSlug={askSlug} lookedUp={answer.checked} />
+        <BuilderDoor id={card.id} name={card.name} people={0} initialSlug={askSlug} address={card.name} badge={false} />
+      </div>
+    )
+  }
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5" data-testid="check-item-message" data-state={answer.status}>
+      <p className={answer.status === 'unchecked' ? 'text-[#B5BDC6]' : 'text-white'}>
+        {answer.status === 'missing' ? itemMissing(answer.host, answer.address)
+          : answer.status === 'unchecked' ? itemUnchecked(answer.host, answer.address)
+          : answer.status === 'unusable' ? ITEM_UNUSABLE[answer.reason]
+          : CHECK_UNREAD}
+      </p>
+      {answer.status === 'unusable' && <p className="mt-2 text-sm text-[#7A838D]">{ITEM_SEARCH_BY_NAME}</p>}
+      {answer.status !== 'unchecked' && (
+        <Link href="/agents" className="mt-3 inline-block text-sm text-[#C8963C] hover:underline">{CHECK_BROWSE}</Link>
+      )}
+    </div>
   )
 }
 

@@ -23,8 +23,7 @@
  * asked only of fixed hosts, in lib/item-existence.ts.
  */
 
-import { sha256, stringToHex, toBytes, type Hex } from 'viem'
-import { calculateAtomId as sdkCalculateAtomId } from '@0xintuition/sdk'
+import { encodePacked, keccak256, sha256, stringToHex, toBytes, toHex, type Hex } from 'viem'
 
 // ═══ ARP's recipe (copied) ═══════════════════════════════════════════════════════════════════════
 
@@ -181,12 +180,17 @@ export function toolThingDocument(url: string): string {
 
 // ═══ Ours: the atom id ═══════════════════════════════════════════════════════════════════════════
 
+/** MultiVault's salt for atom ids: `keccak256("ATOM_SALT")`. */
+const ATOM_SALT = keccak256(toHex('ATOM_SALT'))
+
 /**
- * The atom id MultiVault gives these atom data (`calculateAtomId`, computed locally by the SDK —
- * the same pure hash the contract runs; lib/attest-service.ts uses it for the context atoms).
+ * The atom id MultiVault gives these atom data: `keccak256(ATOM_SALT ‖ keccak256(data))`, the
+ * contract's own `calculateAtomId`. Written out here (four lines of viem) so that a server page
+ * reading an address does not load the whole Intuition SDK; a test holds it equal to the SDK's
+ * function, and the vectors are real atoms on testnet 13579.
  */
 export function atomIdOfUri(atomUri: string): `0x${string}` {
-  return sdkCalculateAtomId(stringToHex(atomUri) as Hex) as `0x${string}`
+  return keccak256(encodePacked(['bytes32', 'bytes'], [ATOM_SALT, keccak256(stringToHex(atomUri) as Hex)]))
 }
 
 // ═══ Ours: what we accept as an address ══════════════════════════════════════════════════════════
@@ -335,4 +339,55 @@ export function parseItemAddress(raw: string | null | undefined): ItemParse {
   const address = `https://${host}${url.pathname}`
   const mcp = host.startsWith('mcp.') || host.includes('.mcp.') || /\/(?:mcp|sse)$/i.test(url.pathname.replace(/\/+$/, ''))
   return { status: 'item', item: build(address, mcp ? 'mcp-server' : 'website', null) }
+}
+
+// ═══ Ours: reading an atom back as an item ═══════════════════════════════════════════════════════
+
+/** The atom columns the item reads use. */
+export interface ItemAtomRow {
+  term_id: string
+  label: string | null
+  type: string | null
+  data: string | null
+  created_at?: string | null
+}
+
+/**
+ * The item an atom is, when the atom has the recipe's shape: a `Thing` whose data are exactly the
+ * URI the recipe gives for its own label. Anything else (a `TextObject` with the same words, a
+ * Thing somebody pinned by hand with another description) is not a tool atom: null. Its spelling
+ * is the atom's — we never re-spell an atom that exists.
+ */
+export function itemOfAtom(row: ItemAtomRow): ItemAddress | null {
+  if (row.type !== 'Thing' || !row.label || !row.data) return null
+  try {
+    const thing = toolThing(`https://${row.label}`)
+    if (thing.name !== row.label) return null
+    const atomUri = thingUri(thing)
+    if (atomUri !== row.data) return null
+    const atomId = atomIdOfUri(atomUri)
+    if (atomId.toLowerCase() !== row.term_id.toLowerCase()) return null
+    const parsed = parseItemAddress(row.label)
+    const mine = parsed.status === 'item' && parsed.item.atomId === atomId ? parsed.item : null
+    return { address: thing.name, url: thing.url, kind: mine?.kind ?? kindOfUnparsed(thing.url), atomUri, atomId, existence: mine?.existence ?? null }
+  } catch {
+    return null
+  }
+}
+
+/** The kind of an existing tool atom our own parser would spell differently (ARP keeps a Docker image's capitals). */
+function kindOfUnparsed(url: string): ItemKind {
+  const u = new URL(url)
+  const host = u.hostname
+  if (host === 'github.com') return u.searchParams.has('skill') ? 'github-skill' : 'github-repo'
+  if (host === 'npmjs.com') return 'npm'
+  if (host === 'pypi.org') return 'pypi'
+  if (host === 'hub.docker.com') return 'docker'
+  if (host === 'x.com') return 'x-account'
+  return host.startsWith('mcp.') || host.includes('.mcp.') || /\/(?:mcp|sse)$/i.test(u.pathname) ? 'mcp-server' : 'website'
+}
+
+/** `%`, `_` and `\` are wildcards in a GraphQL `_ilike`: escaped, the pattern matches the address and only its letter case varies. */
+export function ilikeExact(address: string): string {
+  return address.replace(/[\\%_]/g, (c) => `\\${c}`)
 }

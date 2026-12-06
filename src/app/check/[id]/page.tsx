@@ -73,6 +73,8 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
               name={card.name}
               people={card.attesters ? card.attesters.length : null}
               initialSlug={(ask ?? best)?.slug ?? null}
+              // An item's link is by its address (Etap 10b): the same link works before and after its atom exists.
+              address={card.origin === 'item' ? card.item?.address ?? null : null}
             />
           )}
           {typeof card !== 'string' && story && (

@@ -48,6 +48,8 @@ function tables(): FakeTable[] {
     { match: (q) => q.includes('GetErc8004CohortAgent'), field: 'triples', rows: [] },
     { match: (q) => q.includes('GetCohortClassification'), field: 'triples', rows: [] },
     { match: (q) => q.includes('GetAgentAllTriples'), field: 'triples', rows: [] },
+    // Etap 10b: an id the agent list does not hold may be a tool atom — read on its own; here it is none.
+    { match: (q) => q.includes('ItemAtomById'), field: 'atoms', rows: [] },
   ]
 }
 
