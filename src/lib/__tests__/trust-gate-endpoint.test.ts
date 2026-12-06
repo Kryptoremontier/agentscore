@@ -123,11 +123,11 @@ describe('REST GET /api/v1/agents/:id/gate', () => {
     expect(luda.status).toBe(200)
     expect(luda.cacheControl).toBe('public, s-maxage=15, stale-while-revalidate=30')
     expect(luda.body.data).toMatchObject({
-      decision: 'deny', tier: 'unverified', peopleVouching: 2, policy: { minTier: 'trusted' },
+      // 0xCCA0…'s 0.00495 tTRUST behind Social is below the dust floor: shown on the page, not counted here (Etap 10a).
+      decision: 'deny', tier: 'unverified', peopleVouching: 1, policy: { minTier: 'trusted' },
       areas: [
         { area: 'Knowledge / Productivity', people: 1, tTrust: '0.03069' },
         { area: 'AI / Coding', people: 1, tTrust: '0.0099' },
-        { area: 'Social', people: 1, tTrust: '0.00495' },
       ],
       meta: { dataAgeSeconds: 0 },
     })
@@ -309,7 +309,7 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
 
   it('an exact name is that agent (case and spacing aside); part of a name is not an id', async () => {
     const byTerm = (await rest(LUDA)).body.data
-    expect(byTerm).toMatchObject({ decision: 'deny', peopleVouching: 2, agentId: LUDA })
+    expect(byTerm).toMatchObject({ decision: 'deny', peopleVouching: 1, agentId: LUDA })
     for (const name of ['Luda', 'luda', '  LUDA ']) expect((await rest(name)).body.data, name).toEqual(byTerm)
     expect((await rest('Captain Dackie', AREA_Q)).body.data).toMatchObject({ decision: 'allow', agentId: DACKIE })
     // /check lists "Lud…" matches for a person to pick from; a payer's id is never "contains".
@@ -329,14 +329,14 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
     expect(r.cacheControl).toBe('no-store')
     expect(r.body.data).toMatchObject({ decision: 'unknown', tier: null, peopleVouching: null, areas: null, agentId: null, policy: { minPeople: 1, area: 'Crypto / Onchain' } })
     expect(r.body.data.candidates).toEqual([
-      { id: LUDA, name: 'Luda', origin: 'agentscore', peopleVouching: 2 },
+      { id: LUDA, name: 'Luda', origin: 'agentscore', peopleVouching: 1 },
       { id: LUDA_8004, name: 'Luda', origin: 'erc8004', peopleVouching: 0 },
     ])
     expect(r.body.data.reason).toBe(
       'More than one agent fits "Luda": Luda (0x82d87d…2c5a), Luda (0x777777…7777). ' +
       'This is not a yes — do not pay or delegate; ask again with one agent’s Intuition term id (see candidates).')
     // Each candidate's own term id still answers.
-    expect((await rest(LUDA)).body.data).toMatchObject({ decision: 'deny', peopleVouching: 2, agentId: LUDA })
+    expect((await rest(LUDA)).body.data).toMatchObject({ decision: 'deny', peopleVouching: 1, agentId: LUDA })
     expect((await rest(LUDA)).body.data.candidates).toBeUndefined()
   })
 

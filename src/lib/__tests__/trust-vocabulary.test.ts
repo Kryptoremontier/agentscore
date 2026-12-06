@@ -102,7 +102,7 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
   const attested = aggregateAttestations([{
     tripleId: '0xe8565630aee28d221ca6e33461ca76faaa2e20e8865b0e9be2fbd8875186f906', agentId: DACKIE, agentName: 'Captain Dackie',
     domainTermId: '0xecc2b1dce5f8269777d9001faa532642691d7038eed3c639f04895ac5b312d42',
-    supportPositions: [{ wallet: '0x139219107C1eBE569f543C581b3B807Cf6740006', shares: 9_900_000_000_000_000n }], opposePositions: [],
+    supportPositions: [{ wallet: '0x139219107C1eBE569f543C581b3B807Cf6740006', shares: 9_900_000_000_000_000n, putInWei: 9_900_000_000_000_000n }], opposePositions: [],
   }])
   const meta = { dataAgeSeconds: 0, dataReadAt: '2026-11-15T00:00:00.000Z' }
 

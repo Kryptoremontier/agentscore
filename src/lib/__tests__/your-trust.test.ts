@@ -31,7 +31,7 @@ const LUDA_CODING = '0xad49d67057f1da418b93346acaa44246772c00a59706e362a5ed42aa2
 const OWNER_TEST_WALLET = '0xCCA0592b0bf23C10aFc58f65d28eE8C0E78aA21C'
 const CHAIN = { id: 13579 } as const
 
-const row = (context = SOCIAL, tripleId: `0x${string}` = LUDA_SOCIAL, shares = 4_950_000_000_000_000n): YourTrustRow => ({ tripleId, curveId: 1n, context, shares })
+const row = (context = SOCIAL, tripleId: `0x${string}` = LUDA_SOCIAL, shares = 4_950_000_000_000_000n): YourTrustRow => ({ tripleId, curveId: 1n, context, shares, putInWei: shares })
 
 const view = (over: Partial<YourTrustViewProps>) => renderToStaticMarkup(createElement(YourTrustView, {
   rows: [], openKey: null, preview: null, pending: false, wrongNetwork: false, error: null, result: null, now: 0, ...over,
@@ -44,20 +44,20 @@ describe('the rows: one per trust context this wallet trusts it for', () => {
   const triples = [{ term_id: LUDA_SOCIAL, object_id: SOCIAL.termId }, { term_id: LUDA_CODING, object_id: CODING.termId }]
 
   it('one context', () => {
-    const rows = rowsFromIndex(triples, [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '4950000000000000' }])
-    expect(rows).toEqual([{ tripleId: LUDA_SOCIAL, curveId: 1n, context: SOCIAL, shares: 4_950_000_000_000_000n }])
+    const rows = rowsFromIndex(triples, [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '4950000000000000', total_deposit_assets_after_total_fees: '4950000000000000', total_redeem_assets_for_receiver: '0' }])
+    expect(rows).toEqual([{ tripleId: LUDA_SOCIAL, curveId: 1n, context: SOCIAL, shares: 4_950_000_000_000_000n, putInWei: 4_950_000_000_000_000n }])
   })
   it('two contexts, in the registry order', () => {
     const rows = rowsFromIndex(triples, [
-      { term_id: LUDA_SOCIAL, curve_id: '1', shares: '5' },
-      { term_id: LUDA_CODING, curve_id: '1', shares: '7' },
+      { term_id: LUDA_SOCIAL, curve_id: '1', shares: '5', total_deposit_assets_after_total_fees: '5', total_redeem_assets_for_receiver: '0' },
+      { term_id: LUDA_CODING, curve_id: '1', shares: '7', total_deposit_assets_after_total_fees: '7', total_redeem_assets_for_receiver: '0' },
     ])
     const order = (l: string) => CANONICAL_DOMAINS_REGISTRY.findIndex((d) => d.label === l)
     expect(rows.map((r) => r.context.label)).toEqual(['AI / Coding', 'Social'].sort((a, b) => order(a) - order(b)))
   })
   it('a withdrawn (0-share) position and a triple outside the trust contexts are not rows', () => {
-    expect(rowsFromIndex(triples, [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '0' }])).toEqual([])
-    expect(rowsFromIndex([{ term_id: LUDA_SOCIAL, object_id: '0xnot-a-context' }], [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '5' }])).toEqual([])
+    expect(rowsFromIndex(triples, [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '0', total_deposit_assets_after_total_fees: '0', total_redeem_assets_for_receiver: '0' }])).toEqual([])
+    expect(rowsFromIndex([{ term_id: LUDA_SOCIAL, object_id: '0xnot-a-context' }], [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '5', total_deposit_assets_after_total_fees: '5', total_redeem_assets_for_receiver: '0' }])).toEqual([])
   })
 })
 
@@ -67,7 +67,7 @@ describe('readYourTrust: the indexer says which, the chain says how much', () =>
   it('asks for this agent\'s attestation triples and this wallet\'s positions (checksummed), then the chain', async () => {
     gql.request
       .mockResolvedValueOnce({ triples: [{ term_id: LUDA_SOCIAL, object_id: SOCIAL.termId }, { term_id: LUDA_CODING, object_id: CODING.termId }] })
-      .mockResolvedValueOnce({ positions: [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '4950000000000000' }, { term_id: LUDA_CODING, curve_id: '1', shares: '3' }] })
+      .mockResolvedValueOnce({ positions: [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '4950000000000000', total_deposit_assets_after_total_fees: '4950000000000000', total_redeem_assets_for_receiver: '0' }, { term_id: LUDA_CODING, curve_id: '1', shares: '3', total_deposit_assets_after_total_fees: '3', total_redeem_assets_for_receiver: '0' }] })
     const readContract = vi.fn(async ({ args }: { args: readonly unknown[]; functionName: string }) => (args[1] === LUDA_SOCIAL ? 4_950_000_000_000_000n : 0n))
     const rows = await readYourTrust({ chain: CHAIN, readContract } as never, LUDA, OWNER_TEST_WALLET.toLowerCase())
     expect(gql.request.mock.calls[0][1]).toMatchObject({ subject: LUDA, pred: IS_SKILLED_IN.termId })
@@ -87,7 +87,7 @@ describe('readYourTrust: the indexer says which, the chain says how much', () =>
     await expect(readYourTrust({ chain: CHAIN, readContract: vi.fn() } as never, LUDA, OWNER_TEST_WALLET)).rejects.toThrow()
     gql.request
       .mockResolvedValueOnce({ triples: [{ term_id: LUDA_SOCIAL, object_id: SOCIAL.termId }] })
-      .mockResolvedValueOnce({ positions: [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '5' }] })
+      .mockResolvedValueOnce({ positions: [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '5', total_deposit_assets_after_total_fees: '5', total_redeem_assets_for_receiver: '0' }] })
     await expect(readYourTrust({ chain: CHAIN, readContract: vi.fn().mockRejectedValue(new Error('rpc down')) } as never, LUDA, OWNER_TEST_WALLET)).rejects.toThrow()
   })
   it('the preview is the contract\'s previewRedeem for every share of the row, and throws when it can\'t be read', async () => {

@@ -43,6 +43,24 @@ export interface FakeHasura {
 
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ data }) })
 
+/**
+ * The amount columns the attestation reader selects (Etap 10a). A fixture row that doesn't spell
+ * them out is answered as the real indexer answers a curve-1 position that never redeemed
+ * (verified live 2026-12-06 on every such row of our triples): deposits after fees equal its
+ * shares, redemptions are 0, curve 1. A row that sets any of them keeps what it says.
+ */
+const AMOUNT_COLUMNS = ['total_deposit_assets_after_total_fees', 'total_redeem_assets_for_receiver', 'curve_id'] as const
+function withAmounts(row: unknown): unknown {
+  const r = row as Record<string, unknown>
+  if (!r || typeof r !== 'object') return row
+  return {
+    curve_id: '1',
+    total_deposit_assets_after_total_fees: typeof r.shares === 'string' ? r.shares : '0',
+    total_redeem_assets_for_receiver: '0',
+    ...r,
+  }
+}
+
 export function installFakeHasura(opts: FakeHasuraOptions): FakeHasura {
   const calls: FakeHasura['calls'] = []
   vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init?: RequestInit) => {
@@ -80,7 +98,8 @@ export function installFakeHasura(opts: FakeHasuraOptions): FakeHasura {
         const offset = typeof variables.offset === 'number' ? variables.offset : 0
         const limit = typeof variables.limit === 'number' ? variables.limit : Infinity
         const n = Math.min(limit, SERVER_ROW_CAP[t.field])
-        data[t.field] = all.slice(offset, offset + n)
+        const page = all.slice(offset, offset + n)
+        data[t.field] = t.field === 'positions' && query.includes(AMOUNT_COLUMNS[0]) ? page.map(withAmounts) : page
       }
       return ok(data)
     }

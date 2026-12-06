@@ -19,6 +19,12 @@ export interface VaultPosition {
   created_at?: string
   updated_at?: string
   account?: { label: string | null } | null
+  /** The vault's bonding curve (read with `withAmounts`). */
+  curve_id?: string | number | null
+  /** All-time deposits into this row after every fee, wei (read with `withAmounts`). */
+  total_deposit_assets_after_total_fees?: string | null
+  /** All-time redemptions paid out to the wallet, wei (read with `withAmounts`). */
+  total_redeem_assets_for_receiver?: string | null
 }
 
 /** A row read with `withMeta: true`. */
@@ -57,6 +63,8 @@ export interface FetchVaultPositionsOptions {
   order?: PositionOrder
   /** Also read `created_at` / `updated_at` / `account { label }`. */
   withMeta?: boolean
+  /** Also read the row's curve and what it put in and took out (Etap 10a: the attestation reader). */
+  withAmounts?: boolean
   request?: GqlRequest
 }
 
@@ -89,9 +97,10 @@ export async function fetchVaultPositions(
 export const VAULT_ID_CHUNK = 200
 
 async function readVaultChunk(ids: string[], options: FetchVaultPositionsOptions): Promise<VaultPosition[]> {
-  const fields = options.withMeta
+  const fields = (options.withMeta
     ? 'id term_id account_id shares created_at updated_at account { label }'
-    : 'id term_id account_id shares'
+    : 'id term_id account_id shares')
+    + (options.withAmounts ? ' curve_id total_deposit_assets_after_total_fees total_redeem_assets_for_receiver' : '')
   const page = await fetchAllRows<VaultPosition>({
     query: `
       query VaultPositions($vaultIds: [String!]!, $limit: Int!, $offset: Int!) {

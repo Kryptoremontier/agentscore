@@ -14,6 +14,12 @@
  * Scoring (v1, thesis §6): simple and honest — f(distinctAttesters, totalStake).
  * Shape adapted from lib/domain-score.ts (PoC): independence dominates money.
  * This module does NOT touch the live scoring engines.
+ *
+ * Etap 10a (thesis P3 + P7, plan §5.5): a person is a wallet with live shares on ANY curve of the
+ * triple — positions made before Etap 10a are on curve 1, new ones on curve 2 (lib/curves.ts) —
+ * and a person's amount is the tTRUST they put in and have not taken out, summed across curves.
+ * Shares are only the liveness test. Who counts toward the tier (the dust floor) is decided in
+ * lib/agent-tier.ts, from these amounts.
  */
 
 import { APP_CONFIG } from './app-config'
@@ -28,11 +34,29 @@ import {
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-/** One staked position on an attestation vault. */
+/**
+ * One position row on an attestation vault: one wallet on one curve (Etap 10a). A wallet can hold
+ * a row on curve 1 (made before Etap 10a) and one on curve 2 (lib/curves.ts) on the same triple.
+ */
 export interface AttesterPosition {
   /** Staker wallet address (as returned by the indexer — checksummed). */
   wallet: string
+  /** Shares on this row's curve. Used only to ask "does the wallet hold anything": shares on
+   *  different curves are different units and are never compared or shown as an amount. */
   shares: bigint
+  /**
+   * tTRUST this row put in and has not taken out, wei: the indexer's
+   * `total_deposit_assets_after_total_fees − total_redeem_assets_for_receiver` (plan §5.5). Can be
+   * negative when the row took out more than it put in. Never the position's current value: the
+   * price on curve 2 moves when others come and go, and someone else's deposit or redemption must
+   * not add or remove a person.
+   */
+  putInWei: bigint
+}
+
+/** One row's tTRUST put in minus taken out (signed; the wallet's sum is floored at zero in aggregateAttestations). */
+export function putInOf(depositedWei: bigint, redeemedWei: bigint): bigint {
+  return depositedWei - redeemedWei
 }
 
 /** One attestation triple with its vault positions, pre-aggregation. */
@@ -56,14 +80,18 @@ export interface AttestedEntry {
   /** Distinct attester wallets (support side), first-seen casing preserved. */
   attesters: string[]
   /**
-   * Per-attester support stake (ETAP 3 profile): one row per distinct wallet,
-   * shares summed across that wallet's positions. Same order as `attesters`.
-   * Answers "according to WHOM, with how much" on the agent profile.
+   * Per-attester support (ETAP 3 profile): one row per distinct live wallet, summed across that
+   * wallet's rows on every curve. Same order as `attesters`. Answers "according to WHOM, with how
+   * much" on the agent profile.
+   *  - `shares`: live shares on any curve (> 0 for every row here; the liveness test, not an amount).
+   *  - `putInWei`: tTRUST the wallet put in and has not taken out, across curves, never below zero.
+   *    This is the person's amount everywhere: the tier's threshold, the dust floor, the screens.
    */
-  attesterStakes: Array<{ wallet: string; shares: bigint }>
-  /** Total support shares across all positions. */
+  attesterStakes: Array<{ wallet: string; shares: bigint; putInWei: bigint }>
+  /** tTRUST put in (and not taken out) by the live attesters above, wei. On curve 1 with nothing
+   *  redeemed this equals their shares, so every figure from before Etap 10a reads the same. */
   totalStake: bigint
-  /** Total counter-vault shares. */
+  /** The same amount on the counter-vault: tTRUST put in by wallets with live shares there, wei. */
   opposeStake: bigint
   /** Live support position count (a wallet may hold several) — 0-share rows are not counted. */
   positionCount: number
@@ -118,11 +146,13 @@ const DOMAIN_BY_TERM_ID: ReadonlyMap<string, CanonicalDomainDef> = new Map(
 /**
  * Aggregate raw attestations per (agent, domain). Pure: same input → same
  * output. Multiple triples for one pair merge; multiple positions from the
- * same wallet count as ONE attester (dedup by lowercased address). Rows whose
- * domainTermId is not in the canonical registry are skipped.
+ * same wallet — on one curve or on several — count as ONE attester (dedup by
+ * lowercased address). Rows whose domainTermId is not in the canonical
+ * registry are skipped.
  *
- * Only live positions count (isLivePosition): a 0-share row adds no
- * attester, no stake and no position. A pair with ZERO live support
+ * Only live wallets count (isLivePosition on the wallet's shares summed over
+ * its rows): a wallet with no shares on any curve adds no attester and no
+ * position. The amount is tTRUST put in, never shares. A pair with ZERO live support
  * positions yields NO entry: per the thesis the attestation is triple +
  * staked positions. So a triple that was never staked (live on testnet:
  * 9ytshade.eth → Social, no deposit ever indexed) or whose every position
@@ -133,12 +163,17 @@ export function aggregateAttestations(raw: readonly RawAttestation[]): AttestedE
     agentId: string
     agentName: string
     domain: CanonicalDomainDef
-    attesters: Map<string, string> // lowercased → first-seen casing
-    stakeByWallet: Map<string, bigint> // lowercased → summed support shares
-    totalStake: bigint
-    opposeStake: bigint
+    casing: Map<string, string> // lowercased → first-seen casing
+    support: Map<string, { shares: bigint; putInWei: bigint }> // lowercased → summed across curves
+    oppose: Map<string, { shares: bigint; putInWei: bigint }>
     positionCount: number
   }>()
+  const add = (m: Map<string, { shares: bigint; putInWei: bigint }>, p: AttesterPosition) => {
+    const lower = p.wallet.toLowerCase()
+    const prev = m.get(lower) ?? { shares: 0n, putInWei: 0n }
+    m.set(lower, { shares: prev.shares + p.shares, putInWei: prev.putInWei + p.putInWei })
+  }
+  const clamp = (v: bigint) => (v > 0n ? v : 0n)
 
   for (const r of raw ?? []) {
     if (!r?.agentId || !r.domainTermId) continue
@@ -152,48 +187,52 @@ export function aggregateAttestations(raw: readonly RawAttestation[]): AttestedE
         agentId: r.agentId,
         agentName: r.agentName || 'Unknown',
         domain,
-        attesters: new Map(),
-        stakeByWallet: new Map(),
-        totalStake: 0n,
-        opposeStake: 0n,
+        casing: new Map(),
+        support: new Map(),
+        oppose: new Map(),
         positionCount: 0,
       }
       acc.set(key, e)
     }
 
+    // Every row of a wallet is summed, on every curve and the emptied ones too: the amount is what
+    // the wallet put in minus what it took out, wherever it did either (plan §5.5).
     for (const p of r.supportPositions ?? []) {
-      if (!p?.wallet || !isLivePosition(p)) continue
+      if (!p?.wallet) continue
       const lower = p.wallet.toLowerCase()
-      if (!e.attesters.has(lower)) e.attesters.set(lower, p.wallet)
-      e.stakeByWallet.set(lower, (e.stakeByWallet.get(lower) ?? 0n) + p.shares)
-      e.totalStake += p.shares
-      e.positionCount++
+      if (!e.casing.has(lower) && isLivePosition(p)) e.casing.set(lower, p.wallet)
+      add(e.support, p)
+      if (isLivePosition(p)) e.positionCount++
     }
     for (const p of r.opposePositions ?? []) {
-      // A 0-share row adds 0n either way; the check keeps both sides on one rule.
-      if (!p?.wallet || !isLivePosition(p)) continue
-      e.opposeStake += p.shares
+      if (!p?.wallet) continue
+      add(e.oppose, p)
     }
   }
 
   const entries: AttestedEntry[] = []
   for (const e of acc.values()) {
-    const distinctAttesters = e.attesters.size
+    // A person = a wallet with live shares on ANY curve of this triple (the live rule, on the sum).
+    const live = [...e.casing.entries()].filter(([lower]) => isLivePosition({ shares: e.support.get(lower)?.shares ?? 0n }))
+    const distinctAttesters = live.length
     if (distinctAttesters === 0) continue
+    const attesterStakes = live.map(([lower, wallet]) => {
+      const sum = e.support.get(lower)!
+      return { wallet, shares: sum.shares, putInWei: clamp(sum.putInWei) }
+    })
+    const totalStake = attesterStakes.reduce((sum, a) => sum + a.putInWei, 0n)
+    const opposeStake = [...e.oppose.values()].reduce((sum, o) => (isLivePosition(o) ? sum + clamp(o.putInWei) : sum), 0n)
     entries.push({
       agentId: e.agentId,
       agentName: e.agentName,
       domain: e.domain,
       distinctAttesters,
-      attesters: [...e.attesters.values()],
-      attesterStakes: [...e.attesters.entries()].map(([lower, wallet]) => ({
-        wallet,
-        shares: e.stakeByWallet.get(lower) ?? 0n,
-      })),
-      totalStake: e.totalStake,
-      opposeStake: e.opposeStake,
+      attesters: live.map(([, wallet]) => wallet),
+      attesterStakes,
+      totalStake,
+      opposeStake,
       positionCount: e.positionCount,
-      score: scoreAttestation(distinctAttesters, e.totalStake),
+      score: scoreAttestation(distinctAttesters, totalStake),
     })
   }
 
@@ -210,10 +249,34 @@ interface TripleRow {
   object: { term_id: string | null } | null
 }
 
-interface PositionRow {
+export interface AttestationPositionRow {
   term_id: string
   shares: string
   account_id: string | null
+  curve_id?: string | number | null
+  total_deposit_assets_after_total_fees?: string | null
+  total_redeem_assets_for_receiver?: string | null
+}
+
+/** A decimal string from the indexer as wei; null when it is missing or not a number. */
+function wei(v: string | number | null | undefined): bigint | null {
+  if (v === null || v === undefined || v === '') return null
+  try { return BigInt(v) } catch { return null }
+}
+
+/**
+ * An indexer position row as the aggregation reads it. THROWS when the row has no readable shares
+ * or amounts: a person's amount is never guessed (REPO_MAP §7 rule 5).
+ */
+export function attesterPositionOf(p: AttestationPositionRow): AttesterPosition | null {
+  if (!p?.account_id) return null
+  const shares = wei(p.shares)
+  const deposited = wei(p.total_deposit_assets_after_total_fees)
+  const redeemed = wei(p.total_redeem_assets_for_receiver)
+  if (shares === null || deposited === null || redeemed === null) {
+    throw new Error(`attestation position ${p.term_id}/${p.account_id}: amounts not read`)
+  }
+  return { wallet: p.account_id, shares, putInWei: putInOf(deposited, redeemed) }
 }
 
 export interface FetchAttestationsOptions {
@@ -281,19 +344,15 @@ async function readRawAttestations(subjectIds?: readonly string[]): Promise<RawA
     if (t.counter_term_id) vaultIds.push(t.counter_term_id)
   }
 
-  const positions: PositionRow[] = await fetchVaultPositions(vaultIds)
+  // Every row on every curve: `term_id` names the term, and a term has one vault per curve.
+  const positions: AttestationPositionRow[] = await fetchVaultPositions(vaultIds, { withAmounts: true })
 
   const byVault = new Map<string, AttesterPosition[]>()
   for (const p of positions) {
-    if (!p?.account_id || !p.shares) continue
-    let shares: bigint
-    try {
-      shares = BigInt(p.shares)
-    } catch {
-      continue
-    }
+    const row = attesterPositionOf(p)
+    if (!row) continue
     const arr = byVault.get(p.term_id) ?? []
-    arr.push({ wallet: p.account_id, shares })
+    arr.push(row)
     byVault.set(p.term_id, arr)
   }
 

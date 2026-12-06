@@ -89,7 +89,7 @@ export function YourTrustView(p: YourTrustViewProps) {
                   <ContextIcon label={row.context.label} className="w-4 h-4 shrink-0 text-[#C8963C]" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm text-white truncate">{row.context.label}</p>
-                    <p className="text-xs text-[#7A838D]" data-testid="your-trust-amount">{yourTrustAmount(trustAmount(row.shares))}</p>
+                    <p className="text-xs text-[#7A838D]" data-testid="your-trust-amount">{yourTrustAmount(trustAmount(row.putInWei))}</p>
                   </div>
                   {!open && (
                     <button

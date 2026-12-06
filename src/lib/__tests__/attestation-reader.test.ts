@@ -22,7 +22,7 @@ const WALLET_B = '0x2f76eF07Df7b3904c1350e24Ad192e507fd4ec41'
 
 const STAKE = 100_000_000_000_000n // 0.0001 tTRUST
 
-const P = (wallet: string, shares: bigint = STAKE): AttesterPosition => ({ wallet, shares })
+const P = (wallet: string, shares: bigint = STAKE): AttesterPosition => ({ wallet, shares, putInWei: shares })
 
 const A = (
   agentId: string,
@@ -137,7 +137,7 @@ describe('a wallet that sold out is not an attester (thesis §4 rule 5, §8 mine
     ])
     expect(e.distinctAttesters).toBe(1)
     expect(e.attesters).toEqual([WALLET_A])
-    expect(e.attesterStakes).toEqual([{ wallet: WALLET_A, shares: STAKE }])
+    expect(e.attesterStakes).toEqual([{ wallet: WALLET_A, shares: STAKE, putInWei: STAKE }])
     expect(e.positionCount).toBe(1)
   })
 
@@ -151,7 +151,7 @@ describe('a wallet that sold out is not an attester (thesis §4 rule 5, §8 mine
     for (const positions of [[P(WALLET_A, 0n), P(WALLET_A)], [P(WALLET_A), P(WALLET_A, 0n)]]) {
       const [e] = aggregateAttestations([A('0xluda', KNOWLEDGE_BUCKET_ID, positions)])
       expect(e.distinctAttesters).toBe(1)
-      expect(e.attesterStakes).toEqual([{ wallet: WALLET_A, shares: STAKE }])
+      expect(e.attesterStakes).toEqual([{ wallet: WALLET_A, shares: STAKE, putInWei: STAKE }])
       expect(e.positionCount).toBe(1)
     }
     // Re-bought on a second triple for the same pair after selling out of the first.

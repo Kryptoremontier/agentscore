@@ -29,12 +29,23 @@ export interface YourTrustRow {
   tripleId: `0x${string}`
   curveId: bigint
   context: CanonicalDomainDef
-  /** Shares this wallet holds, read from the chain (wei). */
+  /** Shares this wallet holds on this curve, read from the chain (wei). What a redeem takes out; never shown as an amount. */
   shares: bigint
+  /**
+   * tTRUST this row put in and has not taken out (wei, never below zero): the indexer's deposits
+   * after fees minus redemptions — the amount the tier counts (lib/attestation-reader.ts).
+   */
+  putInWei: bigint
 }
 
 export interface IndexedTriple { term_id: string; object_id: string }
-export interface IndexedPosition { term_id: string; curve_id: string | number; shares: string }
+export interface IndexedPosition {
+  term_id: string
+  curve_id: string | number
+  shares: string
+  total_deposit_assets_after_total_fees: string
+  total_redeem_assets_for_receiver: string
+}
 
 const CONTEXT_BY_ID: ReadonlyMap<string, CanonicalDomainDef> = new Map(CANONICAL_DOMAINS_REGISTRY.map((d) => [d.termId, d]))
 const CONTEXT_ORDER: ReadonlyMap<string, number> = new Map(CANONICAL_DOMAINS_REGISTRY.map((d, i) => [d.termId, i]))
@@ -45,7 +56,9 @@ function toBigInt(v: string | number | bigint): bigint | null {
 
 /**
  * The rows the indexer says this wallet has: one per (trust context, curve) with live shares, in the
- * registry's order. Pure. `shares` here is the indexer's; readYourTrust replaces it with the chain's.
+ * registry's order — a position made before Etap 10a is on curve 1, a new one on curve 2, and a
+ * wallet with both has two rows for that context. Pure. `shares` here is the indexer's;
+ * readYourTrust replaces it with the chain's. Throws when a live row's amounts can't be read.
  */
 export function rowsFromIndex(triples: readonly IndexedTriple[], positions: readonly IndexedPosition[]): YourTrustRow[] {
   const contextOf = new Map<string, CanonicalDomainDef>()
@@ -59,9 +72,14 @@ export function rowsFromIndex(triples: readonly IndexedTriple[], positions: read
     const shares = toBigInt(p?.shares ?? '0')
     const curveId = toBigInt(p?.curve_id ?? 1)
     if (!ctx || shares === null || curveId === null || !isLivePosition({ shares })) continue
+    // The amount is never guessed: a live row whose deposits or redemptions can't be read is a failed read.
+    const deposited = p.total_deposit_assets_after_total_fees == null ? null : toBigInt(p.total_deposit_assets_after_total_fees)
+    const redeemed = p.total_redeem_assets_for_receiver == null ? null : toBigInt(p.total_redeem_assets_for_receiver)
+    if (deposited === null || redeemed === null) throw new Error(`your trust ${p.term_id}: amounts not read`)
+    const putIn = deposited > redeemed ? deposited - redeemed : 0n
     const key = `${p.term_id.toLowerCase()}:${curveId}`
     const prev = rows.get(key)
-    rows.set(key, { tripleId: p.term_id as `0x${string}`, curveId, context: ctx, shares: (prev?.shares ?? 0n) + shares })
+    rows.set(key, { tripleId: p.term_id as `0x${string}`, curveId, context: ctx, shares: (prev?.shares ?? 0n) + shares, putInWei: (prev?.putInWei ?? 0n) + putIn })
   }
   return [...rows.values()].sort((a, b) => (CONTEXT_ORDER.get(a.context.termId) ?? 0) - (CONTEXT_ORDER.get(b.context.termId) ?? 0) || Number(a.curveId - b.curveId))
 }
@@ -80,6 +98,8 @@ const POSITIONS_QUERY = `
       term_id
       curve_id
       shares
+      total_deposit_assets_after_total_fees
+      total_redeem_assets_for_receiver
     }
   }
 `

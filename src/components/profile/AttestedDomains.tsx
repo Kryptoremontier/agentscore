@@ -130,7 +130,7 @@ function AttestedRow({ entry }: { entry: AttestedEntry }) {
               <Link href={`/profile/${a.wallet}`} className="font-mono text-[#C8963C] hover:underline">
                 <PersonName wallet={a.wallet} />
               </Link>
-              <span className="font-mono text-[#B5BDC6]">{fmt(a.shares)} tTRUST</span>
+              <span className="font-mono text-[#B5BDC6]">{fmt(a.putInWei)} tTRUST</span>
             </div>
           ))}
         </div>

@@ -23,7 +23,7 @@ const att = (agentId: string, domain: string, positions: Array<[string, bigint]>
   agentId,
   agentName: 'A',
   domainTermId: domain,
-  supportPositions: positions.map(([wallet, shares]) => ({ wallet, shares })),
+  supportPositions: positions.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares })),
   opposePositions: [],
 })
 
@@ -32,7 +32,7 @@ describe('attestation-reader — per-attester stake (agent-filtered aggregation)
     const [e] = aggregateAttestations([att(AGENT, CRYPTO, [[W1, 5n], [W1.toLowerCase(), 7n], [W2, 1n]])])
     expect(e.distinctAttesters).toBe(2)
     expect(e.attesters).toEqual([W1, W2])
-    expect(e.attesterStakes).toEqual([{ wallet: W1, shares: 12n }, { wallet: W2, shares: 1n }])
+    expect(e.attesterStakes).toEqual([{ wallet: W1, shares: 12n, putInWei: 12n }, { wallet: W2, shares: 1n, putInWei: 1n }])
     expect(e.totalStake).toBe(13n)
   })
 })
@@ -45,7 +45,7 @@ describe('summarizeAttesters — according to WHOM, across domains', () => {
     ])
     const s = summarizeAttesters(entries)
     expect(s).toHaveLength(2)
-    expect(s[0]).toEqual({ wallet: W2, domains: ['Knowledge / Productivity'], totalStake: 20n })
+    expect(s[0]).toEqual({ wallet: W2, domains: ['Knowledge / Productivity'], totalStake: 20n, countedStake: 0n }) // 20 wei: shown, below the dust floor
     // first-seen casing is preserved; identity is case-insensitive
     expect(s[1].wallet.toLowerCase()).toBe(W1.toLowerCase())
     expect([...s[1].domains].sort()).toEqual(['Crypto / Onchain', 'Knowledge / Productivity'])
@@ -60,7 +60,7 @@ describe('summarizeAttesters — according to WHOM, across domains', () => {
 describe('summarizeAttesters — only live stakes count (a wallet that sold out is not an attester)', () => {
   it('drops a 0-share stake even from entries not built by aggregateAttestations', () => {
     const [e] = aggregateAttestations([att(AGENT, CRYPTO, [[W1, 10n]])])
-    const handBuilt = { ...e, attesterStakes: [...e.attesterStakes, { wallet: W2, shares: 0n }] }
+    const handBuilt = { ...e, attesterStakes: [...e.attesterStakes, { wallet: W2, shares: 0n, putInWei: 0n }] }
     const s = summarizeAttesters([handBuilt])
     expect(s.map((a) => a.wallet)).toEqual([W1])
   })
@@ -71,7 +71,7 @@ describe('summarizeAttesters — only live stakes count (a wallet that sold out 
       att(AGENT, KNOWLEDGE, [[W1, 0n], [W2, 0n]]),
     ])
     const s = summarizeAttesters(entries)
-    expect(s).toEqual([{ wallet: W1, domains: ['Crypto / Onchain'], totalStake: 10n }])
+    expect(s).toEqual([{ wallet: W1, domains: ['Crypto / Onchain'], totalStake: 10n, countedStake: 0n }])
     // …and the sold-out domain is not "attested" at all: no entry, so no domain count either.
     expect(computeModalStatSummary({ attested: entries, reportCount: 0, backerCount: 0, backerVaultWei: 0n, signals: 0 }).domains).toBe(1)
   })

@@ -4,9 +4,10 @@
  * and MCP `should_i_trust` both answer through `decideTrustGate` (any id: lib/gate-any-id.ts).
  *
  * Pure, and no new scoring: the inputs are the agent's attestations as the attestation reader
- * returns them, and the only derivations are the existing ones — distinct live attesters
- * (`summarizeAttesters`, 0-share wallets never count) and the agent tier (`calculateAgentTier`,
- * thesis §6). The data's age is passed through as read.
+ * returns them, and the only derivations are the existing ones — the distinct people who count
+ * (`countedAttesters(summarizeAttesters(…))`: live on any curve and past the dust floor; a 0-share
+ * wallet never counts) and the agent tier (`calculateAgentTier`, thesis §6). The gate reads no
+ * share price and no position value. The data's age is passed through as read.
  *
  * - **Fail closed.** A lookup or attestation read that failed → `unknown`, never `allow`
  *   (thesis §6, REPO_MAP §7 rule 5). `unknown` means "do not pay".
@@ -17,7 +18,7 @@
  */
 
 import { CANONICAL_DOMAINS_REGISTRY } from './canonical-domains'
-import { summarizeAttesters } from './agent-profile'
+import { summarizeAttesters, countedAttesters } from './agent-profile'
 import { calculateAgentTier, AGENT_TIER_LADDER, type AgentTier } from './agent-tier'
 import type { AttestedEntry } from './attestation-reader'
 
@@ -30,7 +31,7 @@ export interface GateDecision {
   /** Plain English, one sentence. */
   reason: string
   tier: AgentTier | null
-  /** Distinct live attesters (in `area` when the policy names one). */
+  /** Distinct people who count (in `area` when the policy names one). */
   peopleVouching: number | null
   areas: { area: string; people: number; tTrust: string }[] | null
   policy: GatePolicy
@@ -136,14 +137,14 @@ export function tTrustString(wei: bigint): string {
   return `${neg ? '-' : ''}${whole}${frac ? `.${frac}` : ''}`
 }
 
-/** Per area (trust context): distinct live attesters and the tTRUST behind them — areas nobody trusts it for are left out. */
+/** Per area (trust context): the distinct people who count and the tTRUST they put in — areas with nobody who counts are left out. */
 function areasOf(attested: readonly AttestedEntry[]): NonNullable<GateDecision['areas']> {
   const byArea = new Map<string, AttestedEntry[]>()
   for (const e of attested) byArea.set(e.domain.label, [...(byArea.get(e.domain.label) ?? []), e])
   return [...byArea.entries()]
     .map(([area, entries]) => {
-      const people = summarizeAttesters(entries)
-      return { area, people: people.length, wei: people.reduce((s, p) => s + p.totalStake, 0n) }
+      const people = countedAttesters(summarizeAttesters(entries))
+      return { area, people: people.length, wei: people.reduce((s, p) => s + p.countedStake, 0n) }
     })
     .filter((a) => a.people > 0)
     .sort((a, b) => b.people - a.people || (a.wei === b.wei ? a.area.localeCompare(b.area) : a.wei > b.wei ? -1 : 1))
@@ -180,7 +181,7 @@ export function decideTrustGate(
   const areas = areasOf(attested)
 
   if ('minTier' in policy) {
-    const people = summarizeAttesters(attested).length
+    const people = countedAttesters(summarizeAttesters(attested)).length
     const label = tierName(tier)
     const min = tierName(policy.minTier)
     const rung = AGENT_TIER_LADDER[policy.minTier]
@@ -192,7 +193,7 @@ export function decideTrustGate(
   }
 
   const inArea = policy.area === undefined ? attested : attested.filter((e) => e.domain.label === policy.area)
-  const people = summarizeAttesters(inArea).length
+  const people = countedAttesters(summarizeAttesters(inArea)).length
   const allow = people >= policy.minPeople
   const reason = `${trustPhrase(people, policy.area)}; your policy needs at least ${policy.minPeople}.`
   return { decision: allow ? 'allow' : 'deny', reason, tier, peopleVouching: people, areas, policy, meta }

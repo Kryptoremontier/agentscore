@@ -21,7 +21,7 @@ const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\
 /** What a deposit becomes in the vault (the tier counts shares). */
 const asShares = (wei: bigint) => (wei * (10_000n - VAULT_ENTRY_FEE_BPS)) / 10_000n
 const people = (n: number, depositWei: bigint): AttesterSummary[] =>
-  Array.from({ length: n }, (_, i) => ({ wallet: `0x${String(i + 1).padStart(40, '0')}`, domains: ['Social'], totalStake: asShares(depositWei) }))
+  Array.from({ length: n }, (_, i) => ({ wallet: `0x${String(i + 1).padStart(40, '0')}`, domains: ['Social'], totalStake: asShares(depositWei), countedStake: asShares(depositWei) }))
 
 describe('the default trust', () => {
   it('is 0.04 tTRUST, and the input shows it as "0.04"', () => {

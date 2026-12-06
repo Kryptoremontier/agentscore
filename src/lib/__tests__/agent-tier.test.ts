@@ -20,10 +20,10 @@ const W = (i: number) => `0x${String(i).padStart(40, '0')}`
 function summary(n: number, total: number, extra: Array<[string, bigint]> = []): AttesterSummary[] {
   const each = n > 0 ? tt(total) / BigInt(n) : 0n
   const rem = n > 0 ? tt(total) - each * BigInt(n) : 0n
-  const positions = Array.from({ length: n }, (_, i) => ({ wallet: W(i + 1), shares: each + (i === 0 ? rem : 0n) }))
+  const positions = Array.from({ length: n }, (_, i) => ({ wallet: W(i + 1), shares: each + (i === 0 ? rem : 0n), putInWei: each + (i === 0 ? rem : 0n) }))
   const raw: RawAttestation[] = [{
     tripleId: 't', agentId: '0xagent', agentName: 'A', domainTermId: CRYPTO,
-    supportPositions: [...positions, ...extra.map(([wallet, shares]) => ({ wallet, shares }))],
+    supportPositions: [...positions, ...extra.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares }))],
     opposePositions: [],
   }]
   return summarizeAttesters(aggregateAttestations(raw))
@@ -61,8 +61,8 @@ describe('calculateAgentTier — the ladder', () => {
 
   it('attesters are counted across domains once per wallet (distinct wallets, not rows)', () => {
     const raw: RawAttestation[] = [
-      { tripleId: 'a', agentId: '0xa', agentName: 'A', domainTermId: CRYPTO, supportPositions: [{ wallet: W(1), shares: tt(0.05) }], opposePositions: [] },
-      { tripleId: 'b', agentId: '0xa', agentName: 'A', domainTermId: KNOWLEDGE, supportPositions: [{ wallet: W(1), shares: tt(0.05) }], opposePositions: [] },
+      { tripleId: 'a', agentId: '0xa', agentName: 'A', domainTermId: CRYPTO, supportPositions: [{ wallet: W(1), shares: tt(0.05), putInWei: tt(0.05) }], opposePositions: [] },
+      { tripleId: 'b', agentId: '0xa', agentName: 'A', domainTermId: KNOWLEDGE, supportPositions: [{ wallet: W(1), shares: tt(0.05), putInWei: tt(0.05) }], opposePositions: [] },
     ]
     const r = calculateAgentTier(summarizeAttesters(aggregateAttestations(raw)))
     expect(r.attesters).toBe(1) // one wallet in two domains is still one attester
@@ -84,9 +84,9 @@ describe('calculateAgentTier — 0-share wallets never count', () => {
 
   it('a hand-built summary with 0-share rows can\'t lift an agent either', () => {
     const handBuilt: AttesterSummary[] = [
-      { wallet: W(1), domains: ['Crypto / Onchain'], totalStake: tt(1) },
-      { wallet: W(2), domains: ['Crypto / Onchain'], totalStake: 0n },
-      { wallet: W(3), domains: ['Crypto / Onchain'], totalStake: 0n },
+      { wallet: W(1), domains: ['Crypto / Onchain'], totalStake: tt(1), countedStake: tt(1) },
+      { wallet: W(2), domains: ['Crypto / Onchain'], totalStake: 0n, countedStake: 0n },
+      { wallet: W(3), domains: ['Crypto / Onchain'], totalStake: 0n, countedStake: 0n },
     ]
     expect(calculateAgentTier(handBuilt)).toMatchObject({ tier: 'unverified', attesters: 1 })
   })

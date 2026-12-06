@@ -14,7 +14,7 @@
 import type { AgentsPagePayload, AgentsPageView, PagePart } from './agents-page-types'
 import { partAgeSeconds } from './agents-page-types'
 import { attesterLineOf, cardAttestationView, listEntryOf, type CardAttesterLine } from './agent-list'
-import { summarizeAttesters, type AttesterSummary } from './agent-profile'
+import { summarizeAttesters, countedAttesters, type AttesterSummary } from './agent-profile'
 import { calculateAgentTier, type AgentTierResult } from './agent-tier'
 import { measuredScore, noScoreTooltip } from './score-basis'
 import { effectiveLabel } from './api-data'
@@ -55,6 +55,8 @@ export interface CheckCandidate {
   origin: 'agentscore' | 'erc8004'
   /** Distinct people who vouch; null = the attestation read failed. */
   people: number | null
+  /** Of those, the people who count toward the tier and the gate (lib/agent-profile.ts countedAttesters); null = unread. */
+  counted: number | null
 }
 
 export type CheckResolution =
@@ -75,14 +77,16 @@ function agentsOf(view: AgentsPageView): CheckCandidate[] {
   // An agent missing from the map was not read (the list's rule, lib/agent-list.ts cardViewFor): unknown, never 0.
   const people = (id: string) => {
     const entries = view.attestations?.get(id)
-    return entries ? summarizeAttesters(entries).length : null
+    if (!entries) return { people: null, counted: null }
+    const summary = summarizeAttesters(entries)
+    return { people: summary.length, counted: countedAttesters(summary).length }
   }
   return [
     ...(view.agentScore.status === 'ok'
-      ? view.agentScore.rows.map((r) => ({ id: r.term_id, name: cleanAtomName(effectiveLabel(r)), origin: 'agentscore' as const, people: people(r.term_id) }))
+      ? view.agentScore.rows.map((r) => ({ id: r.term_id, name: cleanAtomName(effectiveLabel(r)), origin: 'agentscore' as const, ...people(r.term_id) }))
       : []),
     ...(view.cohort.status === 'ok'
-      ? view.cohort.agents.map((c) => ({ id: c.termId, name: c.label, origin: 'erc8004' as const, people: people(c.termId) }))
+      ? view.cohort.agents.map((c) => ({ id: c.termId, name: c.label, origin: 'erc8004' as const, ...people(c.termId) }))
       : []),
   ]
 }

@@ -40,7 +40,7 @@ const [CRYPTO, AI, KNOWLEDGE, SOCIAL] = CANONICAL_DOMAINS_REGISTRY
 
 const entry = (agentId: string, agentName: string, domain: (typeof CANONICAL_DOMAINS_REGISTRY)[number], stakes: Array<[string, bigint]>): AttestedEntry => ({
   agentId, agentName, domain, distinctAttesters: stakes.filter(([, s]) => s > 0n).length, attesters: stakes.map(([w]) => w),
-  attesterStakes: stakes.map(([wallet, shares]) => ({ wallet, shares })), totalStake: stakes.reduce((a, [, s]) => a + s, 0n),
+  attesterStakes: stakes.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares })), totalStake: stakes.reduce((a, [, s]) => a + s, 0n),
   opposeStake: 0n, positionCount: stakes.length, score: stakes.length * 10,
 })
 

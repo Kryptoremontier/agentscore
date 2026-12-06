@@ -19,7 +19,7 @@ const tt = (x: number) => BigInt(Math.round(x * 1e6)) * 1_000_000_000_000n // tT
 /** One attestation triple (agent, area) with these support positions, through the real aggregation. */
 const raw = (agent: string, area: string, support: Array<[string, bigint]>): RawAttestation => ({
   tripleId: `${agent}-${area}`, agentId: agent, agentName: agent, domainTermId: termOf(area),
-  supportPositions: support.map(([wallet, shares]) => ({ wallet, shares })), opposePositions: [],
+  supportPositions: support.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares })), opposePositions: [],
 })
 const found = (...r: RawAttestation[]): GateSubject => ({ status: 'found', attested: aggregateAttestations(r) })
 
@@ -42,18 +42,20 @@ const policy = (input: Parameters<typeof parseGatePolicy>[0]) => {
 }
 
 describe('the reference agents (live-shaped)', () => {
-  it('Luda: 2 people, 0.04554 tTRUST → Unverified → deny under the default; allow at minPeople 1 in Knowledge / Productivity', () => {
+  it('Luda: 2 wallets, one below the dust floor → 1 person counts (0.04059 tTRUST) → Unverified → deny under the default; allow at minPeople 1 in Knowledge / Productivity', () => {
+    // 0xCCA0… put 0.00495 tTRUST behind Social (a 0.005 deposit): shown on the page, below the 0.01 dust floor, not counted (Etap 10a).
     const d = gate(LUDA, DEFAULT_GATE_POLICY)
-    expect(d).toMatchObject({ decision: 'deny', tier: 'unverified', peopleVouching: 2 })
-    expect(d.reason).toBe('Unverified: 2 people trust this agent; your minimum is Established (`trusted`) (at least 2 people and 0.05 tTRUST behind their trust).')
+    expect(d).toMatchObject({ decision: 'deny', tier: 'unverified', peopleVouching: 1 })
+    expect(d.reason).toBe('Unverified: 1 person trusts this agent; your minimum is Established (`trusted`) (at least 2 people and 0.05 tTRUST behind their trust).')
     expect(d.areas).toEqual([
       { area: 'Knowledge / Productivity', people: 1, tTrust: '0.03069' },
       { area: 'AI / Coding', people: 1, tTrust: '0.0099' },
-      { area: 'Social', people: 1, tTrust: '0.00495' },
     ])
     expect(gate(LUDA, { minPeople: 1, area: 'Knowledge / Productivity' })).toMatchObject({ decision: 'allow', peopleVouching: 1 })
     expect(gate(LUDA, { minPeople: 1, area: 'Crypto / Onchain' })).toMatchObject({ decision: 'deny', peopleVouching: 0 })
-    expect(gate(LUDA, { minPeople: 2 })).toMatchObject({ decision: 'allow', peopleVouching: 2 }) // all areas
+    expect(gate(LUDA, { minPeople: 1, area: 'Social' })).toMatchObject({ decision: 'deny', peopleVouching: 0 }) // dust is not a person
+    expect(gate(LUDA, { minPeople: 2 })).toMatchObject({ decision: 'deny', peopleVouching: 1 }) // all areas
+    expect(gate(LUDA, { minPeople: 1 })).toMatchObject({ decision: 'allow', peopleVouching: 1 })
   })
 
   it('Captain Dackie: 1 person in Crypto / Onchain → deny under the default; allow at minPeople 1 in that area', () => {
@@ -138,7 +140,7 @@ describe('0-share wallets never count (a fully-redeemed position is not an attes
   })
   it('even an entry that still lists a 0-share wallet (not from the aggregator) adds no area and no person', () => {
     const [live] = aggregateAttestations([raw('A', 'Crypto / Onchain', [[W(2), tt(0.01)]])])
-    const soldOut = { ...live, domain: CANONICAL_DOMAINS_REGISTRY.find((d) => d.label === 'Social')!, attesters: [W(1)], attesterStakes: [{ wallet: W(1), shares: 0n }], distinctAttesters: 1, totalStake: 0n }
+    const soldOut = { ...live, domain: CANONICAL_DOMAINS_REGISTRY.find((d) => d.label === 'Social')!, attesters: [W(1)], attesterStakes: [{ wallet: W(1), shares: 0n, putInWei: 0n }], distinctAttesters: 1, totalStake: 0n }
     const d = gate({ status: 'found', attested: [live, soldOut] }, { minPeople: 1 })
     expect(d.areas).toEqual([{ area: 'Crypto / Onchain', people: 1, tTrust: '0.01' }])
     expect(gate({ status: 'found', attested: [live, soldOut] }, { minPeople: 1, area: 'Social' })).toMatchObject({ decision: 'deny', peopleVouching: 0 })
@@ -221,7 +223,7 @@ describe('no new scoring, nothing for sale', () => {
   it('the module reads only the existing derivations and takes no input beyond subject, policy and age', async () => {
     const { readFileSync } = await import('node:fs')
     const src = readFileSync(new URL('../trust-gate.ts', import.meta.url), 'utf8')
-    expect(src).toMatch(/import \{ summarizeAttesters \} from '\.\/agent-profile'/)
+    expect(src).toMatch(/import \{ summarizeAttesters, countedAttesters \} from '\.\/agent-profile'/)
     expect(src).toMatch(/calculateAgentTier/)
     expect(src).not.toMatch(/fetch\(|process\.env|headers/)
     expect(decideTrustGate.length).toBe(3)
