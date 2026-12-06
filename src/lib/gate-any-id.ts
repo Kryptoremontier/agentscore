@@ -42,11 +42,11 @@ export async function trustGateFor(rawId: string, policy: GatePolicy): Promise<G
     const candidates: GateCandidate[] = resolution.candidates.map((c) => ({ id: c.id, name: c.name, origin: c.origin, peopleVouching: c.counted }))
     return {
       decision: 'unknown', reason: gateAmbiguousReason(raw, candidates, resolution.more),
-      tier: null, peopleVouching: null, areas: null, policy, meta, agentId: null, candidates,
+      tier: null, peopleVouching: null, peoplePending: null, areas: null, policy, meta, agentId: null, candidates,
     }
   }
   if (resolution.status === 'unread') {
-    return { decision: 'unknown', reason: GATE_LOOKUP_UNREAD, tier: null, peopleVouching: null, areas: null, policy, meta, agentId: null }
+    return { decision: 'unknown', reason: GATE_LOOKUP_UNREAD, tier: null, peopleVouching: null, peoplePending: null, areas: null, policy, meta, agentId: null }
   }
   // Nothing fits: today's answer for an id that is no agent.
   return { ...decideTrustGate({ status: 'not-found' }, policy, meta), agentId: null }

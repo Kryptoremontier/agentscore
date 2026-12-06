@@ -11,7 +11,11 @@
  * Every agent surface (list card, modal, /agents/[id], REST, MCP) calls
  * calculateAgentTier and nothing else. `calculateTier` (trust-tiers.ts) stays
  * for skills, claims, IntuForge projects and My Agents — it is not an agent tier.
- * No age, no support ratio, no vault stakers: none of those is an attestation.
+ * No support ratio, no vault stakers: none of those is an attestation.
+ *
+ * Etap 10a (thesis P7): a person counts once they are past the dust floor in a trust context and
+ * have held that position for 7 days (lib/trust-age.ts). Until then they are on the page, and the
+ * tier says from when it changes (`pending`).
  */
 
 import type { AttesterSummary } from './agent-profile'
@@ -130,12 +134,28 @@ export interface AgentTierResult {
   tier: AgentTier
   display: AgentTierDisplay
   basis: AgentTierBasis
-  /** Distinct people who count (live, and past the dust floor in at least one trust context). */
+  /** Distinct people who count (live, past the dust floor in at least one trust context, there for 7 days). */
   attesters: number
   /** tTRUST those people put in, in the contexts where they count, wei. */
   attestedWei: bigint
   /** The next rung and its thresholds; null at Verified. */
   next: { tier: Exclude<AgentTier, 'unverified'>; minAttesters: number; minAttestedWei: bigint } | null
+  /**
+   * People who are here and do not count yet: past the dust floor, younger than 7 days (or with a
+   * start that could not be read). Additive (Etap 10a).
+   */
+  attestersPending: number
+  /**
+   * The higher tier the people already here reach if they all stay, and from when (epoch ms): the
+   * date the last amount it needs turns 7 days old. null = nobody waiting would change the tier.
+   */
+  pending: { tier: Exclude<AgentTier, 'unverified'>; from: number } | null
+}
+
+const RANK: Record<AgentTier, number> = { unverified: 0, trusted: 1, verified: 2 }
+const tierFor = (count: number, wei: bigint): AgentTier => {
+  const meets = (rung: { minAttesters: number; minAttestedWei: bigint }) => count >= rung.minAttesters && wei >= rung.minAttestedWei
+  return meets(AGENT_TIER_LADDER.verified) ? 'verified' : meets(AGENT_TIER_LADDER.trusted) ? 'trusted' : 'unverified'
 }
 
 /**
@@ -148,13 +168,25 @@ export function calculateAgentTier(attesters: readonly AttesterSummary[]): Agent
   const counted = (attesters ?? []).filter((a) => !!a?.wallet && a.countedStake > 0n)
   const count = counted.length
   const attestedWei = counted.reduce((sum, a) => sum + a.countedStake, 0n)
-  const meets = (rung: { minAttesters: number; minAttestedWei: bigint }) =>
-    count >= rung.minAttesters && attestedWei >= rung.minAttestedWei
-  const tier: AgentTier = meets(AGENT_TIER_LADDER.verified) ? 'verified'
-    : meets(AGENT_TIER_LADDER.trusted) ? 'trusted'
-    : 'unverified'
+  const tier = tierFor(count, attestedWei)
+
+  // What the people already here make it, once their positions are 7 days old (dated ones only:
+  // an amount whose start could not be read is promised no date).
+  const live = (attesters ?? []).filter((a) => !!a?.wallet)
+  const waiting = live.flatMap((a) => (a.pending ?? []).filter((p) => p.countsFrom !== null).map((p) => ({ wallet: a.wallet.toLowerCase(), wei: p.wei, from: p.countsFrom as number })))
+    .sort((a, b) => a.from - b.from)
+  const people = new Set(counted.map((a) => a.wallet.toLowerCase()))
+  let wei = attestedWei
+  let pending: AgentTierResult['pending'] = null
+  for (const w of waiting) {
+    people.add(w.wallet)
+    wei += w.wei
+    const then = tierFor(people.size, wei)
+    if (then !== 'unverified' && RANK[then] > RANK[pending?.tier ?? tier]) pending = { tier: then, from: w.from }
+  }
+  const attestersPending = live.filter((a) => !(a.countedStake > 0n) && (a.pending?.length ?? 0) > 0).length
   const next = tier === 'verified' ? null
     : tier === 'trusted' ? { tier: 'verified' as const, ...AGENT_TIER_LADDER.verified }
     : { tier: 'trusted' as const, ...AGENT_TIER_LADDER.trusted }
-  return { tier, display: AGENT_TIER_DISPLAY[tier], basis: AGENT_TIER_BASIS, attesters: count, attestedWei, next }
+  return { tier, display: AGENT_TIER_DISPLAY[tier], basis: AGENT_TIER_BASIS, attesters: count, attestedWei, next, attestersPending, pending }
 }

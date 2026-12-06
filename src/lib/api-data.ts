@@ -719,6 +719,10 @@ export type AgentTrustBreakdown = {
     basis: AgentTierBasis
     nextTier: AgentTier | null
     requirements: Record<string, string>
+    /** People who trust it and do not count yet: a person counts after 7 days (Etap 10a). null = unread. */
+    attestersPending: number | null
+    /** The higher tier the people already here reach if they stay, and from when (ISO). null = none. */
+    pending: { tier: AgentTier; from: string } | null
   }
 }
 
@@ -862,6 +866,8 @@ export async function getAgentTrustBreakdown(termId: string): Promise<AgentTrust
       basis: AGENT_TIER_BASIS,
       nextTier: next?.tier ?? null,
       requirements: tierRequirements,
+      attestersPending: agentTier ? agentTier.attestersPending : null,
+      pending: agentTier?.pending ? { tier: agentTier.pending.tier, from: new Date(agentTier.pending.from).toISOString() } : null,
     },
   }
 }

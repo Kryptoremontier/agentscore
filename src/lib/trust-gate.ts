@@ -20,6 +20,7 @@
 import { CANONICAL_DOMAINS_REGISTRY } from './canonical-domains'
 import { summarizeAttesters, countedAttesters } from './agent-profile'
 import { calculateAgentTier, AGENT_TIER_LADDER, type AgentTier } from './agent-tier'
+import { COUNTS_AFTER_DAYS } from './trust-age'
 import type { AttestedEntry } from './attestation-reader'
 
 export type GatePolicy =
@@ -33,6 +34,11 @@ export interface GateDecision {
   tier: AgentTier | null
   /** Distinct people who count (in `area` when the policy names one). */
   peopleVouching: number | null
+  /**
+   * People who trust it (in `area` when the policy names one) and do not count yet: a person
+   * counts once they have trusted it for 7 days (Etap 10a). Additive; never part of the decision.
+   */
+  peoplePending: number | null
   areas: { area: string; people: number; tTrust: string }[] | null
   policy: GatePolicy
   meta: { dataAgeSeconds: number; dataReadAt: string }
@@ -59,6 +65,14 @@ export type GateSubject =
   | { status: 'not-found' }
   /** The lookup itself failed — the readers couldn't say whether the agent exists. */
   | { status: 'unread' }
+
+/**
+ * Who counts (Etap 10a), in the machine surfaces' own words — /docs, llms.txt; SKILL.md carries the
+ * same sentence. The dust floor is lib/agent-tier.ts DUST_FLOOR_DEPOSIT_WEI; the days are lib/trust-age.ts.
+ */
+export const WHO_COUNTS_MAPPING =
+  `A person counts for a trust context once they have put at least 0.01 tTRUST behind it and have trusted it for ${COUNTS_AFTER_DAYS} days. ` +
+  'Until then they are listed, reported as pending (`peoplePending` on the gate, `tier.attestersPending` on the trust breakdown), and change neither the tier nor a decision.'
 
 /** The thesis ladder (§6): Trusted or above. */
 export const DEFAULT_GATE_POLICY: GatePolicy = { minTier: 'trusted' }
@@ -138,12 +152,12 @@ export function tTrustString(wei: bigint): string {
 }
 
 /** Per area (trust context): the distinct people who count and the tTRUST they put in — areas with nobody who counts are left out. */
-function areasOf(attested: readonly AttestedEntry[]): NonNullable<GateDecision['areas']> {
+function areasOf(attested: readonly AttestedEntry[], now: number): NonNullable<GateDecision['areas']> {
   const byArea = new Map<string, AttestedEntry[]>()
   for (const e of attested) byArea.set(e.domain.label, [...(byArea.get(e.domain.label) ?? []), e])
   return [...byArea.entries()]
     .map(([area, entries]) => {
-      const people = countedAttesters(summarizeAttesters(entries))
+      const people = countedAttesters(summarizeAttesters(entries, now))
       return { area, people: people.length, wei: people.reduce((s, p) => s + p.countedStake, 0n) }
     })
     .filter((a) => a.people > 0)
@@ -170,31 +184,38 @@ export function decideTrustGate(
   subject: GateSubject,
   policy: GatePolicy,
   meta: GateDecision['meta'],
+  now: number = Date.now(),
 ): GateDecision {
-  const base = { tier: null, peopleVouching: null, areas: null, policy, meta }
+  const base = { tier: null, peopleVouching: null, peoplePending: null, areas: null, policy, meta }
   if (subject.status === 'unread') return { ...base, decision: 'unknown', reason: GATE_LOOKUP_UNREAD }
   if (subject.status === 'not-found') return { ...base, decision: 'deny', reason: GATE_NOT_FOUND }
   if (subject.attested === null) return { ...base, decision: 'unknown', reason: GATE_VOUCHES_UNREAD }
 
   const attested = subject.attested
-  const tier = calculateAgentTier(summarizeAttesters(attested)).tier
-  const areas = areasOf(attested)
+  const tier = calculateAgentTier(summarizeAttesters(attested, now)).tier
+  const areas = areasOf(attested, now)
+  // People here who do not count yet (the 7-day rule): said next to the count, never added to it.
+  const pendingIn = (entries: readonly AttestedEntry[]) =>
+    summarizeAttesters(entries, now).filter((a) => !(a.countedStake > 0n) && (a.pending?.length ?? 0) > 0).length
+  const pendingNote = (n: number) => (n > 0 ? ` ${n === 1 ? '1 more person trusts it and does' : `${n} more people trust it and do`} not count yet: a person counts once they have trusted it for ${COUNTS_AFTER_DAYS} days.` : '')
 
   if ('minTier' in policy) {
-    const people = countedAttesters(summarizeAttesters(attested)).length
+    const people = countedAttesters(summarizeAttesters(attested, now)).length
+    const peoplePending = pendingIn(attested)
     const label = tierName(tier)
     const min = tierName(policy.minTier)
     const rung = AGENT_TIER_LADDER[policy.minTier]
     const allow = TIER_RANK[tier] >= TIER_RANK[policy.minTier]
     const reason = allow
       ? `${label}: ${trustPhrase(people, undefined, true)}, which meets your minimum of ${min}.`
-      : `${label}: ${trustPhrase(people, undefined, true)}; your minimum is ${min} (at least ${rung.minAttesters} people and ${tTrustString(rung.minAttestedWei)} tTRUST behind their trust).`
-    return { decision: allow ? 'allow' : 'deny', reason, tier, peopleVouching: people, areas, policy, meta }
+      : `${label}: ${trustPhrase(people, undefined, true)}; your minimum is ${min} (at least ${rung.minAttesters} people and ${tTrustString(rung.minAttestedWei)} tTRUST behind their trust).${pendingNote(peoplePending)}`
+    return { decision: allow ? 'allow' : 'deny', reason, tier, peopleVouching: people, peoplePending, areas, policy, meta }
   }
 
   const inArea = policy.area === undefined ? attested : attested.filter((e) => e.domain.label === policy.area)
-  const people = countedAttesters(summarizeAttesters(inArea)).length
+  const people = countedAttesters(summarizeAttesters(inArea, now)).length
+  const peoplePending = pendingIn(inArea)
   const allow = people >= policy.minPeople
-  const reason = `${trustPhrase(people, policy.area)}; your policy needs at least ${policy.minPeople}.`
-  return { decision: allow ? 'allow' : 'deny', reason, tier, peopleVouching: people, areas, policy, meta }
+  const reason = `${trustPhrase(people, policy.area)}; your policy needs at least ${policy.minPeople}.${allow ? '' : pendingNote(peoplePending)}`
+  return { decision: allow ? 'allow' : 'deny', reason, tier, peopleVouching: people, peoplePending, areas, policy, meta }
 }

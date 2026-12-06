@@ -18,6 +18,7 @@
 import { formatTTrust } from './format'
 import { INTUITION_HUB_URL } from './intuition-links'
 import { plural, pluralize as count } from './plural'
+import { COUNTS_AFTER_DAYS } from './trust-age'
 
 /** "1 person" / "2 people". */
 export const people = (n: number) => count(n, 'person', 'people')
@@ -105,6 +106,34 @@ export const NOBODY_VOUCHES = 'Nobody trusts it yet'
 /** The tier chip's subtitle under Verified: "1 of 3 people needed to verify"; "—" while loading. */
 export const tierProgress = (n: number | null, needed: number) => `${n ?? '—'} of ${needed} people needed to verify`
 export const TIER_UNREAD = 'Tier unavailable — couldn’t read who trusts it'
+
+// ─── The 7 days (Etap 10a, thesis P7) ─────────────────────────────────────────
+
+/** The rule in one line (tier tooltip, /docs, llms.txt). */
+export const COUNTS_AFTER_RULE = `A person counts once they have trusted it for ${COUNTS_AFTER_DAYS} days.`
+/** "Dec 13": the UTC day a date falls on. */
+export const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+/** Next to a person who does not count yet. null = the start of their position could not be read. */
+export const countsFromLine = (ms: number | null) => (ms === null ? 'not counted yet' : `counts from ${dayOf(ms)}`)
+/** "2 people not counted yet". */
+export const notCountedYet = (n: number) => `${people(n)} not counted yet`
+/** The chip's line while people wait: "3 people trust it · Verified from Dec 13". */
+export const tierFromLine = (peopleHere: number, tierLabel: string, ms: number) => `${peopleVouch(peopleHere)} · ${tierLabel} from ${dayOf(ms)}`
+/**
+ * The tier chip's subtitle, one derivation for the chip, the story card and the share image.
+ *  - somebody here will lift the tier: "3 people trust it · Verified from Dec 13";
+ *  - somebody waits and changes nothing yet: "1 of 3 people needed to verify · 1 person not counted yet";
+ *  - otherwise the progress line; nothing at Verified.
+ */
+export function tierNote(
+  tier: { tier: keyof typeof TIER_LABEL; attesters: number; attestersPending?: number; pending?: { tier: keyof typeof TIER_LABEL; from: number } | null },
+  needed: number,
+): string | null {
+  const waiting = tier.attestersPending ?? 0
+  if (tier.pending) return tierFromLine(tier.attesters + waiting, TIER_LABEL[tier.pending.tier], tier.pending.from)
+  const base = tier.tier === 'verified' ? null : tierProgress(tier.attesters, needed)
+  return waiting > 0 ? [base, notCountedYet(waiting)].filter(Boolean).join(' · ') : base
+}
 /**
  * Tier labels on screen (Etap 8a). The API values stay `unverified` / `trusted` / `verified`; only
  * `trusted` reads differently — "Established" — because "Trusted" fought the verb ("1 person trusts
@@ -125,7 +154,7 @@ export const ESTABLISHED_MAPPING = `${TIER_LABEL.trusted} (\`trusted\` in the AP
 export const TIER_TOOLTIP =
   'The tier comes only from people who trust the agent: how many distinct wallets, and how much tTRUST is behind their trust. ' +
   `Verified: at least 3 people and 0.1 tTRUST. ${ESTABLISHED_MAPPING}. Otherwise Unverified. ` +
-  'Backing the agent never changes it; one wallet can never lift it.'
+  `${COUNTS_AFTER_RULE} Backing the agent never changes it; one wallet can never lift it.`
 
 // ─── Sections ────────────────────────────────────────────────────────────────
 
@@ -315,7 +344,7 @@ export const BUILDER_COPIED = 'Copied'
  * default amount is derived from the tier rule (lib/agent-tier.ts DEFAULT_TRUST_WEI), and a test
  * fails if 2 or 3 default trusts ever stop reaching Established or Verified.
  */
-export const TIER_PROMISE = 'Two people make it Established. Three make it Verified.'
+export const TIER_PROMISE = `Two people make it Established. Three make it Verified. Each counts after ${COUNTS_AFTER_DAYS} days.`
 export const BUILDER_SEND = `Send this to 3 people who have used it. ${TIER_PROMISE}`
 /** What the link is not: anyone can copy it. */
 export const BUILDER_SEND_NOTE = 'Anyone can copy this link. It does not say who built the agent.'

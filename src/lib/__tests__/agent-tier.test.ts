@@ -20,10 +20,10 @@ const W = (i: number) => `0x${String(i).padStart(40, '0')}`
 function summary(n: number, total: number, extra: Array<[string, bigint]> = []): AttesterSummary[] {
   const each = n > 0 ? tt(total) / BigInt(n) : 0n
   const rem = n > 0 ? tt(total) - each * BigInt(n) : 0n
-  const positions = Array.from({ length: n }, (_, i) => ({ wallet: W(i + 1), shares: each + (i === 0 ? rem : 0n), putInWei: each + (i === 0 ? rem : 0n) }))
+  const positions = Array.from({ length: n }, (_, i) => ({ wallet: W(i + 1), shares: each + (i === 0 ? rem : 0n), putInWei: each + (i === 0 ? rem : 0n), since: 0 }))
   const raw: RawAttestation[] = [{
     tripleId: 't', agentId: '0xagent', agentName: 'A', domainTermId: CRYPTO,
-    supportPositions: [...positions, ...extra.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares }))],
+    supportPositions: [...positions, ...extra.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares, since: 0 }))],
     opposePositions: [],
   }]
   return summarizeAttesters(aggregateAttestations(raw))
@@ -61,8 +61,8 @@ describe('calculateAgentTier — the ladder', () => {
 
   it('attesters are counted across domains once per wallet (distinct wallets, not rows)', () => {
     const raw: RawAttestation[] = [
-      { tripleId: 'a', agentId: '0xa', agentName: 'A', domainTermId: CRYPTO, supportPositions: [{ wallet: W(1), shares: tt(0.05), putInWei: tt(0.05) }], opposePositions: [] },
-      { tripleId: 'b', agentId: '0xa', agentName: 'A', domainTermId: KNOWLEDGE, supportPositions: [{ wallet: W(1), shares: tt(0.05), putInWei: tt(0.05) }], opposePositions: [] },
+      { tripleId: 'a', agentId: '0xa', agentName: 'A', domainTermId: CRYPTO, supportPositions: [{ wallet: W(1), shares: tt(0.05), putInWei: tt(0.05), since: 0 }], opposePositions: [] },
+      { tripleId: 'b', agentId: '0xa', agentName: 'A', domainTermId: KNOWLEDGE, supportPositions: [{ wallet: W(1), shares: tt(0.05), putInWei: tt(0.05), since: 0 }], opposePositions: [] },
     ]
     const r = calculateAgentTier(summarizeAttesters(aggregateAttestations(raw)))
     expect(r.attesters).toBe(1) // one wallet in two domains is still one attester

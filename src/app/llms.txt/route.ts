@@ -9,7 +9,7 @@ import {
 } from '@/lib/agent-surface'
 import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
 import { SERVER_CACHE_TTL, TTL_JITTER } from '@/lib/server-cache'
-import { GATE_AREAS, GATE_NOT_FOUND } from '@/lib/trust-gate'
+import { GATE_AREAS, GATE_NOT_FOUND, WHO_COUNTS_MAPPING } from '@/lib/trust-gate'
 import { EXAMPLE_GATE, GATE_ID_EXAMPLES } from '@/lib/gate-example'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 
@@ -43,9 +43,11 @@ AgentScore uses Intuition's words: people trust an agent for a trust context.
 Trusting an agent for a trust context = the triple \`<agent> — is skilled in — <context>\`
 with a deposit from your wallet. Only distinct wallets with live shares count.
 A trust context is one of the canonical domain buckets — the \`area\` field and
-query param below. Field names, params, tool names and enum values never change
-with the words: \`peopleVouching\` = distinct people who trust the agent, \`areas\` =
-per trust context. Tier labels: Unverified · Established · Verified.
+query param below.
+${WHO_COUNTS_MAPPING}
+Field names, params, tool names and enum values never change
+with the words: \`peopleVouching\` = distinct people who trust the agent and count,
+\`areas\` = per trust context. Tier labels: Unverified · Established · Verified.
 Established (\`trusted\` in the API): at least 2 people and 0.05 tTRUST.
 
 ## Endpoints

@@ -61,7 +61,7 @@ describe('the default trust', () => {
 
 describe('the promise, and below the default', () => {
   it('the line, on the landing (How it works, 02) and on /check (the builder block)', () => {
-    expect(TIER_PROMISE).toBe('Two people make it Established. Three make it Verified.')
+    expect(TIER_PROMISE).toBe('Two people make it Established. Three make it Verified. Each counts after 7 days.')
     expect(STORY_STEPS[1].line).toContain(TIER_PROMISE)
     expect(BUILDER_SEND).toContain(TIER_PROMISE)
   })

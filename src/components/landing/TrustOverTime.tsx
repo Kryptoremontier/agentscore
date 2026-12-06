@@ -20,7 +20,7 @@ export function TrustOverTime({ story, now }: { story: LandingData['story']; now
           names={story.value.names}
           first={story.value.first}
           people={story.value.card.attesters?.length ?? 0}
-          tier={story.value.card.tier ? { display: story.value.card.tier.display, attesters: story.value.card.tier.attesters } : null}
+          tier={story.value.card.tier}
           readAt={[story.value.card.dataReadAt, story.value.eventsReadAt].sort()[0]}
           now={now}
         />

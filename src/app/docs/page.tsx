@@ -13,6 +13,7 @@ import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE } from '@/lib/people-copy'
+import { WHO_COUNTS_MAPPING } from '@/lib/trust-gate'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -693,9 +694,9 @@ function TabScoring() {
         <p className="text-[#9BA5B0] text-xs leading-relaxed mb-4" data-testid="glossary">
           <span className="text-white font-semibold">Glossary:</span> AgentScore uses Intuition&apos;s words: people{' '}
           <span className="text-white/80">trust</span> an agent for a{' '}
-          <span className="text-white/80">trust context</span>. {TRUST_ONCHAIN_MAPPING} A trust context is one of the
+          <span className="text-white/80">trust context</span>. {TRUST_ONCHAIN_MAPPING} {WHO_COUNTS_MAPPING} A trust context is one of the
           canonical domain buckets: <code>area</code> on the gate and in its answer. Field names don&apos;t change with
-          the words — <code>peopleVouching</code> = distinct people who trust the agent, <code>areas</code> = per trust
+          the words — <code>peopleVouching</code> = distinct people who trust the agent and count, <code>areas</code> = per trust
           context, <code>attesters</code> and <code>tier.requirements.attesters</code> = the same people.{' '}
           {ESTABLISHED_MAPPING}. Backing score (UI) = <code>score.trustScore</code> (support vs oppose on the
           agent&apos;s own vault). {BACKING_EXPLAINER} It is printed only when <code>scoreBasis</code> is{' '}

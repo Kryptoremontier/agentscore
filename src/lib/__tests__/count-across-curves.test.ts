@@ -29,7 +29,7 @@ const ctx = (label: string) => CANONICAL_DOMAINS_REGISTRY.find((d) => d.label ==
 const CODING = ctx('AI / Coding'), SOCIAL = ctx('Social'), CRYPTO = ctx('Crypto / Onchain')
 const W = (n: number) => `0x${String(n).padStart(40, '0')}`
 const E = (t: string) => BigInt(Math.round(Number(t) * 1e6)) * 10n ** 12n // tTRUST → wei, 6 decimals
-const pos = (wallet: string, shares: bigint, putInWei: bigint): AttesterPosition => ({ wallet, shares, putInWei })
+const pos = (wallet: string, shares: bigint, putInWei: bigint): AttesterPosition => ({ wallet, shares, putInWei, since: 0 })
 const triple = (domain = CODING, support: AttesterPosition[] = [], oppose: AttesterPosition[] = [], tripleId = 't'): RawAttestation =>
   ({ tripleId, agentId: AGENT, agentName: 'Agent', domainTermId: domain.termId, supportPositions: support, opposePositions: oppose })
 const tierOf = (raw: RawAttestation[]) => calculateAgentTier(summarizeAttesters(aggregateAttestations(raw)))

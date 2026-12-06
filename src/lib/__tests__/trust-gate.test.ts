@@ -19,7 +19,7 @@ const tt = (x: number) => BigInt(Math.round(x * 1e6)) * 1_000_000_000_000n // tT
 /** One attestation triple (agent, area) with these support positions, through the real aggregation. */
 const raw = (agent: string, area: string, support: Array<[string, bigint]>): RawAttestation => ({
   tripleId: `${agent}-${area}`, agentId: agent, agentName: agent, domainTermId: termOf(area),
-  supportPositions: support.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares })), opposePositions: [],
+  supportPositions: support.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares, since: 0 })), opposePositions: [],
 })
 const found = (...r: RawAttestation[]): GateSubject => ({ status: 'found', attested: aggregateAttestations(r) })
 
@@ -140,7 +140,7 @@ describe('0-share wallets never count (a fully-redeemed position is not an attes
   })
   it('even an entry that still lists a 0-share wallet (not from the aggregator) adds no area and no person', () => {
     const [live] = aggregateAttestations([raw('A', 'Crypto / Onchain', [[W(2), tt(0.01)]])])
-    const soldOut = { ...live, domain: CANONICAL_DOMAINS_REGISTRY.find((d) => d.label === 'Social')!, attesters: [W(1)], attesterStakes: [{ wallet: W(1), shares: 0n, putInWei: 0n }], distinctAttesters: 1, totalStake: 0n }
+    const soldOut = { ...live, domain: CANONICAL_DOMAINS_REGISTRY.find((d) => d.label === 'Social')!, attesters: [W(1)], attesterStakes: [{ wallet: W(1), shares: 0n, putInWei: 0n, since: 0 }], distinctAttesters: 1, totalStake: 0n }
     const d = gate({ status: 'found', attested: [live, soldOut] }, { minPeople: 1 })
     expect(d.areas).toEqual([{ area: 'Crypto / Onchain', people: 1, tTrust: '0.01' }])
     expect(gate({ status: 'found', attested: [live, soldOut] }, { minPeople: 1, area: 'Social' })).toMatchObject({ decision: 'deny', peopleVouching: 0 })
@@ -151,7 +151,7 @@ describe('fail closed', () => {
   it('a failed attestation read → unknown under every policy, nothing claimed', () => {
     for (const p of [DEFAULT_GATE_POLICY, { minTier: 'verified' }, { minPeople: 1 }, { minPeople: 1, area: 'Social' }] as GatePolicy[]) {
       const d = gate({ status: 'found', attested: null }, p)
-      expect(d).toEqual({ decision: 'unknown', reason: GATE_VOUCHES_UNREAD, tier: null, peopleVouching: null, areas: null, policy: p, meta: META })
+      expect(d).toEqual({ decision: 'unknown', reason: GATE_VOUCHES_UNREAD, tier: null, peopleVouching: null, peoplePending: null, areas: null, policy: p, meta: META })
     }
   })
   it('a failed lookup → unknown (never "not found", never allow)', () => {

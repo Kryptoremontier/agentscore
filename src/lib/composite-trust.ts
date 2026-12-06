@@ -60,6 +60,12 @@ export interface CompositeResult {
   priceRetentionRatio: number // currentPrice / peakPrice (0–1)
 }
 
+/**
+ * Days after which something counts as stable. One constant for the backing score's `isStable` and
+ * for "a person counts after 7 days" (lib/trust-age.ts, Etap 10a, plan §5.8).
+ */
+export const STABLE_AFTER_DAYS = 7
+
 export const COMPOSITE_WEIGHTS = {
   SIGNAL_RATIO: 0.40,    // 40% — weighted signal ratio (time-decayed)
   STAKERS: 0.25,         // 25% — unique staker diversity (up from 20%)
@@ -120,7 +126,7 @@ export function calculateCompositeTrust(input: CompositeTrustInput): CompositeRe
       stabilityScore: Math.round(stabilityScore),
       priceScore: Math.round(priceScore),
     },
-    isStable: stableDays >= 7,
+    isStable: stableDays >= STABLE_AFTER_DAYS,
     priceRetentionRatio: Math.round(priceRetentionRatio * 100) / 100,
   }
 }

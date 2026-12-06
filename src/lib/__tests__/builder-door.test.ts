@@ -73,7 +73,7 @@ describe('the block under the card', () => {
     for (const c of TRUST_CONTEXTS) expect(html).toContain(`<option value="${c.slug}"`)
     expect(html).toMatch(/<option value="social" selected="">Social<\/option>/)
     expect(html).toContain(BUILDER_SEND)
-    expect(BUILDER_SEND).toBe('Send this to 3 people who have used it. Two people make it Established. Three make it Verified.')
+    expect(BUILDER_SEND).toBe('Send this to 3 people who have used it. Two people make it Established. Three make it Verified. Each counts after 7 days.')
     // Etap 9b: true at the default amount (default-trust.test.ts), so no small "also needs 0.1 tTRUST" line.
     expect(BUILDER_SEND_NOTE).toBe('Anyone can copy this link. It does not say who built the agent.')
     expect(BUILDER_SEND_NOTE).not.toContain(TIER_RULE.verified)

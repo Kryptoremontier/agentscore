@@ -291,7 +291,7 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
   it('a term id answers exactly as before, and says which agent the answer is about (agentId)', async () => {
     const r = await rest(DACKIE, AREA_Q)
     expect(r.body.data).toMatchObject({ decision: 'allow', peopleVouching: 1, agentId: DACKIE })
-    expect(Object.keys(r.body.data)).toEqual(['decision', 'reason', 'tier', 'peopleVouching', 'areas', 'policy', 'meta', 'agentId'])
+    expect(Object.keys(r.body.data)).toEqual(['decision', 'reason', 'tier', 'peopleVouching', 'peoplePending', 'areas', 'policy', 'meta', 'agentId'])
     expect((await rest(NOBODY)).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND, agentId: null })
   })
 
