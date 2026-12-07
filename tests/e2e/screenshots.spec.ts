@@ -793,8 +793,12 @@ async function builderDoorChecks(page: Page) {
   const drawn = await door.getByTestId('badge-preview').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
   expect(drawn, 'the badge image loaded').toBe(true)
   // Picking another context changes the link; nothing else on the page claims who built the agent.
-  await door.getByTestId('builder-context').selectOption('crypto-onchain')
-  await expect(door.getByTestId('builder-link')).toHaveValue(/\?for=crypto-onchain$/)
+  // (A pick made before the page hydrates changes the <select> and not the component: made again until the link follows.)
+  await expect(async () => {
+    await door.getByTestId('builder-context').selectOption('social')
+    await door.getByTestId('builder-context').selectOption('crypto-onchain')
+    await expect(door.getByTestId('builder-link')).toHaveValue(/\?for=crypto-onchain$/, { timeout: 1_000 })
+  }).toPass({ timeout: WAIT_CAP })
   await expect(page.getByText(/owner verified|verified owner/i)).toHaveCount(0)
   await pageFitsViewport(page)
 }
