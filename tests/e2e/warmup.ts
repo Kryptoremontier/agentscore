@@ -24,6 +24,8 @@ export default async function warmup(config: FullConfig) {
       const started = Date.now()
       try {
         const res = await page.goto(new URL(p, baseURL).toString(), { waitUntil: 'load', timeout: 180_000 })
+        // Interactive first (the page's own client reads start from its effects), then the dwell.
+        await page.waitForFunction(() => document.documentElement.dataset.hydrated === 'true', null, { timeout: 60_000 }).catch(() => undefined)
         await page.waitForTimeout(DWELL_MS)
         console.log(`[warmup] ${res?.status() ?? '—'} ${p} (${Date.now() - started} ms)`)
       } catch (e) {

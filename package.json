@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "shots": "playwright test -c tests/e2e/playwright.config.ts",
+    "shots:server": "SHOTS_KEEP_ROUTES=1 next dev -p ${SHOTS_PORT:-3000}",
     "shots:dead-indexer": "playwright test -c tests/e2e/resilience.config.ts",
     "demo:gate": "node --experimental-strip-types --no-warnings scripts/demo-trust-gate.ts"
   },

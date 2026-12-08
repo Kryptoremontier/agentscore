@@ -8,6 +8,11 @@
  * Runs against `next dev` on localhost with whatever `.env.local` is present
  * (testnet config) — no Vercel, no SSO. If a dev server is already running on
  * :3000 it is reused, not restarted (and its `.next` cache is left alone).
+ *
+ * A clean run needs three things from the pages and the server (Etap 13):
+ *  - every route stays compiled after the warm-up (`SHOTS_KEEP_ROUTES=1`, next.config.js);
+ *  - a shot acts only after the page is interactive (`<html data-hydrated>`, HydrationMarker);
+ *  - every wait has a cap, and a cap that runs out leaves a PNG and names the requests still open.
  */
 import { defineConfig } from '@playwright/test'
 import path from 'node:path'
@@ -58,6 +63,9 @@ export default defineConfig({
   webServer: {
     // Plain `next dev`, not `npm run dev` — the npm script wipes `.next` first.
     command: `npx next dev -p ${PORT}`,
+    // What the warm-up compiled stays compiled (next.config.js). A server you started yourself is
+    // reused as it is: start it with `npm run shots:server`, or every route compiles again mid-run.
+    env: { SHOTS_KEEP_ROUTES: '1' },
     cwd: REPO_ROOT,
     url: BASE_URL,
     reuseExistingServer: true,

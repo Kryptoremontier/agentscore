@@ -62,4 +62,12 @@ export const WARMUP_PATHS: string[] = [
   ROUTES.agentProfile(AGENTS.luda),
   ROUTES.adminFees,
   ROUTES.checkAddress(ITEMS.noAtom),
+  // Every agent and item a shot opens: its own server reads (the profile's header parts, the card's
+  // attestations) are then in the cache before the first shot, so a cap measures a warm read.
+  ROUTES.agentProfile(AGENTS.openclaw),
+  `${ROUTES.agents}?open=${AGENTS.luda}`,
+  `${ROUTES.agents}?open=${AGENTS.openclaw}`,
+  ROUTES.checkAddress(ITEMS.withAtom),
+  ROUTES.checkAddress(ITEMS.unknownPackage),
+  ROUTES.checkBuilder,
 ]

@@ -7,8 +7,15 @@ if (process.env.NODE_ENV === 'development') {
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
 }
 
+// The screenshot harness (tests/e2e) sets this for the server it starts. `next dev` drops a compiled
+// route after 60 s without a request and keeps only the last 5: a warm-up over ~45 routes was thrown
+// away before the first shot, and each route compiled again (10–16 s, every other request waiting
+// behind it) while a shot's 10 s wait was running. With it set, what was compiled stays compiled.
+const keepCompiledRoutes = process.env.SHOTS_KEEP_ROUTES === '1'
+
 const nextConfig = {
   reactStrictMode: true,
+  ...(keepCompiledRoutes ? { onDemandEntries: { maxInactiveAge: 2 * 60 * 60 * 1000, pagesBufferLength: 500 } } : {}),
   swcMinify: true,
   typescript: {
     ignoreBuildErrors: true,

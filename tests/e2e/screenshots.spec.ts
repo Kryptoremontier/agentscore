@@ -28,6 +28,8 @@ const REPO_ROOT = path.resolve(__dirname, '../..')
 // cap measures the page's own data loading; a shot does at most ~5 waits,
 // well inside the 180 s test timeout.
 const WAIT_CAP = 10_000
+// Writing one PNG: a capture that cannot finish in this time is stuck, and says so.
+const SHOT_CAP = 30_000
 // framer-motion entrance animations are JS-driven (not stopped by `animations: 'disabled'`).
 const ANIMATION_GRACE_MS = 1_200
 
@@ -222,27 +224,40 @@ for (const shot of SHOTS) {
       REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, `${shot.name}.png`,
     )
 
+    const inFlight = trackRequests(page)
     await page.goto(shot.url, { waitUntil: 'domcontentloaded' })
 
-    // Each wait is capped at WAIT_CAP; the first one that misses is recorded and
-    // the shot is still taken, so a PNG is always written.
+    // Each wait is capped at WAIT_CAP; the first one that misses is recorded — with the requests
+    // that were still unanswered, so the report says what the page was waiting for — and the
+    // shot is still taken, so a PNG is always written.
     let unsettled: string | null = null
     try {
+      // Nothing is clicked or picked before React listens: an earlier click changes the DOM and
+      // reaches no component (the dialog that never opened, the <select> whose link never followed).
+      await hydrated(page)
       await settle(page)
       await shot.prepare?.(page)
       await settle(page)
     } catch (e) {
-      unsettled = (e as Error).message.split('\n')[0]
+      unsettled = `${(e as Error).message.split('\n')[0]}${inFlight.report()}`
     }
     await page.waitForTimeout(ANIMATION_GRACE_MS)
 
+    // A target that is not on the page fails fast: the page is shot as it is, and the test says
+    // so — never a wait until the test's own timeout with no picture.
+    let noTarget: string | null = null
     if (shot.target) {
       const el = await shot.target(page).catch(() => null)
-      if (el) await el.screenshot({ path: file })
-      else await page.screenshot({ path: file, fullPage: !shot.firstScreen })
+      const there = el ? await el.waitFor({ state: 'visible', timeout: WAIT_CAP }).then(() => true, () => false) : false
+      if (el && there) await el.screenshot({ path: file, timeout: SHOT_CAP })
+      else {
+        if (el) noTarget = `the shot's own element never appeared${inFlight.report()}`
+        await page.screenshot({ path: file, fullPage: !shot.firstScreen, timeout: SHOT_CAP })
+      }
     } else {
-      await page.screenshot({ path: file, fullPage: !shot.firstScreen })
+      await page.screenshot({ path: file, fullPage: !shot.firstScreen, timeout: SHOT_CAP })
     }
+    expect.soft(noTarget, `${shot.name}: nothing to capture — the PNG is the whole page`).toBeNull()
 
     // A target may hide fixed chrome for its capture (unfixModal); put it back before the checks.
     await page.evaluate(() => (window as unknown as { __restoreShotChrome?: () => void }).__restoreShotChrome?.())
@@ -356,6 +371,36 @@ async function footerTarget(page: Page): Promise<Locator> {
  * block (pulsing element > 24px — excludes the 8px live dots), no "Loading…"
  * copy. Deliberately not network-based (see file header).
  */
+/** The root layout's effects ran (components/shared/HydrationMarker.tsx): React listens for clicks and picks. */
+async function hydrated(page: Page) {
+  await page.waitForFunction(() => document.documentElement.dataset.hydrated === 'true', null, { timeout: WAIT_CAP, polling: 100 })
+}
+
+/**
+ * The requests a page has sent and not had answered. When a wait misses its cap, the failure names
+ * the oldest of them: a slow read is then a URL and a number of seconds, not "never settled".
+ * (Static chunks and fonts are left out; a poll that started a moment ago says nothing.)
+ */
+function trackRequests(page: Page) {
+  const open = new Map<object, { url: string; started: number; what: string }>()
+  page.on('request', (r) => {
+    if (/\/_next\/static\/|\.(woff2?|png|jpg|svg|ico|css)(\?|$)/.test(r.url())) return
+    const query = r.method() === 'POST' ? (r.postData() ?? '').match(/(?:query|mutation)\s+(\w+)|"method":"(\w+)"/) : null
+    open.set(r, { url: r.url().replace(/^https?:\/\/localhost:\d+/, '').slice(0, 120), started: Date.now(), what: query?.[1] ?? query?.[2] ?? '' })
+  })
+  const closed = (r: object) => { open.delete(r) }
+  page.on('requestfinished', closed)
+  page.on('requestfailed', closed)
+  return {
+    report(): string {
+      const now = Date.now()
+      const slow = [...open.values()].filter((r) => now - r.started >= 1_000).sort((a, b) => a.started - b.started).slice(0, 4)
+      if (slow.length === 0) return ' (no request was unanswered: the page had its data and did not render it)'
+      return ` (unanswered: ${slow.map((r) => `${r.url}${r.what ? ` ${r.what}` : ''} for ${((now - r.started) / 1000).toFixed(1)} s`).join('; ')})`
+    },
+  }
+}
+
 async function settle(page: Page) {
   await page.waitForFunction(() => {
     const shown = (el: Element) => {
@@ -624,13 +669,7 @@ async function itemCardChecks(page: Page, address: string, atom: boolean) {
   }
   // The builder's block: the trust link and the badge are by address, so they work before the atom exists.
   const door = page.getByTestId('builder-door')
-  // The link is shown once a trust context is picked. A pick made before the page hydrates changes
-  // the <select> and not the component, so it is made again until the link is there.
-  await expect(async () => {
-    await door.getByTestId('builder-context').selectOption('')
-    await door.getByTestId('builder-context').selectOption('ai-coding')
-    await expect(door.getByTestId('builder-link')).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: WAIT_CAP })
+  await door.getByTestId('builder-context').selectOption('ai-coding') // the link is shown once a trust context is picked
   await expect(door.getByTestId('builder-link')).toHaveValue(new RegExp(`/check\\?q=${address.replace(/[.]/g, '\\.')}`))
   await expect(door.getByTestId('badge-markdown')).toHaveValue(new RegExp(`/badge/${encodeURIComponent(address).replace(/[.]/g, '\\.')}\\.svg\\)\\]\\(https://[^)]+/check\\?q=`))
   const drawn = await door.getByTestId('badge-preview').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
@@ -754,8 +793,15 @@ async function toolsSectionChecks(page: Page) {
   expect(await section.locator('img').count(), 'no logo on the list').toBe(0)
   expect((await section.innerText()), 'never a zero').not.toMatch(/\b0 (people|person)\b/)
   await expect(section.getByTestId('not-affiliated')).toHaveText('AgentScore is not affiliated with these tools or their makers.')
-  await expect(section.locator(`[data-address="${ITEMS.withAtom}"]`)).toHaveAttribute('href', /^\/check\/0x[0-9a-f]{64}$/)
-  await expect(section.locator(`[data-address="${ITEMS.noAtom}"]`)).toHaveAttribute('href', `/check?q=${ITEMS.noAtom}`)
+  // Every tile links by its atom, or by its own address while it has none. Which seed is in this
+  // section is live data (the day somebody speaks about one, it moves up), so no seed is named here.
+  const links = await tiles.evaluateAll((els) => els.map((el) => ({ address: el.getAttribute('data-address'), href: el.getAttribute('href') })))
+  for (const { address, href } of links) {
+    expect(/^\/check\/0x[0-9a-f]{64}$/.test(href ?? '') || href === `/check?q=${address}`, `${address} links to ${href}`).toBe(true)
+  }
+  // The seed whose atom exists links by that atom wherever it is listed; the one without, by its address.
+  await expect(page.locator(`[data-testid="item-tile"][data-address="${ITEMS.withAtom}"]`)).toHaveAttribute('href', /^\/check\/0x[0-9a-f]{64}$/)
+  await expect(page.locator(`[data-testid="item-tile"][data-address="${ITEMS.noAtom}"]`)).toHaveAttribute('href', `/check?q=${ITEMS.noAtom}`)
 }
 
 /** Nothing on the page reaches past the viewport (no sideways scroll). */
@@ -793,12 +839,8 @@ async function builderDoorChecks(page: Page) {
   const drawn = await door.getByTestId('badge-preview').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
   expect(drawn, 'the badge image loaded').toBe(true)
   // Picking another context changes the link; nothing else on the page claims who built the agent.
-  // (A pick made before the page hydrates changes the <select> and not the component: made again until the link follows.)
-  await expect(async () => {
-    await door.getByTestId('builder-context').selectOption('social')
-    await door.getByTestId('builder-context').selectOption('crypto-onchain')
-    await expect(door.getByTestId('builder-link')).toHaveValue(/\?for=crypto-onchain$/, { timeout: 1_000 })
-  }).toPass({ timeout: WAIT_CAP })
+  await door.getByTestId('builder-context').selectOption('crypto-onchain')
+  await expect(door.getByTestId('builder-link')).toHaveValue(/\?for=crypto-onchain$/)
   await expect(page.getByText(/owner verified|verified owner/i)).toHaveCount(0)
   await pageFitsViewport(page)
 }
