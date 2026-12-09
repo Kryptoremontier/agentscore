@@ -19,6 +19,7 @@ const MOCK_BREAKDOWN: AgentTrustBreakdown = {
     tier: 'good',
     softGateActive: false,
     computedAt: '2026-01-01T00:00:00.000Z',
+    kind: 'backing',
   },
   agentScore: 62,
   trustScore: { raw: 100, confidence: 0.39, anchored: 69.7, momentum: 0 },
@@ -26,6 +27,8 @@ const MOCK_BREAKDOWN: AgentTrustBreakdown = {
   softGate: { supportRatio: 100, scaleFactor: 1, applied: false },
   antiManipulation: { diversityWeightedRatio: 100, whaleDetected: true, largestStakerShare: 1, evaluatorWeightsApplied: false },
   tier: { current: 'unverified', basis: 'attestations', nextTier: 'trusted', requirements: { attesters: '0/2', tTrustAttested: '0.0000/0.05 tTRUST' }, attestersPending: 0, pending: null, disputed: false, attestersAgainst: 0, attestersAgainstPending: 0, disputedFrom: null },
+  people: { for: 0, against: 0 },
+  peoplePending: { for: 0, against: 0 },
 }
 
 async function loadRoute() {

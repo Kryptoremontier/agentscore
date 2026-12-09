@@ -49,5 +49,6 @@ export function computeScoreEnvelope(input: ComputeScoreInput): ScoreEnvelope {
     tier,
     softGateActive,
     computedAt: new Date().toISOString(),
+    kind: 'backing',
   }
 }

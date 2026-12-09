@@ -1,0 +1,690 @@
+{
+  "list": {
+    "agents": [
+      {
+        "id": "0x6c55098b3dd4758ace3fd2ca1be35ec9e06d7c77feb56304e800880dd9d32e31",
+        "name": "Quiet One",
+        "rawLabel": "Agent: Quiet One",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 100,
+        "trustTier": "unverified",
+        "tierBasis": "attestations",
+        "disputed": false,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 2,
+        "opposeStake": 0,
+        "stakerCount": 3,
+        "skillCount": 0,
+        "createdAt": "2026-01-04T00:00:00+00:00"
+      },
+      {
+        "id": "0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb",
+        "name": "Split Opinion",
+        "rawLabel": "Agent: Split Opinion",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 100,
+        "trustTier": "unverified",
+        "tierBasis": "attestations",
+        "disputed": true,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 0.5,
+        "opposeStake": 0,
+        "stakerCount": 1,
+        "skillCount": 0,
+        "createdAt": "2026-01-03T00:00:00+00:00"
+      },
+      {
+        "id": "0x0d579846f21a66f35efafb2339d182e27560ec9f9d8ea64f7f1d9929d20a2d7d",
+        "name": "Whale Backed",
+        "rawLabel": "Agent: Whale Backed",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 100,
+        "trustTier": "unverified",
+        "tierBasis": "attestations",
+        "disputed": false,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 1000,
+        "opposeStake": 0,
+        "stakerCount": 50,
+        "skillCount": 0,
+        "createdAt": "2026-01-01T00:00:00+00:00"
+      },
+      {
+        "id": "0x82d87d9517b68e653418c0e49805b36aca3e33a00536af25fc319f5c24802c5a",
+        "name": "Two Attesters",
+        "rawLabel": "Agent: Two Attesters",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 50,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "moderate",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 50,
+        "trustTier": "trusted",
+        "tierBasis": "attestations",
+        "disputed": false,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 0.001,
+        "opposeStake": 0,
+        "stakerCount": 0,
+        "skillCount": 0,
+        "createdAt": "2026-01-02T00:00:00+00:00"
+      }
+    ],
+    "total": 4,
+    "junkFiltered": 0,
+    "truncated": false
+  },
+  "byStakers": {
+    "agents": [
+      {
+        "id": "0x0d579846f21a66f35efafb2339d182e27560ec9f9d8ea64f7f1d9929d20a2d7d",
+        "name": "Whale Backed",
+        "rawLabel": "Agent: Whale Backed",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 100,
+        "trustTier": "unverified",
+        "tierBasis": "attestations",
+        "disputed": false,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 1000,
+        "opposeStake": 0,
+        "stakerCount": 50,
+        "skillCount": 0,
+        "createdAt": "2026-01-01T00:00:00+00:00"
+      },
+      {
+        "id": "0x6c55098b3dd4758ace3fd2ca1be35ec9e06d7c77feb56304e800880dd9d32e31",
+        "name": "Quiet One",
+        "rawLabel": "Agent: Quiet One",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 100,
+        "trustTier": "unverified",
+        "tierBasis": "attestations",
+        "disputed": false,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 2,
+        "opposeStake": 0,
+        "stakerCount": 3,
+        "skillCount": 0,
+        "createdAt": "2026-01-04T00:00:00+00:00"
+      },
+      {
+        "id": "0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb",
+        "name": "Split Opinion",
+        "rawLabel": "Agent: Split Opinion",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 100,
+        "trustTier": "unverified",
+        "tierBasis": "attestations",
+        "disputed": true,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 0.5,
+        "opposeStake": 0,
+        "stakerCount": 1,
+        "skillCount": 0,
+        "createdAt": "2026-01-03T00:00:00+00:00"
+      },
+      {
+        "id": "0x82d87d9517b68e653418c0e49805b36aca3e33a00536af25fc319f5c24802c5a",
+        "name": "Two Attesters",
+        "rawLabel": "Agent: Two Attesters",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 50,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "moderate",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 50,
+        "trustTier": "trusted",
+        "tierBasis": "attestations",
+        "disputed": false,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 0.001,
+        "opposeStake": 0,
+        "stakerCount": 0,
+        "skillCount": 0,
+        "createdAt": "2026-01-02T00:00:00+00:00"
+      }
+    ],
+    "total": 4,
+    "junkFiltered": 0,
+    "truncated": false
+  },
+  "newest": {
+    "agents": [
+      {
+        "id": "0x6c55098b3dd4758ace3fd2ca1be35ec9e06d7c77feb56304e800880dd9d32e31",
+        "name": "Quiet One",
+        "rawLabel": "Agent: Quiet One",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 100,
+        "trustTier": "unverified",
+        "tierBasis": "attestations",
+        "disputed": false,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 2,
+        "opposeStake": 0,
+        "stakerCount": 3,
+        "skillCount": 0,
+        "createdAt": "2026-01-04T00:00:00+00:00"
+      },
+      {
+        "id": "0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb",
+        "name": "Split Opinion",
+        "rawLabel": "Agent: Split Opinion",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 100,
+        "trustTier": "unverified",
+        "tierBasis": "attestations",
+        "disputed": true,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 0.5,
+        "opposeStake": 0,
+        "stakerCount": 1,
+        "skillCount": 0,
+        "createdAt": "2026-01-03T00:00:00+00:00"
+      },
+      {
+        "id": "0x82d87d9517b68e653418c0e49805b36aca3e33a00536af25fc319f5c24802c5a",
+        "name": "Two Attesters",
+        "rawLabel": "Agent: Two Attesters",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 50,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "moderate",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 50,
+        "trustTier": "trusted",
+        "tierBasis": "attestations",
+        "disputed": false,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 0.001,
+        "opposeStake": 0,
+        "stakerCount": 0,
+        "skillCount": 0,
+        "createdAt": "2026-01-02T00:00:00+00:00"
+      },
+      {
+        "id": "0x0d579846f21a66f35efafb2339d182e27560ec9f9d8ea64f7f1d9929d20a2d7d",
+        "name": "Whale Backed",
+        "rawLabel": "Agent: Whale Backed",
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentScore": 100,
+        "trustTier": "unverified",
+        "tierBasis": "attestations",
+        "disputed": false,
+        "momentum": 0,
+        "momentumDirection": "stable",
+        "supportStake": 1000,
+        "opposeStake": 0,
+        "stakerCount": 50,
+        "skillCount": 0,
+        "createdAt": "2026-01-01T00:00:00+00:00"
+      }
+    ],
+    "total": 4,
+    "junkFiltered": 0,
+    "truncated": false
+  },
+  "detail": {
+    "0x82d87d9517b68e653418c0e49805b36aca3e33a00536af25fc319f5c24802c5a": {
+      "id": "0x82d87d9517b68e653418c0e49805b36aca3e33a00536af25fc319f5c24802c5a",
+      "name": "Two Attesters",
+      "rawLabel": "Agent: Two Attesters",
+      "score": {
+        "objectType": "agent",
+        "trustScore": 50,
+        "qualityScore": null,
+        "objectScore": null,
+        "tier": "moderate",
+        "softGateActive": false,
+        "computedAt": "2026-12-09T12:00:00.000Z"
+      },
+      "scoreBasis": "measured",
+      "agentScore": 50,
+      "trustTier": "trusted",
+      "tierBasis": "attestations",
+      "disputed": false,
+      "momentum": 0,
+      "momentumDirection": "stable",
+      "supportStake": 0.001,
+      "opposeStake": 0,
+      "stakerCount": 0,
+      "skillCount": 0,
+      "createdAt": "2026-01-02T00:00:00+00:00",
+      "supportRatio": 100,
+      "skillBreakdown": [],
+      "hasRadar": false
+    },
+    "0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb": {
+      "id": "0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb",
+      "name": "Split Opinion",
+      "rawLabel": "Agent: Split Opinion",
+      "score": {
+        "objectType": "agent",
+        "trustScore": 100,
+        "qualityScore": null,
+        "objectScore": null,
+        "tier": "excellent",
+        "softGateActive": false,
+        "computedAt": "2026-12-09T12:00:00.000Z"
+      },
+      "scoreBasis": "measured",
+      "agentScore": 100,
+      "trustTier": "unverified",
+      "tierBasis": "attestations",
+      "disputed": true,
+      "momentum": 0,
+      "momentumDirection": "stable",
+      "supportStake": 0.5,
+      "opposeStake": 0,
+      "stakerCount": 1,
+      "skillCount": 0,
+      "createdAt": "2026-01-03T00:00:00+00:00",
+      "supportRatio": 100,
+      "skillBreakdown": [],
+      "hasRadar": false
+    },
+    "0x0d579846f21a66f35efafb2339d182e27560ec9f9d8ea64f7f1d9929d20a2d7d": {
+      "id": "0x0d579846f21a66f35efafb2339d182e27560ec9f9d8ea64f7f1d9929d20a2d7d",
+      "name": "Whale Backed",
+      "rawLabel": "Agent: Whale Backed",
+      "score": {
+        "objectType": "agent",
+        "trustScore": 100,
+        "qualityScore": null,
+        "objectScore": null,
+        "tier": "excellent",
+        "softGateActive": false,
+        "computedAt": "2026-12-09T12:00:00.000Z"
+      },
+      "scoreBasis": "measured",
+      "agentScore": 100,
+      "trustTier": "unverified",
+      "tierBasis": "attestations",
+      "disputed": false,
+      "momentum": 0,
+      "momentumDirection": "stable",
+      "supportStake": 1000,
+      "opposeStake": 0,
+      "stakerCount": 50,
+      "skillCount": 0,
+      "createdAt": "2026-01-01T00:00:00+00:00",
+      "supportRatio": 100,
+      "skillBreakdown": [],
+      "hasRadar": false
+    }
+  },
+  "breakdown": {
+    "0x82d87d9517b68e653418c0e49805b36aca3e33a00536af25fc319f5c24802c5a": {
+      "agentId": "0x82d87d9517b68e653418c0e49805b36aca3e33a00536af25fc319f5c24802c5a",
+      "agentName": "Two Attesters",
+      "score": {
+        "objectType": "agent",
+        "trustScore": 50,
+        "qualityScore": 30,
+        "objectScore": 42,
+        "tier": "moderate",
+        "softGateActive": false,
+        "computedAt": "2026-12-09T12:00:00.000Z"
+      },
+      "agentScore": 42,
+      "trustScore": {
+        "raw": 100,
+        "confidence": 0.01,
+        "anchored": 50.5,
+        "momentum": 0
+      },
+      "compositeScore": {
+        "total": 30,
+        "signalRatio": 50,
+        "stakerDiversity": 0,
+        "stability": 0,
+        "priceRetention": 100
+      },
+      "softGate": {
+        "supportRatio": 100,
+        "scaleFactor": 1,
+        "applied": false
+      },
+      "antiManipulation": {
+        "diversityWeightedRatio": 100,
+        "whaleDetected": false,
+        "largestStakerShare": 0,
+        "evaluatorWeightsApplied": false
+      },
+      "tier": {
+        "current": "trusted",
+        "basis": "attestations",
+        "nextTier": "verified",
+        "requirements": {
+          "attesters": "2/3",
+          "tTrustAttested": "0.0500/0.1 tTRUST"
+        },
+        "attestersPending": 0,
+        "pending": null,
+        "disputed": false,
+        "attestersAgainst": 0,
+        "attestersAgainstPending": 0,
+        "disputedFrom": null
+      }
+    },
+    "0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb": {
+      "agentId": "0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb",
+      "agentName": "Split Opinion",
+      "score": {
+        "objectType": "agent",
+        "trustScore": 100,
+        "qualityScore": 29.52,
+        "objectScore": 71.8,
+        "tier": "good",
+        "softGateActive": false,
+        "computedAt": "2026-12-09T12:00:00.000Z"
+      },
+      "agentScore": 71.8,
+      "trustScore": {
+        "raw": 100,
+        "confidence": 0.99,
+        "anchored": 99.7,
+        "momentum": 0
+      },
+      "compositeScore": {
+        "total": 30,
+        "signalRatio": 50,
+        "stakerDiversity": 0,
+        "stability": 0,
+        "priceRetention": 95
+      },
+      "softGate": {
+        "supportRatio": 100,
+        "scaleFactor": 1,
+        "applied": false
+      },
+      "antiManipulation": {
+        "diversityWeightedRatio": 100,
+        "whaleDetected": true,
+        "largestStakerShare": 1,
+        "evaluatorWeightsApplied": false
+      },
+      "tier": {
+        "current": "unverified",
+        "basis": "attestations",
+        "nextTier": "trusted",
+        "requirements": {
+          "attesters": "1/2",
+          "tTrustAttested": "0.0400/0.05 tTRUST"
+        },
+        "attestersPending": 0,
+        "pending": null,
+        "disputed": true,
+        "attestersAgainst": 2,
+        "attestersAgainstPending": 0,
+        "disputedFrom": null
+      }
+    },
+    "0x0d579846f21a66f35efafb2339d182e27560ec9f9d8ea64f7f1d9929d20a2d7d": {
+      "agentId": "0x0d579846f21a66f35efafb2339d182e27560ec9f9d8ea64f7f1d9929d20a2d7d",
+      "agentName": "Whale Backed",
+      "score": {
+        "objectType": "agent",
+        "trustScore": 100,
+        "qualityScore": null,
+        "objectScore": null,
+        "tier": "critical",
+        "softGateActive": false,
+        "computedAt": "2026-12-09T12:00:00.000Z"
+      },
+      "agentScore": null,
+      "trustScore": {
+        "raw": 100,
+        "confidence": 1,
+        "anchored": 100,
+        "momentum": 0
+      },
+      "compositeScore": {
+        "total": null,
+        "signalRatio": 50,
+        "stakerDiversity": 85,
+        "stability": null,
+        "priceRetention": 1
+      },
+      "softGate": {
+        "supportRatio": 100,
+        "scaleFactor": 1,
+        "applied": false
+      },
+      "antiManipulation": {
+        "diversityWeightedRatio": 100,
+        "whaleDetected": false,
+        "largestStakerShare": 0.02,
+        "evaluatorWeightsApplied": false
+      },
+      "tier": {
+        "current": "unverified",
+        "basis": "attestations",
+        "nextTier": "trusted",
+        "requirements": {
+          "attesters": "0/2",
+          "tTrustAttested": "0.0000/0.05 tTRUST"
+        },
+        "attestersPending": 0,
+        "pending": null,
+        "disputed": false,
+        "attestersAgainst": 0,
+        "attestersAgainstPending": 0,
+        "disputedFrom": null
+      }
+    }
+  },
+  "stats": {
+    "agents": 4,
+    "agentsTruncated": false,
+    "skills": 7,
+    "domains": 0,
+    "claims": 3,
+    "attesters": 3,
+    "evaluators": 0,
+    "totalStaked": 1002.501,
+    "activeStakers": 54,
+    "topDomain": null,
+    "topAgent": {
+      "name": "Quiet One",
+      "trustScore": 100
+    },
+    "parts": {
+      "corpus": "ok",
+      "skills": "ok",
+      "attesters": "ok",
+      "claims": "ok",
+      "evaluators": "ok",
+      "domains": "ok"
+    }
+  },
+  "query": {
+    "query": {
+      "sort": "score",
+      "limit": 10
+    },
+    "results": [
+      {
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentId": "0x6c55098b3dd4758ace3fd2ca1be35ec9e06d7c77feb56304e800880dd9d32e31",
+        "agentName": "Quiet One",
+        "agentScore": 100,
+        "stakerCount": 3,
+        "domain": null,
+        "level": "excellent"
+      },
+      {
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentId": "0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb",
+        "agentName": "Split Opinion",
+        "agentScore": 100,
+        "stakerCount": 1,
+        "domain": null,
+        "level": "excellent"
+      },
+      {
+        "score": {
+          "objectType": "agent",
+          "trustScore": 100,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "excellent",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentId": "0x0d579846f21a66f35efafb2339d182e27560ec9f9d8ea64f7f1d9929d20a2d7d",
+        "agentName": "Whale Backed",
+        "agentScore": 100,
+        "stakerCount": 50,
+        "domain": null,
+        "level": "excellent"
+      },
+      {
+        "score": {
+          "objectType": "agent",
+          "trustScore": 50,
+          "qualityScore": null,
+          "objectScore": null,
+          "tier": "moderate",
+          "softGateActive": false,
+          "computedAt": "2026-12-09T12:00:00.000Z"
+        },
+        "scoreBasis": "measured",
+        "agentId": "0x82d87d9517b68e653418c0e49805b36aca3e33a00536af25fc319f5c24802c5a",
+        "agentName": "Two Attesters",
+        "agentScore": 50,
+        "stakerCount": 0,
+        "domain": null,
+        "level": "moderate"
+      }
+    ],
+    "total": 4
+  }
+}

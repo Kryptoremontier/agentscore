@@ -151,8 +151,10 @@ export async function getStatsWithNorthStar() {
   const itemCounts = itemCountsWithAgents(page, items)
   if (!itemCounts) recordLiveRead('item-counts', false) // unread, or not in time: never cached as an answer
   const status = (read: boolean): StatsPartStatus => (read ? 'ok' : 'failed')
+  // Etap 12: `mostTrusted` goes after everything that was there (additions keep the old key order).
+  const { mostTrusted, ...platform } = stats
   return {
-    ...stats,
+    ...platform,
     /** Agents whose tier is Established (`trusted`) — the tier rule's own answer; null = unread. */
     agentsEstablished: tiers ? tiers.established : null,
     /** Agents whose tier is Verified. North Star = agentsEstablished + agentsVerified. */
@@ -188,11 +190,17 @@ export async function getStatsWithNorthStar() {
      */
     peopleAgainst: itemCounts ? itemCounts.peopleAgainst : null,
     parts: {
-      ...stats.parts,
+      ...platform.parts,
       tiers: status(tiers !== null),
       trustEvents: status(trustEvents7d !== null),
       gateCalls: (gateCalls.status === 'ok' ? 'ok' : gateCalls.status) as GateCallsPartStatus,
       items: status(itemCounts !== null),
     },
+    /**
+     * Etap 12 (thesis §6 P4) — `{ id, name, peopleFor, peopleAgainst, tier }`: the listed agent the
+     * most people who count trust, then the fewest against (the `/api/v1/agents` order). null =
+     * nobody counts for any agent yet, or unread. Replaces `topAgent` (backing, deprecated) on every screen.
+     */
+    mostTrusted,
   }
 }

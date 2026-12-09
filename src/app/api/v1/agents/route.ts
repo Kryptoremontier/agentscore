@@ -1,20 +1,22 @@
 import { type NextRequest } from 'next/server'
 import { apiSuccess, apiError, corsOptions, parsePagination, withReadLedger } from '@/lib/api-helpers'
-import { getAgentsWithScores } from '@/lib/api-data'
+import { getAgentsWithScores, AGENT_SORTS, type AgentSort } from '@/lib/api-data'
 
 // Dynamic: caching lives in the data layer (lib/server-cache.ts), where only complete reads
 // are stored and every answer carries meta.dataAgeSeconds. A route-level `revalidate` here was
 // inert (the reads are `no-store`) while looking like it cached for minutes.
 export const dynamic = 'force-dynamic'
 
-const VALID_SORTS = ['score', 'stakers', 'newest'] as const
-type SortOption = typeof VALID_SORTS[number]
+// Etap 12 (thesis §6 P4): the default is people (people for, then people against fewest first).
+// `backing` gives the order from before (agentScore); `score` is its older name and keeps working.
+const VALID_SORTS = AGENT_SORTS
+type SortOption = AgentSort
 
 async function handleGET(request: NextRequest) {
   try {
     const sp = request.nextUrl.searchParams
 
-    const sortParam = sp.get('sort') || 'score'
+    const sortParam = sp.get('sort') || 'people'
     if (!VALID_SORTS.includes(sortParam as SortOption)) {
       return apiError(`Invalid sort parameter. Use: ${VALID_SORTS.join(', ')}`, 400)
     }

@@ -5,6 +5,7 @@
  * and reuse existing scoring engines (zero duplication of business logic).
  */
 
+import { peopleFieldsOf, sortByPeople, mostTrustedOf, type PeoplePerSide, type PeopleFields } from './people-headline'
 import { cleanAtomName } from '@/types/claim'
 import { createPublicClient, http } from 'viem'
 import { intuitionTestnet } from '@0xintuition/protocol'
@@ -200,6 +201,11 @@ export type AgentApiItem = {
   stakerCount: number
   skillCount: number
   createdAt: string
+  // ── Etap 12 (additions; thesis §6 P4): the headline is people, per side ──
+  /** People who count (past the dust floor, there for 7 days): `for` trust it, `against` it didn't work for them. null = unread. */
+  people: PeoplePerSide | null
+  /** People who are there and do not count yet (younger than 7 days), per side. null = unread. */
+  peoplePending: PeoplePerSide | null
 }
 
 /** The AgentRow selection — one list for the corpus read and the single-agent read. */
@@ -426,11 +432,21 @@ function rowToAgentItem(row: AgentRow, opposeWei: bigint, stakerCount: number, a
     stakerCount,
     skillCount: 0, // enriched separately when needed
     createdAt: row.created_at,
+    // Etap 12: the headline, from the same tier result (the same reader, the same `now`).
+    ...peopleFieldsOf(agentTier),
   }
 }
 
+/**
+ * `/api/v1/agents` and MCP `search_agents` sorts. `people` (the default since Etap 12, thesis §6 P4):
+ * people for, then people against fewest first (lib/people-headline.ts). `backing` = the order before
+ * Etap 12 (agentScore, the backing score); `score` is its older name and stays.
+ */
+export const AGENT_SORTS = ['people', 'backing', 'score', 'stakers', 'newest'] as const
+export type AgentSort = typeof AGENT_SORTS[number]
+
 export async function getAgentsWithScores(options: {
-  sort?: 'score' | 'stakers' | 'newest'
+  sort?: AgentSort
   limit?: number
   offset?: number
   minTrust?: number
@@ -443,7 +459,7 @@ export async function getAgentsWithScores(options: {
   /** The corpus fetch hit its cap (REPO_MAP §7 rule 1); null = unknown. */
   truncated: boolean | null
 }> {
-  const { sort = 'score', limit = 20, offset = 0, minTrust = 0, includeJunk = false } = options
+  const { sort = 'people', limit = 20, offset = 0, minTrust = 0, includeJunk = false } = options
 
   const { kept, junk, truncated } = await loadAgentCorpus()
   const junkFiltered = junk.length
@@ -456,7 +472,9 @@ export async function getAgentsWithScores(options: {
     items = items.filter(a => a.agentScore >= minTrust)
   }
 
-  if (sort === 'score') {
+  if (sort === 'people') {
+    items = sortByPeople(items)
+  } else if (sort === 'score' || sort === 'backing') {
     items.sort((a, b) => b.agentScore - a.agentScore)
   } else if (sort === 'stakers') {
     items.sort((a, b) => b.stakerCount - a.stakerCount)
@@ -616,6 +634,9 @@ export interface CohortAgentDetail {
   attesters: number | null
   attestedDomains: Array<{ domain: string; attesters: number; tTrustAttested: number }> | null
   tTrustAttested: number | null
+  // ── Etap 12 (additions): the headline, per side. null = unread ──
+  people: PeoplePerSide | null
+  peoplePending: PeoplePerSide | null
 }
 
 /**
@@ -686,6 +707,7 @@ export async function getCohortAgentDetail(termId: string): Promise<CohortAgentD
       ? withPeopleFor(attested).map(e => ({ domain: e.domain.label, attesters: e.distinctAttesters, tTrustAttested: weiToFloat(e.totalStake) }))
       : null,
     tTrustAttested: attested ? weiToFloat(attested.reduce((sum, e) => sum + e.totalStake, 0n)) : null,
+    ...peopleFieldsOf(cohortTier),
   }
 }
 
@@ -745,6 +767,9 @@ export type AgentTrustBreakdown = {
     /** From when (ISO) it is Disputed if everyone already here stays. null = it is now, or they do not make it so. */
     disputedFrom: string | null
   }
+  // ── Etap 12 (additions): the headline, per side. null = unread ──
+  people: PeoplePerSide | null
+  peoplePending: PeoplePerSide | null
 }
 
 export async function getAgentTrustBreakdown(termId: string): Promise<AgentTrustBreakdown | null> {
@@ -894,6 +919,7 @@ export async function getAgentTrustBreakdown(termId: string): Promise<AgentTrust
       attestersAgainstPending: agentTier ? agentTier.againstPending : null,
       disputedFrom: agentTier?.disputedFrom != null ? new Date(agentTier.disputedFrom).toISOString() : null,
     },
+    ...peopleFieldsOf(agentTier),
   }
 }
 
@@ -1150,10 +1176,14 @@ export async function getDomainAgents(
     rank: number; agentId: string; agentName: string
     domainScore: number; supportRatio: number; stakerCount: number
     level: string; supportStake: number; opposeStake: number
+    people: PeoplePerSide | null; peoplePending: PeoplePerSide | null
   }>
   total: number
 }> {
   const { minTrust = 0, limit = 20 } = options
+  // Etap 12: the people per side on every agent object, from the corpus the list reads (null = not read).
+  const corpus = await unknownOnFailure('agent-corpus', loadAgentCorpus())
+  const peopleById = corpus ? new Map(corpus.kept.map(a => [a.id, a])) : null
 
   const { triples: domainTriples, foldedSkillIds } = await fetchDomainTriplesInternal()
   // Resolve folded duplicate atoms to their representative (merge, don't lose):
@@ -1190,6 +1220,8 @@ export async function getDomainAgents(
       level: a.level,
       supportStake: weiToFloat(a.supportShares),
       opposeStake: weiToFloat(a.opposeShares),
+      people: peopleById?.get(a.agentId)?.people ?? null,
+      peoplePending: peopleById?.get(a.agentId)?.peoplePending ?? null,
     })),
     total,
   }
@@ -1342,6 +1374,11 @@ export async function trustQuery(params: {
   limit?: number
 }) {
   const { skill, minTrust = 0, minStakers = 0, sort = 'score', limit = 10 } = params
+  // Etap 12: the people per side on every agent object, from the corpus the list reads (null = not read).
+  const peopleOf = async (): Promise<Map<string, PeopleFields> | null> => {
+    const corpus = await unknownOnFailure('agent-corpus', loadAgentCorpus())
+    return corpus ? new Map(corpus.kept.map(a => [a.id, { people: a.people, peoplePending: a.peoplePending }])) : null
+  }
 
   if (skill) {
     // Domain-scoped query
@@ -1373,6 +1410,7 @@ export async function trustQuery(params: {
     const domainId = [...matchingSkillIds][0]
     const domainName = cleanDomainName(domainTriples.find(t => t.skillId === domainId)?.skillName || skill)
 
+    const people = await peopleOf()
     const results = agents.slice(0, limit).map(a => ({
       score: computeScoreEnvelope({
         objectType: 'agent',
@@ -1388,6 +1426,8 @@ export async function trustQuery(params: {
       stakerCount: a.stakerCount,
       domain: domainName,
       level: a.level,
+      people: people?.get(a.agentId)?.people ?? null,
+      peoplePending: people?.get(a.agentId)?.peoplePending ?? null,
     }))
 
     return { query: params, results, total: agents.length }
@@ -1406,6 +1446,8 @@ export async function trustQuery(params: {
       stakerCount: a.stakerCount,
       domain: null,
       level: getHybridLevel(a.agentScore),
+      people: a.people,
+      peoplePending: a.peoplePending,
     }))
 
     return { query: params, results, total: filtered.length }
@@ -1528,8 +1570,12 @@ export async function getPlatformStats() {
     topDomain: topDomain
       ? { name: topDomain.name, agentCount: topDomain.agentCount }
       : null,
+    /**
+     * @deprecated The agent with the most backing (capital on its own vault): `basis: "backing"`. Kept
+     * with its old fields and values; no screen shows it. Read `mostTrusted` (Etap 12, thesis §6 P4).
+     */
     topAgent: topAgentName
-      ? { name: topAgentName, trustScore: topAgentScore }
+      ? { name: topAgentName, trustScore: topAgentScore, basis: 'backing' as const }
       : null,
     /** Which reads answered (added Etap 7a follow-up): 'failed' → that part's fields are null. */
     parts: {
@@ -1540,5 +1586,10 @@ export async function getPlatformStats() {
       evaluators: status(evaluators !== null),
       domains: status(domains !== null),
     },
+    /**
+     * Etap 12 (thesis §6 P4): the agent the most people trust, by the `/api/v1/agents` order (people
+     * for, then people against fewest first). null = nobody counts for any agent yet, or unread.
+     */
+    mostTrusted: corpus && corpus.attestationsBySubject ? mostTrustedOf(corpus.kept) : null,
   }
 }

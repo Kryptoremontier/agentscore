@@ -174,12 +174,39 @@ describe('rankComparison — a prior never outranks a measurement', () => {
   })
 })
 
-describe('MCP compare_agents', () => {
+describe('MCP compare_agents: people decide by default (Etap 12, thesis §6 P4)', () => {
+  beforeEach(() => getAgentDetail.mockReset())
+  const withPeople = (id: string, name: string, score: number, pf: number, pa: number) =>
+    ({ ...detail(score, 'measured'), id, name, people: { for: pf, against: pa }, peoplePending: { for: 0, against: 0 } })
+  it('people for first, then people against fewest first; the backing score decides nothing', async () => {
+    getAgentDetail.mockImplementation(async (id: string) => ({
+      '0xrich': withPeople('0xrich', 'Rich Backing', 99, 0, 0),
+      '0xtwo': withPeople('0xtwo', 'Two For One Against', 10, 2, 1),
+      '0xtwoclean': withPeople('0xtwoclean', 'Two For', 5, 2, 0),
+    } as Record<string, unknown>)[id])
+    const out = await mcpCall('compare_agents', { agentIds: ['0xrich', '0xtwo', '0xtwoclean'] })
+    expect(out.comparison.map((c: { name: string; rank: number }) => [c.name, c.rank])).toEqual([['Two For', 1], ['Two For One Against', 2], ['Rich Backing', 3]])
+    expect(out.recommendation).toBe('Two For')
+    expect(out.sort).toBe('people')
+    expect(out.comparison[0].people).toEqual({ for: 2, against: 0 })
+    // The old order on request: by the backing score.
+    const backing = await mcpCall('compare_agents', { agentIds: ['0xrich', '0xtwo', '0xtwoclean'], sort: 'backing' })
+    expect(backing.recommendation).toBe('Rich Backing')
+  })
+  it('nobody counts for any of them → recommendation null, with a note', async () => {
+    getAgentDetail.mockImplementation(async (id: string) => withPeople(id, id, 80, 0, 0))
+    const out = await mcpCall('compare_agents', { agentIds: ['0xa', '0xb'] })
+    expect(out.recommendation).toBeNull()
+    expect(out.recommendationNote).toMatch(/Nobody who counts/)
+  })
+})
+
+describe('MCP compare_agents (sort: backing — the order before Etap 12)', () => {
   beforeEach(() => getAgentDetail.mockReset())
   it('ranks the unmeasured agent last with scoreBasis "prior" and recommends the measured one', async () => {
     getAgentDetail.mockImplementation(async (id: string) =>
       id === '0xprior' ? { ...detail(50, 'prior'), id, name: 'Prior' } : { ...detail(31, 'measured'), id, name: 'Measured Low' })
-    const out = await mcpCall('compare_agents', { agentIds: ['0xprior', '0xlow'] })
+    const out = await mcpCall('compare_agents', { agentIds: ['0xprior', '0xlow'], sort: 'backing' })
     expect(out.comparison.map((c: { name: string; rank: number; scoreBasis: string; comparedScore: number | null }) =>
       [c.name, c.rank, c.scoreBasis, c.comparedScore])).toEqual([
       ['Measured Low', 1, 'measured', 31],
@@ -189,7 +216,7 @@ describe('MCP compare_agents', () => {
   })
   it('no measured agent → recommendation null, with a note', async () => {
     getAgentDetail.mockImplementation(async (id: string) => ({ ...detail(50, 'prior'), id, name: id }))
-    const out = await mcpCall('compare_agents', { agentIds: ['0xa', '0xb'] })
+    const out = await mcpCall('compare_agents', { agentIds: ['0xa', '0xb'], sort: 'backing' })
     expect(out.recommendation).toBeNull()
     expect(out.recommendationNote).toMatch(/measured/)
   })
@@ -477,7 +504,7 @@ describe('MCP compare_agents with `skill` — a zero-stake skill triple never ou
     getAgentDetail.mockImplementation(async (id: string) => id === '0xp'
       ? { ...detail(90, 'measured'), id, name: 'P', skillBreakdown: [skill(50, 0)] }
       : { ...detail(31, 'measured'), id, name: 'M', skillBreakdown: [skill(22, 0.04)] })
-    const out = await mcpCall('compare_agents', { agentIds: ['0xp', '0xm'], skill: 'crypto' })
+    const out = await mcpCall('compare_agents', { agentIds: ['0xp', '0xm'], skill: 'crypto', sort: 'backing' })
     expect(out.comparison.map((c: { name: string; comparedBasis: string; domainScore: number | null }) => [c.name, c.comparedBasis, c.domainScore]))
       .toEqual([['M', 'measured', 22], ['P', 'prior', null]])
     expect(out.recommendation).toBe('M')
@@ -486,7 +513,7 @@ describe('MCP compare_agents with `skill` — a zero-stake skill triple never ou
     getAgentDetail.mockImplementation(async (id: string) => id === '0xnone'
       ? { ...detail(95, 'measured'), id, name: 'None', skillBreakdown: [] }
       : { ...detail(40, 'measured'), id, name: 'Has', skillBreakdown: [skill(10, 0.01)] })
-    const out = await mcpCall('compare_agents', { agentIds: ['0xnone', '0xhas'], skill: 'crypto' })
+    const out = await mcpCall('compare_agents', { agentIds: ['0xnone', '0xhas'], skill: 'crypto', sort: 'backing' })
     expect(out.comparison.map((c: { name: string; comparedBasis: string; domainScore: number | null }) => [c.name, c.comparedBasis, c.domainScore]))
       .toEqual([['Has', 'measured', 10], ['None', 'missing', null]])
   })

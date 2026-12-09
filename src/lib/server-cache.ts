@@ -686,7 +686,8 @@ export const SERVER_CACHE_CEILING = {
 export const SNAPSHOT_VERSION = {
   // 2 (Etap 10a): every person in an attestation entry carries `putInWei` and `since`.
   // 3 (Etap 11): every entry carries both sides (`againstStakes`, `bothSides`); an entry can have people only against.
-  agentCorpus: 3,
+  // 4 (Etap 12): every agent carries `people` / `peoplePending`, and `score.kind`.
+  agentCorpus: 4,
   erc8004Cohort: 1,
   cohortAttestations: 3,
   // 2 (Etap 11): the items' attestation entries carry both sides.

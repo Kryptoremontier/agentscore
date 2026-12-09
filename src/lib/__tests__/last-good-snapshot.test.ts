@@ -232,7 +232,12 @@ describe('wiring', () => {
   })
 
   it('Etap 11: the reads that store attestation entries carry a new version (entries now hold both sides)', () => {
-    expect(SNAPSHOT_VERSION).toMatchObject({ agentCorpus: 3, cohortAttestations: 3, items: 2 })
+    expect(SNAPSHOT_VERSION).toMatchObject({ cohortAttestations: 3, items: 2 })
+    expect(SNAPSHOT_VERSION.agentCorpus).toBeGreaterThanOrEqual(3)
+  })
+
+  it('Etap 12: the corpus stores the people per side and score.kind: a new version', () => {
+    expect(SNAPSHOT_VERSION.agentCorpus).toBe(4)
   })
 
   it('every 24 h-ceiling read keeps a snapshot, with a schema version', () => {

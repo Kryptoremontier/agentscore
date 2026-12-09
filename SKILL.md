@@ -314,6 +314,7 @@ score.objectScore: 62
 score.tier: good
 score.softGateActive: false
 score.computedAt: 2026-08-31T17:53:59.563Z
+score.kind: backing
 agentScore: 62
 trustScore.raw: 100
 trustScore.confidence: 0.39
@@ -342,6 +343,10 @@ tier.disputed: false
 tier.attestersAgainst: 0
 tier.attestersAgainstPending: 0
 tier.disputedFrom: null
+people.for: 0
+people.against: 0
+peoplePending.for: 0
+peoplePending.against: 0
 version: v1
 disclaimer: Score reflects on-chain signals only; it proves activity patterns, never trustworthiness.
 ```
