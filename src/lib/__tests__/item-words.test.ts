@@ -27,7 +27,7 @@ const OLD = Date.UTC(2026, 10, 1)
 const entry = (id: string, wallets: string[]): AttestedEntry => ({
   agentId: id, agentName: id, domain: CANONICAL_DOMAINS_REGISTRY[0], distinctAttesters: wallets.length, attesters: wallets,
   attesterStakes: wallets.map((wallet) => ({ wallet, shares: 4n * 10n ** 16n, putInWei: 4n * 10n ** 16n, since: OLD })),
-  totalStake: BigInt(wallets.length) * 4n * 10n ** 16n, opposeStake: 0n, positionCount: wallets.length, score: 10,
+  totalStake: BigInt(wallets.length) * 4n * 10n ** 16n, opposeStake: 0n, againstStakes: [], distinctAgainst: 0, bothSides: [], positionCount: wallets.length, score: 10,
 })
 
 type Lookup = { resolution: CheckResolution; card: CheckCard | null; address: unknown }

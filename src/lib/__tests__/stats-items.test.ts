@@ -30,7 +30,7 @@ const LEFT_PAD = itemOfAddress('npmjs.com/package/left-pad')
 const entry = (subject: string, people: Array<[string, bigint, number]>): AttestedEntry => ({
   agentId: subject, agentName: subject, domain: CANONICAL_DOMAINS_REGISTRY[0], distinctAttesters: people.length, attesters: people.map(([w]) => w),
   attesterStakes: people.map(([wallet, wei, since]) => ({ wallet, shares: wei, putInWei: wei, since })),
-  totalStake: people.reduce((a, [, w]) => a + w, 0n), opposeStake: 0n, positionCount: people.length, score: 10,
+  totalStake: people.reduce((a, [, w]) => a + w, 0n), opposeStake: 0n, againstStakes: [], distinctAgainst: 0, bothSides: [], positionCount: people.length, score: 10,
 })
 const ok = <T,>(value: T): PagePart<T> => ({ status: 'ok', value, dataReadAt: new Date(NOW).toISOString(), dataAgeSeconds: 0, complete: true, staleAfterSeconds: 165 })
 

@@ -42,7 +42,7 @@ const [CRYPTO, AI, KNOWLEDGE, SOCIAL] = CANONICAL_DOMAINS_REGISTRY
 const entry = (agentId: string, agentName: string, domain: (typeof CANONICAL_DOMAINS_REGISTRY)[number], stakes: Array<[string, bigint]>): AttestedEntry => ({
   agentId, agentName, domain, distinctAttesters: stakes.filter(([, s]) => s > 0n).length, attesters: stakes.map(([w]) => w),
   attesterStakes: stakes.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares, since: 0 })), totalStake: stakes.reduce((a, [, s]) => a + s, 0n),
-  opposeStake: 0n, positionCount: stakes.length, score: stakes.length * 10,
+  opposeStake: 0n, againstStakes: [], distinctAgainst: 0, bothSides: [], positionCount: stakes.length, score: stakes.length * 10,
 })
 
 /** The live shape on 2026-11-15: Luda (2 people, 3 contexts), Captain Dackie (1, Crypto / Onchain), OPEN CLAW (nobody). */

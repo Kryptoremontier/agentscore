@@ -5,7 +5,7 @@
  * summarizeAttesters, lib/agent-tier.ts calculateAgentTier): people, never money.
  */
 
-import type { AttestedEntry } from './attestation-reader'
+import { withPeopleFor, type AttestedEntry } from './attestation-reader'
 import type { ItemKind } from './item-address'
 import type { SeedGroup } from './seed-items'
 import { summarizeAttesters } from './agent-profile'
@@ -51,7 +51,7 @@ export function itemTilesOf(read: ItemsRead, now: number = Date.now()): ItemTile
     const entries = read.attestations[item.id] ?? read.attestations[item.id.toLowerCase()] ?? []
     const summary = summarizeAttesters(entries, now)
     const tier = calculateAgentTier(summary)
-    return { ...item, people: summary.length, counted: tier.attesters, pending: tier.attestersPending, contexts: entries.map((e) => e.domain.label), tier: tier.tier }
+    return { ...item, people: summary.length, counted: tier.attesters, pending: tier.attestersPending, contexts: withPeopleFor(entries).map((e) => e.domain.label), tier: tier.tier }
   })
 }
 

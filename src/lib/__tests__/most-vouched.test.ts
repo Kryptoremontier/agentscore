@@ -16,7 +16,7 @@ const wei = (t: string) => BigInt(Math.round(Number(t) * 1e6)) * (E18 / 1_000_00
 const ATTESTER = '0x1392aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0006'
 const attested = (agentId: string, domainIdx: number, stake: bigint): AttestedEntry => ({
   agentId, agentName: '', domain: CANONICAL_DOMAINS_REGISTRY[domainIdx], distinctAttesters: 1, attesters: [ATTESTER],
-  attesterStakes: [{ wallet: ATTESTER, shares: stake, putInWei: stake, since: 0 }], totalStake: stake, opposeStake: 0n, positionCount: 1, score: 0,
+  attesterStakes: [{ wallet: ATTESTER, shares: stake, putInWei: stake, since: 0 }], totalStake: stake, opposeStake: 0n, againstStakes: [], distinctAgainst: 0, bothSides: [], positionCount: 1, score: 0,
 })
 const row = (term_id: string, label: string, created_at: string, supportWei?: bigint) => ({
   term_id, label, created_at,

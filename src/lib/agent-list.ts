@@ -19,7 +19,7 @@ import { sumSharesByVault, type VaultPosition, type VaultPositionWithMeta } from
 import { countLiveStakers } from './live-position'
 import { summarizeAttesters } from './agent-profile'
 import { calculateAgentTier, type AgentTierResult, type AgentTierDisplay } from './agent-tier'
-import type { AttestedEntry } from './attestation-reader'
+import { withPeopleFor, type AttestedEntry } from './attestation-reader'
 import type { QualityBucket } from './score-basis'
 import { NOBODY_VOUCHES, peopleLine, ERC8004_TAB_TITLE, ALL_BACKING_LEVELS } from './people-copy'
 import { stakeReadingOf, hasMeasuredScore } from './score-basis'
@@ -375,10 +375,12 @@ export interface CardAttestationView {
 
 export function cardAttestationView(entries: readonly AttestedEntry[]): CardAttestationView {
   const summary = summarizeAttesters(entries)
+  // The contexts somebody trusts it for (Etap 11: a statement with people only against is not one).
+  const trusted = withPeopleFor(entries)
   return {
     attesters: summary.length,
-    domains: entries.length,
-    areas: entries.map((e) => e.domain.label),
+    domains: trusted.length,
+    areas: trusted.map((e) => e.domain.label),
     stakeWei: entries.reduce((sum, e) => sum + e.totalStake, 0n),
     tier: calculateAgentTier(summary),
   }

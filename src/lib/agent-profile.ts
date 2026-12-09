@@ -19,7 +19,7 @@
 import { APP_CONFIG } from './app-config'
 import { AGENT_WHERE_STR } from './gql-filters'
 import { TRUST_PREDICATE_TERM_ID } from './intuition'
-import { fetchAttestations, isLivePosition, type AttestedEntry } from './attestation-reader'
+import { fetchAttestations, isLivePosition, withPeopleFor, type AttestedEntry } from './attestation-reader'
 import { isPastDustFloor } from './agent-tier'
 import { countsAt, countsFromOf } from './trust-age'
 import { fetchAllRows, gqlRequest, SERVER_ROW_CAP } from './gql-pager'
@@ -219,9 +219,25 @@ export function aggregateBackers(
  * `countedStake` and `pending` say who counts at `now`.
  */
 export function summarizeAttesters(entries: readonly AttestedEntry[], now: number = Date.now()): AttesterSummary[] {
+  return summarizeSide(entries, 'for', now)
+}
+
+/**
+ * Etap 11 — the people against, by the same rules as the people for (thesis §6 P3, plan §5.5): one
+ * row per wallet with live shares on a counter-vault of the agent's statements, the trust contexts
+ * it is against for, what it put in, and what of that counts (past the dust floor, held 7 days).
+ * A wallet on both sides of a statement is in neither summary for that statement (`bothSidesOf`).
+ * A wallet that trusts it for one context and is against it for another is once in each.
+ */
+export function summarizeAgainst(entries: readonly AttestedEntry[], now: number = Date.now()): AttesterSummary[] {
+  return summarizeSide(entries, 'against', now)
+}
+
+function summarizeSide(entries: readonly AttestedEntry[], side: 'for' | 'against', now: number): AttesterSummary[] {
   const acc = new Map<string, AttesterSummary>()
   for (const e of entries ?? []) {
-    for (const { wallet, shares, putInWei, since } of e.attesterStakes ?? []) {
+    // An entry stored before Etap 11 has no against side: nobody there, never a throw.
+    for (const { wallet, shares, putInWei, since } of (side === 'for' ? e.attesterStakes : e.againstStakes) ?? []) {
       if (!wallet || !isLivePosition({ shares })) continue
       const key = wallet.toLowerCase()
       const s = acc.get(key) ?? { wallet, domains: [], totalStake: 0n, countedStake: 0n }
@@ -239,6 +255,43 @@ export function summarizeAttesters(entries: readonly AttestedEntry[], now: numbe
   return [...acc.values()].sort((a, b) =>
     a.totalStake === b.totalStake ? 0 : a.totalStake > b.totalStake ? -1 : 1,
   )
+}
+
+/** A wallet that holds both sides of at least one of the agent's statements, and for which trust contexts. */
+export interface BothSidesPerson {
+  wallet: string
+  domains: string[]
+}
+
+/**
+ * Etap 11 — one wallet, one side (thesis §4 rule 6): the wallets with live shares on both sides of
+ * a statement, on any curves. They count on neither side there, and every screen that lists people
+ * says so.
+ */
+export function bothSidesOf(entries: readonly AttestedEntry[]): BothSidesPerson[] {
+  const acc = new Map<string, BothSidesPerson>()
+  for (const e of entries ?? []) {
+    for (const b of e.bothSides ?? []) {
+      if (!b?.wallet) continue
+      const key = b.wallet.toLowerCase()
+      const s = acc.get(key) ?? { wallet: b.wallet, domains: [] }
+      if (!s.domains.includes(e.domain.label)) s.domains.push(e.domain.label)
+      acc.set(key, s)
+    }
+  }
+  return [...acc.values()]
+}
+
+/** Both sides of an agent's statements, as every surface reads them: one call, so no surface reads one side only. */
+export interface PeopleOnBothSides {
+  /** `for`: summarizeAttesters. */
+  for: AttesterSummary[]
+  against: AttesterSummary[]
+  bothSides: BothSidesPerson[]
+}
+
+export function peopleOf(entries: readonly AttestedEntry[], now: number = Date.now()): PeopleOnBothSides {
+  return { for: summarizeAttesters(entries, now), against: summarizeAgainst(entries, now), bothSides: bothSidesOf(entries) }
 }
 
 /**
@@ -286,7 +339,8 @@ export function computeModalStatSummary(input: {
   signals: number
 }): ModalStatSummary {
   return {
-    domains: input.attested.length,
+    // The contexts somebody trusts it for: a statement with people only against is not one of them.
+    domains: withPeopleFor(input.attested).length,
     attesters: summarizeAttesters(input.attested).length,
     tTrustAttestedWei: input.attested.reduce((sum, e) => sum + e.totalStake, 0n),
     reports: input.reportCount,

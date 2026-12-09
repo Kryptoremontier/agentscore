@@ -58,20 +58,20 @@ describe('the start of a position: the first deposit after the last full exit', 
   const start = (events: VaultEvent[], w = W(1)) => positionStarts(events).get(positionKey(T, w))
 
   it('one deposit: that deposit', () => {
-    expect(start([ev('deposit', W(1), 10n, 1000, 1)])).toEqual({ since: 1000, shares: 10n })
+    expect(start([ev('deposit', W(1), 10n, 1000, 1)])).toEqual({ since: 1000, shares: 10n, exited: false })
   })
   it('a top-up does not restart the clock', () => {
-    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('deposit', W(1), 5n, 9000, 9)])).toEqual({ since: 1000, shares: 15n })
+    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('deposit', W(1), 5n, 9000, 9)])).toEqual({ since: 1000, shares: 15n, exited: false })
   })
   it('a partial redeem does not restart it either', () => {
-    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 4n, 5000, 5)])).toEqual({ since: 1000, shares: 6n })
+    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 4n, 5000, 5)])).toEqual({ since: 1000, shares: 6n, exited: false })
   })
   it('a full exit and a new deposit: the clock starts at the new deposit, not at the row\'s first day', () => {
     const s = start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 10n, 5000, 5), ev('deposit', W(1), 7n, 8000, 8)])
-    expect(s).toEqual({ since: 8000, shares: 7n })
+    expect(s).toEqual({ since: 8000, shares: 7n, exited: false })
   })
   it('a full exit: nothing held, no start', () => {
-    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 10n, 5000, 5)])).toEqual({ since: null, shares: 0n })
+    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 10n, 5000, 5)])).toEqual({ since: null, shares: 0n, exited: true })
   })
   it('every curve together: leaving curve 1 while holding curve 2 is not an exit', () => {
     const s = start([
@@ -79,17 +79,17 @@ describe('the start of a position: the first deposit after the last full exit', 
       ev('deposit', W(1), 6n, 2000, 2, '2'),
       ev('redemption', W(1), 10n, 3000, 3, '1'),
     ])
-    expect(s).toEqual({ since: 1000, shares: 6n })
+    expect(s).toEqual({ since: 1000, shares: 6n, exited: false })
   })
   it('moving from curve 1 to curve 2 with a gap is an exit: the clock restarts', () => {
     const s = start([ev('deposit', W(1), 10n, 1000, 1, '1'), ev('redemption', W(1), 10n, 3000, 3, '1'), ev('deposit', W(1), 6n, 4000, 4, '2')])
-    expect(s).toEqual({ since: 4000, shares: 6n })
+    expect(s).toEqual({ since: 4000, shares: 6n, exited: false })
   })
   it('order is the chain\'s (block, log index), not the rows\' order', () => {
     const s = start([ev('deposit', W(1), 7n, 8000, 8), ev('redemption', W(1), 10n, 5000, 5), ev('deposit', W(1), 10n, 1000, 1)])
-    expect(s).toEqual({ since: 8000, shares: 7n })
+    expect(s).toEqual({ since: 8000, shares: 7n, exited: false })
     const sameBlock = start([ev('deposit', W(1), 7n, 5000, 5, '2', 3), ev('redemption', W(1), 10n, 5000, 5, '2', 2), ev('deposit', W(1), 10n, 1000, 1)])
-    expect(sameBlock).toEqual({ since: 5000, shares: 7n })
+    expect(sameBlock).toEqual({ since: 5000, shares: 7n, exited: false })
   })
   it('a redemption without its deposit: the rows do not add up, no start', () => {
     expect(start([ev('redemption', W(1), 4n, 5000, 5), ev('deposit', W(1), 10n, 6000, 6)])?.since).toBeNull()
@@ -97,8 +97,8 @@ describe('the start of a position: the first deposit after the last full exit', 
   it('a creation row with no shares changes nothing; wallets are case-insensitive and kept apart', () => {
     const A = '0xAbCd000000000000000000000000000000000001'
     const m = positionStarts([ev('deposit', A, 0n, 500, 0), ev('deposit', A.toLowerCase(), 10n, 1000, 1), ev('deposit', W(2), 3n, 2000, 2)])
-    expect(m.get(positionKey(T, A))).toEqual({ since: 1000, shares: 10n })
-    expect(m.get(positionKey(T, W(2)))).toEqual({ since: 2000, shares: 3n })
+    expect(m.get(positionKey(T, A))).toEqual({ since: 1000, shares: 10n, exited: false })
+    expect(m.get(positionKey(T, W(2)))).toEqual({ since: 2000, shares: 3n, exited: false })
   })
 })
 
@@ -248,14 +248,16 @@ describe('the read: the start comes from deposits and redemptions, not from the 
     expect(calculateAgentTier(people)).toMatchObject({ tier: 'unverified', attesters: 1, attestersPending: 1, pending: { tier: 'trusted', from: Date.parse('2026-12-12T12:00:00Z') } })
   })
 
-  it('the position row says shares, the history says it left (a stale indexer row): shown, not counted', async () => {
+  // Etap 11: before, this wallet was listed and did not count. A row left over after a full exit is
+  // not a position (the contract reads 0 there), so nobody is listed: one wallet, one side needs it.
+  it('the position row says shares, the history says it left (a stale indexer row): not a position, nobody is listed', async () => {
     fake(
       [position(W(1), '989021833830227', '2026-02-09T11:20:47+00:00')],
       [hist(W(1), '989021833830227', '2026-02-09T11:20:47+00:00', 9022147)],
       [hist(W(1), '989021833830227', '2026-02-09T11:20:50+00:00', 9022148)],
     )
     const entries = await fetchAttestations({ subjectId: AGENT })
-    expect(entries[0].attesterStakes[0].since).toBeNull()
+    expect(entries).toEqual([])
     expect(countedAttesters(summarizeAttesters(entries, NOW))).toHaveLength(0)
   })
 

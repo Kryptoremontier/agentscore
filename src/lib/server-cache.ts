@@ -685,10 +685,12 @@ export const SERVER_CACHE_CEILING = {
  */
 export const SNAPSHOT_VERSION = {
   // 2 (Etap 10a): every person in an attestation entry carries `putInWei` and `since`.
-  agentCorpus: 2,
+  // 3 (Etap 11): every entry carries both sides (`againstStakes`, `bothSides`); an entry can have people only against.
+  agentCorpus: 3,
   erc8004Cohort: 1,
-  cohortAttestations: 2,
-  items: 1,
+  cohortAttestations: 3,
+  // 2 (Etap 11): the items' attestation entries carry both sides.
+  items: 2,
   // 2 (Etap 10a): agentsEstablished / agentsVerified count people past the dust floor, after 7 days.
   platformStats: 2,
   domains: 1,

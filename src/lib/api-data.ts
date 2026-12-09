@@ -33,7 +33,7 @@ import { fetchEvaluatorLeaderboard, fetchStakerPositions } from './evaluator-dat
 import { calculateEvaluatorScore, EVALUATOR_TIER_CONFIG, type EvaluatorTier } from './evaluator-score'
 import { getAttestationCount, getAttestationConfig } from './attestation-gate'
 import { calculateAgentTier, AGENT_TIER_BASIS, type AgentTier, type AgentTierBasis } from './agent-tier'
-import { fetchAttestations, fetchAttestationsForSubjects, type AttestedEntry } from './attestation-reader'
+import { fetchAttestations, fetchAttestationsForSubjects, withPeopleFor, type AttestedEntry } from './attestation-reader'
 import { summarizeAttesters } from './agent-profile'
 import { fetchCohortAgent, fetchCohortAgents, type CohortAgent, type CohortFetchResult } from './cohort-reader'
 import { filterAgents, type AgentJunkReason } from './agent-junk-filter'
@@ -671,7 +671,7 @@ export async function getCohortAgentDetail(termId: string): Promise<CohortAgentD
     scoreBasis: null,
     attesters: summary ? summary.length : null,
     attestedDomains: attested
-      ? attested.map(e => ({ domain: e.domain.label, attesters: e.distinctAttesters, tTrustAttested: weiToFloat(e.totalStake) }))
+      ? withPeopleFor(attested).map(e => ({ domain: e.domain.label, attesters: e.distinctAttesters, tTrustAttested: weiToFloat(e.totalStake) }))
       : null,
     tTrustAttested: attested ? weiToFloat(attested.reduce((sum, e) => sum + e.totalStake, 0n)) : null,
   }

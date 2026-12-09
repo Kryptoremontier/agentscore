@@ -99,7 +99,7 @@ function fakeRequest(opts: { subjects?: unknown[]; seedAtoms?: string[]; count?:
 const entry = (agentId: string, domain: (typeof CANONICAL_DOMAINS_REGISTRY)[number], people: Array<[string, bigint, number]>): AttestedEntry => ({
   agentId, agentName: agentId, domain, distinctAttesters: people.length, attesters: people.map(([w]) => w),
   attesterStakes: people.map(([wallet, wei, since]) => ({ wallet, shares: wei, putInWei: wei, since })),
-  totalStake: people.reduce((a, [, w]) => a + w, 0n), opposeStake: 0n, positionCount: people.length, score: people.length * 10,
+  totalStake: people.reduce((a, [, w]) => a + w, 0n), opposeStake: 0n, againstStakes: [], distinctAgainst: 0, bothSides: [], positionCount: people.length, score: people.length * 10,
 })
 const [CODING, SOCIAL] = CANONICAL_DOMAINS_REGISTRY
 const OLD = NOW - 30 * DAY
