@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'
+import { GATE_ADDRESS_EXAMPLES } from '@/lib/gate-example'
+import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_SIGNAL_MEANINGS, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE } from '@/lib/people-copy'
 import { WHO_COUNTS_MAPPING } from '@/lib/trust-gate'
@@ -305,7 +307,7 @@ function TabGettingStarted() {
         <div className="space-y-2 text-sm" style={{ color: 'rgba(255,255,255,0.55)' }}>
           <div className="flex flex-wrap gap-x-3 gap-y-1.5 items-center">
             <span className="text-white/70 font-medium">Trust API</span>
-            <span>14 REST endpoints</span>
+            <span>15 REST endpoints</span>
             <Mono>GET /api/v1/agents</Mono>
           </div>
           <div className="flex flex-wrap gap-x-3 gap-y-1.5 items-center">
@@ -316,7 +318,7 @@ function TabGettingStarted() {
           <div className="flex flex-wrap gap-x-3 gap-y-1.5 items-center">
             <span className="text-white/70 font-medium">Trust gate</span>
             <span>ask before you pay or delegate</span>
-            <Mono>GET /api/v1/agents/:id/gate</Mono>
+            <Mono>GET /api/v1/gate?q=</Mono>
           </div>
           <div className="flex flex-wrap gap-x-3 gap-y-1.5 items-center">
             <span className="text-white/70 font-medium">A2A Card</span>
@@ -1214,6 +1216,7 @@ function TabApiMcp() {
     { method: 'GET', path: '/api/v1/agents',                  desc: 'List agents (sort, minTrust, limit, offset)' },
     { method: 'GET', path: '/api/v1/agents/:id',              desc: 'Agent detail by termId' },
     { method: 'GET', path: '/api/v1/agents/:id/trust',        desc: 'Deep trust breakdown with evaluator weights' },
+    { method: 'GET', path: '/api/v1/gate?q=',                 desc: 'Trust gate for any address or id, with the people named' },
     { method: 'GET', path: '/api/v1/agents/:id/gate',         desc: 'Trust gate: allow / deny / unknown under your policy' },
     { method: 'GET', path: '/api/v1/skills',                  desc: 'List all registered skills' },
     { method: 'GET', path: '/api/v1/skills/:id',              desc: 'Skill detail with agent count' },
@@ -1226,7 +1229,7 @@ function TabApiMcp() {
     { method: 'GET', path: '/api/v1',                         desc: 'API index — endpoint directory' },
   ]
   const mcpTools = [
-    { name: 'should_i_trust',     desc: 'Before you pay or delegate: allow / deny / unknown, with who trusts it' },
+    { name: 'should_i_trust',     desc: 'Ask first, before you add a tool or pay an agent: allow / deny / unknown, with the people named' },
     { name: 'search_agents',      desc: 'Search agents by score, stakers, or newest' },
     { name: 'get_agent_trust',    desc: 'Full trust breakdown for a specific agent' },
     { name: 'get_domain_ranking', desc: 'Top agents in a skill domain' },
@@ -1245,23 +1248,66 @@ function TabApiMcp() {
         <div data-testid="docs-trust-gate">
           <SectionTitle icon={ShieldCheck} color="#C8963C" label="Trust gate — ask before you pay or delegate" />
           <p className="text-sm text-[#8B949E] mb-4">
-            One yes/no under <span className="text-white/80">your</span> policy, with the reason: who trusts the agent,
-            for which trust context (<code>area</code>), and how old the data is. <span className="text-white/80">unknown</span> means the data couldn&apos;t be read
+            Before an agent adds an MCP server, a skill or a plugin, and before it calls, pays or delegates to a tool or an
+            agent it does not know, it asks. One yes/no under <span className="text-white/80">your</span> policy, with the
+            reason: who trusts it, for which trust context (<code>area</code>), and how old the data is.{' '}
+            <span className="text-white/80">unknown</span> means the data couldn&apos;t be read
             right now — treat it as no: don&apos;t pay. Default policy{' '}
             <code className="text-[#C8963C] bg-white/5 px-1 py-0.5 rounded text-xs">{'{ minTier: "trusted" }'}</code> ({TIER_LABEL.trusted} on screen); no
             parameter or payment changes a decision.
           </p>
-          <Formula label="REST">
+          <Formula label="REST · any address or id">
+            <span className="break-all">GET /api/v1/gate?q=github.com/owner/repo&amp;minPeople=1</span>
+          </Formula>
+          <Formula label="REST · an agent id">
             <span className="break-all">GET {EXAMPLE_GATE.request}</span>
           </Formula>
           <Formula label="MCP">
-            {`should_i_trust({ agentId, minPeople: 1, area: "Crypto / Onchain" })`}
+            <div className="break-all">{'should_i_trust({ address: "github.com/owner/repo", minPeople: 1 })'}</div>
+            <div className="break-all">{'should_i_trust({ agentId, minPeople: 1, area: "Crypto / Onchain" })'}</div>
           </Formula>
+          <div className="text-[#6B7480] text-xs uppercase tracking-wider mb-2">The answer has people in it</div>
+          <ul className="text-sm text-[#8B949E] mb-4 space-y-1.5 list-disc pl-5" data-testid="docs-gate-fields">
+            <li><code>summary</code>: one plain sentence about what people have said.</li>
+            <li>
+              <code>signal</code>: what people have said, apart from your policy.
+              <ul className="mt-1 space-y-1 list-none pl-0" data-testid="docs-gate-signals">
+                {GATE_SIGNAL_MEANINGS.map((m) => (
+                  <li key={m.signal}>
+                    <code className={m.reserved ? 'text-white/40' : 'text-[#C8963C]'}>{m.signal}</code>{' '}
+                    <span className={m.reserved ? 'text-white/40' : undefined}>{m.meaning.replace(/`/g, '')}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+            <li><code>people</code>: up to 10, each with <code>name</code> (ENS when there is one), <code>wallet</code>, <code>side</code>, <code>context</code>, <code>since</code>, <code>counts</code>, <code>countsFrom</code>. <code>peopleMore</code> says how many more there are.</li>
+            <li><code>sayUrl</code>: where a human can say it under their own name. After a session in which the agent used the tool, it hands this link to its human.</li>
+            <li><code>trustedWallets</code> (the wallets of the people you trust, 200 at most) may go with any policy: <code>peopleYouTrust</code> then names which of them trust it. With <code>minPeopleITrust=N</code> the decision is theirs alone. An entry that is not a wallet address is HTTP 400, never a silent deny.</li>
+            <li><code>minAgeDays</code> (with <code>minPeople</code> or <code>minPeopleITrust</code>; default 7, minimum 0): how long a person must have trusted it to count. <code>minTier</code> always uses the tier&apos;s own 7 days. Every answer states the age rule it applied.</li>
+            <li>People are counted, never money: no price and no position value is in any answer.</li>
+          </ul>
           <div className="text-[#6B7480] text-xs uppercase tracking-wider mb-2">Real answer — {EXAMPLE_GATE.agent}</div>
           <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-4 mb-4 overflow-x-auto"
             style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
             {JSON.stringify(EXAMPLE_GATE.answer, null, 2)}
           </pre>
+          <div className="text-[#6B7480] text-xs uppercase tracking-wider mb-2">Any address — one real answer per kind of question</div>
+          <p className="text-sm text-[#8B949E] mb-3">
+            <code>q</code> (and <code>address</code> over MCP) is a GitHub repository, an npm or PyPI package, an MCP server URL or a
+            website. AgentScore never fetches it. An address nobody has said anything about is{' '}
+            <span className="text-white/80">deny</span> with <code>signal: &quot;none&quot;</code>: not an error and not a warning.
+          </p>
+          <div className="grid gap-3 mb-4" data-testid="docs-gate-addresses">
+            {GATE_ADDRESS_EXAMPLES.map((ex) => (
+              <div key={ex.request} data-testid="docs-gate-address">
+                <div className="text-xs text-white/70 mb-1">{ex.what}</div>
+                <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-3 whitespace-pre-wrap break-all"
+                  style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                  {`GET ${ex.request}\n${JSON.stringify(ex.data)}`}
+                </pre>
+              </div>
+            ))}
+          </div>
           <div className="text-[#6B7480] text-xs uppercase tracking-wider mb-2">Any id — one real answer per id form</div>
           <p className="text-sm text-[#8B949E] mb-3">
             <code>:id</code> (and <code>agentId</code> over MCP) is the agent&apos;s Intuition term id, its ERC-8004 id
@@ -1290,6 +1336,32 @@ function TabApiMcp() {
             style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
             {GATE_SNIPPET}
           </pre>
+          <div className="text-[#6B7480] text-xs uppercase tracking-wider mt-5 mb-2">Make your agent ask first</div>
+          <div data-testid="docs-ask-first">
+            <Formula label="MCP server (Streamable HTTP)">
+              <span className="break-all">{MCP_SERVER_URL}</span>
+            </Formula>
+            <Formula label="Claude Code">
+              <span className="break-all">{CLAUDE_CODE_ADD}</span>
+            </Formula>
+            <p className="text-sm text-[#8B949E] mb-2">
+              Or, for everyone who opens the repository, <code>{CLAUDE_CODE_PROJECT_FILE}</code> at its root (check it with{' '}
+              <code>{CLAUDE_CODE_CHECK}</code>;{' '}
+              <a href={CLAUDE_CODE_MCP_DOCS} target="_blank" rel="noopener noreferrer" className="text-[#C8963C] hover:underline">Claude Code&apos;s MCP documentation</a>):
+            </p>
+            <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-4 mb-3 overflow-x-auto"
+              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+              {CLAUDE_CODE_PROJECT_JSON}
+            </pre>
+            <p className="text-sm text-[#8B949E] mb-3" data-testid="docs-cursor-note">{CURSOR_NOT_VERIFIED}</p>
+            <p className="text-sm text-[#8B949E] mb-2">
+              The standing rule, to paste into your own <code>CLAUDE.md</code>, <code>AGENTS.md</code> or rules file:
+            </p>
+            <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-4 whitespace-pre-wrap"
+              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="docs-ask-first-rule">
+              {ASK_FIRST_RULE}
+            </pre>
+          </div>
         </div>
       </DocCard>
 

@@ -291,7 +291,7 @@ describe('people, never money — and nothing about a price', () => {
   })
   it('the gate has its own words: it never imports the screens\' copy', async () => {
     const { readFileSync } = await import('node:fs')
-    for (const f of ['../trust-gate.ts', '../gate-any-id.ts', '../gate-route.ts']) {
+    for (const f of ['../trust-gate.ts', '../gate-any-id.ts', '../gate-route.ts', '../gate-docs.ts']) {
       expect(readFileSync(new URL(f, import.meta.url), 'utf8')).not.toMatch(/people-copy/)
     }
   })

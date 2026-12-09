@@ -1,6 +1,6 @@
 ---
 name: agentscore-reputation-check
-description: "Check the on-chain reputation of an AI agent before trusting or transacting with it. Use when you need to evaluate another agent's track record, verify an agent's activity history on Intuition Protocol, or compare agents. Before paying or delegating to another agent, ask its trust gate (allow / deny / unknown under your policy). One HTTP GET, no auth."
+description: "Ask first: before you add an MCP server, a skill or a plugin, and before you call, pay or delegate to a tool or an agent you do not know, ask AgentScore's trust gate with its address or id (allow / deny / unknown under your policy, with the people who trust it named). Also: check the on-chain reputation of an AI agent, its track record on Intuition Protocol, or compare agents. One HTTP GET, no auth."
 ---
 
 # AgentScore reputation check
@@ -25,7 +25,14 @@ Established (`trusted` in the API): at least 2 people and 0.05 tTRUST.
 
 ## Before you pay or delegate: the trust gate
 
-Ask one question before you pay another agent or hand it a task — under **your** policy:
+Ask one question before you add an MCP server, a skill or a plugin, and before you call, pay or
+hand a task to a tool or an agent you do not know — under **your** policy. Ask with its address:
+
+```bash
+curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/owner/repo&minPeople=1"
+```
+
+or, for an agent, with its id (the same answer from both routes):
 
 ```bash
 curl "https://agentscore-gilt.vercel.app/api/v1/agents/0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb/gate?minPeople=1&area=Crypto%20%2F%20Onchain"
@@ -68,11 +75,22 @@ Real response (Captain Dackie):
 }
 ```
 
-- `data.decision` is `allow`, `deny` or `unknown`. **`unknown` = the data couldn't be read right now: treat it as no — do not pay or delegate.**
-- Policy: `?minTier=trusted` (the default; Established on screen — at least 2 distinct people and 0.05 tTRUST) or `?minTier=verified`; or `?minPeople=N`, optionally `&area=<trust context>` (`Crypto / Onchain`, `AI / Coding`, `Knowledge / Productivity`, `Social`, `Entertainment`, `Agriculture`, `Energy`, `Safety / Identity`). A policy that doesn't parse → HTTP 400.
+- `data.decision` is `allow`, `deny` or `unknown`. **`unknown` = the data couldn't be read right now: treat it as no — do not pay or delegate**, do not proceed on this answer.
+- `data.signal` says what people have said, apart from your policy: `trusted` = at least one person trusts it; `none` = nobody has said anything about it yet (**not a warning**: most tools are simply new here); `unknown` = it could not be read. `disputed` and `mixed` are reserved and never returned today.
+- `data.summary` is one plain sentence about the people; `data.people` names up to 10 of them (`name` — ENS when there is one, `wallet`, `side`, `context`, `since`, `counts`, `countsFrom`), `data.peopleMore` says how many more there are.
+- `data.sayUrl`: after a session in which you used the tool, hand this link to your human. There they can say, under their own name, that it worked for them.
+- Policy: `?minTier=trusted` (the default; Established on screen — at least 2 distinct people and 0.05 tTRUST) or `?minTier=verified`; or `?minPeople=N`, optionally `&area=<trust context>` (`Crypto / Onchain`, `AI / Coding`, `Knowledge / Productivity`, `Social`, `Entertainment`, `Agriculture`, `Energy`, `Safety / Identity`); or `?minPeopleITrust=N&trustedWallets=0x…,0x…` — at least N of the people **you** trust (their wallets, 200 at most). A policy that doesn't parse → HTTP 400.
+- `trustedWallets` may go with any policy: `data.peopleYouTrust` (`count`, `people`) then names which of them trust it. An entry that is not a wallet address → HTTP 400, never a silent `deny`.
+- `minAgeDays` (with `minPeople` / `minPeopleITrust`; default 7, minimum 0) is how long a person must have trusted it to count; `0` = everyone counts from their first minute. `minTier` always uses the tier's own 7 days. Every answer states the age rule it applied (`data.policy.minAgeDays` and the reason).
 - `data.meta.dataAgeSeconds` says how old the data behind the decision is.
-- Over MCP (`https://agentscore-gilt.vercel.app/api/mcp/mcp`): `should_i_trust({ agentId, minPeople: 1, area: "Crypto / Onchain" })`.
-- No parameter, header or payment changes a decision.
+- Over MCP (`https://agentscore-gilt.vercel.app/api/mcp/mcp`): `should_i_trust({ agentId, minPeople: 1, area: "Crypto / Onchain" })`, or with an address: `should_i_trust({ address: "github.com/owner/repo", minPeople: 1 })`.
+- People are counted, never money: no price and no position value is in any answer. No parameter, header or payment changes a decision.
+
+### Any address
+
+`q` (and `address` or `agentId` over MCP) is the address of a tool — `github.com/owner/repo`, `npmjs.com/package/name`, `pypi.org/project/name`, an MCP server URL, a website — or an agent id (below). AgentScore never fetches the address. An address nobody has said anything about is `deny` with `signal: "none"`: not an error and not a warning.
+
+One real response per kind of question (`data` only):
 
 ### Any id
 
@@ -131,6 +149,51 @@ curl "https://agentscore-gilt.vercel.app/api/v1/agents/0x139219107C1eBE569f543C5
 ```
 
 A ~20-line client to paste (fetch only, no dependencies; `unknown` and an unreachable AgentScore are both a no): [examples/trust-gate.ts](https://github.com/Kryptoremontier/agentscore/blob/main/examples/trust-gate.ts)
+
+### Make your agent ask first
+
+MCP server (Streamable HTTP): `https://agentscore-gilt.vercel.app/api/mcp/mcp`
+
+Claude Code ([its MCP documentation](https://code.claude.com/docs/en/mcp)):
+
+```bash
+claude mcp add --transport http agentscore https://agentscore-gilt.vercel.app/api/mcp/mcp
+```
+
+Or, for everyone who opens the repository, `.mcp.json` at its root:
+
+```json
+{
+  "mcpServers": {
+    "agentscore": {
+      "type": "http",
+      "url": "https://agentscore-gilt.vercel.app/api/mcp/mcp"
+    }
+  }
+}
+```
+
+Check it with `claude mcp get agentscore`.
+
+Cursor: add a remote MCP server with the URL above, the way Cursor's own MCP documentation describes. No Cursor command is printed here because its documentation could not be read when this was written.
+
+The standing rule, to paste into your own `CLAUDE.md`, `AGENTS.md` or rules file:
+
+```markdown
+## Ask AgentScore first
+
+Before you add an MCP server, a skill or a plugin, and before you call or pay a tool or an agent
+you have not used in this project, call `should_i_trust` with its address
+(for example `github.com/owner/repo`, `npmjs.com/package/name` or the MCP server's URL).
+
+- `allow`: go on.
+- `deny`: stop and tell me the `summary`. `signal: "none"` means nobody has said anything about it
+  yet. That is not a warning; ask me whether to go on.
+- `unknown`: the answer could not be read. Do not go on because of it; ask again or ask me.
+
+After a session in which you used the tool, give me its `sayUrl`, so I can say that it worked
+for me under my own name.
+```
 
 ## The full trust breakdown
 
