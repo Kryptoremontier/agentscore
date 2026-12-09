@@ -28,11 +28,18 @@
  * it the button stays disabled. And the subject may be an item named by its address (`item`): when
  * nobody has said anything about it, its atom does not exist and this person's statement creates
  * it — the cost block says so (one extra signature, and its cost) before any wallet window.
+ *
+ * Etap 11 — a statement has two sides (thesis §4). The dialog asks "Did it work for you?" and takes
+ * either answer: Trust ("it worked for me", a deposit on the statement) or Against ("it didn't work
+ * for me", a deposit on its counter-triple; lib/against-service.ts). The same checkbox applies to
+ * both. When the Against takes more than one signature (the first one on a statement does), every
+ * signature and the whole cost are named before the first wallet window. One wallet, one side: a
+ * wallet that holds the other side is told to redeem first, and nothing can be signed.
  */
 
 import { useState, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Award, Loader2, Check, AlertTriangle, ExternalLink, Wallet, Droplets } from 'lucide-react'
+import { X, Award, Loader2, Check, AlertTriangle, ExternalLink, Wallet, Droplets, ThumbsDown } from 'lucide-react'
 import { useAccount, useWalletClient, usePublicClient, useBalance, useSwitchChain } from 'wagmi'
 import { parseEther, formatEther } from 'viem'
 import { createWriteConfig, INTUITION_TESTNET } from '@/lib/intuition'
@@ -53,8 +60,13 @@ import {
   type AttestResult,
   type ItemSubject,
 } from '@/lib/attest-service'
+import {
+  resolveAgainstPlan, previewAgainstCost, previewEarlyAgainst, againstAgentSkill, trustsIt,
+  type AgainstPlan, type AgainstCostPreview,
+} from '@/lib/against-service'
+import { readWalletSides } from '@/lib/statement-sides'
 import { attestStep, balanceReadOf, type AttestStep } from '@/lib/attest-gate'
-import { AttestCostLine, FeeUnread } from './AttestCost'
+import { AttestCostLine, FeeUnread, costAmount, backAmount } from './AttestCost'
 import { EarlyTrustLines, canSignTrust, nthPerson, type EarlyState } from './EarlyTrust'
 import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { requestRefresh } from '@/lib/refresh-client'
@@ -63,7 +75,14 @@ import {
   VOUCH_CTA, vouchFor, connectToVouch, VOUCH_WRONG_NETWORK, VOUCH_AREA_LABEL, VOUCH_PICK_AREA, vouchIn,
   firstVouchNote, VOUCH_SUCCESS, VOUCH_INDEXING, VOUCHED_FOR, VOUCHED_FOR_CONTEXT, NEED_TTRUST, trustBelowDefault,
   youCountFrom, behindIt, TRUST_AMOUNT_LABEL, COST_ROW, USED_IT_MYSELF, newItemNote,
+  SIDE_QUESTION, TRUST_MEANS, AGAINST_CTA, AGAINST_MEANS, againstTitle, connectToAgainst, againstIn,
+  AGAINST_SUCCESS, AGAINST_READBACK, youCountAgainstFrom, YOU_TRUST_REDEEM_FIRST, YOU_ARE_AGAINST_REDEEM_FIRST,
+  ONE_SIDE_WHERE, ONE_SIDE_OPEN, SIDE_UNREAD, SIDE_RETRY, firstAgainstNote, signaturesHeading, AGAINST_SIGNATURE,
+  againstNetLine, AGAINST_OPENING_ROW,
 } from '@/lib/people-copy'
+
+/** The two sides of a statement (thesis §4): "it worked for me" / "it didn't work for me". */
+export type Side = 'trust' | 'against'
 
 interface AttestButtonProps {
   /** Agent atom term_id (the /agents/[id] URL param IS the term_id). */
@@ -91,6 +110,11 @@ interface AttestButtonProps {
   item?: ItemSubject | null
   /** The trigger's label; the default is "Trust this agent". */
   label?: string
+  /**
+   * Etap 11 — also draw the second button, "Against", next to the trigger, with what each of the
+   * two means under them. The dialog itself always offers both sides, with or without this.
+   */
+  both?: boolean
   /** Called when the dialog is closed after a statement went through (the page reads the card again). */
   onDone?: () => void
 }
@@ -108,7 +132,7 @@ type Status = 'pick' | 'preview' | 'pending' | 'success' | 'error'
 
 const fmt = (wei: bigint) => parseFloat(formatEther(wei)).toFixed(4)
 
-export function AttestButton({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, onDone }: AttestButtonProps) {
+export function AttestButton({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, onDone }: AttestButtonProps) {
   const { isConnected, address, chainId } = useAccount()
   const { data: walletClient } = useWalletClient()
   const publicClient = usePublicClient()
@@ -127,8 +151,15 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
   const [domain, setDomain] = useState<CanonicalDomainDef | null>(null)
   // The default is derived from the tier rule: 2 default trusts make an agent Established, 3 Verified.
   const [amount, setAmount] = useState(DEFAULT_TRUST_AMOUNT)
+  // Which side the person is on: "it worked for me" or "it didn't work for me".
+  const [side, setSide] = useState<Side>('trust')
   const [plan, setPlan] = useState<AttestPlan | null>(null)
-  const [preview, setPreview] = useState<AttestCostPreview | null>(null)
+  // The Against side's plan: which signatures the contract asks for, and whether this wallet trusts it.
+  const [againstPlan, setAgainstPlan] = useState<AgainstPlan | null>(null)
+  // The Trust side: does this wallet hold the Against side of this statement? null = not read yet.
+  const [heldAgainst, setHeldAgainst] = useState<boolean | 'unread' | null>(null)
+  const [sideRetry, setSideRetry] = useState(0)
+  const [preview, setPreview] = useState<AttestCostPreview | AgainstCostPreview | null>(null)
   const [progressStep, setProgressStep] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   // FEE_UNREAD: the FeeProxy fee couldn't be read — no preview, so nothing can be signed (Etap 9b).
@@ -139,7 +170,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
   const [earlyRetry, setEarlyRetry] = useState(0)
   // Who trusts it now, for "You’d be the 4th person". null = not read (the line is then left out).
   const [entries, setEntries] = useState<AttestedEntry[] | null>(null)
-  const [result, setResult] = useState<(AttestResult & { domain: CanonicalDomainDef; amount: string; countsFrom: number | null }) | null>(null)
+  const [result, setResult] = useState<(Pick<AttestResult, 'transactionHash'> & { side: Side; domain: CanonicalDomainDef; amount: string; countsFrom: number | null }) | null>(null)
   // "I've used this myself." — required, and never ticked for the person.
   const [usedIt, setUsedIt] = useState(false)
   // The item's two strings, not the object: a parent that builds it inline must not restart the reads.
@@ -168,25 +199,51 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
     let cancelled = false
     if (!open || !domain || !publicClient || wrongNetwork) return
     setPlan(null)
+    setAgainstPlan(null)
+    setHeldAgainst(null)
     setPreview(null)
+    setErrorCode(null)
+    const failed = (err: unknown) => {
+      if (cancelled) return
+      setErrorCode(err instanceof AttestError ? err.code : null)
+      setErrorMsg(err instanceof AttestError ? err.message : 'Failed to load on-chain state.')
+    }
+    if (side === 'against') {
+      // Which signatures an Against takes is the contract's answer for THIS wallet (lib/against-service.ts).
+      if (!address) return
+      resolveAgainstPlan(publicClient, address, agentId as `0x${string}`, domain, subject)
+        .then(p => { if (!cancelled) { setAgainstPlan(p); setErrorMsg('') } })
+        .catch(failed)
+      return () => { cancelled = true }
+    }
     resolveAttestPlan(publicClient, agentId as `0x${string}`, domain, subject)
-      .then(p => { if (!cancelled) { setPlan(p); setErrorMsg('') } })
-      .catch(err => {
+      .then(p => {
         if (cancelled) return
-        setErrorMsg(err instanceof AttestError ? err.message : 'Failed to load on-chain state.')
+        setPlan(p)
+        setErrorMsg('')
+        // One wallet, one side: an existing statement may already have this wallet against it.
+        if (p.path !== 'deposit' || !address) { setHeldAgainst(false); return }
+        readWalletSides(publicClient, address, p.tripleId)
+          .then(sides => { if (!cancelled) setHeldAgainst(sides.againstShares > 0n) })
+          .catch(() => { if (!cancelled) setHeldAgainst('unread') })
       })
+      .catch(failed)
     return () => { cancelled = true }
-  }, [open, domain, publicClient, wrongNetwork, agentId, subject])
+  }, [open, side, domain, publicClient, wrongNetwork, agentId, subject, address, sideRetry])
 
   // Honest cost preview — recomputed when the plan or stake changes
   useEffect(() => {
     let cancelled = false
-    if (!open || !plan || !publicClient || !stakeWei || wrongNetwork) {
+    const ready = side === 'against' ? !!againstPlan && !trustsIt(againstPlan) && !!address && !!domain : !!plan
+    if (!open || !ready || !publicClient || !stakeWei || wrongNetwork) {
       setPreview(null)
       return
     }
     setErrorCode(null)
-    previewAttestCost(publicClient, plan, stakeWei, address)
+    const cost = side === 'against'
+      ? previewAgainstCost(publicClient, address!, agentId as `0x${string}`, domain!, againstPlan!, stakeWei)
+      : previewAttestCost(publicClient, plan!, stakeWei, address)
+    cost
       .then(c => { if (!cancelled) { setPreview(c); setErrorMsg('') } })
       .catch(err => {
         if (cancelled) return
@@ -195,24 +252,28 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
         setErrorMsg(err instanceof AttestError ? err.message : 'Failed to compute cost preview.')
       })
     return () => { cancelled = true }
-  }, [open, plan, publicClient, stakeWei, wrongNetwork, address, feeRetry])
+  }, [open, side, plan, againstPlan, domain, agentId, publicClient, stakeWei, wrongNetwork, address, feeRetry])
 
   // Being early — the same deposit, simulated on the latest block, and the contract's answers in
   // that state. A short wait first: typing an amount should not send a simulation per keystroke.
   useEffect(() => {
     let cancelled = false
-    if (!open || !plan || !domain || !publicClient || !stakeWei || !address || wrongNetwork) {
+    const ready = side === 'against' ? !!againstPlan && !trustsIt(againstPlan) : !!plan
+    if (!open || !ready || !domain || !publicClient || !stakeWei || !address || wrongNetwork) {
       setEarly(null)
       return
     }
     setEarly({ status: 'reading' })
     const timer = setTimeout(() => {
-      previewEarlyTrust(publicClient, address, agentId as `0x${string}`, domain, plan, stakeWei)
+      const amounts = side === 'against'
+        ? previewEarlyAgainst(publicClient, address, agentId as `0x${string}`, domain, againstPlan!, stakeWei)
+        : previewEarlyTrust(publicClient, address, agentId as `0x${string}`, domain, plan!, stakeWei)
+      amounts
         .then(p => { if (!cancelled) setEarly({ status: 'ok', redeemRightAwayWei: p.redeemRightAwayWei, redeemAfterOthersWei: p.redeemAfterOthersWei }) })
         .catch(() => { if (!cancelled) setEarly({ status: 'failed' }) })
     }, 350)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [open, plan, domain, publicClient, stakeWei, address, wrongNetwork, agentId, earlyRetry])
+  }, [open, side, plan, againstPlan, domain, publicClient, stakeWei, address, wrongNetwork, agentId, earlyRetry])
 
   // Who trusts it now (the reader every agent surface uses). A failed read is no count: the line is left out.
   useEffect(() => {
@@ -230,6 +291,8 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
     setEarly(null)
     setDomain(null)
     setPlan(null)
+    setAgainstPlan(null)
+    setHeldAgainst(null)
     setPreview(null)
     setErrorMsg('')
     setErrorCode(null)
@@ -237,8 +300,24 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
     setUsedIt(false)
   }
 
-  /** Open the dialog; from a trust link, on the context the link names. */
-  function start() {
+  /** The other answer to "Did it work for you?": everything read for the first one is dropped, the tick too. */
+  function pickSide(next: Side) {
+    if (next === side) return
+    setSide(next)
+    setPlan(null)
+    setAgainstPlan(null)
+    setHeldAgainst(null)
+    setPreview(null)
+    setEarly(null)
+    setErrorMsg('')
+    setErrorCode(null)
+    setUsedIt(false)
+    if (status === 'error') setStatus(domain ? 'preview' : 'pick')
+  }
+
+  /** Open the dialog on a side; from a trust link, on the context the link names. */
+  function start(on: Side = 'trust') {
+    setSide(on)
     if (preselect) {
       setDomain(preselect)
       setStatus('preview')
@@ -255,23 +334,28 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
   }
 
   async function execute() {
-    if (!walletClient || !publicClient || !domain || !stakeWei || !usedIt) return
+    if (!walletClient || !publicClient || !domain || !stakeWei || !usedIt || blocked) return
+    if (side === 'against' && !againstPlan) return
+    const signedSide = side
     setStatus('pending')
     setErrorMsg('')
     try {
       const cfg = createWriteConfig(walletClient, publicClient)
-      const res = await attestAgentSkill(
-        cfg,
-        agentId as `0x${string}`,
-        domain,
-        stakeWei,
-        step => setProgressStep(step),
-        { item: subject },
-      )
+      const res = signedSide === 'against'
+        // The steps signed are the steps this dialog named: a plan of another shape stops before any wallet window.
+        ? await againstAgentSkill(cfg, agentId as `0x${string}`, domain, stakeWei, againstPlan!.shape, step => setProgressStep(step), { item: subject })
+        : await attestAgentSkill(
+          cfg,
+          agentId as `0x${string}`,
+          domain,
+          stakeWei,
+          step => setProgressStep(step),
+          { item: subject },
+        )
       // From when this person counts: only for a wallet that was not here before (read, not
       // assumed), with an amount past the dust floor, and with the block's own time.
       const me = address?.toLowerCase()
-      const newHere = !!me && entries !== null && !entries.some(e => e.attesterStakes.some(a => a.wallet.toLowerCase() === me))
+      const newHere = !!me && entries !== null && !entries.some(e => (signedSide === 'against' ? e.againstStakes ?? [] : e.attesterStakes).some(a => a.wallet.toLowerCase() === me))
       let countsFrom: number | null = null
       if (newHere && stakeWei >= DUST_FLOOR_DEPOSIT_WEI) {
         countsFrom = await publicClient.getTransactionReceipt({ hash: res.transactionHash })
@@ -279,7 +363,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
           .then(b => Number(b.timestamp) * 1000 + COUNTS_AFTER_MS)
           .catch(() => null)
       }
-      setResult({ ...res, domain, amount, countsFrom })
+      setResult({ transactionHash: res.transactionHash, side: signedSide, domain, amount, countsFrom })
       setStatus('success')
       requestRefresh(agentId) // the receipt is confirmed: refill what this trust changed (Etap 9d)
     } catch (err) {
@@ -290,27 +374,57 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
   }
 
   const balanceStr = balanceData ? parseFloat(formatEther(balanceData.value)).toFixed(3) : '—'
-  const isFirstInDomain = plan != null && plan.path !== 'deposit'
-  const peopleHere = domain && entries ? (entries.find(e => e.domain.termId === domain.termId)?.attesterStakes.map(a => a.wallet) ?? []) : null
+  const isFirstInDomain = side === 'trust' && plan != null && plan.path !== 'deposit'
+  const entryHere = domain && entries ? entries.find(e => e.domain.termId === domain.termId) : undefined
+  const peopleHere = domain && entries ? ((side === 'against' ? entryHere?.againstStakes : entryHere?.attesterStakes) ?? []).map(a => a.wallet) : null
   const nth = nthPerson(peopleHere, address)
+  // One wallet, one side: the side this wallet holds, when it is the other one. Nothing can be signed then.
+  const blocked: Side | null = side === 'against'
+    ? (againstPlan && trustsIt(againstPlan) ? 'trust' : null)
+    : (heldAgainst === true ? 'against' : null)
+  // The side read itself failed (Trust side): no signing on a read that did not happen.
+  const sideUnread = side === 'trust' && heldAgainst === 'unread'
+  const sideRead = side === 'against' ? !!againstPlan : heldAgainst === false
+  const againstCost = side === 'against' && preview && 'signatures' in preview ? preview : null
+  const openTrigger = (on: Side) => {
+    if (!isConnected) {
+      // Connect first, then straight into this agent's dialog, on the side that was asked for.
+      openConnectModal({ reason: on === 'against' ? connectToAgainst(agentName) : connectToVouch(agentName), onConnected: () => start(on) })
+      return
+    }
+    start(on)
+  }
 
   return (
     <div className={className}>
-      <button
-        onClick={() => {
-          if (!isConnected) {
-            // Connect first, then straight into this agent's vouch flow.
-            openConnectModal({ reason: connectToVouch(agentName), onConnected: start })
-            return
-          }
-          start()
-        }}
-        data-testid="attest-cta"
-        className={TRIGGER_STYLES[variant].className}
-      >
-        <Award className="w-4 h-4" />
-        {label ?? VOUCH_CTA}
-      </button>
+      {both ? (
+        <>
+          {/* Two answers to "did it work for you?", side by side; what each means is under them, word for word. */}
+          <div className="grid grid-cols-2 gap-2" data-testid="say-buttons">
+            <button onClick={() => openTrigger('trust')} data-testid="attest-cta" className="btn-primary w-full md:text-base">
+              <Award className="w-4 h-4" />
+              {label ?? VOUCH_CTA}
+            </button>
+            <button onClick={() => openTrigger('against')} data-testid="against-cta" aria-label={againstTitle(agentName)} className="btn-secondary w-full md:text-base">
+              <ThumbsDown className="w-4 h-4" />
+              {AGAINST_CTA}
+            </button>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-[#7A838D]">
+            <p data-testid="item-trust-means">{TRUST_MEANS}</p>
+            <p data-testid="against-means">{AGAINST_MEANS}</p>
+          </div>
+        </>
+      ) : (
+        <button
+          onClick={() => openTrigger('trust')}
+          data-testid="attest-cta"
+          className={TRIGGER_STYLES[variant].className}
+        >
+          <Award className="w-4 h-4" />
+          {label ?? VOUCH_CTA}
+        </button>
+      )}
 
       {/* Task 4 — minimal read-back: persistent confirmation after success */}
       {result && !open && (
@@ -320,8 +434,8 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
         >
           <Check className="w-4 h-4 mt-0.5 flex-shrink-0" style={{ color: '#2ECC71' }} />
           <div className="min-w-0">
-            <p style={{ color: '#2ECC71' }}>
-              {VOUCHED_FOR} <span className="font-semibold">{agentName}</span> {VOUCHED_FOR_CONTEXT}{' '}
+            <p style={{ color: '#2ECC71' }} data-testid="said-readback" data-side={result.side}>
+              {result.side === 'against' ? AGAINST_READBACK : VOUCHED_FOR} <span className="font-semibold">{agentName}</span> {VOUCHED_FOR_CONTEXT}{' '}
               <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span>
               {' '}· {behindIt(result.amount)}
             </p>
@@ -366,8 +480,8 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-white/10" style={{ background: 'rgba(139,92,246,0.08)' }}>
                   <h2 className="text-base font-semibold text-white flex items-center gap-2">
-                    <Award className="w-4 h-4" style={{ color: '#8B5CF6' }} />
-                    {vouchFor(agentName)}
+                    {side === 'against' ? <ThumbsDown className="w-4 h-4" style={{ color: '#F97316' }} /> : <Award className="w-4 h-4" style={{ color: '#8B5CF6' }} />}
+                    <span data-testid="trust-dialog-title">{side === 'against' ? againstTitle(agentName) : vouchFor(agentName)}</span>
                   </h2>
                   <button onClick={close} disabled={status === 'pending'} className="p-1 hover:bg-white/10 rounded-lg transition-colors disabled:opacity-30">
                     <X className="w-5 h-5 text-white/60" />
@@ -377,7 +491,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                 <div className="p-5 space-y-4">
                   {/* Before the picker: the one step between this person and signing (lib/attest-gate.ts) */}
                   {step !== 'ready' && (status === 'pick' || status === 'preview' || status === 'error') && (
-                    <AttestStepPanel step={step} agentName={agentName} />
+                    <AttestStepPanel step={step} agentName={agentName} side={side} />
                   )}
 
                   {/* ── Success ── */}
@@ -386,11 +500,11 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                       <div className="w-12 h-12 mx-auto rounded-full flex items-center justify-center" style={{ background: 'rgba(46,204,113,0.15)' }}>
                         <Check className="w-6 h-6" style={{ color: '#2ECC71' }} />
                       </div>
-                      <p className="text-sm text-white">
-                        {VOUCH_SUCCESS} <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span> · {behindIt(result.amount)}
+                      <p className="text-sm text-white" data-testid="said-success" data-side={result.side}>
+                        {result.side === 'against' ? AGAINST_SUCCESS : VOUCH_SUCCESS} <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span> · {behindIt(result.amount)}
                       </p>
                       {result.countsFrom !== null && (
-                        <p className="text-xs text-white" data-testid="you-count-from">{youCountFrom(result.countsFrom)}</p>
+                        <p className="text-xs text-white" data-testid="you-count-from">{(result.side === 'against' ? youCountAgainstFrom : youCountFrom)(result.countsFrom)}</p>
                       )}
                       <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>{VOUCH_INDEXING}</p>
                       <a
@@ -426,6 +540,28 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                   {/* ── Pick + preview ── */}
                   {step === 'ready' && (status === 'pick' || status === 'preview' || status === 'error') && (
                     <>
+                      {/* Which side: the two answers, each in its own words. */}
+                      <div data-testid="side-pick" data-side={side}>
+                        <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>{SIDE_QUESTION}</p>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {([['trust', TRUST_MEANS, '#8B5CF6'], ['against', AGAINST_MEANS, '#F97316']] as const).map(([value, words, color]) => (
+                            <button
+                              key={value}
+                              type="button"
+                              onClick={() => pickSide(value)}
+                              aria-pressed={side === value}
+                              data-testid={`side-${value}`}
+                              className="px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-all"
+                              style={side === value
+                                ? { background: `${color}20`, border: `1px solid ${color}60`, color }
+                                : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.6)' }}
+                            >
+                              {words}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       {/* Domain picker — constrained to the 8 canonical buckets */}
                       <div>
                         <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>{VOUCH_AREA_LABEL}</p>
@@ -445,8 +581,25 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                         </div>
                       </div>
 
+                      {/* One wallet, one side: the side this wallet holds is redeemed before the other one opens. */}
+                      {domain && blocked && (
+                        <div className="rounded-xl p-4 space-y-2 text-sm" style={{ background: 'rgba(249,115,22,0.08)', border: '1px solid rgba(249,115,22,0.3)' }} data-testid="other-side" data-holds={blocked}>
+                          <p className="text-white font-medium">{blocked === 'trust' ? YOU_TRUST_REDEEM_FIRST : YOU_ARE_AGAINST_REDEEM_FIRST}</p>
+                          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.6)' }}>
+                            {ONE_SIDE_WHERE}{' '}
+                            <a href={`/check/${agentId}`} className="underline hover:text-white">{ONE_SIDE_OPEN}</a>
+                          </p>
+                        </div>
+                      )}
+                      {domain && sideUnread && (
+                        <div className="rounded-lg px-3 py-2.5 flex items-center justify-between gap-3" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)' }} data-testid="side-unread">
+                          <p className="text-xs" style={{ color: '#FCA5A5' }}>{SIDE_UNREAD}</p>
+                          <button type="button" onClick={() => setSideRetry(n => n + 1)} className="btn-secondary h-9 px-3 text-xs flex-shrink-0">{SIDE_RETRY}</button>
+                        </div>
+                      )}
+
                       {/* Stake amount */}
-                      {domain && (
+                      {domain && !blocked && (
                         <div>
                           <div className="flex justify-between items-center mb-1.5">
                             <label className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
@@ -466,7 +619,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                             style={{ background: '#12151A', border: '1px solid rgba(255,255,255,0.09)', color: 'rgba(255,255,255,0.85)' }}
                             data-testid="trust-amount"
                           />
-                          {stakeWei !== null && stakeWei < DEFAULT_TRUST_WEI && (
+                          {side === 'trust' && stakeWei !== null && stakeWei < DEFAULT_TRUST_WEI && (
                             <p className="text-[11px] mt-1.5" style={{ color: '#F59E0B' }} data-testid="trust-below-default">
                               {trustBelowDefault(DEFAULT_TRUST_AMOUNT)}
                             </p>
@@ -475,11 +628,32 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                       )}
 
                       {/* Honest cost preview — displayed BEFORE signing = charged */}
-                      {domain && preview && (
-                        <div className="rounded-lg px-3 py-2.5 space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="trust-cost">
+                      {domain && preview && !blocked && (
+                        <div className="rounded-lg px-3 py-2.5 space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="trust-cost" data-side={side}>
                           <AttestCostLine preview={preview} />
+                          {/* The first Against on a statement: one sentence, then every signature by name, with what it carries. */}
+                          {againstCost && againstCost.signatures.length > 1 && (
+                            <div className="pb-1 space-y-1.5" data-testid="against-signatures" data-signatures={againstCost.signatures.length}>
+                              <p className="text-[11px] leading-snug" style={{ color: '#F59E0B' }} data-testid="first-against-note">{firstAgainstNote(againstCost.signatures.length)}</p>
+                              <p className="text-[11px] text-white">{signaturesHeading(againstCost.signatures.length)}</p>
+                              <ol className="list-decimal pl-4 space-y-0.5 text-[11px]" style={{ color: 'rgba(255,255,255,0.75)' }}>
+                                {againstCost.signatures.map((sig, i) => (
+                                  <li key={i} data-testid="against-signature" data-kind={sig.kind} title={formatEther(sig.kind === 'redeem' ? sig.backWei : sig.sendsWei)}>
+                                    {sig.kind === 'redeem'
+                                      ? AGAINST_SIGNATURE.redeem(backAmount(sig.backWei))
+                                      : sig.kind === 'create_context'
+                                        ? AGAINST_SIGNATURE.create_context(sig.label ?? '', costAmount(sig.sendsWei))
+                                        : AGAINST_SIGNATURE[sig.kind](costAmount(sig.sendsWei))}
+                                  </li>
+                                ))}
+                              </ol>
+                              <p className="text-[11px] text-white" data-testid="against-net" title={formatEther(againstCost.netWei)}>
+                                {againstNetLine(costAmount(againstCost.totalWei), backAmount(againstCost.backWei), costAmount(againstCost.netWei))}
+                              </p>
+                            </div>
+                          )}
                           {/* A new item: the extra signature and what it costs, before any wallet window. */}
-                          {preview.newItemWei > 0n ? (
+                          {againstCost ? null : preview.newItemWei > 0n ? (
                             <p className="text-[11px] pb-1 leading-snug" style={{ color: '#F59E0B' }} data-testid="new-item-note" data-signatures={preview.txCount}>
                               {newItemNote(fmt(preview.newItemWei))}
                             </p>
@@ -489,6 +663,9 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                           <Row label={COST_ROW.amount} value={`${fmt(preview.stakeWei)} tTRUST`} />
                           {preview.creationCostWei > 0n && (
                             <Row label={COST_ROW.creation} value={`${fmt(preview.creationCostWei)} tTRUST`} />
+                          )}
+                          {againstCost && againstCost.openingWei > 0n && (
+                            <Row label={AGAINST_OPENING_ROW} value={`${fmt(againstCost.openingWei)} tTRUST`} />
                           )}
                           <Row label={COST_ROW.fixedFee} value={`${fmt(preview.fixedFeeWei)} tTRUST`} />
                           <Row label={COST_ROW.percentageFee} value={`${fmt(preview.percentageFeeWei)} tTRUST`} />
@@ -506,10 +683,10 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                         </div>
                       )}
                       {/* Being early: two amounts from the contract, or no number at all. */}
-                      {domain && preview && (
-                        <EarlyTrustLines early={early} nth={nth} onRetry={() => setEarlyRetry(n => n + 1)} />
+                      {domain && preview && !blocked && (
+                        <EarlyTrustLines early={early} nth={nth} side={side} onRetry={() => setEarlyRetry(n => n + 1)} />
                       )}
-                      {domain && !preview && !errorMsg && !errorCode && (
+                      {domain && !preview && !blocked && !sideUnread && !errorMsg && !errorCode && (
                         <p className="text-[10px] flex items-center gap-1.5" style={{ color: 'rgba(255,255,255,0.3)' }}>
                           <Loader2 className="w-3 h-3 animate-spin" /> Reading on-chain state…
                         </p>
@@ -527,7 +704,7 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                       )}
 
                       {/* Required: the person's own declaration. Without it the button stays disabled. */}
-                      {domain && (
+                      {domain && !blocked && (
                         <label className="flex items-start gap-2.5 text-sm text-white cursor-pointer select-none" data-testid="used-it">
                           <input
                             type="checkbox"
@@ -543,11 +720,12 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                       {/* Confirm */}
                       <button
                         onClick={execute}
-                        disabled={!domain || !stakeWei || !usedIt || !canSignTrust(!!preview, early, wrongNetwork)}
+                        disabled={!domain || !stakeWei || !usedIt || !!blocked || !sideRead || !canSignTrust(!!preview, early, wrongNetwork)}
                         className="btn-primary w-full"
                         data-testid="trust-sign"
+                        data-side={side}
                       >
-                        {domain ? vouchIn(domain.label) : VOUCH_PICK_AREA}
+                        {domain ? (side === 'against' ? againstIn(domain.label) : vouchIn(domain.label)) : VOUCH_PICK_AREA}
                       </button>
                     </>
                   )}
@@ -562,7 +740,8 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
 }
 
 /** One step, one way forward. data-step is what the harness reads. */
-function AttestStepPanel({ step, agentName }: { step: Exclude<AttestStep, 'ready'>; agentName: string }) {
+function AttestStepPanel({ step, agentName, side }: { step: Exclude<AttestStep, 'ready'>; agentName: string; side: Side }) {
+  const connect = side === 'against' ? connectToAgainst(agentName) : connectToVouch(agentName)
   const { openConnectModal } = useConnectModal()
   const { switchChain, isPending: switching, isError: switchFailed } = useSwitchChain()
   const box = 'rounded-xl p-4 space-y-3 text-sm'
@@ -571,8 +750,8 @@ function AttestStepPanel({ step, agentName }: { step: Exclude<AttestStep, 'ready
   if (step === 'disconnected') {
     return (
       <div className={box} style={{ background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.25)' }} data-testid="attest-step" data-step={step}>
-        <p className="text-white">{connectToVouch(agentName)}</p>
-        <button className={primary} onClick={() => openConnectModal({ reason: connectToVouch(agentName) })}>
+        <p className="text-white">{connect}</p>
+        <button className={primary} onClick={() => openConnectModal({ reason: connect })}>
           <Wallet className="w-4 h-4" /> Connect wallet
         </button>
       </div>

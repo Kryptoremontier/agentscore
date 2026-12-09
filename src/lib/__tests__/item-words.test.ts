@@ -66,7 +66,13 @@ describe('the words', () => {
     const card = code('components/check/CheckResultCard.tsx')
     expect(card).toMatch(/\{item && <p[^>]*data-testid="not-affiliated">\{ITEM_NOT_AFFILIATED\}<\/p>\}/)
     expect(card).toMatch(/\{item && <p[^>]*data-testid="item-used-it">\{ITEM_USED_IT\}<\/p>\}/)
-    expect(card).toMatch(/data-testid="item-trust-means">\{ITEM_TRUST_MEANS\}/)
+    // What Trust means, and since Etap 11 what Against means, sit under the two buttons the card asks for (`both`).
+    expect(card.match(/<AttestButton[^>]*\bboth\b/g)?.length).toBe(2)
+    const buttons = code('components/attest/AttestButton.tsx')
+    expect(buttons).toMatch(/data-testid="item-trust-means">\{TRUST_MEANS\}/)
+    expect(buttons).toMatch(/data-testid="against-means">\{AGAINST_MEANS\}/)
+    expect(copy.TRUST_MEANS).toBe(copy.ITEM_TRUST_MEANS)
+    expect(copy.AGAINST_MEANS).toBe('Against: it didn’t work for me')
     // Name and address only: the card draws no picture for an item.
     expect(card.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/<img|<Image|favicon|logo/i)
     // And both pages that draw an item card draw this one.

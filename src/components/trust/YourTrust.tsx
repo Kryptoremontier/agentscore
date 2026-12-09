@@ -22,7 +22,7 @@ import { ATTEST_CHAIN_ID } from '@/lib/attest-gate'
 import { formatTTrust } from '@/lib/format'
 import {
   readYourTrust, previewWithdraw, withdrawTrust, waitForTrustNow,
-  type YourTrustRow, type TrustNow,
+  type YourTrustRow, type TrustNow, type YourSide,
 } from '@/lib/your-trust'
 import {
   YOUR_TRUST_HEADING, YOUR_TRUST_NOTE, YOUR_TRUST_UNREAD, REDEEM, REDEEM_HELPER, REDEEM_KEEP,
@@ -30,6 +30,7 @@ import {
   redeemPreview, REDEEM_PREVIEW_READING, REDEEM_PREVIEW_FAILED, REDEEM_RETRY, redeemSign,
   REDEEM_PENDING, REDEEM_CANCELLED, REDEEM_FAILED, redeemDone, REDEEM_COUNTING,
   REDEEM_COUNT_UNREAD, REDEEM_INDEXING, readAgo, trustNowLine, VOUCH_WRONG_NETWORK, TIER_LABEL,
+  YOUR_AGAINST_LABEL, YOUR_TRUST_LABEL, redeemAgainstSign, redeemAgainstDone, yourPlaceAgainst,
 } from '@/lib/people-copy'
 import { isPastDustFloor } from '@/lib/agent-tier'
 import { countsAt, countsFromOf } from '@/lib/trust-age'
@@ -39,14 +40,14 @@ import { ContextIcon } from './ContextIcon'
 export type PreviewState = { status: 'reading' } | { status: 'ok'; wei: bigint } | { status: 'failed' }
 
 export type WithdrawResult =
-  | { status: 'counting'; contextLabel: string }
-  | { status: 'counted'; contextLabel: string; now: TrustNow }
-  | { status: 'count-unread'; contextLabel: string }
+  | { status: 'counting'; contextLabel: string; side?: YourSide }
+  | { status: 'counted'; contextLabel: string; now: TrustNow; side?: YourSide }
+  | { status: 'count-unread'; contextLabel: string; side?: YourSide }
 
 /** tTRUST with enough digits to tell small amounts apart (0.00495 vs 0.00490). */
 export const trustAmount = (wei: bigint) => formatTTrust(wei, { decimals: wei < 10n ** 16n ? 5 : 4 })
 
-export const rowKey = (r: Pick<YourTrustRow, 'tripleId' | 'curveId'>) => `${r.tripleId.toLowerCase()}:${r.curveId}`
+export const rowKey = (r: Pick<YourTrustRow, 'vaultId' | 'curveId'>) => `${r.vaultId.toLowerCase()}:${r.curveId}`
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -92,11 +93,17 @@ export function YourTrustView(p: YourTrustViewProps) {
             const key = rowKey(row)
             const open = p.openKey === key
             return (
-              <li key={key} className="py-3" data-testid="your-trust-row" data-context={row.context.label} data-curveid={String(row.curveId)}>
+              <li key={key} className="py-3" data-testid="your-trust-row" data-context={row.context.label} data-curveid={String(row.curveId)} data-side={row.side}>
                 <div className="flex items-center gap-3">
                   <ContextIcon label={row.context.label} className="w-4 h-4 shrink-0 text-[#C8963C]" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm text-white truncate">{row.context.label}</p>
+                    <p className="text-sm text-white truncate">
+                      {row.context.label}
+                      {/* Which side this row is: both are listed, each with its own Redeem. */}
+                      <span className={`ml-2 text-xs ${row.side === 'against' ? 'text-[#F97316]' : 'text-[#7A838D]'}`} data-testid="your-trust-side">
+                        {row.side === 'against' ? YOUR_AGAINST_LABEL : YOUR_TRUST_LABEL}
+                      </span>
+                    </p>
                     {/* What the wallet put in, and what the contract pays for it now — or that we couldn't read it. Never a guess. */}
                     <p className="text-xs text-[#B5BDC6]" data-testid="your-trust-amount">
                       {youPutIn(trustAmount(row.putInWei))}{' '}
@@ -107,7 +114,7 @@ export function YourTrustView(p: YourTrustViewProps) {
                     {(row.place || row.since !== null) && (
                       <p className="text-xs text-[#7A838D]" data-testid="your-trust-place">
                         {[
-                          row.place ? yourPlace(row.place.place, row.place.of) : null,
+                          row.place ? (row.side === 'against' ? yourPlaceAgainst : yourPlace)(row.place.place, row.place.of) : null,
                           row.since !== null ? trustingSince(row.since) : null,
                           row.since !== null && isPastDustFloor(row.putInWei) && !countsAt(row.since, p.now) ? `${capital(countsFromLine(countsFromOf(row.since)))}.` : null,
                         ].filter(Boolean).join(' ')}
@@ -168,7 +175,7 @@ function WithdrawConfirm({ row, preview, pending, wrongNetwork, error, onCancel,
       {error && !pending && <p className="text-xs text-[#EF4444]" data-testid="withdraw-error">{error}</p>}
       <div className="flex flex-col sm:flex-row gap-2">
         <button type="button" className="btn-primary flex-1 !px-4" disabled={!enabled} onClick={onConfirm} data-testid="withdraw-sign">
-          {redeemSign(row.context.label)}
+          {(row.side === 'against' ? redeemAgainstSign : redeemSign)(row.context.label)}
         </button>
         <button type="button" className="btn-secondary !px-4" disabled={pending} onClick={onCancel} data-testid="withdraw-keep">
           {REDEEM_KEEP}
@@ -181,7 +188,7 @@ function WithdrawConfirm({ row, preview, pending, wrongNetwork, error, onCancel,
 function ResultLine({ result, now }: { result: WithdrawResult; now: number }) {
   return (
     <div className="mt-3 rounded-xl px-3 py-2.5 text-sm" style={{ background: 'rgba(46,204,113,0.08)', border: '1px solid rgba(46,204,113,0.25)' }} data-testid="withdraw-result" data-state={result.status}>
-      <p className="flex items-start gap-2 text-[#2ECC71]"><Check className="w-4 h-4 mt-0.5 shrink-0" /> {redeemDone(result.contextLabel)}</p>
+      <p className="flex items-start gap-2 text-[#2ECC71]"><Check className="w-4 h-4 mt-0.5 shrink-0" /> {(result.side === 'against' ? redeemAgainstDone : redeemDone)(result.contextLabel)}</p>
       {result.status === 'counting' && (
         <p className="mt-1 text-xs text-[#B5BDC6] flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> {REDEEM_COUNTING}</p>
       )}
@@ -252,7 +259,7 @@ export function YourTrust({ agentId, onChanged, className }: { agentId: string; 
     const timer = setInterval(read, PREVIEW_REFRESH_MS)
     return () => { cancelled = true; clearInterval(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openRow?.tripleId, openRow?.curveId, openRow?.shares, publicClient, previewNonce])
+  }, [openRow?.vaultId, openRow?.curveId, openRow?.shares, publicClient, previewNonce])
 
   // The after-withdraw read's age, ticking.
   useEffect(() => {
@@ -279,16 +286,16 @@ export function YourTrust({ agentId, onChanged, className }: { agentId: string; 
     requestRefresh(agentId) // the receipt is confirmed: refill what this withdrawal changed (Etap 9d)
     setOpenKey(null)
     setPreview(null)
-    setResult({ status: 'counting', contextLabel: row.context.label })
+    setResult({ status: 'counting', contextLabel: row.context.label, side: row.side })
     setReload((n) => n + 1)
     onChanged?.()
     try {
-      const fresh = await waitForTrustNow(agentId, address, row.context.termId)
+      const fresh = await waitForTrustNow(agentId, address, row.context.termId, { side: row.side })
       setNow(Date.now())
-      setResult({ status: 'counted', contextLabel: row.context.label, now: fresh })
+      setResult({ status: 'counted', contextLabel: row.context.label, now: fresh, side: row.side })
       if (fresh.caughtUp) onChanged?.()
     } catch {
-      setResult({ status: 'count-unread', contextLabel: row.context.label })
+      setResult({ status: 'count-unread', contextLabel: row.context.label, side: row.side })
     }
   }
 

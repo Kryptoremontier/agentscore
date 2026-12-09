@@ -22,6 +22,12 @@ export function costAmount(wei: bigint): string {
   return formatEther(((wei + unit - 1n) / unit) * unit)
 }
 
+/** An amount that comes back, with at most 6 decimals, rounded down: the line never promises more than the contract pays. */
+export function backAmount(wei: bigint): string {
+  const unit = 10n ** 12n
+  return formatEther((wei / unit) * unit)
+}
+
 export function AttestCostLine({ preview }: { preview: AttestCostPreview }) {
   const fee = feeOf(preview)
   return (

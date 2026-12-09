@@ -1,0 +1,386 @@
+/**
+ * Against — "it didn't work for me" (Etap 11, thesis §4: a statement has two sides).
+ * ──────────────────────────────────────────────────────────────────────────
+ * Against = a deposit on the statement's COUNTER-TRIPLE, on the trust curve (TRUST_CURVE_ID),
+ * through the FeeProxy — the same rails as Trust (lib/attest-service.ts), the other vault.
+ *
+ * This module adds NO new writeContract call. It plans, guards and sequences the rails of
+ * lib/intuition.ts: createItemAtom / createSimpleAtom / createTriple / depositToVault (all through
+ * FeeProxy, explicit gas) and redeemFromVault (straight to MultiVault, no fee, no gas override).
+ *
+ * WHICH SIGNATURES THERE ARE is the contract's answer, read before any wallet window
+ * (docs/NEW_CORE_PLAN.md §7.6, measured again on testnet 13579 at block 9,715,699 with
+ * scripts/simulate-first-against.ts):
+ *
+ *   direct            the statement's side on curve 2 was opened before (someone trusted it on
+ *                     curve 2 at any time)                                         1 signature
+ *                       deposit(counter, amount)
+ *   open_side         the statement exists, nobody ever deposited on curve 2: the contract refuses
+ *                     the counter-triple with MultiVault_CannotDirectlyInitializeCounterTriple, so
+ *                                                                                  3 signatures
+ *                       deposit(statement, OPENING_DEPOSIT_WEI)
+ *                       redeem(statement, all of it)            ← without it: HasCounterStake
+ *                       deposit(counter, amount)
+ *   create_statement  nobody has made the statement (a new item, or a new trust context); creating
+ *                     it with nothing deposited leaves the same refusal, so      3 signatures,
+ *                                                                 + 1 for a new item's atom
+ *                       createTriples(statement, OPENING_DEPOSIT_WEI on curve 2)
+ *                       redeem(statement, all of it)
+ *                       deposit(counter, amount)
+ *
+ * One transaction is not possible (testnet MultiVault has no multicall), and no AgentScore wallet
+ * ever opens a side for people: every signature is the person's own, and the dialog names each of
+ * them, with what it carries, before the first one.
+ *
+ * SAFETY INVARIANTS (on top of attest-service's: testnet only, on-chain existence, no server keys):
+ *   - ONE WALLET, ONE SIDE. A wallet with shares on the statement itself, on any curve, is told
+ *     to redeem first and nothing is signed (`ON_OTHER_SIDE`). The contract only refuses this on
+ *     one curve; the read in lib/statement-sides.ts covers them all.
+ *   - The steps signed are the steps shown: `againstAgentSkill` resolves the plan again and stops
+ *     (`PLAN_CHANGED`) when its shape is no longer the one the dialog named.
+ *   - The redeem in the middle takes out exactly the shares the chain says the wallet holds after
+ *     the opening deposit — never a number from the indexer, never an estimate.
+ *   - A failed read is never data: no plan, no cost, no signature.
+ */
+
+import { MultiVaultAbi } from '@0xintuition/protocol'
+import type { Abi, PublicClient } from 'viem'
+import {
+  createTriple, depositToVault, redeemFromVault, getFeeConfig, getFeeBreakdown, getMultiVaultAddress,
+  isFeeProxyApproved, FEE_PROXY_ADDRESS, DEFAULT_ATOM_DEPOSIT, type WriteConfig,
+} from './intuition'
+import { IS_SKILLED_IN, type CanonicalDomainDef } from './canonical-domains'
+import { TRUST_CURVE_ID } from './curves'
+import {
+  AttestError, assertTestnet, assertTxSucceeded, createItemFirst, createRegistryAtoms, mapWriteError,
+  resolveAttestPlan, type AttestCostPreview, type AttestPlan, type ItemSubject, type PinItem,
+} from './attest-service'
+import { readWalletSides } from './statement-sides'
+import {
+  creationCalls, previewEarlyPosition, readCurveRegistry, simulateCalls,
+  type EarlyTrustPreview, type SimCall,
+} from './early-trust'
+import {
+  FEE_UNREAD, TRUST_AMOUNT_INVALID, YOU_TRUST_REDEEM_FIRST, AGAINST_PLAN_CHANGED, SIDE_UNREAD,
+  AGAINST_STEP, AGAINST_STOPPED_OPENED, AGAINST_STOPPED_REDEEMED, signatureProgress,
+} from './people-copy'
+
+/**
+ * What opens a statement's side on curve 2: the amount docs/NEW_CORE_PLAN.md §7.6 measured, 0.001
+ * tTRUST. It goes in and comes straight back, less the vault's fees and the FeeProxy's.
+ */
+export const OPENING_DEPOSIT_WEI = 10n ** 15n
+
+export type AgainstShape = 'direct' | 'open_side' | 'create_statement'
+
+export interface AgainstPlan {
+  shape: AgainstShape
+  /** The statement. */
+  tripleId: `0x${string}`
+  /** Its counter-triple: where the Against goes. */
+  counterId: `0x${string}`
+  /** The statement's own plan (lib/attest-service.ts): what has to be created, if anything. */
+  statement: AttestPlan
+  /** Shares this wallet holds on the statement itself, every curve. > 0 = it trusts it: no Against. */
+  trustShares: bigint
+}
+
+/** True when this wallet trusts the statement: it redeems first, and is never taken to the other side. */
+export const trustsIt = (plan: Pick<AgainstPlan, 'trustShares'>): boolean => plan.trustShares > 0n
+
+const MV = MultiVaultAbi as Abi
+
+/**
+ * The plan for an Against by `account`: pure reads and one simulated deposit (nothing is sent).
+ * Throws AttestError on a subject that does not exist, and `READ_FAILED` on any read that failed
+ * or any answer of the contract this module does not know.
+ */
+export async function resolveAgainstPlan(
+  publicClient: PublicClient,
+  account: `0x${string}`,
+  agentTermId: `0x${string}`,
+  domain: CanonicalDomainDef,
+  item?: ItemSubject | null,
+): Promise<AgainstPlan> {
+  assertTestnet(publicClient.chain?.id, 'RPC client')
+  const statement = await resolveAttestPlan(publicClient, agentTermId, domain, item)
+  try {
+    const sides = await readWalletSides(publicClient, account, statement.tripleId)
+    const base = { tripleId: statement.tripleId, counterId: sides.counterId, statement, trustShares: sides.trustShares }
+    // Nobody has made the statement: nothing to hold, nothing to ask the contract about yet.
+    if (statement.path !== 'deposit') return { ...base, shape: 'create_statement' }
+    if (sides.trustShares > 0n) return { ...base, shape: 'direct' } // refused before any signature; the shape is never used
+    // The contract's own answer to the deposit, from this wallet, on the latest block.
+    const blockNumber = await publicClient.getBlockNumber()
+    const [probe] = await simulateCalls(publicClient, account, [againstCall(publicClient, account, sides.counterId, OPENING_DEPOSIT_WEI)], blockNumber)
+    if (probe.ok) return { ...base, shape: 'direct' }
+    if (probe.error === 'MultiVault_CannotDirectlyInitializeCounterTriple') return { ...base, shape: 'open_side' }
+    throw new Error(`against: the contract answered ${probe.error}`)
+  } catch (err) {
+    if (err instanceof AttestError) throw err
+    throw new AttestError('READ_FAILED', SIDE_UNREAD)
+  }
+}
+
+const againstCall = (publicClient: PublicClient, account: `0x${string}`, counterId: `0x${string}`, wei: bigint): SimCall =>
+  ({ to: getMultiVaultAddress(publicClient.chain?.id), abi: MV, fn: 'deposit', args: [account, counterId, TRUST_CURVE_ID, 0n], value: wei })
+
+/**
+ * What runs before the Against itself, as calls straight to MultiVault (the simulation's shape:
+ * same state, no approval needed): whatever the statement needs created, then the opening deposit
+ * and its redeem. Also answers what that redeem pays back, read from the contract in the state
+ * right before it. Empty and 0 for a `direct` plan.
+ */
+async function openingCalls(
+  publicClient: PublicClient,
+  account: `0x${string}`,
+  agentTermId: `0x${string}`,
+  domain: CanonicalDomainDef,
+  plan: AgainstPlan,
+  blockNumber: bigint,
+): Promise<{ before: SimCall[]; backWei: bigint }> {
+  if (plan.shape === 'direct') return { before: [], backWei: 0n }
+  const multiVault = getMultiVaultAddress(publicClient.chain?.id)
+  const created = await creationCalls(publicClient, agentTermId, domain, plan.statement)
+  const opening: SimCall = { to: multiVault, abi: MV, fn: 'deposit', args: [account, plan.tripleId, TRUST_CURVE_ID, 0n], value: OPENING_DEPOSIT_WEI }
+  const first = await simulateCalls(publicClient, account, [...created, opening], blockNumber)
+  const last = first[first.length - 1]
+  if (first.some((c) => !c.ok) || !last.ok || typeof last.out !== 'bigint' || last.out <= 0n) throw new Error('against: opening deposit not read')
+  const shares = last.out
+  const second = await simulateCalls(publicClient, account, [
+    ...created,
+    opening,
+    { to: multiVault, abi: MV, fn: 'previewRedeem', args: [plan.tripleId, TRUST_CURVE_ID, shares], value: 0n },
+  ], blockNumber)
+  const preview = second[second.length - 1]
+  if (!preview.ok) throw new Error('against: opening redeem not read')
+  const [backWei] = preview.out as readonly [bigint, bigint]
+  if (typeof backWei !== 'bigint') throw new Error('against: opening redeem not read')
+  return {
+    before: [...created, opening, { to: multiVault, abi: MV, fn: 'redeem', args: [account, plan.tripleId, TRUST_CURVE_ID, shares, 0n], value: 0n }],
+    backWei,
+  }
+}
+
+// ─── The signatures and what they carry (shown BEFORE the first wallet window) ──────────────────
+
+export type AgainstSignatureKind = 'create_item' | 'create_context' | 'create_statement' | 'open_side' | 'redeem' | 'against'
+
+export interface AgainstSignature {
+  kind: AgainstSignatureKind
+  /** Everything this signature takes out of the wallet, its fee included (wei). 0 for the redeem. */
+  sendsWei: bigint
+  /** What this signature puts back in the wallet (wei): the redeem's amount, read from the contract. */
+  backWei: bigint
+  /** The registry atom a `create_context` creates. */
+  label?: string
+}
+
+export interface AgainstCostPreview extends AttestCostPreview {
+  /** Every signature the wallet will be asked for, in order (the one-time approval aside). */
+  signatures: AgainstSignature[]
+  /** The deposit that opens the statement's side on curve 2 (wei). 0 = not needed. */
+  openingWei: bigint
+  /** What the redeem in the middle puts back (wei), read from the contract. 0 = no redeem. */
+  backWei: bigint
+  /** What is gone from the wallet when every signature is done, gas aside: `totalWei - backWei`. */
+  netWei: bigint
+}
+
+/** Minimal read-only FeeProxy ABI for protocol creation costs. */
+const FeeProxyCostAbi = [
+  { name: 'getAtomCost',   type: 'function', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'uint256' }] },
+  { name: 'getTripleCost', type: 'function', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'uint256' }] },
+] as const
+
+/**
+ * Each signature of the plan and the whole cost, with the formulas the write path uses
+ * (getFeeBreakdown mirrors calcFeeProxyValue). The fee is the FeeProxy's, read live; what the
+ * redeem pays back is the contract's `previewRedeem` in the simulated state right before it.
+ * Throws `FEE_UNREAD` / `READ_FAILED`: never a number that was not read.
+ */
+export async function previewAgainstCost(
+  publicClient: PublicClient,
+  account: `0x${string}`,
+  agentTermId: `0x${string}`,
+  domain: CanonicalDomainDef,
+  plan: AgainstPlan,
+  stakeWei: bigint,
+): Promise<AgainstCostPreview> {
+  assertTestnet(publicClient.chain?.id, 'RPC client')
+  const fees = await getFeeConfig(publicClient).catch(() => { throw new AttestError('FEE_UNREAD', FEE_UNREAD) })
+
+  const signatures: AgainstSignature[] = []
+  let creationCostWei = 0n
+  let fixedFeeWei = 0n
+  let percentageFeeWei = 0n
+  let newItemWei = 0n
+  let openingWei = 0n
+  let backWei = 0n
+  /** One FeeProxy transaction carrying `base`: its fee is added to the sums, and it is one signature. */
+  const viaProxy = (kind: AgainstSignatureKind, base: bigint, label?: string): bigint => {
+    const b = getFeeBreakdown(base, fees)
+    fixedFeeWei += b.fixedFee
+    percentageFeeWei += b.percentageFee
+    signatures.push({ kind, sendsWei: b.totalCost, backWei: 0n, ...(label ? { label } : {}) })
+    return b.totalCost
+  }
+
+  try {
+    if (plan.shape !== 'direct') {
+      const needsAtomCost = plan.statement.missingAtoms.length > 0 || !!plan.statement.newItem
+      const [atomCost, tripleCost, opening] = await Promise.all([
+        needsAtomCost
+          ? publicClient.readContract({ address: FEE_PROXY_ADDRESS, abi: FeeProxyCostAbi, functionName: 'getAtomCost' }) as Promise<bigint>
+          : Promise.resolve(0n),
+        plan.shape === 'create_statement'
+          ? publicClient.readContract({ address: FEE_PROXY_ADDRESS, abi: FeeProxyCostAbi, functionName: 'getTripleCost' }) as Promise<bigint>
+          : Promise.resolve(0n),
+        publicClient.getBlockNumber().then((block) => openingCalls(publicClient, account, agentTermId, domain, plan, block)),
+      ])
+      if (plan.statement.newItem) {
+        creationCostWei += atomCost
+        newItemWei = viaProxy('create_item', atomCost)
+      }
+      for (const atom of plan.statement.missingAtoms) {
+        creationCostWei += atomCost + DEFAULT_ATOM_DEPOSIT
+        viaProxy('create_context', atomCost + DEFAULT_ATOM_DEPOSIT, atom.label)
+      }
+      openingWei = OPENING_DEPOSIT_WEI
+      backWei = opening.backWei
+      if (plan.shape === 'create_statement') {
+        creationCostWei += tripleCost
+        viaProxy('create_statement', tripleCost + OPENING_DEPOSIT_WEI)
+      } else {
+        viaProxy('open_side', OPENING_DEPOSIT_WEI)
+      }
+      signatures.push({ kind: 'redeem', sendsWei: 0n, backWei })
+    }
+    viaProxy('against', stakeWei)
+  } catch (err) {
+    if (err instanceof AttestError) throw err
+    throw new AttestError('READ_FAILED', SIDE_UNREAD)
+  }
+
+  const totalWei = stakeWei + creationCostWei + openingWei + fixedFeeWei + percentageFeeWei
+  return {
+    stakeWei,
+    creationCostWei,
+    fixedFeeWei,
+    percentageFeeWei,
+    totalWei,
+    newItemWei,
+    txCount: signatures.length,
+    approvalPending: !isFeeProxyApproved(account),
+    signatures,
+    openingWei,
+    backWei,
+    netWei: totalWei - backWei,
+  }
+}
+
+/**
+ * Being early, for an Against: the two amounts the contract pays back for this deposit on the
+ * counter-triple, in the state the plan's earlier steps leave (lib/early-trust.ts). Throws on any
+ * failed read; the dialog then shows no number and cannot sign.
+ */
+export async function previewEarlyAgainst(
+  publicClient: PublicClient,
+  account: `0x${string}`,
+  agentTermId: `0x${string}`,
+  domain: CanonicalDomainDef,
+  plan: AgainstPlan,
+  stakeWei: bigint,
+): Promise<EarlyTrustPreview> {
+  if (stakeWei <= 0n) throw new Error('against: no amount')
+  const at = await readCurveRegistry(publicClient)
+  const { before } = await openingCalls(publicClient, account, agentTermId, domain, plan, at.blockNumber)
+  return previewEarlyPosition(publicClient, account, before, plan.counterId, stakeWei, at)
+}
+
+// ─── The write (the person's wallet signs everything) ───────────────────────────────────────────
+
+export interface AgainstResult {
+  tripleId: `0x${string}`
+  counterId: `0x${string}`
+  /** The Against deposit's own transaction. */
+  transactionHash: `0x${string}`
+  shape: AgainstShape
+}
+
+/**
+ * Say "it didn't work for me": [subject] — is skilled in — [context], the other side, with
+ * `stakeWei` behind it. `expected` is the shape the dialog showed the person; a plan that is no
+ * longer that shape stops before any wallet window.
+ */
+export async function againstAgentSkill(
+  config: WriteConfig,
+  agentTermId: `0x${string}`,
+  domain: CanonicalDomainDef,
+  stakeWei: bigint,
+  expected: AgainstShape,
+  onProgress?: (step: string) => void,
+  opts: { item?: ItemSubject | null; pin?: PinItem } = {},
+): Promise<AgainstResult> {
+  const account = config.walletClient.account?.address
+  if (!account) throw new AttestError('WALLET_NOT_CONNECTED', 'Connect your wallet first.')
+  assertTestnet(config.walletClient.chain?.id, 'Wallet')
+  assertTestnet(config.publicClient.chain?.id, 'RPC client')
+  if (stakeWei <= 0n) throw new AttestError('INVALID_STAKE', TRUST_AMOUNT_INVALID)
+
+  onProgress?.('Checking on-chain state…')
+  const plan = await resolveAgainstPlan(config.publicClient, account, agentTermId, domain, opts.item)
+  // One wallet, one side: never taken to the other side while it holds this one.
+  if (trustsIt(plan)) throw new AttestError('ON_OTHER_SIDE', YOU_TRUST_REDEEM_FIRST)
+  if (plan.shape !== expected) throw new AttestError('PLAN_CHANGED', AGAINST_PLAN_CHANGED)
+
+  const total = (plan.shape === 'direct' ? 1 : 3) + (plan.statement.newItem ? 1 : 0) + plan.statement.missingAtoms.length
+  let done = 0
+  const say = (what: string) => onProgress?.(signatureProgress(++done, total, what))
+  // Where a stop leaves the person: with the opening deposit on the statement, or with nothing.
+  let stage: 'nothing' | 'opened' | 'redeemed' = 'nothing'
+
+  try {
+    // The fee before any wallet window: unreadable → FEE_UNREAD, and nothing is signed.
+    await getFeeConfig(config.publicClient)
+
+    if (plan.shape !== 'direct') {
+      if (plan.shape === 'create_statement') {
+        await createItemFirst(config, plan.statement, agentTermId, opts, onProgress, signatureProgress(1, total, AGAINST_STEP.create_item))
+        await createRegistryAtoms(config, plan.statement, onProgress)
+        done = (plan.statement.newItem ? 1 : 0) + plan.statement.missingAtoms.length
+        say(AGAINST_STEP.create_statement)
+        const created = await createTriple(config, agentTermId, IS_SKILLED_IN.termId, domain.termId, OPENING_DEPOSIT_WEI, TRUST_CURVE_ID)
+        await assertTxSucceeded(config.publicClient, created.transactionHash, 'create_triple')
+      } else {
+        say(AGAINST_STEP.open_side)
+        const opened = await depositToVault(config, plan.tripleId, OPENING_DEPOSIT_WEI, undefined, TRUST_CURVE_ID)
+        await assertTxSucceeded(config.publicClient, opened.transactionHash, 'deposit')
+      }
+      stage = 'opened'
+      // Everything the wallet now holds on the statement's trust curve, read from the chain.
+      const shares = await config.publicClient.readContract({
+        address: getMultiVaultAddress(config.publicClient.chain?.id),
+        abi: MultiVaultAbi,
+        functionName: 'getShares',
+        args: [account, plan.tripleId, TRUST_CURVE_ID],
+      }) as bigint
+      if (typeof shares !== 'bigint' || shares <= 0n) throw new AttestError('READ_FAILED', SIDE_UNREAD)
+      say(AGAINST_STEP.redeem)
+      const redeemed = await redeemFromVault(config, plan.tripleId, shares, account, TRUST_CURVE_ID)
+      await assertTxSucceeded(config.publicClient, redeemed.transactionHash, 'redeem')
+      stage = 'redeemed'
+    }
+
+    say(AGAINST_STEP.against(domain.label))
+    const { transactionHash } = await depositToVault(config, plan.counterId, stakeWei, undefined, TRUST_CURVE_ID)
+    await assertTxSucceeded(config.publicClient, transactionHash, 'deposit')
+    return { tripleId: plan.tripleId, counterId: plan.counterId, transactionHash, shape: plan.shape }
+  } catch (err) {
+    const mapped = mapWriteError(err)
+    // A stop in the middle: say what is where now, and what to do. Nothing is hidden behind "failed".
+    if (stage === 'opened') throw new AttestError(mapped.code, `${mapped.message} ${AGAINST_STOPPED_OPENED}`, mapped.step)
+    if (stage === 'redeemed') throw new AttestError(mapped.code, `${mapped.message} ${AGAINST_STOPPED_REDEEMED}`, mapped.step)
+    throw mapped
+  }
+}

@@ -22,7 +22,7 @@ import { updatedAgoLabel } from '@/lib/agents-page-types'
 import type { CheckCard } from '@/lib/check-agent'
 import {
   originLabel, WHO_VOUCHES_UNREAD, DETAILS_HEADING, builderAsk,
-  ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA, ITEM_TRUST_MEANS,
+  ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA,
   ARP_REPORT_LABEL, ARP_REPORT_NOTE, ARP_REPORT_UNREAD, arpReportLine,
 } from '@/lib/people-copy'
 import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
@@ -154,12 +154,13 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
               preselect={ask}
               item={{ address: item.address, atomUri: item.atomUri }}
               label={ITEM_TRUST_CTA}
+              both
               onDone={() => router.refresh()}
             />
-            <p className="mt-2 text-xs text-[#7A838D]" data-testid="item-trust-means">{ITEM_TRUST_MEANS}</p>
           </>
         ) : (
-          <AttestButton agentId={card.id} agentName={card.name} variant="hero" preselect={ask} />
+          // An agent's card has both answers too (Etap 11): Trust, and Against.
+          <AttestButton agentId={card.id} agentName={card.name} variant="hero" preselect={ask} label={ITEM_TRUST_CTA} both onDone={() => router.refresh()} />
         )}
       </div>
 

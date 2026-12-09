@@ -50,6 +50,9 @@ function makePublicClient(exists: Record<string, boolean>, chainId: number = ATT
       if (functionName === 'isTermCreated') return !!exists[args![0] as string]
       if (functionName === 'getAtomCost') return ATOM_COST
       if (functionName === 'getTripleCost') return TRIPLE_COST
+      // One wallet, one side (Etap 11): the Trust path reads what this wallet holds against the statement.
+      if (functionName === 'getCounterIdFromTripleId') return ('0x' + 'cc'.repeat(32)) as `0x${string}`
+      if (functionName === 'getShares') return 0n
       throw new Error(`unexpected read: ${functionName}`)
     }),
     // Every rails write is re-verified via this — default all hashes to a

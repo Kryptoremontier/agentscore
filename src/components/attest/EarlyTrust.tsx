@@ -12,6 +12,7 @@ import { Loader2 } from 'lucide-react'
 import { formatTTrust } from '@/lib/format'
 import {
   youdBeNth, EARLY_RULE, EARLY_RIGHT_AWAY, EARLY_AFTER_OTHERS, EARLY_READING, EARLY_FAILED, EARLY_RETRY,
+  youdBeNthAgainst, EARLY_RULE_AGAINST,
 } from '@/lib/people-copy'
 
 export type EarlyState =
@@ -38,16 +39,18 @@ export interface EarlyTrustLinesProps {
   early: EarlyState | null
   /** "You’d be the 4th person." — only when the people here were read. */
   nth: number | null
+  /** Etap 11: which side the deposit is on. The rule is the same curve's; the words name the side. */
+  side?: 'trust' | 'against'
   onRetry?: () => void
 }
 
-export function EarlyTrustLines({ early, nth, onRetry }: EarlyTrustLinesProps) {
+export function EarlyTrustLines({ early, nth, side = 'trust', onRetry }: EarlyTrustLinesProps) {
   if (!early) return null
   return (
-    <div className="rounded-lg px-3 py-2.5 space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="early-trust" data-state={early.status}>
+    <div className="rounded-lg px-3 py-2.5 space-y-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="early-trust" data-state={early.status} data-side={side}>
       <p className="text-[11px] leading-snug" style={{ color: 'rgba(255,255,255,0.7)' }} data-testid="early-rule">
-        {nth !== null && <span data-testid="early-nth">{youdBeNth(nth)} </span>}
-        {EARLY_RULE}
+        {nth !== null && <span data-testid="early-nth">{(side === 'against' ? youdBeNthAgainst : youdBeNth)(nth)} </span>}
+        {side === 'against' ? EARLY_RULE_AGAINST : EARLY_RULE}
       </p>
       {early.status === 'ok' && (
         <>

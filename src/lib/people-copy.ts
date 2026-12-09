@@ -530,6 +530,78 @@ export const ITEM_CREATING = 'Putting it on the list (signature 1 of 2)…'
 export const ITEM_PIN_UNAVAILABLE = 'We couldn’t publish this item’s record right now, so nothing was signed. Try again in a minute.'
 export const ITEM_PIN_MISMATCH = 'The record that got published is not the one this item’s id comes from. Nothing was signed.'
 export const ITEM_PIN_REFUSED = 'We can’t put this address on the list. Nothing was signed.'
+// ─── Against: "it didn't work for me" (Etap 11, thesis §4) ─────────────────────
+// A statement has two sides. The dialog asks which one, and the same declaration applies to both.
+
+/** The dialog's first question, over its two buttons. */
+export const SIDE_QUESTION = 'Did it work for you?'
+/** What each side means, word for word, wherever the two buttons are. */
+export const TRUST_MEANS = ITEM_TRUST_MEANS
+export const AGAINST_CTA = WORDS.against
+export const AGAINST_MEANS = 'Against: it didn’t work for me'
+/** The dialog's title on the Against side, and the screen-reader name of a card's second button. */
+export const againstTitle = (name: string) => `Against ${name}`
+/** Why the wallet-connect modal opened from the Against button. */
+export const connectToAgainst = (name: string) => `Connect a wallet to say ${name} didn’t work for you.`
+/** The dialog's confirm button once a trust context is chosen. */
+export const againstIn = (areaLabel: string) => `Against it for ${areaLabel}`
+/** "You’d be the 2nd person against it." */
+export const youdBeNthAgainst = (n: number) => `You’d be the ${ordinal(n)} person against it.`
+export const EARLY_RULE_AGAINST = `${WORDS.rewardsOfBeingEarly}: if more people are against it after you, what you put in can grow. If people before you redeem, it shrinks.`
+/** After the Against is confirmed. */
+export const AGAINST_SUCCESS = 'You said it didn’t work for you, for'
+/** The read-back under the button: "You’re against Luda for …". */
+export const AGAINST_READBACK = 'You’re against'
+export const youCountAgainstFrom = (ms: number) => `You count as against it from ${dayOf(ms)}.`
+// One wallet, one side (thesis §4): the side a wallet holds is redeemed before the other one opens.
+export const YOU_TRUST_REDEEM_FIRST = 'You trust it. Redeem that first.'
+export const YOU_ARE_AGAINST_REDEEM_FIRST = 'You’re against it. Redeem that first.'
+export const ON_OTHER_SIDE = 'You are on the other side of this statement. Redeem that first.'
+export const ONE_SIDE_WHERE = `A wallet is on one side of a statement at a time. “${WORDS.yourEarlyTrust}” on its page has the ${WORDS.redeem} button.`
+export const ONE_SIDE_OPEN = 'Open its page'
+/** The cost block's row for the 0.001 tTRUST that opens the statement's side. */
+export const AGAINST_OPENING_ROW = 'On the statement, redeemed right after'
+export const SIDE_UNREAD = 'Couldn’t read which side you are on right now, so nothing was signed. Try again in a minute.'
+export const SIDE_RETRY = 'Try again'
+/**
+ * The first Against for a statement takes more than one signature (docs/NEW_CORE_PLAN.md §7.6): said in
+ * one sentence, above the list that names each of them, before the first wallet window.
+ */
+export const firstAgainstNote = (signatures: number) =>
+  `You’d be the first against it here: the contract first needs 0.001 tTRUST put on the statement and redeemed, so this takes ${count(signatures, 'signature', 'signatures')}.`
+export const signaturesHeading = (n: number) => `${count(n, 'signature', 'signatures')} in your wallet, in this order`
+/** One line per signature: what it is and what it carries. */
+export const AGAINST_SIGNATURE = {
+  create_item: (amount: string) => `Put it on the list: ${amount} tTRUST`,
+  create_context: (label: string, amount: string) => `Create “${label}” (one time): ${amount} tTRUST`,
+  create_statement: (amount: string) => `Create the statement with 0.001 tTRUST on it: ${amount} tTRUST`,
+  open_side: (amount: string) => `Put 0.001 tTRUST on the statement: ${amount} tTRUST`,
+  redeem: (amount: string) => `Redeem it: ${amount} tTRUST comes back`,
+  against: (amount: string) => `Against: ${amount} tTRUST`,
+} as const
+/** Under the list: what is gone from the wallet when every signature is done. */
+export const againstNetLine = (total: string, back: string, net: string) =>
+  `${total} tTRUST goes out, ${back} comes back: ${net} tTRUST in the end, plus gas.`
+/** The pending step's words: "Signature 2 of 3: redeeming it…". */
+export const signatureProgress = (i: number, of: number, what: string) => `Signature ${i} of ${of}: ${what}`
+export const AGAINST_STEP = {
+  create_item: 'putting it on the list…',
+  create_statement: 'creating the statement with 0.001 tTRUST on it…',
+  open_side: 'putting 0.001 tTRUST on the statement…',
+  redeem: 'redeeming it…',
+  against: (areaLabel: string) => `against it for ${areaLabel}…`,
+} as const
+export const AGAINST_PLAN_CHANGED = 'The steps changed while you were reading. Nothing was signed. Check them again.'
+/** A stop in the middle of the first Against: what is where now, and what to do. */
+export const AGAINST_STOPPED_OPENED = `It stopped after the 0.001 tTRUST went on the statement: that is yours, as Trust. Redeem it in “${WORDS.yourEarlyTrust}”, then say Against again (one signature).`
+export const AGAINST_STOPPED_REDEEMED = 'It stopped before the last signature: nothing of yours is on either side. Say Against again (one signature).'
+/** A row of "Your early Trust" on the Against side. */
+export const YOUR_AGAINST_LABEL = 'Against it'
+export const YOUR_TRUST_LABEL = 'Trust'
+export const redeemAgainstSign = (contextLabel: string) => `Redeem what I put against it for ${contextLabel}`
+export const redeemAgainstDone = (contextLabel: string) => `Done. You are no longer against it for ${contextLabel}.`
+export const yourPlaceAgainst = (place: number, of: number) => `You were ${ordinal(place)} of ${of} against it.`
+
 // The builder's door on an item: anyone can copy the link, and it names nobody as the maker.
 // What agents report (Etap 13, lib/arp-usage.ts): ARP's signal, in ARP's words (`worked`, `failed`, its reasons).
 // A separate line on the item's card: it is never added to the people, and never changes the chip.

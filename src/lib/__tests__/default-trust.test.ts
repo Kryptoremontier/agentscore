@@ -69,6 +69,6 @@ describe('the promise, and below the default', () => {
     expect(trustBelowDefault(DEFAULT_TRUST_AMOUNT)).toBe('Below 0.04, three people may not reach Verified.')
     const dialog = code('components/attest/AttestButton.tsx')
     expect(dialog).toMatch(/onChange=\{e => setAmount\(e\.target\.value\)\}/)
-    expect(dialog).toMatch(/\{stakeWei !== null && stakeWei < DEFAULT_TRUST_WEI && \(\s*<p[^>]*data-testid="trust-below-default">\s*\{trustBelowDefault\(DEFAULT_TRUST_AMOUNT\)\}/)
+    expect(dialog).toMatch(/\{side === 'trust' && stakeWei !== null && stakeWei < DEFAULT_TRUST_WEI && \(\s*<p[^>]*data-testid="trust-below-default">\s*\{trustBelowDefault\(DEFAULT_TRUST_AMOUNT\)\}/)
   })
 })
