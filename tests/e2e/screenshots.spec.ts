@@ -22,6 +22,7 @@ import path from 'node:path'
 import { AGENTS, ITEMS, ROUTES } from './shots-routes'
 import { installMockWallet, type MockWalletOptions } from './mock-wallet'
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
+import { paceIndexer } from './indexer-pace'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
 // Cap for each individual wait. Routes are pre-compiled by warmup.ts, so the
@@ -225,6 +226,7 @@ for (const shot of SHOTS) {
     )
 
     const inFlight = trackRequests(page)
+    await paceIndexer(page)
     await page.goto(shot.url, { waitUntil: 'domcontentloaded' })
 
     // Each wait is capped at WAIT_CAP; the first one that misses is recorded — with the requests

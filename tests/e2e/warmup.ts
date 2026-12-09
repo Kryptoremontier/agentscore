@@ -9,6 +9,7 @@
  */
 import { chromium, type FullConfig } from '@playwright/test'
 import { WARMUP_PATHS } from './shots-routes'
+import { paceIndexer } from './indexer-pace'
 
 // Long enough for the page's own client-side requests to reach the dev server
 // and trigger their compiles; the warm-up doesn't judge readiness.
@@ -19,6 +20,7 @@ export default async function warmup(config: FullConfig) {
   if (!baseURL) return
   const browser = await chromium.launch()
   const page = await browser.newPage()
+  await paceIndexer(page)
   try {
     for (const p of WARMUP_PATHS) {
       const started = Date.now()

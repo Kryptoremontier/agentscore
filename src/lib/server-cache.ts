@@ -394,6 +394,22 @@ export type CachedRead<A extends unknown[], T> = ((...args: A) => Promise<T>) & 
   refresh: (...args: A) => Promise<RefreshOutcome>
 }
 
+/**
+ * The reads in flight, one list per server process: keyed by cache key and arguments. On
+ * `globalThis` because a module-level Map is per module instance, and `next dev` makes a new
+ * instance for every route it compiles (see `readOnce`). In production the module is evaluated
+ * once, so this is the same list it always was.
+ */
+function processInflight(): Map<string, Promise<unknown>> {
+  const g = globalThis as { __agentscoreReadsInFlight?: Map<string, Promise<unknown>> }
+  return (g.__agentscoreReadsInFlight ??= new Map())
+}
+
+/** Tests only: forget the reads in flight (a read left pending by one test is not the next one's). */
+export function resetInflightForTests(): void {
+  processInflight().clear()
+}
+
 export function completeReadCache<A extends unknown[], T>(
   key: string,
   read: (...args: A) => Promise<CompleteRead<T>>,
@@ -434,12 +450,18 @@ export function completeReadCache<A extends unknown[], T>(
   // background refill per request that hits a stale entry — so a slow indexer (60 s 504s, seen under
   // load) multiplied the requests exactly when it could least take them. Concurrent callers share
   // the one read, its result and its completeness; nothing is kept once it settles.
-  const inflight = new Map<string, Promise<{ stamped: Stamped; complete: boolean }>>()
+  //
+  // The list is the process's, not this module instance's (Etap 13): `next dev` evaluates this
+  // module again for every route it compiles, and a list per instance made each of them read the
+  // same thing at once — the agent corpus three times in the first seven seconds of a cold start,
+  // 51 indexer requests in ten seconds against the 75 a minute allows.
+  const inflight = processInflight() as Map<string, Promise<{ stamped: Stamped; complete: boolean }>>
+  const flightKey = (a: readonly unknown[]) => `${key}\u0000${JSON.stringify(a)}`
   const readOnce = (...args: A): Promise<{ stamped: Stamped; complete: boolean }> => {
-    const k = JSON.stringify(args)
+    const k = flightKey(args)
     let p = inflight.get(k)
     if (!p) {
-      p = readFresh(...args).finally(() => inflight.delete(k))
+      p = readFresh(...args).finally(() => { if (inflight.get(k) === p) inflight.delete(k) })
       inflight.set(k, p)
     }
     return p
@@ -513,7 +535,7 @@ export function completeReadCache<A extends unknown[], T>(
     }
     // A forced refill reads after anything already in flight (which may predate the change it
     // was asked for), never shares it.
-    if (force) await inflight.get(JSON.stringify(a))?.catch(() => undefined)
+    if (force) await inflight.get(flightKey(a))?.catch(() => undefined)
     const { stamped, complete } = await readOnce(...a)
     if (!complete) throw new IncompleteRead(stamped, key)
     rememberTtl(JSON.stringify(a), stamped.ttl) // about to be stored: this is the entry's TTL now
