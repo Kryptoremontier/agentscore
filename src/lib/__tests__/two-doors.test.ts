@@ -66,9 +66,11 @@ describe('1 — the hero\'s second door', () => {
     const page = code('app/check/page.tsx')
     expect(page).toMatch(/const builder = searchParams\.builder !== undefined/)
     expect(page).toMatch(/\{builder && \(\s*<p[^>]*data-testid="check-builder-note">\s*\{CHECK_BUILDER_NOTE\}/)
-    expect(page).toMatch(/<Link href="\/register"[^>]*>\{CHECK_BUILDER_REGISTER\}<\/Link>/)
+    // Etap 12: /register sends to /check, so the note points at the box above, not at a link to itself.
+    expect(page).toMatch(/\{CHECK_BUILDER_NOTE\} \{CHECK_BUILDER_REGISTER\}/)
+    expect(page).not.toMatch(/href="\/register"/)
     expect(CHECK_BUILDER_NOTE).toBe('Find your agent. Its card has the trust link and a badge for your README.')
-    expect(CHECK_BUILDER_REGISTER).toBe('Not listed yet? Register it')
+    expect(CHECK_BUILDER_REGISTER).toBe('Not listed yet? Type its address above: a GitHub repository, an npm or PyPI package.')
   })
 
   it('the found card opens on its builder block', () => {

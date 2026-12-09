@@ -439,7 +439,8 @@ export const LANDING_CTA_CHECK = 'Check an agent'
 /** The landing's second door (Etap 9): for someone who built an agent — to /check in builder mode. */
 export const LANDING_DOOR_BUILDER = 'Built an agent? Get your trust link'
 export const CHECK_BUILDER_NOTE = 'Find your agent. Its card has the trust link and a badge for your README.'
-export const CHECK_BUILDER_REGISTER = 'Not listed yet? Register it'
+/** Etap 12: /register sends to /check, so a builder adds a missing agent or tool by its address right here. */
+export const CHECK_BUILDER_REGISTER = 'Not listed yet? Type its address above: a GitHub repository, an npm or PyPI package.'
 
 // ── Check an agent (Etap 7 Run B, app/check) ──
 export const CHECK_TITLE = 'Check an agent'
@@ -996,3 +997,34 @@ export const oneWalletLine = (percent: number) => `One wallet holds ${percent}% 
 export const warningWhere = (side: 'trust' | 'against', area: string) => `${side === 'against' ? WORDS.against : WORDS.trust} · ${area}`
 /** What the warnings are, under them: information, never part of the count. */
 export const WARNINGS_NOTE = 'For your information. These never change how many people count.'
+
+// ─── One product (Etap 12, plan §8): the menu and the Archive ─────────────────
+
+/** The menu's three places under "Start" (plan §8: "Menu po zmianie"). */
+export const NAV_CHECK = 'Check before you use'
+export const NAV_TRUST = 'Trust what you use'
+export const NAV_DEVELOPERS = 'For developers'
+/** The one footer link to every frozen section. */
+export const ARCHIVE_TITLE = 'Archive'
+export const ARCHIVE_INTRO =
+  'These parts of AgentScore are frozen: they are off the menu and still work. Nothing put in them is locked: every position can still be redeemed.'
+/** One line and one link per frozen section (plan §8 "Powierzchnie"). */
+export const ARCHIVE_SECTIONS: ReadonlyArray<{ name: string; line: string; href: string; link: string }> = [
+  {
+    name: 'Skills',
+    line: 'Free-text skills, not tools. Tools are now on Trust what you use. A skill position opens from My Profile, where you can redeem it.',
+    href: '/agents?kind=tool',
+    link: 'Tools people use',
+  },
+  { name: 'Claims', line: 'Statements without a context of use. Still open, every position redeemable.', href: '/claims', link: 'Open Claims' },
+  { name: 'Create claim', line: 'Part of Claims. Still open.', href: '/claims?create=true', link: 'Create a claim' },
+  { name: 'Evaluators', line: 'Evaluator records. They become each person\'s own record in a later step.', href: '/evaluators', link: 'Open Evaluators' },
+  { name: 'Leaderboard', line: 'Retired: a ranking of people invites farming. Agents are on Trust what you use.', href: '/agents', link: 'Trust what you use' },
+  { name: 'IntuForge', line: 'The project launchpad. Still open, not developed further.', href: '/explore/intuforge', link: 'Open IntuForge' },
+  {
+    name: 'Register an agent or a skill',
+    line: 'Replaced by adding a tool or an agent by its address on Check before you use.',
+    href: '/check',
+    link: 'Check before you use',
+  },
+]

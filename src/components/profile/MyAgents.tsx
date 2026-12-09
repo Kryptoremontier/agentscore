@@ -92,14 +92,14 @@ export function MyAgents({ agents }: MyAgentsProps) {
         </div>
         <h3 className="text-lg font-semibold mb-2">No Agents Yet</h3>
         <p className="text-[#7A838D] text-sm max-w-sm mb-5">
-          Register your first AI agent to start building trust on the knowledge graph.
+          Add your agent or tool by its address, then share its trust link.
         </p>
         <Link
-          href="/register"
+          href="/check"
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium"
           style={{ background: 'rgba(200,150,60,0.15)', border: '1px solid rgba(200,150,60,0.35)', color: '#C8963C' }}
         >
-          <Plus className="w-4 h-4" /> Register Agent
+          <Plus className="w-4 h-4" /> Add by address
         </Link>
       </div>
     )
@@ -120,11 +120,11 @@ export function MyAgents({ agents }: MyAgentsProps) {
             <span className="text-xs text-[#7A838D]">Registered on the knowledge graph</span>
           </div>
           <Link
-            href="/register"
+            href="/check"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all hover:scale-[1.02]"
             style={{ background: 'rgba(200,150,60,0.10)', border: '1px solid rgba(200,150,60,0.25)', color: '#C8963C' }}
           >
-            <Plus className="w-3.5 h-3.5" /> Register New
+            <Plus className="w-3.5 h-3.5" /> Add by address
           </Link>
         </div>
 

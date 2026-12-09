@@ -424,7 +424,8 @@ The most trusted agent, chosen by people: `mostTrusted` in
 curl "https://agentscore-gilt.vercel.app/api/v1/stats"
 ```
 
-(`/api/v1/leaderboard` is deprecated: it ranks by the backing score.)
+(`/api/v1/leaderboard` is deprecated: it ranks by the backing score. `/api/v1/skills*`, `/api/v1/evaluators*`
+and `/api/v1/forge/*` are deprecated too: their sections are frozen and listed on `/archive`. They still answer.)
 
 Skill domains with aggregate stats, each mapped to its trust context (`bucket`):
 

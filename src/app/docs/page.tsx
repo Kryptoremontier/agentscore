@@ -504,16 +504,13 @@ function TabOverview() {
       <DocCard>
         <SectionTitle icon={Users} color="#2ECC71" label="Getting started" />
         <p className="text-[#9BA5B0] text-sm mb-6">
-          Connect a wallet, get testnet tTRUST from <a href={INTUITION_HUB_URL} target="_blank" rel="noopener noreferrer" className="font-medium hover:opacity-80 transition-opacity" style={{ color: '#C8963C' }}>Intuition Hub</a>, then explore or register.
+          Connect a wallet, get testnet tTRUST from <a href={INTUITION_HUB_URL} target="_blank" rel="noopener noreferrer" className="font-medium hover:opacity-80 transition-opacity" style={{ color: '#C8963C' }}>Intuition Hub</a>, then check a tool or an agent before you use it.
         </p>
         <div className="grid sm:grid-cols-3 gap-3">
           {[
-            { label: 'Browse Agents',  href: '/agents',             rgb: '200,150,60',  hex: '#C8963C' },
-            { label: 'Browse Skills',  href: '/skills',             rgb: '46,230,214',  hex: '#2EE6D6' },
-            { label: 'Browse Claims',  href: '/claims',             rgb: '56,182,255',  hex: '#38B6FF' },
-            { label: 'Register Agent', href: '/register',           rgb: '200,150,60',  hex: '#C8963C' },
-            { label: 'Register Skill', href: '/register?tab=skill', rgb: '46,230,214',  hex: '#2EE6D6' },
-            { label: 'Create Claim',   href: '/claims?create=true', rgb: '56,182,255',  hex: '#38B6FF' },
+            { label: 'Check before you use', href: '/check',    rgb: '200,150,60',  hex: '#C8963C' },
+            { label: 'Trust what you use',   href: '/agents',   rgb: '46,204,113',  hex: '#2ECC71' },
+            { label: 'Archive',              href: '/archive',  rgb: '56,182,255',  hex: '#38B6FF' },
           ].map(btn => (
             <Link key={btn.label} href={btn.href}
               className="flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5"
@@ -1226,14 +1223,16 @@ function TabApiMcp() {
     { method: 'GET', path: '/api/v1/agents/:id/trust',        desc: 'Deep trust breakdown with evaluator weights' },
     { method: 'GET', path: '/api/v1/gate?q=',                 desc: 'Trust gate for any address or id, with the people named' },
     { method: 'GET', path: '/api/v1/agents/:id/gate',         desc: 'Trust gate: allow / deny / unknown under your policy' },
-    { method: 'GET', path: '/api/v1/skills',                  desc: 'List all registered skills' },
-    { method: 'GET', path: '/api/v1/skills/:id',              desc: 'Skill detail with agent count' },
+    { method: 'GET', path: '/api/v1/skills',                  desc: 'Deprecated (Skills is frozen): list all registered skills' },
+    { method: 'GET', path: '/api/v1/skills/:id',              desc: 'Deprecated (Skills is frozen): skill detail with agent count' },
     { method: 'GET', path: '/api/v1/domains',                 desc: 'List skill domains with top agents' },
     { method: 'GET', path: '/api/v1/domains/:id/agents',      desc: 'Domain leaderboard (agents by domain score)' },
-    { method: 'GET', path: '/api/v1/evaluators',              desc: 'Evaluator leaderboard (accuracy-ranked)' },
-    { method: 'GET', path: '/api/v1/evaluators/:address',     desc: 'Evaluator profile with track record' },
+    { method: 'GET', path: '/api/v1/evaluators',              desc: 'Deprecated (Evaluators is frozen): evaluator leaderboard (accuracy-ranked)' },
+    { method: 'GET', path: '/api/v1/evaluators/:address',     desc: 'Deprecated (Evaluators is frozen): evaluator profile with track record' },
     { method: 'GET', path: '/api/v1/trust/query',             desc: 'Lens query: filter by skill, minTrust, minStakers' },
     { method: 'GET', path: '/api/v1/stats',                   desc: 'Platform stats: mostTrusted (by people), the North Star, items; topAgent (backing) is deprecated' },
+    { method: 'GET', path: '/api/v1/leaderboard',             desc: 'Deprecated (Leaderboard is retired): agents by the backing score; use /api/v1/agents' },
+    { method: 'GET', path: '/api/v1/forge/projects',          desc: 'Deprecated (IntuForge is frozen): IntuForge projects' },
     { method: 'GET', path: '/api/v1',                         desc: 'API index — endpoint directory' },
   ]
   const mcpTools = [

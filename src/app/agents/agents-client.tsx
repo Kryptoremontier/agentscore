@@ -249,8 +249,14 @@ function listStateOf(view: AgentsPageView) {
 
 /** "Tools people use": item tiles under one heading, with the fixed not-affiliated line (Etap 10b). */
 function ToolsSection({ tiles }: { tiles: ItemTile[] }) {
+  // Etap 12: /skills redirects to /agents?kind=tool, so the tools are what the visitor sees first.
+  const kind = useSearchParams().get('kind')
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (kind === 'tool') ref.current?.scrollIntoView({ block: 'start' })
+  }, [kind])
   return (
-    <section className="mt-8" data-testid="items-quiet" data-count={tiles.length} aria-labelledby="items-quiet-heading">
+    <section ref={ref} id="tools" className="mt-8 scroll-mt-24" data-testid="items-quiet" data-count={tiles.length} aria-labelledby="items-quiet-heading">
       <h2 id="items-quiet-heading" className="text-sm font-semibold text-white">{toolsHeading(tiles.length)}</h2>
       <p className="mt-1 mb-3 text-sm text-[#7A838D]">{TOOLS_NOTE}</p>
       <ItemTiles tiles={tiles} testId="items-quiet-tiles" />

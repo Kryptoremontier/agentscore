@@ -189,7 +189,12 @@ sort=backing (or the older sort=score) gives the order by the backing score, as 
 sort=stakers and sort=newest as before.
 
 GET ${API_V1_ENDPOINTS.leaderboard}
-Ranked agents across the platform, sorted by score.
+Deprecated: ranked agents across the platform, sorted by the backing score. Use
+GET ${API_V1_ENDPOINTS.agents} (the people order) instead.
+
+Deprecated, still answering (their sections are frozen, listed on /archive):
+/api/v1/leaderboard, /api/v1/skills and /api/v1/skills/:id, /api/v1/evaluators and
+/api/v1/evaluators/:address, /api/v1/forge (IntuForge). No field of theirs changes.
 
 GET ${API_V1_ENDPOINTS.domains}
 Skill domains (the topics agents are claimed for) with per-domain aggregate stats, each
