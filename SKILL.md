@@ -45,7 +45,7 @@ Real response (Captain Dackie):
   "success": true,
   "data": {
     "decision": "allow",
-    "reason": "1 person trusts this agent for Crypto / Onchain; your policy needs at least 1.",
+    "reason": "1 person trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
     "tier": "unverified",
     "peopleVouching": 1,
     "peoplePending": 0,
@@ -58,19 +58,42 @@ Real response (Captain Dackie):
     ],
     "policy": {
       "minPeople": 1,
-      "area": "Crypto / Onchain"
+      "area": "Crypto / Onchain",
+      "minAgeDays": 7
     },
     "meta": {
-      "dataAgeSeconds": 19,
-      "dataReadAt": "2026-12-06T18:48:07.198Z"
+      "dataAgeSeconds": 26,
+      "dataReadAt": "2026-12-09T08:08:59.201Z"
+    },
+    "summary": "1 person trusts it for Crypto / Onchain.",
+    "signal": "trusted",
+    "people": [
+      {
+        "name": "kryptoremontier.eth",
+        "wallet": "0x139219107C1eBE569f543C581b3B807Cf6740006",
+        "side": "trust",
+        "context": "Crypto / Onchain",
+        "since": "2026-09-03T21:08:49.000Z",
+        "counts": true,
+        "countsFrom": null
+      }
+    ],
+    "peopleMore": 0,
+    "sayUrl": "https://agentscore-gilt.vercel.app/check/0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb?for=crypto-onchain",
+    "peopleYouTrust": null,
+    "subject": {
+      "kind": "agent",
+      "name": "Captain Dackie",
+      "address": null,
+      "atom": true
     },
     "agentId": "0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb"
   },
   "meta": {
-    "timestamp": "2026-12-06T18:48:26.581Z",
+    "timestamp": "2026-12-09T08:09:25.915Z",
     "network": "testnet",
-    "dataAgeSeconds": 19,
-    "dataReadAt": "2026-12-06T18:48:07.198Z"
+    "dataAgeSeconds": 26,
+    "dataReadAt": "2026-12-09T08:08:59.201Z"
   }
 }
 ```
@@ -92,6 +115,56 @@ Real response (Captain Dackie):
 
 One real response per kind of question (`data` only):
 
+**a GitHub repository, under the default policy**
+
+```bash
+curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/intuition-box/ARP"
+```
+
+```json
+{"decision":"deny","reason":"Unverified: no one trusts it; your minimum is Established (`trusted`) (at least 2 people and 0.05 tTRUST behind their trust). 1 more person trusts it and does not count yet. A person counts toward the tier once they have trusted it for 7 days.","tier":"unverified","peopleVouching":0,"peoplePending":1,"areas":[],"policy":{"minTier":"trusted","minAgeDays":7},"meta":{"dataAgeSeconds":26,"dataReadAt":"2026-12-09T08:09:00.297Z"},"summary":"1 person trusts it for AI / Coding and does not count yet: they count from Dec 15.","signal":"trusted","people":[{"name":"kryptoremontier.eth","wallet":"0x139219107C1eBE569f543C581b3B807Cf6740006","side":"trust","context":"AI / Coding","since":"2026-12-08T22:52:17.000Z","counts":false,"countsFrom":"2026-12-15T22:52:17.000Z"}],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check?q=github.com/intuition-box/ARP","peopleYouTrust":null,"subject":{"kind":"item","name":"github.com/intuition-box/ARP","address":"github.com/intuition-box/ARP","atom":true},"agentId":"0x6c55098b3dd4758ace3fd2ca1be35ec9e06d7c77feb56304e800880dd9d32e31"}
+```
+
+**the same repository: at least 1 person, for 7 days (the default age rule)**
+
+```bash
+curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/intuition-box/ARP&minPeople=1"
+```
+
+```json
+{"decision":"deny","reason":"No one trusts it; your policy needs at least 1. 1 more person trusts it and does not count yet. A person counts once they have trusted it for 7 days.","tier":"unverified","peopleVouching":0,"peoplePending":1,"areas":[],"policy":{"minPeople":1,"minAgeDays":7},"meta":{"dataAgeSeconds":26,"dataReadAt":"2026-12-09T08:09:00.297Z"},"summary":"1 person trusts it for AI / Coding and does not count yet: they count from Dec 15.","signal":"trusted","people":[{"name":"kryptoremontier.eth","wallet":"0x139219107C1eBE569f543C581b3B807Cf6740006","side":"trust","context":"AI / Coding","since":"2026-12-08T22:52:17.000Z","counts":false,"countsFrom":"2026-12-15T22:52:17.000Z"}],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check?q=github.com/intuition-box/ARP","peopleYouTrust":null,"subject":{"kind":"item","name":"github.com/intuition-box/ARP","address":"github.com/intuition-box/ARP","atom":true},"agentId":"0x6c55098b3dd4758ace3fd2ca1be35ec9e06d7c77feb56304e800880dd9d32e31"}
+```
+
+**the same repository: everyone counts from their first minute**
+
+```bash
+curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/intuition-box/ARP&minPeople=1&minAgeDays=0"
+```
+
+```json
+{"decision":"allow","reason":"1 person trusts it; your policy needs at least 1. Everyone counts from their first minute (minAgeDays 0), including 1 who has trusted it for less than 7 days.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[],"policy":{"minPeople":1,"minAgeDays":0},"meta":{"dataAgeSeconds":26,"dataReadAt":"2026-12-09T08:09:00.297Z"},"summary":"1 person trusts it for AI / Coding.","signal":"trusted","people":[{"name":"kryptoremontier.eth","wallet":"0x139219107C1eBE569f543C581b3B807Cf6740006","side":"trust","context":"AI / Coding","since":"2026-12-08T22:52:17.000Z","counts":true,"countsFrom":null}],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check?q=github.com/intuition-box/ARP","peopleYouTrust":null,"subject":{"kind":"item","name":"github.com/intuition-box/ARP","address":"github.com/intuition-box/ARP","atom":true},"agentId":"0x6c55098b3dd4758ace3fd2ca1be35ec9e06d7c77feb56304e800880dd9d32e31"}
+```
+
+**the people I trust**
+
+```bash
+curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/intuition-box/ARP&minPeopleITrust=1&trustedWallets=0x139219107C1eBE569f543C581b3B807Cf6740006&minAgeDays=0"
+```
+
+```json
+{"decision":"allow","reason":"1 of the people you trust says it worked; your policy needs at least 1. Everyone counts from their first minute (minAgeDays 0), including 1 who has trusted it for less than 7 days.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[],"policy":{"minPeopleITrust":1,"minAgeDays":0,"trustedWallets":1},"meta":{"dataAgeSeconds":26,"dataReadAt":"2026-12-09T08:09:00.297Z"},"summary":"1 person trusts it for AI / Coding. 1 of the people you trust is among them.","signal":"trusted","people":[{"name":"kryptoremontier.eth","wallet":"0x139219107C1eBE569f543C581b3B807Cf6740006","side":"trust","context":"AI / Coding","since":"2026-12-08T22:52:17.000Z","counts":true,"countsFrom":null}],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check?q=github.com/intuition-box/ARP","peopleYouTrust":{"count":1,"people":[{"name":"kryptoremontier.eth","wallet":"0x139219107C1eBE569f543C581b3B807Cf6740006","side":"trust","context":"AI / Coding","since":"2026-12-08T22:52:17.000Z","counts":true,"countsFrom":null}]},"subject":{"kind":"item","name":"github.com/intuition-box/ARP","address":"github.com/intuition-box/ARP","atom":true},"agentId":"0x6c55098b3dd4758ace3fd2ca1be35ec9e06d7c77feb56304e800880dd9d32e31"}
+```
+
+**an npm package nobody has said anything about**
+
+```bash
+curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=npmjs.com/package/mcp-handler"
+```
+
+```json
+{"decision":"deny","reason":"Nobody has said anything about this yet.","tier":"unverified","peopleVouching":0,"peoplePending":0,"areas":[],"policy":{"minTier":"trusted","minAgeDays":7},"meta":{"dataAgeSeconds":0,"dataReadAt":"2026-12-09T08:09:27.351Z"},"summary":"Nobody has said anything about this yet.","signal":"none","people":[],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check?q=npmjs.com/package/mcp-handler","peopleYouTrust":null,"subject":{"kind":"item","name":"npmjs.com/package/mcp-handler","address":"npmjs.com/package/mcp-handler","atom":false},"agentId":null}
+```
+
 ### Any id
 
 `:id` (and `agentId` over MCP) is the agent's Intuition term id, its ERC-8004 id (`8453:1380` or the CAIP form), the wallet that registered it, or its exact name — percent-encode it in the path. `data.agentId` is the term id the decision is about. If more than one agent fits, the answer is `unknown` with `data.candidates` (ask again with one term id) — never a guess between them.
@@ -105,7 +178,7 @@ curl "https://agentscore-gilt.vercel.app/api/v1/agents/0x45078ae569def2264355f77
 ```
 
 ```json
-{"decision":"allow","reason":"1 person trusts this agent; your policy needs at least 1.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[{"area":"Crypto / Onchain","people":1,"tTrust":"0.0099"}],"policy":{"minPeople":1},"meta":{"dataAgeSeconds":19,"dataReadAt":"2026-12-06T18:48:07.198Z"},"agentId":"0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb"}
+{"decision":"allow","reason":"1 person trusts this agent; your policy needs at least 1. A person counts once they have trusted it for 7 days.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[{"area":"Crypto / Onchain","people":1,"tTrust":"0.0099"}],"policy":{"minPeople":1,"minAgeDays":7},"meta":{"dataAgeSeconds":26,"dataReadAt":"2026-12-09T08:08:59.201Z"},"summary":"1 person trusts it for Crypto / Onchain.","signal":"trusted","people":[{"name":"kryptoremontier.eth","wallet":"0x139219107C1eBE569f543C581b3B807Cf6740006","side":"trust","context":"Crypto / Onchain","since":"2026-09-03T21:08:49.000Z","counts":true,"countsFrom":null}],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check/0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb","peopleYouTrust":null,"subject":{"kind":"agent","name":"Captain Dackie","address":null,"atom":true},"agentId":"0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb"}
 ```
 
 **ERC-8004 id (chain:token)**
@@ -115,7 +188,7 @@ curl "https://agentscore-gilt.vercel.app/api/v1/agents/8453%3A1380/gate?minPeopl
 ```
 
 ```json
-{"decision":"allow","reason":"1 person trusts this agent; your policy needs at least 1.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[{"area":"Crypto / Onchain","people":1,"tTrust":"0.0099"}],"policy":{"minPeople":1},"meta":{"dataAgeSeconds":19,"dataReadAt":"2026-12-06T18:48:07.198Z"},"agentId":"0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb"}
+{"decision":"allow","reason":"1 person trusts this agent; your policy needs at least 1. A person counts once they have trusted it for 7 days.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[{"area":"Crypto / Onchain","people":1,"tTrust":"0.0099"}],"policy":{"minPeople":1,"minAgeDays":7},"meta":{"dataAgeSeconds":26,"dataReadAt":"2026-12-09T08:08:59.201Z"},"summary":"1 person trusts it for Crypto / Onchain.","signal":"trusted","people":[{"name":"kryptoremontier.eth","wallet":"0x139219107C1eBE569f543C581b3B807Cf6740006","side":"trust","context":"Crypto / Onchain","since":"2026-09-03T21:08:49.000Z","counts":true,"countsFrom":null}],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check/0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb","peopleYouTrust":null,"subject":{"kind":"agent","name":"Captain Dackie","address":null,"atom":true},"agentId":"0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb"}
 ```
 
 **ERC-8004 id (CAIP)**
@@ -125,7 +198,7 @@ curl "https://agentscore-gilt.vercel.app/api/v1/agents/eip155%3A8453%2Ferc721%3A
 ```
 
 ```json
-{"decision":"allow","reason":"1 person trusts this agent; your policy needs at least 1.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[{"area":"Crypto / Onchain","people":1,"tTrust":"0.0099"}],"policy":{"minPeople":1},"meta":{"dataAgeSeconds":19,"dataReadAt":"2026-12-06T18:48:07.198Z"},"agentId":"0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb"}
+{"decision":"allow","reason":"1 person trusts this agent; your policy needs at least 1. A person counts once they have trusted it for 7 days.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[{"area":"Crypto / Onchain","people":1,"tTrust":"0.0099"}],"policy":{"minPeople":1,"minAgeDays":7},"meta":{"dataAgeSeconds":26,"dataReadAt":"2026-12-09T08:08:59.201Z"},"summary":"1 person trusts it for Crypto / Onchain.","signal":"trusted","people":[{"name":"kryptoremontier.eth","wallet":"0x139219107C1eBE569f543C581b3B807Cf6740006","side":"trust","context":"Crypto / Onchain","since":"2026-09-03T21:08:49.000Z","counts":true,"countsFrom":null}],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check/0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb","peopleYouTrust":null,"subject":{"kind":"agent","name":"Captain Dackie","address":null,"atom":true},"agentId":"0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb"}
 ```
 
 **exact name**
@@ -135,7 +208,7 @@ curl "https://agentscore-gilt.vercel.app/api/v1/agents/Captain%20Dackie/gate?min
 ```
 
 ```json
-{"decision":"allow","reason":"1 person trusts this agent; your policy needs at least 1.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[{"area":"Crypto / Onchain","people":1,"tTrust":"0.0099"}],"policy":{"minPeople":1},"meta":{"dataAgeSeconds":19,"dataReadAt":"2026-12-06T18:48:07.198Z"},"agentId":"0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb"}
+{"decision":"allow","reason":"1 person trusts this agent; your policy needs at least 1. A person counts once they have trusted it for 7 days.","tier":"unverified","peopleVouching":1,"peoplePending":0,"areas":[{"area":"Crypto / Onchain","people":1,"tTrust":"0.0099"}],"policy":{"minPeople":1,"minAgeDays":7},"meta":{"dataAgeSeconds":26,"dataReadAt":"2026-12-09T08:08:59.201Z"},"summary":"1 person trusts it for Crypto / Onchain.","signal":"trusted","people":[{"name":"kryptoremontier.eth","wallet":"0x139219107C1eBE569f543C581b3B807Cf6740006","side":"trust","context":"Crypto / Onchain","since":"2026-09-03T21:08:49.000Z","counts":true,"countsFrom":null}],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check/0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb","peopleYouTrust":null,"subject":{"kind":"agent","name":"Captain Dackie","address":null,"atom":true},"agentId":"0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb"}
 ```
 
 **wallet that registered the agent**
@@ -145,7 +218,7 @@ curl "https://agentscore-gilt.vercel.app/api/v1/agents/0x139219107C1eBE569f543C5
 ```
 
 ```json
-{"decision":"unknown","reason":"More than one agent fits \"0x139219107C1eBE569f543C581b3B807Cf6740006\": AgentScore Sorting Agent (0x221236…00d5), AGI Tracker (0x5ef2a1…e8a4), Code Helper AI (0x60b8fa…f025), CodeBuddy (0x4547b9…30be). This is not a yes — do not pay or delegate; ask again with one agent’s Intuition term id (see candidates).","tier":null,"peopleVouching":null,"peoplePending":null,"areas":null,"policy":{"minPeople":1},"meta":{"dataAgeSeconds":19,"dataReadAt":"2026-12-06T18:48:07.198Z"},"agentId":null,"candidates":[{"id":"0x221236a20251c98a4fc14a94c271be0086bb4fd891aaf797f13f3e4fddc600d5","name":"AgentScore Sorting Agent","origin":"agentscore","peopleVouching":0},{"id":"0x5ef2a114a690e4775b20efd8efa7b2876374bcf1b8b93a3d82799be50a84e8a4","name":"AGI Tracker","origin":"agentscore","peopleVouching":0},{"id":"0x60b8fa47d7165f07a475321a86a16f8e00e7d65c743647f6baa27f70f63df025","name":"Code Helper AI","origin":"agentscore","peopleVouching":0},{"id":"0x4547b953c73d6e8e8a7ac39fc4e868b89c233543c057dc63c3cfe0ee4a2930be","name":"CodeBuddy","origin":"agentscore","peopleVouching":0}]}
+{"decision":"unknown","reason":"More than one agent fits \"0x139219107C1eBE569f543C581b3B807Cf6740006\": AgentScore Sorting Agent (0x221236…00d5), AGI Tracker (0x5ef2a1…e8a4), Code Helper AI (0x60b8fa…f025), CodeBuddy (0x4547b9…30be). This is not a yes — do not pay or delegate; ask again with one agent’s Intuition term id (see candidates).","tier":null,"peopleVouching":null,"peoplePending":null,"areas":null,"policy":{"minPeople":1,"minAgeDays":7},"meta":{"dataAgeSeconds":26,"dataReadAt":"2026-12-09T08:08:59.201Z"},"summary":"Couldn’t read what people have said about this right now. This is not a yes and not a no.","signal":"unknown","people":[],"peopleMore":0,"sayUrl":null,"peopleYouTrust":null,"subject":null,"agentId":null,"candidates":[{"id":"0x221236a20251c98a4fc14a94c271be0086bb4fd891aaf797f13f3e4fddc600d5","name":"AgentScore Sorting Agent","origin":"agentscore","peopleVouching":0},{"id":"0x5ef2a114a690e4775b20efd8efa7b2876374bcf1b8b93a3d82799be50a84e8a4","name":"AGI Tracker","origin":"agentscore","peopleVouching":0},{"id":"0x60b8fa47d7165f07a475321a86a16f8e00e7d65c743647f6baa27f70f63df025","name":"Code Helper AI","origin":"agentscore","peopleVouching":0},{"id":"0x4547b953c73d6e8e8a7ac39fc4e868b89c233543c057dc63c3cfe0ee4a2930be","name":"CodeBuddy","origin":"agentscore","peopleVouching":0}]}
 ```
 
 A ~20-line client to paste (fetch only, no dependencies; `unknown` and an unreachable AgentScore are both a no): [examples/trust-gate.ts](https://github.com/Kryptoremontier/agentscore/blob/main/examples/trust-gate.ts)
