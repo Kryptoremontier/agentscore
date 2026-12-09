@@ -11,7 +11,7 @@
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import {
-  STORY_SECTIONS, CONTEXTS_HEADING, CONTEXTS_UNREAD, CONTEXTS_GRID_LABEL, CONTEXT_EMPTY, contextsFeatured, contextsOpenLine, peopleVouch, people as peopleCount, agentsCount,
+  STORY_SECTIONS, CONTEXTS_HEADING, CONTEXTS_UNREAD, CONTEXTS_GRID_LABEL, CONTEXT_EMPTY, contextsFeatured, contextsOpenLine, twoSidesShort, people as peopleCount, agentsCount,
 } from '@/lib/people-copy'
 import type { LandingData } from '@/lib/landing-data'
 import { contextHref } from '@/lib/trust-contexts'
@@ -61,7 +61,7 @@ export function TrustContextsBody({ contexts, trustedOnly = false }: { contexts:
                         <InitialsTile name={a.name} />
                         <span className="min-w-0 flex-1">
                           <span className="block font-semibold text-white truncate">{a.name}</span>
-                          <span className="block text-sm text-accent">{peopleVouch(a.people)}</span>
+                          <span className="block text-sm text-accent">{twoSidesShort(a.people, a.against ?? 0)}</span>
                         </span>
                         <ArrowRight aria-hidden className="w-4 h-4 text-[#7A838D] group-hover:text-white transition-colors" />
                       </Link>

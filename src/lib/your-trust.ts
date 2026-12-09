@@ -30,7 +30,7 @@ import { MultiVaultAbi } from '@0xintuition/protocol'
 import { gqlRequest } from './gql-pager'
 import { CANONICAL_DOMAINS_REGISTRY, IS_SKILLED_IN, type CanonicalDomainDef } from './canonical-domains'
 import { getMultiVaultAddress, redeemFromVault, type WriteConfig } from './intuition'
-import { fetchAgentAttestations, summarizeAttesters, agentTierOf } from './agent-profile'
+import { fetchAgentAttestations, summarizeAttesters, summarizeAgainst, agentTierOf } from './agent-profile'
 import type { AgentTierResult } from './agent-tier'
 import { isLivePosition } from './live-position'
 import type { AttestedEntry } from './attestation-reader'
@@ -215,6 +215,8 @@ export function withdrawTrust(cfg: WriteConfig, row: YourTrustRow) {
 
 export interface TrustNow {
   people: number
+  /** Etap 11: the people against it, from the same read. */
+  against: number
   tier: AgentTierResult
   /** When the read behind these numbers was made (ms since epoch). */
   readAt: number
@@ -230,7 +232,7 @@ export async function readTrustNow(agentId: string, wallet: string, contextTermI
   const lower = wallet.toLowerCase()
   const entry = entries.find((e) => e.domain.termId === contextTermId)
   const stillThere = !!(side === 'against' ? entry?.againstStakes : entry?.attesterStakes)?.some((s) => s.wallet.toLowerCase() === lower && isLivePosition({ shares: s.shares }))
-  return { people: attesters.length, tier: agentTierOf(entries), readAt, caughtUp: !stillThere }
+  return { people: attesters.length, against: summarizeAgainst(entries).length, tier: agentTierOf(entries), readAt, caughtUp: !stillThere }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

@@ -17,6 +17,13 @@ export async function badgeState(raw: string): Promise<BadgeState> {
   if (resolution.status === 'choose') return { kind: 'ambiguous' }
   if (resolution.status === 'not-found' || resolution.status === 'empty') return { kind: 'not-found' }
   if (resolution.status === 'unread' || !card || !card.attesters || !card.tier) return { kind: 'unknown' }
-  if (card.attesters.length === 0) return { kind: 'invite' }
-  return { kind: 'ok', tier: card.tier.tier, people: card.attesters.length, readAt: card.dataReadAt }
+  // Etap 11: the other side is read by the same read; without it nothing is said.
+  if (!card.against) return { kind: 'unknown' }
+  // Nobody on either side: the invitation. Somebody against and nobody for is not "nobody has spoken".
+  if (card.attesters.length === 0 && card.against.length === 0) return { kind: 'invite' }
+  return {
+    kind: 'ok', tier: card.tier.tier, people: card.attesters.length, readAt: card.dataReadAt,
+    ...(card.against.length > 0 ? { against: card.against.length } : {}),
+    ...(card.tier.disputed ? { disputed: true } : {}),
+  }
 }

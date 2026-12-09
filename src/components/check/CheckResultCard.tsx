@@ -28,6 +28,7 @@ import {
 import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { SealRow } from '@/components/agents/SealRow'
+import { WhoSaidWhat } from '@/components/trust/WhoSaidWhat'
 import { AgentTierChip } from '@/components/agents/AgentTierChip'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { Explainer } from '@/components/shared/Explainer'
@@ -51,8 +52,10 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
   const ask = contextBySlug(askSlug)
   const card = decodeFromCache<CheckCard>(encoded)
   const item = card.origin === 'item' ? card.item ?? null : null
+  // Somebody on either side, or a wallet on both (Etap 11): the other side is never left out of "has anybody spoken".
+  const spoken = (card.attesters?.length ?? 0) > 0 || (card.against?.length ?? 0) > 0 || (card.sides?.bothSides.length ?? 0) > 0
   // Nobody has said anything: an item whose people were read and are none (always so before its atom exists).
-  const silent = !!item && card.attesters !== null && card.attesters.length === 0
+  const silent = !!item && card.attesters !== null && !spoken
   return (
     <article
       className="rounded-2xl border border-[#C8963C]/25 bg-[#111318]/90 p-5 sm:p-6"
@@ -60,6 +63,8 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
       data-agent-id={card.id}
       data-origin={card.origin}
       data-atom={item ? String(item.atom) : undefined}
+      data-against={card.against ? card.against.length : undefined}
+      data-disputed={card.tier ? String(card.tier.disputed) : undefined}
     >
       <div className="min-w-0">
         {item && <p className="text-xs text-[#7A838D] mb-1">{ITEM_READ_AS}</p>}
@@ -105,6 +110,9 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
       )}
 
       {card.attesters && !silent && <SealRow attesters={card.attesters} size="lg" className="mt-4" />}
+
+      {/* Etap 11 — the people, with the side next to each name and the day: Trust, then Against. */}
+      {card.sides && spoken && <WhoSaidWhat sides={card.sides} className="mt-4" />}
 
       {item && !item.atom && !lookedUp && (
         <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="item-not-looked-up">{ITEM_NOT_LOOKED_UP}</p>

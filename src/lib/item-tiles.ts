@@ -44,14 +44,25 @@ export interface ItemTile extends ListedItem {
   contexts: string[]
   /** The tier, by the rule every agent has (lib/agent-tier.ts): the people who count, nothing else. */
   tier: AgentTier
+  /** Etap 11 — everyone with live shares against it (the display count of the other side). */
+  against: number
+  /** Etap 11 — of them, who counts, and who is past the dust floor and younger than 7 days. */
+  againstCounted: number
+  againstPending: number
+  /** Etap 11 — Disputed by the tier rule (then `tier` is `unverified`). */
+  disputed: boolean
 }
 
 export function itemTilesOf(read: ItemsRead, now: number = Date.now()): ItemTile[] {
   return read.items.map((item) => {
     const entries = read.attestations[item.id] ?? read.attestations[item.id.toLowerCase()] ?? []
     const summary = summarizeAttesters(entries, now)
-    const tier = calculateAgentTier(summary, summarizeAgainst(entries, now))
-    return { ...item, people: summary.length, counted: tier.attesters, pending: tier.attestersPending, contexts: withPeopleFor(entries).map((e) => e.domain.label), tier: tier.tier }
+    const against = summarizeAgainst(entries, now)
+    const tier = calculateAgentTier(summary, against)
+    return {
+      ...item, people: summary.length, counted: tier.attesters, pending: tier.attestersPending, contexts: withPeopleFor(entries).map((e) => e.domain.label), tier: tier.tier,
+      against: against.length, againstCounted: tier.against, againstPending: tier.againstPending, disputed: tier.disputed,
+    }
   })
 }
 
@@ -61,10 +72,12 @@ export function itemTilesOf(read: ItemsRead, now: number = Date.now()): ItemTile
  * with nobody left (everyone redeemed) is in neither: it stays reachable by its address.
  */
 export function itemSections(tiles: readonly ItemTile[]): { spoken: ItemTile[]; quiet: ItemTile[] } {
-  const spoken = tiles.filter((t) => t.people > 0)
+  // Etap 11: somebody on either side has spoken. An item with people only against is never "nobody has spoken".
+  const said = (t: ItemTile) => t.people > 0 || (t.against ?? 0) > 0
+  const spoken = tiles.filter(said)
   const order = new Map(tiles.map((t, i) => [t.id, i]))
   spoken.sort((a, b) => b.people - a.people || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
-  return { spoken, quiet: tiles.filter((t) => t.people === 0 && t.group !== null) }
+  return { spoken, quiet: tiles.filter((t) => !said(t) && t.group !== null) }
 }
 
 /**

@@ -40,7 +40,7 @@ describe('orderAgents — the default order, from the list\'s read', () => {
   it('starts Luda, Captain Dackie (1 person each; 0.0208 > 0.0099 tTRUST), then backing, then newest', () => {
     const order = orderAgents([COHORT_NEW, OPEN_CLAW, CODEBUDDY, DACKIE, LUDA].map(listEntryOf), VIEWS, DEFAULT_SORT)
     expect(order.map((e) => e.agent.label)).toEqual(['Luda', 'Captain Dackie', 'OPEN CLAW', 'CodeBuddy', 'Cohort new'])
-    expect(order[0].vouch).toEqual({ people: 1, stakeWei: wei('0.0208') })
+    expect(order[0].vouch).toEqual({ people: 1, stakeWei: wei('0.0208'), against: 0 })
   })
   it('before the attestation read answers (undefined) or when it failed (null), nobody is counted: backing, then newest', () => {
     for (const views of [undefined, null]) {

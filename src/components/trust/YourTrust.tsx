@@ -29,7 +29,7 @@ import {
   youPutIn, ifYouRedeemNow, EARLY_UNREAD, yourPlace, trustingSince, countsFromLine,
   redeemPreview, REDEEM_PREVIEW_READING, REDEEM_PREVIEW_FAILED, REDEEM_RETRY, redeemSign,
   REDEEM_PENDING, REDEEM_CANCELLED, REDEEM_FAILED, redeemDone, REDEEM_COUNTING,
-  REDEEM_COUNT_UNREAD, REDEEM_INDEXING, readAgo, trustNowLine, VOUCH_WRONG_NETWORK, TIER_LABEL,
+  REDEEM_COUNT_UNREAD, REDEEM_INDEXING, readAgo, trustNowLine, VOUCH_WRONG_NETWORK,
   YOUR_AGAINST_LABEL, YOUR_TRUST_LABEL, redeemAgainstSign, redeemAgainstDone, yourPlaceAgainst,
 } from '@/lib/people-copy'
 import { isPastDustFloor } from '@/lib/agent-tier'
@@ -196,7 +196,7 @@ function ResultLine({ result, now }: { result: WithdrawResult; now: number }) {
       {result.status === 'counted' && (
         <>
           <p className="mt-1 text-xs text-white" data-testid="withdraw-now" title={new Date(result.now.readAt).toISOString()}>
-            {trustNowLine(result.now.people, TIER_LABEL[result.now.tier.tier], readAgo(Math.max(0, (now - result.now.readAt) / 1000)))}
+            {trustNowLine(result.now.people, result.now.tier.display.label, readAgo(Math.max(0, (now - result.now.readAt) / 1000)), result.now.against)}
           </p>
           {!result.now.caughtUp && <p className="mt-1 text-xs text-[#7A838D]">{REDEEM_INDEXING}</p>}
         </>

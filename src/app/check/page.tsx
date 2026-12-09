@@ -14,7 +14,7 @@ import type { CheckLookup } from '@/lib/check-data'
 import {
   CHECK_TITLE, CHECK_SUB, CHECK_TRY,
   CHECK_PICK, checkPickMore, CHECK_NOT_FOUND, CHECK_WALLET_NOT_FOUND, CHECK_WALLET_PROFILE, CHECK_BROWSE,
-  CHECK_UNREAD, ORIGIN_LABEL, NOBODY_VOUCHES, peopleVouch, CHECK_BUILDER_NOTE, CHECK_BUILDER_REGISTER,
+  CHECK_UNREAD, ORIGIN_LABEL, NOBODY_VOUCHES, twoSidesShort, CHECK_BUILDER_NOTE, CHECK_BUILDER_REGISTER,
   itemMissing, itemUnchecked, ITEM_UNUSABLE, ITEM_SEARCH_BY_NAME,
 } from '@/lib/people-copy'
 
@@ -131,7 +131,7 @@ function CheckAnswer({ resolution, anchor }: { resolution: CheckResolution; anch
                   <span className="block text-xs text-[#7A838D]">{ORIGIN_LABEL[c.origin]} · <span className="font-mono">{c.id.slice(0, 8)}…{c.id.slice(-4)}</span></span>
                 </span>
                 <span className="text-xs text-[#B5BDC6] flex-shrink-0">
-                  {c.people === null ? '—' : c.people === 0 ? NOBODY_VOUCHES : peopleVouch(c.people)}
+                  {c.people === null ? '—' : c.people === 0 && !c.against ? NOBODY_VOUCHES : twoSidesShort(c.people, c.against ?? 0)}
                 </span>
               </Link>
             </li>

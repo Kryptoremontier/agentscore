@@ -34,6 +34,8 @@ export function parseSort(value: string | null | undefined): AgentListSortBy {
 export interface VouchCount {
   people: number
   stakeWei: bigint
+  /** Etap 11: distinct live people against it. Absent = 0. Never part of the order: it decides only which section a row is in. */
+  against?: number
 }
 
 export interface SortableAgentEntry {

@@ -3,7 +3,7 @@ import { checkCard } from '@/lib/check-data'
 import { resolvePersonNames } from '@/lib/person-names-server'
 import { personName } from '@/lib/person-names'
 import { updatedAgoLabel } from '@/lib/agents-page-types'
-import { AGENT_TIER_DISPLAY, AGENT_TIER_LADDER } from '@/lib/agent-tier'
+import { AGENT_TIER_LADDER } from '@/lib/agent-tier'
 import { SEAL_SLOTS } from '@/components/agents/seal-slots'
 import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_IMAGE_UNREAD, originLabel, checkImageAge, tierNote, SEAL_OPEN, sealAreas } from '@/lib/people-copy'
 
@@ -11,7 +11,8 @@ import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_IMAGE_UNREAD, originLabel, checkIma
  * GET /check/[id]/og — the /check/[id] link preview (Etap 7 Run B): the same card, drawn from the
  * same read as the page (lib/check-data.ts checkCard) — name, seals, who trusts it, tier — with the
  * data's age printed on the image, so a preview a platform keeps still says how old its numbers
- * are. Rendered per request and sent no-store: a route, not the opengraph-image file convention,
+ * are. Etap 11: the people line names both sides, and a Disputed one reads "Disputed" (the tier's
+ * own display, lib/agent-tier.ts), never the tier it would have had. Rendered per request and sent no-store: a route, not the opengraph-image file convention,
  * which Next serves "immutable, max-age=31536000" (a year-old picture beside today's numbers).
  * A failed read draws no numbers at all.
  */
@@ -86,7 +87,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           {card.tier && (
             <span style={{ display: 'flex', padding: '6px 16px', borderRadius: 999, border: `2px solid ${card.tier.display.color}`, color: card.tier.display.color, fontSize: 24 }}>
-              {AGENT_TIER_DISPLAY[card.tier.tier].label}
+              {card.tier.display.label}
             </span>
           )}
           {card.tier && tierNote(card.tier, needed) && <span style={{ color: MUTED }}>{tierNote(card.tier, needed)}</span>}

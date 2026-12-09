@@ -161,7 +161,7 @@ export const youCountFrom = (ms: number) => `You count toward its tier from ${da
 /** "just now" / "12 s ago" / "3 min ago" — how old a read is. */
 export const readAgo = (seconds: number) => seconds < 5 ? 'just now' : seconds < 60 ? `${Math.floor(seconds)} s ago` : `${Math.floor(seconds / 60)} min ago`
 /** After a redemption, from a new read: "Now: 1 person trusts it · Unverified · read 4 s ago". */
-export const trustNowLine = (n: number, tierLabel: string, age: string) => `Now: ${peopleVouch(n)} · ${tierLabel} · read ${age}`
+export const trustNowLine = (n: number, tierLabel: string, age: string, against = 0) => `Now: ${twoSidesShort(n, against)} · ${tierLabel} · read ${age}`
 
 // ─── Who trusts it: the count and the trust contexts ─────────────────────────
 
@@ -179,6 +179,45 @@ export const forAreas = (areaLabels: readonly string[]) =>
 export const peopleLine = (n: number, areaLabels: readonly string[]) => `${peopleVouch(n)} ${forAreas(areaLabels)}`
 
 export const NOBODY_VOUCHES = 'Nobody trusts it yet'
+
+// ─── Two sides on every surface (Etap 11) ─────────────────────────────────────
+
+/** "1 person is against it" / "2 people are against it". */
+export const peopleAgainst = (n: number) => `${people(n)} ${plural(n, 'is against it', 'are against it')}`
+/**
+ * The people line with both sides: "3 people trust it for AI / Coding · 1 person is against it".
+ * Nobody against: the line as it always was. Nobody for: "Nobody trusts it yet · 1 person is against it".
+ * The other side is never left out when it exists.
+ */
+export const twoSidesLine = (nFor: number, areaLabels: readonly string[], nAgainst: number) =>
+  nAgainst === 0 ? peopleLine(nFor, areaLabels)
+    : nFor === 0 ? `${NOBODY_VOUCHES} · ${peopleAgainst(nAgainst)}`
+      : `${peopleLine(nFor, areaLabels)} · ${peopleAgainst(nAgainst)}`
+/** The same without the trust contexts (the badge, a list tile's short line): "3 people trust it · 1 person is against it". */
+export const twoSidesShort = (nFor: number, nAgainst: number) =>
+  nAgainst === 0 ? peopleVouch(nFor)
+    : nFor === 0 ? peopleAgainst(nAgainst)
+      : `${peopleVouch(nFor)} · ${peopleAgainst(nAgainst)}`
+/** The badge's middle part, short enough for a badge: "3 trust it · 1 against". */
+export const badgeSides = (nFor: number, nAgainst: number) =>
+  nAgainst === 0 ? peopleVouch(nFor)
+    : nFor === 0 ? peopleAgainst(nAgainst)
+      : `${nFor} ${plural(nFor, 'trusts', 'trust')} it · ${nAgainst} against`
+/** The side next to a name in a list of people. */
+export const SIDE_LABEL = { trust: 'Trust', against: 'Against' } as const
+/** "Dec 1, 2026": a day with its year, for a date that can be a year old. */
+export const dayYearOf = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+/** Next to a name: "1st · since Dec 1, 2026"; without a place when a start could not be read. */
+export const sinceLine = (place: number | null, ms: number | null) =>
+  ms === null ? 'since an unknown day' : place === null ? `since ${dayYearOf(ms)}` : `${ordinal(place)} · since ${dayYearOf(ms)}`
+/** An amount under the dust floor: here, never counted. */
+export const BELOW_FLOOR = 'under 0.01 tTRUST: not counted'
+/** One wallet, one side: the wallets on both sides of a statement, said wherever people are listed. */
+export const BOTH_SIDES_HEADING = 'On both sides'
+export const BOTH_SIDES_RULE = 'One wallet, one side: a wallet on both sides of a statement is not counted on either.'
+export const bothSidesFor = (areaLabels: readonly string[]) => `on both sides ${forAreas(areaLabels)}: not counted on either`
+/** The people list's own heading and its accessible name. */
+export const WHO_SAID_WHAT = 'Who said what'
 
 /** The tier chip's subtitle under Verified: "1 of 3 people needed to verify"; "—" while loading. */
 export const tierProgress = (n: number | null, needed: number) => `${n ?? '—'} of ${needed} people needed to verify`
@@ -454,7 +493,7 @@ export const builderShareLead = (name: string, contextLabel: string) => `I liste
 export const builderShareText = (name: string, contextLabel: string, link: string) => `${builderShareLead(name, contextLabel)} ${link}`
 export const BUILDER_COPY_MESSAGE = 'Copy message'
 export const BADGE_HEADING = 'A badge for your README'
-export const BADGE_NOTE = 'The badge shows the tier, how many people trust it and when that was read. It refreshes every 5 minutes.'
+export const BADGE_NOTE = 'The badge shows the tier, how many people trust it, how many are against it when anybody is, and when that was read. A disputed one says Disputed. It refreshes every 5 minutes.'
 export const BADGE_MARKDOWN = 'Markdown'
 export const BADGE_HTML = 'HTML'
 export const BADGE_COPY = 'Copy'
@@ -539,6 +578,8 @@ export const SIDE_QUESTION = 'Did it work for you?'
 export const TRUST_MEANS = ITEM_TRUST_MEANS
 export const AGAINST_CTA = WORDS.against
 export const AGAINST_MEANS = 'Against: it didn’t work for me'
+/** The two headings of the people list, each with what the side means. */
+export const SIDE_HEADING = { trust: TRUST_MEANS, against: AGAINST_MEANS } as const
 /** The dialog's title on the Against side, and the screen-reader name of a card's second button. */
 export const againstTitle = (name: string) => `Against ${name}`
 /** Why the wallet-connect modal opened from the Against button. */

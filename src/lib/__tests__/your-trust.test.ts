@@ -193,7 +193,7 @@ describe('the block', () => {
     expect(canSignWithdraw({ status: 'ok', wei: 1n }, false, false)).toBe(true)
   })
   it('after the redemption: the new read of who trusts it and the tier, with its age', () => {
-    const now = { people: 1, tier: { tier: 'unverified' } as never, readAt: 1_000, caughtUp: true }
+    const now = { people: 1, against: 0, tier: { tier: 'unverified', display: { label: 'Unverified' } } as never, readAt: 1_000, caughtUp: true }
     const html = view({ rows: [], result: { status: 'counted', contextLabel: 'Social', now }, now: 13_000 })
     expect(html).toContain('Done. You no longer trust it for Social.')
     expect(html).toContain('Now: 1 person trusts it · Unverified · read 12 s ago')

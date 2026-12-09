@@ -47,6 +47,7 @@ import {
   fetchAgentProfileVector,
   fetchAgentBackers,
   summarizeAttesters,
+  summarizeAgainst,
   statRowView,
   backersFromPositions,
   agentTierOf,
@@ -200,6 +201,8 @@ export default function AgentDetailPage() {
 
   // null = the attestation read failed: the Attesters list says so instead of "no one".
   const attesters = vector.attested ? summarizeAttesters(vector.attested) : null
+  // Etap 11: the people against, from the same read.
+  const againstCount = vector.attested ? summarizeAgainst(vector.attested).length : null
   // The header's stat row — the modal's derivation (lib/agent-profile.ts statRowView) over the same
   // parts: the agent's attestations, and the modal answer's reports, vault positions and signals.
   const vault = modalData?.vault?.status === 'ok' ? modalData.vault.value : null
@@ -250,7 +253,7 @@ export default function AgentDetailPage() {
               <AttestedDomains entries={vector.attested} loading={profileLoading} agentId={agentId} agentName={name} />
               <YourTrust agentId={agentId} onChanged={onTrustChanged} />
               {/* Trust over time (Etap 8b Run B): the landing's card, for this agent. */}
-              <AgentTrustOverTime agentId={agentId} agentName={name} people={attesters?.length ?? null} tier={agentTier} compact />
+              <AgentTrustOverTime agentId={agentId} agentName={name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} compact />
               <DeclaredDomains declaredDomains={cohortFailed ? null : cohortMatch?.declaredDomains} />
               <ReportsSection reports={vector.reports} loading={profileLoading} />
 
@@ -376,7 +379,7 @@ export default function AgentDetailPage() {
           <AttestedDomains entries={vector.attested} loading={profileLoading} agentId={agent.id} agentName={agent.name} />
           <YourTrust agentId={agent.id} onChanged={onTrustChanged} />
           {/* Trust over time (Etap 8b Run B): the landing's card, for this agent — same reader, same <3-events rule. */}
-          <AgentTrustOverTime agentId={agent.id} agentName={agent.name} people={attesters?.length ?? null} tier={agentTier} />
+          <AgentTrustOverTime agentId={agent.id} agentName={agent.name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} />
           <DeclaredDomains declaredDomains={cohortMatch?.declaredDomains} />
           <ReportsSection reports={vector.reports} loading={profileLoading} />
 

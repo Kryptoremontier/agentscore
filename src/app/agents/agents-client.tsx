@@ -49,7 +49,7 @@ import { ReportsSection } from '@/components/profile/ReportsSection'
 import { AttestersList } from '@/components/profile/AttestersAndBackers'
 import { lookupInList } from '@/lib/agent-lookup'
 import { CouldNotRead } from '@/components/shared/CouldNotRead'
-import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
+import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, summarizeAgainst, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
 import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, PEOPLE_TAB, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND } from '@/lib/people-copy'
@@ -1252,6 +1252,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
       if (!prev || !old) return prev
       const cur = cardAttestationView(old)
       const same = cur.attesters === next.attesters && cur.domains === next.domains
+        && cur.against === next.against && cur.bothSides === next.bothSides && cur.tier.disputed === next.tier.disputed
         && cur.tier.tier === next.tier.tier && cur.tier.attestedWei === next.tier.attestedWei
       return same ? prev : new Map(prev).set(id, fresh)
     })
@@ -2319,6 +2320,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                   agentId={selectedAgent.term_id}
                   agentName={getAgentNameFromAtom(selectedAgent)}
                   people={modalAttesters ? modalAttesters.length : null}
+                  against={profileLoaded && profileVector.attested ? summarizeAgainst(profileVector.attested).length : null}
                   tier={agentTier}
                   compact
                 />

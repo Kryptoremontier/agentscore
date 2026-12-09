@@ -31,8 +31,8 @@ describe('1 — /domains?context=<slug>: one ranked list per trust context', () 
     people: 3,
     stakeWei: 4n * E18 / 100n,
     agents: [
-      { id: '0xa', name: 'Captain Dackie', people: 2, stakeWei: E18 / 1000n, score: 20 },
-      { id: '0xb', name: 'Luda', people: 1, stakeWei: 3n * E18 / 100n, score: 14 },
+      { id: '0xa', name: 'Captain Dackie', people: 2, against: 0, stakeWei: E18 / 1000n, score: 20 },
+      { id: '0xb', name: 'Luda', people: 1, against: 0, stakeWei: 3n * E18 / 100n, score: 14 },
     ],
   }
   it('the header: eyebrow, the big headline with the context on the accent block, "N agents · M people" and its age', () => {
@@ -130,7 +130,7 @@ describe('2 — the agent\'s trust card: our API, one named part', () => {
   it('on /agents/[id] (both views) and in the modal (loaded with the modal, never with the list)', () => {
     const profile = code('app/agents/[id]/page.tsx')
     expect(profile.match(/<AgentTrustOverTime /g)).toHaveLength(2)
-    expect(profile).toMatch(/people=\{attesters\?\.length \?\? null\} tier=\{agentTier\}/)
+    expect(profile).toMatch(/people=\{attesters\?\.length \?\? null\} against=\{againstCount\} tier=\{agentTier\}/)
     const modal = code('app/agents/agents-client.tsx')
     expect(modal).toMatch(/const AgentTrustOverTime = dynamic\(\(\) => import\('@\/components\/trust\/AgentTrustOverTime'\)/)
     expect(modal).toMatch(/<AgentTrustOverTime\s+agentId=\{selectedAgent\.term_id\}/)

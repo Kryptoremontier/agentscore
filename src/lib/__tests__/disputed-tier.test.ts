@@ -132,7 +132,7 @@ describe('a Disputed item is never Established or Verified', () => {
     for (const f of ['lib/api-data.ts', 'lib/check-agent.ts', 'lib/north-star.ts', 'lib/trust-gate.ts', 'lib/your-trust.ts', 'lib/item-tiles.ts', 'lib/agent-list.ts', 'app/agents/agents-client.tsx', 'app/agents/[id]/page.tsx']) {
       const src = readFileSync(join(root, f), 'utf8')
       expect(src, f).not.toMatch(/calculateAgentTier\(\s*summarizeAttesters\([^)]*\)\s*\)/)
-      expect(src, f).toMatch(/agentTierOf\(|calculateAgentTier\([^)]*summarizeAgainst\(/)
+      expect(src, f).toMatch(/agentTierOf\(|calculateAgentTier\([^)]*summarizeAgainst\(|calculateAgentTier\(summary, against\)/)
     }
   })
 })
