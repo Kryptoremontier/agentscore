@@ -283,8 +283,9 @@ describe('03: the gate, from a real answer about a real tool', () => {
       decision: 'deny' as const, reason: 'No one counts yet; your policy needs at least 1.', tier: 'unverified' as const,
       peopleVouching: 0, peoplePending: 1, areas: [], policy: { minPeople: 1, minAgeDays: 7 },
       meta: { dataAgeSeconds: 12, dataReadAt: '2026-12-09T10:00:00.000Z' },
-      summary: '1 person trusts it for AI / Coding and does not count yet.', signal: 'trusted' as const, people: [person], peopleMore: 0, sayUrl: null, peopleYouTrust: null, subject: null,
+      summary: '1 person trusts it for AI / Coding and does not count yet.', signal: 'pending' as const, people: [person], peopleMore: 0, sayUrl: null, peopleYouTrust: null, subject: null,
       agentId: null, usage: null,
+      disputed: false, peopleAgainst: 0, peopleAgainstPending: 0, areasAgainst: [],
     }
     const html = renderToStaticMarkup(createElement(GateExample, { gate: { status: 'ok', value: { address: 'github.com/owner/repo', policy: { minPeople: 1 }, answer } } }))
     expect(html).toContain('&quot;dataAgeSeconds&quot;: 12')

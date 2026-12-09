@@ -266,7 +266,8 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   not a warning. A registry that could not be asked → `unknown`. An id that fits several agents → `unknown`
   with `candidates`.
 - **The answer has people in it** (additions only; no older field, param or enum value changes): `summary`,
-  `signal` (`trusted` | `none` | `unknown`; `disputed` and `mixed` are reserved for Etap 11, `GATE_SIGNALS_RESERVED`),
+  `signal` (`GATE_SIGNALS`: `trusted` | `none` | `unknown` | `pending` nobody counts yet | `mixed` people on both
+  sides | `against` only people against | `disputed` the tier says so; nothing is reserved any more),
   `people[]` (up to `GATE_PEOPLE_MAX` = 10: name with ENS when there is one, wallet, side, context, since, counts,
   countsFrom), `peopleMore`, `sayUrl`, `peopleYouTrust`, `subject`. Key order is `laidOut`'s: old fields first.
 - **Policy is the caller's** (`parseGatePolicy`): `minTier` | `minPeople` (+ `area`) | `minPeopleITrust` with
@@ -274,6 +275,13 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   `minAgeDays` (default 7, min 0) only with the two people policies; `minTier` always uses the tier's own 7 days.
   Every answer states the age rule it applied (`policy.minAgeDays`, the reason). The default tally must equal
   `countedAttesters(summarizeAttesters(...))` (a test pins it).
+- **The gate reads both sides (Etap 11)**: `people[].side` is `trust` or `against`; `disputed`, `peopleAgainst`,
+  `peopleAgainstPending`, `areasAgainst` (its own list: an `areas` item keeps its three keys) and
+  `peopleYouTrust.against` are additions after `usage`. `maxPeopleAgainst` (whole number ≥ 0) goes only with the
+  two people policies and is the caller's limit on people against who count; left out = no limit, and the reason
+  then says so (a people policy lets a Disputed item through unless the caller sets it). `minTier` needs none:
+  a Disputed item is never Established or Verified, and its reason names both sides. With nobody counting and
+  somebody pending the reason starts "No one counts yet: …" and `signal` is `pending`, never `trusted`.
 - **People, never money**: no price and no position value in any gate answer (a test reads the keys). Nothing
   about a decision is for sale.
 - **What agents report (ARP) is its own block** (`src/lib/arp-usage.ts`): `usage: { source: "arp", worked, failed,

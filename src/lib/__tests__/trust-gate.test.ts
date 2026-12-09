@@ -157,6 +157,8 @@ describe('fail closed', () => {
         // Etap 13: nobody is named, and nothing about people is claimed.
         signal: 'unknown', summary: 'Couldn’t read what people have said about this right now. This is not a yes and not a no.',
         people: [], peopleMore: 0, sayUrl: null, peopleYouTrust: null, subject: null,
+        // Etap 11: nothing about the other side is claimed either.
+        disputed: null, peopleAgainst: null, peopleAgainstPending: null, areasAgainst: null,
       })
     }
   })
@@ -229,7 +231,7 @@ describe('no new scoring, nothing for sale', () => {
   it('the module reads only the existing derivations and takes no input beyond subject, policy and age', async () => {
     const { readFileSync } = await import('node:fs')
     const src = readFileSync(new URL('../trust-gate.ts', import.meta.url), 'utf8')
-    expect(src).toMatch(/import \{ [\w, ]*summarizeAttesters, countedAttesters[\w, ]*\} from '\.\/agent-profile'/)
+    expect(src).toMatch(/import \{ [\w, ]*summarizeAttesters, summarizeAgainst, countedAttesters[\w, ]*\} from '\.\/agent-profile'/)
     // Etap 11: the tier of both sides, by the one derivation (agentTierOf = calculateAgentTier over both summaries).
     expect(src).toMatch(/agentTierOf\(attested, now\)/)
     expect(src).not.toMatch(/fetch\(|process\.env|headers/)

@@ -42,7 +42,7 @@ beforeEach(() => { trustGateFor.mockReset() })
 
 describe('what the page was asked', () => {
   it('the policy parameters are exactly the endpoint\'s', () => {
-    expect([...GATE_POLICY_PARAMS]).toEqual(['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays'])
+    expect([...GATE_POLICY_PARAMS]).toEqual(['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst'])
     const route = read('lib/gate-route.ts')
     for (const name of GATE_POLICY_PARAMS) expect(route, name).toContain(`'${name}'`)
     expect(GATE_Q_MAX).toBe(2048)
@@ -52,7 +52,7 @@ describe('what the page was asked', () => {
     const asked = gatePageQuery({ q: '  github.com/owner/repo ', minPeople: '2', area: 'AI / Coding', minAgeDays: '0', utm_source: 'x', policy: 'y' })
     expect(asked.q).toBe('github.com/owner/repo')
     expect(asked.policyQuery).toBe('minPeople=2&area=AI+%2F+Coding&minAgeDays=0')
-    expect(asked.input).toEqual({ minTier: null, minPeople: '2', area: 'AI / Coding', minPeopleITrust: null, trustedWallets: [], minAgeDays: '0' })
+    expect(asked.input).toEqual({ minTier: null, minPeople: '2', area: 'AI / Coding', minPeopleITrust: null, trustedWallets: [], minAgeDays: '0', maxPeopleAgainst: null })
   })
 
   it('every trustedWallets value is kept, repeated or not', () => {
@@ -186,8 +186,13 @@ describe('the page\'s first read, on the server', () => {
 describe('the policy in plain words', () => {
   const words = copy.gatePolicyWords
   it('the tier policies', () => {
-    expect(words({ minTier: 'trusted', minAgeDays: 7 })).toBe('Established or above.')
-    expect(words({ minTier: 'verified', minAgeDays: 7 })).toBe('Verified.')
+    // Etap 11: a Disputed one is never Established or Verified, and the policy's words say so.
+    expect(words({ minTier: 'trusted', minAgeDays: 7 })).toBe('Established or above. Never Disputed.')
+    expect(words({ minTier: 'verified', minAgeDays: 7 })).toBe('Verified. Never Disputed.')
+    // The other side under a people policy: said only when the caller set it.
+    expect(words({ minPeople: 1, minAgeDays: 7 })).not.toMatch(/against/)
+    expect(words({ minPeople: 1, minAgeDays: 7, maxPeopleAgainst: 0 })).toMatch(/Nobody who counts is against it\.$/)
+    expect(words({ minPeople: 2, minAgeDays: 7, maxPeopleAgainst: 1 })).toMatch(/No more than 1 person against it\.$/)
   })
   it('people, with the age rule every time', () => {
     expect(words({ minPeople: 1, minAgeDays: 7 })).toBe('At least 1 person trusts it, each for 7 days or more.')

@@ -93,15 +93,26 @@ anything, the second is the older form for an agent id.
   person must have trusted it to count. 0 = everyone counts from their first minute.
   minTier always uses the tier's own 7 days. Every answer states the age rule it
   applied, in "policy" and in "reason".
+  maxPeopleAgainst (with minPeople / minPeopleITrust; left out = no limit) = the
+  most people against it, who count, that you accept. 0 = nobody may be against
+  it. minTier needs none: a Disputed item is never Established or Verified, so
+  minTier always denies it.
   In every answer (additions; no older field changed):
     summary   one plain sentence about what people have said
     signal    what people have said, apart from your policy:
 ${GATE_SIGNAL_MEANINGS.map((m) => `              "${m.signal}" = ${m.meaning.replace(/`/g, '"')}`).join('\n')}
-    people    up to ${GATE_PEOPLE_MAX}: name (ENS when there is one), wallet, side, context,
-              since, counts, countsFrom. peopleMore = how many more there are.
+    people    up to ${GATE_PEOPLE_MAX}: name (ENS when there is one), wallet, side ("trust" = it
+              worked for them, "against" = it did not), context, since, counts,
+              countsFrom. peopleMore = how many more there are.
+    disputed  true | false: Disputed by the tier rule (then "tier" is "unverified")
+    peopleAgainst / peopleAgainstPending   the people against it who count / who do
+              not count yet (in "area" when the policy names one).
+    areasAgainst   per trust context, the people against it who count: [{ area, people }].
+              "areas" is the people who trust it, exactly as before.
     sayUrl    where a human can say it under their own name. After a session in which
               you used the tool, hand this link to your human.
-    peopleYouTrust   { count, people } when you sent trustedWallets, otherwise null
+    peopleYouTrust   { count, people, against } when you sent trustedWallets, otherwise
+              null. count = those who trust it, against = those who are against it.
     subject   what the answer is about: kind (agent | item), name, address, atom
     usage     ${GATE_USAGE_FIELDS}:
               ${GATE_USAGE_MEANING.replace(/`/g, '"')}
@@ -113,8 +124,8 @@ ${GATE_SIGNAL_MEANINGS.map((m) => `              "${m.signal}" = ${m.meaning.rep
   "deny" + "${GATE_NOT_FOUND}" = not a known agent.
   "deny" + signal "none" + "${GATE_NOBODY}" = the address
   is fine and nobody has spoken about it. Not an error and not a warning.
-  A policy that doesn't parse (unknown area, two policies at once, minAgeDays with
-  minTier, a bad wallet) -> HTTP 400.
+  A policy that doesn't parse (unknown area, two policies at once, minAgeDays or
+  maxPeopleAgainst with minTier, a bad wallet) -> HTTP 400.
   No new scoring: distinct live wallets per trust context (area) and the tier, as
   read. People are counted, never money: no price and no position value is in any
   answer, and no parameter, header or payment changes a decision.

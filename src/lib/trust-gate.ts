@@ -18,12 +18,17 @@
  * - **Nothing is for sale.** Only the policy and the on-chain attestations shape a decision — no
  *   other parameter, header or payment is an input here.
  * - **`signal` is not the decision.** It says what people have said: `trusted`, `none` (nobody has
- *   said anything: not a warning) or `unknown` (unread). `disputed` and `mixed` are reserved for
- *   the other side of the triple (Etap 11) and are never returned today.
+ *   said anything: not a warning), `unknown` (unread), and since Etap 11 `pending` (people are
+ *   there and none of them counts yet), `mixed` (people on both sides, not Disputed), `against`
+ *   (only people against it, not Disputed) and `disputed` (the tier rule says so).
+ * - **Both sides (Etap 11).** A statement has people who trust it and people against it; the gate
+ *   reads both by the same rule (past the dust floor, on any curve, the same days). A caller may
+ *   refuse on the other side with `maxPeopleAgainst`; a `minTier` policy refuses a Disputed item
+ *   because a Disputed item is never Established or Verified.
  */
 
 import { CANONICAL_DOMAINS_REGISTRY } from './canonical-domains'
-import { summarizeAttesters, countedAttesters, agentTierOf } from './agent-profile'
+import { summarizeAttesters, summarizeAgainst, countedAttesters, agentTierOf } from './agent-profile'
 import { AGENT_TIER_LADDER, isPastDustFloor, type AgentTier } from './agent-tier'
 import { COUNTS_AFTER_DAYS } from './trust-age'
 import { isLivePosition } from './live-position'
@@ -35,32 +40,46 @@ import type { AttestedEntry } from './attestation-reader'
 /**
  * A policy as a caller gives it. `minAgeDays` (people policies only): how many full days a person
  * must have trusted it to be counted; left out = 7, the tier's own rule.
+ * `maxPeopleAgainst` (Etap 11, people policies only): the most people against it (who count, in
+ * `area` when one is named) the caller accepts; left out = no limit. `minTier` needs none: a
+ * Disputed item is never Established or Verified, so the tier rule already refuses it.
  */
 export type GatePolicy =
   | { minTier: 'trusted' | 'verified' }
-  | { minPeople: number; area?: string; minAgeDays?: number } // area = canonical domain bucket name
-  | { minPeopleITrust: number; area?: string; minAgeDays?: number } // counted among the caller's `trustedWallets`
+  | { minPeople: number; area?: string; minAgeDays?: number; maxPeopleAgainst?: number } // area = canonical domain bucket name
+  | { minPeopleITrust: number; area?: string; minAgeDays?: number; maxPeopleAgainst?: number } // counted among the caller's `trustedWallets`
 
 /** The policy as the answer states it: with the age rule it applied, and how many wallets the caller named. */
 export type StatedGatePolicy = GatePolicy & { minAgeDays: number; trustedWallets?: number }
 
-export type GateSignal = 'trusted' | 'none' | 'unknown'
-/** What `signal` can be. `disputed` and `mixed` need the other side of the triple (Etap 11): reserved, never returned today. */
-export const GATE_SIGNALS: readonly GateSignal[] = ['trusted', 'none', 'unknown']
-export const GATE_SIGNALS_RESERVED = ['disputed', 'mixed'] as const
+/**
+ * What people have said, in one word. Not the decision.
+ *  - `trusted`: somebody who trusts it counts, and nobody is against it.
+ *  - `none`: nobody has said anything. Not a warning.
+ *  - `unknown`: it could not be read.
+ *  - `pending` (Etap 11): people are there, on either side, and none of them counts yet under the
+ *    age rule this answer applied. Before Etap 11 this case read `trusted`.
+ *  - `mixed` (Etap 11): people on both sides, and it is not Disputed.
+ *  - `against` (Etap 11): only people against it, and it is not Disputed (one person, or too little behind them).
+ *  - `disputed` (Etap 11): the tier rule says Disputed (`disputed: true`).
+ */
+export type GateSignal = 'trusted' | 'none' | 'unknown' | 'pending' | 'mixed' | 'against' | 'disputed'
+export const GATE_SIGNALS: readonly GateSignal[] = ['trusted', 'none', 'unknown', 'pending', 'mixed', 'against', 'disputed']
+/** Nothing is reserved any more: `disputed` and `mixed` are returned since Etap 11. Kept (empty) for callers that read it. */
+export const GATE_SIGNALS_RESERVED: readonly string[] = []
 
 /** One person behind the answer, for one trust context. */
 export interface GatePerson {
   /** Their ENS name when the indexer has one, else null (show the wallet). */
   name: string | null
   wallet: string
-  /** Today always `trust`. `against` is reserved for Etap 11. */
-  side: 'trust'
+  /** `trust`: "it worked for me". `against` (Etap 11): "it didn't work for me". */
+  side: 'trust' | 'against'
   /** The trust context (an `area`), exactly as labelled on-chain. */
   context: string
   /** Since when, ISO 8601: the start of their current unbroken position. null = could not be established. */
   since: string | null
-  /** Do they count under the age rule this answer applied (`policy.minAgeDays`)? */
+  /** Do they count, on their side, under the age rule this answer applied (`policy.minAgeDays`)? */
   counts: boolean
   /** When they start to count, ISO 8601; null when they already count or `since` is unknown. */
   countsFrom: string | null
@@ -101,10 +120,23 @@ export interface GateDecision {
   peopleMore: number
   /** Where a human can say it under their own name after using it. null = there is nothing to say it about. */
   sayUrl: string | null
-  /** Only when the caller named `trustedWallets`: which of them trust it. `count` = those who count. */
-  peopleYouTrust: { count: number; people: GatePerson[] } | null
+  /**
+   * Only when the caller named `trustedWallets`: which of them have spoken. `count` = those who
+   * trust it and count; `against` (Etap 11) = those who are against it and count. `people` lists
+   * both, each with its `side`.
+   */
+  peopleYouTrust: { count: number; people: GatePerson[]; against: number } | null
   /** What the answer is about; null when the id named nothing, or the lookup failed. */
   subject: GateAbout | null
+  // ── Etap 11 (additions) ──
+  /** The tier rule says Disputed (then `tier` is `unverified`). null = not read, or nothing to read. */
+  disputed: boolean | null
+  /** Distinct people against it who count (in `area` when the policy names one). */
+  peopleAgainst: number | null
+  /** People against it (in `area` when the policy names one) who do not count yet under the age rule applied. */
+  peopleAgainstPending: number | null
+  /** Per area (trust context): the distinct people against it who count. `areas` is the people who trust it, unchanged. */
+  areasAgainst: { area: string; people: number }[] | null
 }
 
 /** One agent an ambiguous id fits (Etap 9). `peopleVouching: null` = that read failed. */
@@ -162,6 +194,8 @@ export const GATE_AREAS: readonly string[] = CANONICAL_DOMAINS_REGISTRY.map((d) 
 
 /** The most wallets a caller may name as its circle. */
 export const GATE_TRUSTED_WALLETS_MAX = 200
+/** The largest `maxPeopleAgainst` a caller may give (anything larger is no limit: leave it out). */
+export const GATE_MAX_PEOPLE_AGAINST_MAX = 1_000_000
 /** The longest age a caller may ask for (ten years: anything longer is a typo). */
 export const GATE_MIN_AGE_DAYS_MAX = 3650
 /** How many people an answer lists. */
@@ -202,6 +236,8 @@ export interface GatePolicyInput {
   /** A list, or one string with commas or spaces between addresses (the REST query). */
   trustedWallets?: unknown
   minAgeDays?: unknown
+  /** Etap 11: the most people against it the caller accepts (people policies). */
+  maxPeopleAgainst?: unknown
 }
 
 const present = (v: unknown) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)
@@ -234,13 +270,13 @@ function parseTrustedWallets(input: unknown): { ok: true; wallets: string[] } | 
 
 /**
  * The caller's policy from REST query values (strings) or MCP arguments (typed). Only `minTier`,
- * `minPeople`, `minPeopleITrust`, `area`, `minAgeDays` and `trustedWallets` are read. Anything
+ * `minPeople`, `minPeopleITrust`, `area`, `minAgeDays`, `maxPeopleAgainst` and `trustedWallets` are read. Anything
  * that doesn't say one policy plainly is refused (400 / MCP error) — never guessed, never a silent
  * `deny`. No policy given → the default. `trustedWallets` may go with any policy: the answer then
  * says which of them trust it (`peopleYouTrust`); only `minPeopleITrust` decides on them.
  */
 export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
-  const { minTier, minPeople, area, minPeopleITrust, trustedWallets, minAgeDays } = input
+  const { minTier, minPeople, area, minPeopleITrust, trustedWallets, minAgeDays, maxPeopleAgainst } = input
   const kinds = [present(minTier), present(minPeople), present(minPeopleITrust)].filter(Boolean).length
   if (kinds > 1) {
     // The wording before Etap 13, for the two policies that existed then.
@@ -253,6 +289,9 @@ export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
   }
   if (present(minAgeDays) && !peoplePolicy) {
     return { ok: false, error: `minAgeDays goes with minPeople or minPeopleITrust. minTier always uses the tier’s own ${COUNTS_AFTER_DAYS}-day rule.` }
+  }
+  if (present(maxPeopleAgainst) && !peoplePolicy) {
+    return { ok: false, error: 'maxPeopleAgainst goes with minPeople or minPeopleITrust. minTier needs none: a Disputed item is never Established or Verified.' }
   }
   if (present(minPeopleITrust) && !present(trustedWallets)) {
     return { ok: false, error: 'minPeopleITrust needs trustedWallets: the wallet addresses of the people you trust.' }
@@ -293,7 +332,14 @@ export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
       return { ok: false, error: `minAgeDays must be a whole number from 0 to ${GATE_MIN_AGE_DAYS_MAX} (default ${COUNTS_AFTER_DAYS}).` }
     }
   }
-  const rest = { ...(label ? { area: label } : {}), ...(age === undefined ? {} : { minAgeDays: age }) }
+  let against: number | undefined
+  if (present(maxPeopleAgainst)) {
+    against = wholeNumber(maxPeopleAgainst)
+    if (!Number.isSafeInteger(against) || against < 0 || against > GATE_MAX_PEOPLE_AGAINST_MAX) {
+      return { ok: false, error: 'maxPeopleAgainst must be a whole number, 0 or more (leave it out for no limit).' }
+    }
+  }
+  const rest = { ...(label ? { area: label } : {}), ...(age === undefined ? {} : { minAgeDays: age }), ...(against === undefined ? {} : { maxPeopleAgainst: against }) }
   return {
     ok: true,
     policy: which === 'minPeople' ? { minPeople: n, ...rest } : { minPeopleITrust: n, ...rest },
@@ -336,17 +382,34 @@ function areasOf(attested: readonly AttestedEntry[], now: number): NonNullable<G
     .map(({ area, people, wei }) => ({ area, people, tTrust: tTrustString(wei) }))
 }
 
+/**
+ * Etap 11 — the other side per area: the distinct people against it who count. Its own list, so
+ * `areas` is exactly what it was. People only: no amount. Areas with nobody against who counts are left out.
+ */
+function areasAgainstOf(attested: readonly AttestedEntry[], now: number): NonNullable<GateDecision['areasAgainst']> {
+  const byArea = new Map<string, AttestedEntry[]>()
+  for (const e of attested) byArea.set(e.domain.label, [...(byArea.get(e.domain.label) ?? []), e])
+  return [...byArea.entries()]
+    .map(([area, entries]) => ({ area, people: countedAttesters(summarizeAgainst(entries, now)).length }))
+    .filter((a) => a.people > 0)
+    .sort((a, b) => b.people - a.people || a.area.localeCompare(b.area))
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** One live position past the dust floor: a person, for one trust context. Dust never counts and is not listed. */
-interface Row { wallet: string; area: string; since: number | null }
+/** One live position past the dust floor: a person, on one side, for one trust context. Dust never counts and is not listed. */
+interface Row { wallet: string; area: string; since: number | null; side: 'trust' | 'against' }
 
-function rowsOf(attested: readonly AttestedEntry[]): Row[] {
+/**
+ * The rows of one side. A wallet on both sides of a statement is on neither list (the reader's
+ * `bothSides`), so it is in no row here: one wallet, one side.
+ */
+function rowsOf(attested: readonly AttestedEntry[], side: 'trust' | 'against' = 'trust'): Row[] {
   const rows: Row[] = []
   for (const e of attested) {
-    for (const s of e.attesterStakes ?? []) {
+    for (const s of (side === 'trust' ? e.attesterStakes : e.againstStakes) ?? []) {
       if (!s?.wallet || !isLivePosition({ shares: s.shares }) || !isPastDustFloor(s.putInWei)) continue
-      rows.push({ wallet: s.wallet, area: e.domain.label, since: typeof s.since === 'number' && Number.isFinite(s.since) ? s.since : null })
+      rows.push({ wallet: s.wallet, area: e.domain.label, since: typeof s.since === 'number' && Number.isFinite(s.since) ? s.since : null, side })
     }
   }
   return rows
@@ -378,7 +441,7 @@ function personOf(r: Row, days: number, now: number, names: Readonly<Record<stri
   return {
     name: names[r.wallet.toLowerCase()] ?? null,
     wallet: r.wallet,
-    side: 'trust',
+    side: r.side,
     context: r.area,
     since: r.since === null ? null : iso(r.since),
     counts,
@@ -390,36 +453,81 @@ function personOf(r: Row, days: number, now: number, names: Readonly<Record<stri
 function listed(rows: readonly Row[], days: number, now: number): Row[] {
   const rank = (r: Row) => (rowCounts(r, days, now) ? 0 : 1)
   return [...rows].sort((a, b) =>
-    rank(a) - rank(b) || (a.since ?? Infinity) - (b.since ?? Infinity) || a.wallet.toLowerCase().localeCompare(b.wallet.toLowerCase()) || a.area.localeCompare(b.area))
+    rank(a) - rank(b) || (a.since ?? Infinity) - (b.since ?? Infinity) || a.wallet.toLowerCase().localeCompare(b.wallet.toLowerCase()) || a.area.localeCompare(b.area) || a.side.localeCompare(b.side))
+}
+
+/**
+ * The rows an answer lists, at most `max`: the order of `listed` over both sides, with room kept
+ * for each side that has people (up to half the list), so the people against are never cut off by
+ * the people for, or the other way round.
+ */
+function listedBothSides(trust: readonly Row[], against: readonly Row[], days: number, now: number, max: number): Row[] {
+  const t = listed(trust, days, now)
+  const a = listed(against, days, now)
+  const keepA = Math.min(a.length, Math.max(max - t.length, Math.floor(max / 2)))
+  const keepT = Math.min(t.length, max - keepA)
+  return listed([...t.slice(0, keepT), ...a.slice(0, keepA)], days, now)
 }
 
 const peopleTrust = (n: number) => (n === 1 ? '1 person trusts' : `${n} people trust`)
+const peopleAgainstIt = (n: number) => (n === 0 ? 'No one is against it' : n === 1 ? '1 person is against it' : `${n} people are against it`)
+
+/** The rows of both sides. */
+interface Sides { trust: Row[]; against: Row[] }
+
+/** When the people who wait start to count: the earliest of them (a start that could not be read has no date). null = no date. */
+function firstCountsFrom(rows: readonly Row[], pending: ReadonlySet<string>, days: number): number | null {
+  const waiting = rows.filter((r) => pending.has(r.wallet.toLowerCase()) && r.since !== null).map((r) => (r.since as number) + days * DAY_MS)
+  return waiting.length > 0 ? Math.min(...waiting) : null
+}
 
 /**
- * One plain sentence about what people have said — "2 people trust it for AI / Coding; 1 more
- * counts from Dec 14." It never states the decision, a tier or an amount.
+ * One plain sentence or two about what people have said — "2 people trust it for AI / Coding;
+ * 1 more counts from Dec 14. 1 person is against it." It never states the decision, a tier or an
+ * amount. The people against are always in it when there are any.
  */
-function summaryOf(all: readonly Row[], scoped: readonly Row[], area: string | undefined, days: number, now: number, circle: number | null): string {
-  if (all.length === 0) return GATE_NOBODY
-  const { counted, pending } = tally(scoped, days, now)
-  const contexts = [...new Set(scoped.map((r) => r.area))]
+function summaryOf(all: Sides, scoped: Sides, area: string | undefined, days: number, now: number, circle: { trust: number; against: number } | null): string {
+  if (all.trust.length === 0 && all.against.length === 0) return GATE_NOBODY
+  const { counted, pending } = tally(scoped.trust, days, now)
+  const against = tally(scoped.against, days, now)
+  const againstN = against.counted.size + against.pending.size
+  const contexts = [...new Set(scoped.trust.map((r) => r.area))]
   const scope = area ? ` for ${area}` : contexts.length === 1 ? ` for ${contexts[0]}` : contexts.length > 1 ? ` for ${contexts.length} trust contexts` : ''
-  const circleNote = circle === null ? '' : circle === 0 ? ' None of the people you trust is among them.' : ` ${circle} of the people you trust ${circle === 1 ? 'is' : 'are'} among them.`
+  const notCounted = against.pending.size === 0 ? '' : against.pending.size === againstN ? ` (not counted yet)` : ` (${against.pending.size} not counted yet)`
+  const againstNote = againstN === 0 ? '' : ` ${peopleAgainstIt(againstN)}${area ? ` for ${area}` : ''}${notCounted}.`
+  const circleNote = circle === null ? ''
+    : (circle.trust === 0 && circle.against === 0 ? ' None of the people you trust is among them.' : '')
+      + (circle.trust > 0 ? ` ${circle.trust} of the people you trust ${circle.trust === 1 ? 'is' : 'are'} among them.` : '')
+      + (circle.against > 0 ? ` ${circle.against} of the people you trust ${circle.against === 1 ? 'says' : 'say'} it didn’t work.` : '')
   if (counted.size === 0 && pending.size === 0) {
-    const others = distinct(all).size
-    return `Nobody trusts it for ${area} yet; ${peopleTrust(others)} it for another trust context.`
+    // Somebody is against it here and nobody trusts it here: both facts.
+    if (againstN > 0) return `Nobody trusts it${area ? ` for ${area}` : ''}.${againstNote}${circleNote}`
+    const others = distinct(all.trust).size
+    if (others > 0) return `Nobody trusts it for ${area} yet; ${peopleTrust(others)} it for another trust context.`
+    return `Nobody has said anything about it for ${area} yet; ${peopleAgainstIt(distinct(all.against).size)} for another trust context.`
   }
-  // When the people who wait start to count: the earliest of them (a start that could not be read has no date).
-  const waiting = scoped.filter((r) => pending.has(r.wallet.toLowerCase()) && r.since !== null).map((r) => (r.since as number) + days * DAY_MS)
-  const from = waiting.length > 0 ? ` from ${dayOf(Math.min(...waiting))}` : ''
+  const first = firstCountsFrom(scoped.trust, pending, days)
+  const from = first === null ? '' : ` from ${dayOf(first)}`
   if (counted.size === 0) {
     const n = pending.size
-    return `${peopleTrust(n)} it${scope} and ${n === 1 ? 'does' : 'do'} not count yet${from ? `: ${n === 1 ? 'they count' : 'the first counts'}${from}` : ''}.${circleNote}`
+    return `${peopleTrust(n)} it${scope} and ${n === 1 ? 'does' : 'do'} not count yet${from ? `: ${n === 1 ? 'they count' : 'the first counts'}${from}` : ''}.${againstNote}${circleNote}`
   }
   const more = pending.size === 0 ? '' : from
     ? `; ${pending.size} more ${pending.size === 1 ? 'counts' : 'count'}${from}`
     : `; ${pending.size} more ${pending.size === 1 ? 'does' : 'do'} not count yet`
-  return `${peopleTrust(counted.size)} it${scope}${more}.${circleNote}`
+  return `${peopleTrust(counted.size)} it${scope}${more}.${againstNote}${circleNote}`
+}
+
+/**
+ * Nobody counts and somebody waits (Etap 11 wording): "No one counts yet: 1 person trusts it and
+ * counts from Dec 14." Before, this case read "No one trusts it … 1 more person trusts it".
+ */
+function noOneCountsYet(rows: readonly Row[], pending: ReadonlySet<string>, area: string | undefined, days: number): string {
+  const n = pending.size
+  const who = `${peopleTrust(n)} it${area ? ` for ${area}` : ''}`
+  const first = firstCountsFrom(rows, pending, days)
+  if (first === null) return `No one counts yet: ${who}, and when ${n === 1 ? 'they' : 'any of them'} started could not be read.`
+  return `No one counts yet: ${who} and ${n === 1 ? 'counts' : 'the first counts'} from ${dayOf(first)}.`
 }
 
 /**
@@ -477,6 +585,7 @@ function laidOut(d: GateDecision): GateDecision {
     areas: d.areas, policy: d.policy, meta: d.meta,
     summary: d.summary, signal: d.signal, people: d.people, peopleMore: d.peopleMore, sayUrl: d.sayUrl,
     peopleYouTrust: d.peopleYouTrust, subject: d.subject,
+    disputed: d.disputed, peopleAgainst: d.peopleAgainst, peopleAgainstPending: d.peopleAgainstPending, areasAgainst: d.areasAgainst,
   }
 }
 
@@ -488,6 +597,7 @@ function emptyAnswer(policy: GatePolicy, meta: GateDecision['meta'], ctx: GateCo
     policy: statedPolicy(policy, circle), meta,
     people: [] as GatePerson[], peopleMore: 0, sayUrl: null as string | null,
     peopleYouTrust: null as GateDecision['peopleYouTrust'], subject: ctx.about ?? null,
+    disputed: null, peopleAgainst: null, peopleAgainstPending: null, areasAgainst: null,
   }
 }
 
@@ -521,63 +631,113 @@ export function decideTrustGate(
   const days = gateAgeDays(policy)
 
   // The tier and the per-area counts: the one rule (7 days), whatever the policy's own age is.
-  const tier = agentTierOf(attested, now).tier
+  const tierResult = agentTierOf(attested, now)
+  const tier = tierResult.tier
+  const disputed = tierResult.disputed
   const areas = areasOf(attested, now)
 
-  const all = rowsOf(attested)
-  const scoped = area === undefined ? all : all.filter((r) => r.area === area)
-  const { counted, pending } = tally(scoped, days, now)
-  const inCircle = circle === null ? null : scoped.filter((r) => circle.includes(r.wallet.toLowerCase()))
-  const circleTally = inCircle === null ? null : tally(inCircle, days, now)
+  // Both sides, read the same way (Etap 11): a person is a wallet past the dust floor, on one side.
+  const all: Sides = { trust: rowsOf(attested, 'trust'), against: rowsOf(attested, 'against') }
+  const inScope = (rows: readonly Row[]) => (area === undefined ? [...rows] : rows.filter((r) => r.area === area))
+  const scoped: Sides = { trust: inScope(all.trust), against: inScope(all.against) }
+  const { counted, pending } = tally(scoped.trust, days, now)
+  const against = tally(scoped.against, days, now)
+  const ofCircle = (rows: readonly Row[]) => rows.filter((r) => circle!.includes(r.wallet.toLowerCase()))
+  const inCircle: Sides | null = circle === null ? null : { trust: ofCircle(scoped.trust), against: ofCircle(scoped.against) }
+  const circleTally = inCircle === null ? null : tally(inCircle.trust, days, now)
+  const circleAgainst = inCircle === null ? null : tally(inCircle.against, days, now)
 
-  const order = listed(scoped, days, now)
+  // What people have said, in one word, over every trust context — never the decision.
+  const anyCounts = tally(all.trust, days, now).counted.size + tally(all.against, days, now).counted.size > 0
+  const signal: GateSignal = disputed ? 'disputed'
+    : all.trust.length === 0 && all.against.length === 0 ? 'none'
+      : !anyCounts ? 'pending'
+        : all.trust.length > 0 && all.against.length > 0 ? 'mixed'
+          : all.against.length > 0 ? 'against' : 'trusted'
+
+  const everyone = scoped.trust.length + scoped.against.length
   const shared = {
     tier, areas, meta,
     policy: statedPolicy(policy, circle),
     peopleVouching: counted.size,
     peoplePending: pending.size,
-    summary: summaryOf(all, scoped, area, days, now, circleTally ? distinct(inCircle ?? []).size : null),
-    signal: (all.length > 0 ? 'trusted' : 'none') as GateSignal,
-    people: order.slice(0, GATE_PEOPLE_MAX).map((r) => personOf(r, days, now, names)),
-    peopleMore: Math.max(0, order.length - GATE_PEOPLE_MAX),
+    summary: summaryOf(all, scoped, area, days, now, inCircle ? { trust: distinct(inCircle.trust).size, against: distinct(inCircle.against).size } : null),
+    signal,
+    people: listedBothSides(scoped.trust, scoped.against, days, now, GATE_PEOPLE_MAX).map((r) => personOf(r, days, now, names)),
+    peopleMore: Math.max(0, everyone - GATE_PEOPLE_MAX),
     sayUrl: sayUrlOf(about, ctx.id ?? null, area),
-    peopleYouTrust: inCircle === null || circleTally === null ? null : {
+    peopleYouTrust: inCircle === null || circleTally === null || circleAgainst === null ? null : {
       count: circleTally.counted.size,
-      people: listed(inCircle, days, now).slice(0, GATE_PEOPLE_MAX).map((r) => personOf(r, days, now, names)),
+      people: listedBothSides(inCircle.trust, inCircle.against, days, now, GATE_PEOPLE_MAX).map((r) => personOf(r, days, now, names)),
+      against: circleAgainst.counted.size,
     },
     subject: about,
+    disputed,
+    peopleAgainst: against.counted.size,
+    peopleAgainstPending: against.pending.size,
+    areasAgainst: areasAgainstOf(attested, now),
   }
 
   // An item nobody has said anything about (its atom may not exist yet): a plain no under any policy, never a warning.
-  if (about?.kind === 'item' && all.length === 0) return laidOut({ ...shared, decision: 'deny', reason: GATE_NOBODY })
+  if (about?.kind === 'item' && all.trust.length === 0 && all.against.length === 0) return laidOut({ ...shared, decision: 'deny', reason: GATE_NOBODY })
+
+  /** People against who wait: said, never counted. */
+  const againstWaiting = against.pending.size === 0 ? ''
+    : ` ${against.pending.size === 1 ? '1 more person is against it and does' : `${against.pending.size} more people are against it and do`} not count yet.`
 
   if ('minTier' in policy) {
     const label = tierName(tier)
     const min = tierName(policy.minTier)
     const rung = AGENT_TIER_LADDER[policy.minTier]
+    // A Disputed item is never Established or Verified (thesis §6 P3): its tier is `unverified`, so the tier rule refuses it.
+    if (disputed) {
+      const reason = `Disputed: ${peopleTrust(tierResult.attesters)} it and ${tierResult.against} ${tierResult.against === 1 ? 'is' : 'are'} against it. ` +
+        `A Disputed item is never Established or Verified, so it does not meet your minimum of ${min}. ${TIER_AGE_RULE}`
+      return laidOut({ ...shared, decision: 'deny', reason })
+    }
     const allow = TIER_RANK[tier] >= TIER_RANK[policy.minTier]
+    // The other side, whenever anybody who counts is on it: said in every answer, allow or deny.
+    const otherSide = `${against.counted.size > 0 ? ` ${peopleAgainstIt(against.counted.size)}.` : ''}${againstWaiting}`
+    const need = `your minimum is ${min} (at least ${rung.minAttesters} people and ${tTrustString(rung.minAttestedWei)} tTRUST behind their trust)`
     const reason = allow
-      ? `${label}: ${trustPhrase(counted.size, noun, undefined, true)}, which meets your minimum of ${min}. ${TIER_AGE_RULE}`
-      : `${label}: ${trustPhrase(counted.size, noun, undefined, true)}; your minimum is ${min} (at least ${rung.minAttesters} people and ${tTrustString(rung.minAttestedWei)} tTRUST behind their trust).${notYet(pending.size)} ${TIER_AGE_RULE}`
+      ? `${label}: ${trustPhrase(counted.size, noun, undefined, true)}, which meets your minimum of ${min}.${otherSide} ${TIER_AGE_RULE}`
+      : counted.size === 0 && pending.size > 0
+        ? `${noOneCountsYet(scoped.trust, pending, undefined, days)} ${label}; ${need}.${otherSide} ${TIER_AGE_RULE}`
+        : `${label}: ${trustPhrase(counted.size, noun, undefined, true)}; ${need}.${notYet(pending.size)}${otherSide} ${TIER_AGE_RULE}`
     return laidOut({ ...shared, decision: allow ? 'allow' : 'deny', reason })
   }
 
   // With minAgeDays 0: how many of the counted would still be waiting under the tier's own rule — said, never hidden.
   const youngOf = (rows: readonly Row[]) => (days === 0 ? tally(rows, COUNTS_AFTER_DAYS, now).pending.size : 0)
 
+  // The other side under a people policy (Etap 11): the caller's own limit, or none. Said whenever there is anything to say.
+  const max = policy.maxPeopleAgainst
+  const tooMany = max !== undefined && against.counted.size > max
+  const scopeWords = area ? ` for ${area}` : ''
+  const otherSide =
+    (max !== undefined ? ` ${peopleAgainstIt(against.counted.size)}${scopeWords}; your policy allows at most ${max}.`
+      : against.counted.size > 0 ? ` ${peopleAgainstIt(against.counted.size)}${scopeWords}; your policy sets no limit on that (maxPeopleAgainst).` : '')
+    + againstWaiting
+    + (disputed ? ` It is Disputed by the tier rule (\`disputed: true\`).${max === undefined ? ' A people policy refuses that only with maxPeopleAgainst.' : ''}` : '')
+
   if ('minPeopleITrust' in policy) {
     const mine = circleTally ?? { counted: new Set<string>(), pending: new Set<string>() }
     const n = mine.counted.size
-    const allow = n >= policy.minPeopleITrust
+    const allow = n >= policy.minPeopleITrust && !tooMany
     const said = n === 0
       ? `None of the people you trust has said it worked${area ? ` for ${area}` : ''}`
       : `${n} of the people you trust ${n === 1 ? 'says' : 'say'} it worked${area ? ` for ${area}` : ''}`
     const waiting = mine.pending.size > 0 ? ` ${mine.pending.size} more of them ${mine.pending.size === 1 ? 'does' : 'do'} not count yet.` : ''
-    const reason = `${said}; your policy needs at least ${policy.minPeopleITrust}.${allow ? '' : waiting} ${peopleAgeRule(days, youngOf(inCircle ?? []))}`
+    const mineAgainst = circleAgainst?.counted.size ?? 0
+    const didnt = mineAgainst > 0 ? ` ${mineAgainst} of the people you trust ${mineAgainst === 1 ? 'says' : 'say'} it didn’t work.` : ''
+    const reason = `${said}; your policy needs at least ${policy.minPeopleITrust}.${n >= policy.minPeopleITrust ? '' : waiting}${didnt}${otherSide} ${peopleAgeRule(days, youngOf(inCircle?.trust ?? []))}`
     return laidOut({ ...shared, decision: allow ? 'allow' : 'deny', reason })
   }
 
-  const allow = counted.size >= policy.minPeople
-  const reason = `${trustPhrase(counted.size, noun, area)}; your policy needs at least ${policy.minPeople}.${allow ? '' : notYet(pending.size)} ${peopleAgeRule(days, youngOf(scoped))}`
+  const enough = counted.size >= policy.minPeople
+  const allow = enough && !tooMany
+  const reason = counted.size === 0 && pending.size > 0
+    ? `${noOneCountsYet(scoped.trust, pending, area, days)} Your policy needs at least ${policy.minPeople}.${otherSide} ${peopleAgeRule(days, youngOf(scoped.trust))}`
+    : `${trustPhrase(counted.size, noun, area)}; your policy needs at least ${policy.minPeople}.${enough ? '' : notYet(pending.size)}${otherSide} ${peopleAgeRule(days, youngOf(scoped.trust))}`
   return laidOut({ ...shared, decision: allow ? 'allow' : 'deny', reason })
 }

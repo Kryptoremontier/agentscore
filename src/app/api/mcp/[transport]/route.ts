@@ -700,17 +700,23 @@ const handler = createMcpHandler(
           'Call this BEFORE you add an MCP server, a skill or a plugin, and BEFORE you call, pay or delegate to a tool or an agent you do not know. ' +
           'Give its address (a GitHub repository, an npm or PyPI package, an MCP server URL, a website) or an agent id. ' +
           'Returns decision "allow" | "deny" | "unknown" under YOUR policy with a one-sentence reason, and the people behind it: ' +
-          'summary (one plain sentence), people (up to 10: name, wallet, trust context, since when, whether they count yet), ' +
-          'peopleVouching (distinct people who count), peoplePending (people who do not count yet), areas (per trust context), the tier, ' +
+          'summary (one plain sentence), people (up to 10: name, wallet, side "trust" = it worked for them or "against" = it did not, trust context, since when, whether they count yet), ' +
+          'peopleVouching (distinct people who trust it and count), peoplePending (people who do not count yet), ' +
+          'peopleAgainst and peopleAgainstPending (the same for the people against it), areasAgainst (per trust context), disputed (true | false), areas (per trust context), the tier, ' +
           'and how old the data is (meta.dataAgeSeconds). ' +
-          'signal says what people have said, apart from your policy: "trusted" = at least one person trusts it; ' +
+          'signal says what people have said, apart from your policy: "trusted" = somebody who trusts it counts and nobody is against it; ' +
           '"none" = nobody has said anything about it yet — that is not a warning, most tools are simply new here; ' +
-          '"unknown" = it could not be read. ("disputed" and "mixed" are reserved and never returned today.) ' +
+          '"pending" = people are there and none of them counts yet; "mixed" = people on both sides, not Disputed; ' +
+          '"against" = only people against it, not Disputed; "disputed" = Disputed by the tier rule ' +
+          '(at least 2 people against, 0.05 tTRUST behind them, and at least one in three of everyone who counts); ' +
+          '"unknown" = it could not be read. ' +
           '"unknown" means the data could not be read right now: treat it as NO — do not pay or delegate, do not proceed on this answer; ask again later. ' +
           'Policy (one of): minTier "trusted" (the default; Established on screen — at least 2 distinct people and 0.05 tTRUST) or "verified" ' +
           '(at least 3 and 0.1); minPeople N — at least N distinct people, optionally for one trust context (area); ' +
           'minPeopleITrust N with trustedWallets — at least N of the people YOU trust (their wallet addresses). ' +
-          'trustedWallets may go with any policy: peopleYouTrust then says which of them trust it. ' +
+          'trustedWallets may go with any policy: peopleYouTrust then says which of them trust it (count) and which are against it (against). ' +
+          'maxPeopleAgainst N (with minPeople / minPeopleITrust; left out = no limit) refuses when more than N people who count are against it; 0 = nobody may be. ' +
+          'minTier needs none: a Disputed item is never Established or Verified, so minTier always denies it. ' +
           'minAgeDays (with minPeople / minPeopleITrust; default 7, 0 = everyone counts from their first minute) is how long a person must have trusted it to count; ' +
           'the tier always uses its own 7 days. The answer states the age rule it applied (policy.minAgeDays and the reason). ' +
           'After a session in which you used the tool, hand the human sayUrl: there they can say, under their own name, that it worked for them. ' +
@@ -738,14 +744,16 @@ const handler = createMcpHandler(
             .describe('`area` = the trust context: only count people who trust it for this (needs minPeople or minPeopleITrust).'),
           minAgeDays: z.number().int().min(0).optional()
             .describe('How many days a person must have trusted it to count (default 7; 0 = from their first minute). With minPeople or minPeopleITrust only.'),
+          maxPeopleAgainst: z.number().int().min(0).optional()
+            .describe('The most people against it (who count) you accept; 0 = nobody. Left out = no limit. With minPeople or minPeopleITrust only.'),
         },
       },
-      async ({ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays }, extra) => {
+      async ({ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst }, extra) => {
         const refuse = (text: string) => ({ isError: true, content: [{ type: 'text' as const, text }] })
         const asked = [agentId, address].map((v) => (v ?? '').trim()).filter(Boolean)
         if (asked.length === 0) return refuse('Give agentId or address: the address of a tool (github.com/owner/repo) or an agent id.')
         if (asked.length === 2 && asked[0] !== asked[1]) return refuse('Give agentId or address, not both.')
-        const parsed = parseGatePolicy({ minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays })
+        const parsed = parseGatePolicy({ minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst })
         if (!parsed.ok) return refuse(parsed.error)
         // Counted for stats `gateCalls7d` (lib/gate-calls.ts) unless the request says it is our own (X-AgentScore-Internal).
         const [decision] = await Promise.all([

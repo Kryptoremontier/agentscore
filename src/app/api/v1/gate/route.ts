@@ -3,7 +3,7 @@ import { apiError, corsOptions, withReadLedger } from '@/lib/api-helpers'
 import { gateResponse } from '@/lib/gate-route'
 
 /**
- * GET /api/v1/gate?q=<address-or-id>[&minTier=… | &minPeople=…&area=… | &minPeopleITrust=…&trustedWallets=0x…,0x…][&minAgeDays=…]
+ * GET /api/v1/gate?q=<address-or-id>[&minTier=… | &minPeople=…&area=… | &minPeopleITrust=…&trustedWallets=0x…,0x…][&minAgeDays=…][&maxPeopleAgainst=…]
  *
  * The trust gate for anything /check takes (Etap 13, lib/gate-any-id.ts): the address of a tool —
  * a GitHub repository, an npm or PyPI package, an MCP server URL, a website — or an agent's

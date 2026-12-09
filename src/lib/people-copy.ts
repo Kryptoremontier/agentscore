@@ -920,16 +920,21 @@ const gateAgeWords = (days: number) =>
 /** The caller’s policy in plain words. Always on the page, the age rule included. */
 export function gatePolicyWords(policy: {
   minTier?: 'trusted' | 'verified'; minPeople?: number; minPeopleITrust?: number; area?: string; minAgeDays: number; trustedWallets?: number
+  /** Etap 11: the most people against it the caller accepts. Left out = no limit, and the words say nothing about it. */
+  maxPeopleAgainst?: number
 }): string {
-  if (policy.minTier) return policy.minTier === 'verified' ? `${TIER_LABEL.verified}.` : `${TIER_LABEL.trusted} or above.`
+  // A Disputed one is never Established or Verified: the tier policy already refuses it, and says so.
+  if (policy.minTier) return policy.minTier === 'verified' ? `${TIER_LABEL.verified}. Never ${DISPUTED_LABEL}.` : `${TIER_LABEL.trusted} or above. Never ${DISPUTED_LABEL}.`
   const context = policy.area ? ` for ${policy.area}` : ''
+  const max = policy.maxPeopleAgainst
+  const against = max === undefined ? '' : max === 0 ? ' Nobody who counts is against it.' : ` No more than ${people(max)} against it.`
   if (policy.minPeopleITrust !== undefined) {
     const n = policy.minPeopleITrust
     const k = policy.trustedWallets ?? 0
-    return `At least ${n} of the people this caller trusts (${k} wallet${k === 1 ? '' : 's'}) ${n === 1 ? 'trusts' : 'trust'} it${context}${gateAgeWords(policy.minAgeDays)}.`
+    return `At least ${n} of the people this caller trusts (${k} wallet${k === 1 ? '' : 's'}) ${n === 1 ? 'trusts' : 'trust'} it${context}${gateAgeWords(policy.minAgeDays)}.${against}`
   }
   const n = policy.minPeople ?? 0
-  return `At least ${n} ${n === 1 ? 'person trusts' : 'people trust'} it${context}${gateAgeWords(policy.minAgeDays)}.`
+  return `At least ${n} ${n === 1 ? 'person trusts' : 'people trust'} it${context}${gateAgeWords(policy.minAgeDays)}.${against}`
 }
 
 /** 03 — the gate, from a real answer. */
