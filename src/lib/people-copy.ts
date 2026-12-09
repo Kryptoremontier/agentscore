@@ -1028,3 +1028,20 @@ export const ARCHIVE_SECTIONS: ReadonlyArray<{ name: string; line: string; href:
     link: 'Check before you use',
   },
 ]
+
+// ─── Backing in two plain lines (Etap 12, plan §8 "Panel rynku") ─────────────
+
+/** The first line: capital on the agent's own vault, the people rule's amount (put in minus taken out). */
+export const backingLine = (amount: string, wallets: number) => `${BACKING_LABEL}: ${amount} tTRUST by ${count(wallets, 'wallet', 'wallets')}`
+export const BACKING_NONE_LINE = `${BACKING_LABEL}: none yet.`
+export const BACKING_UNREAD_LINE = `${BACKING_LABEL}: couldn’t read right now.`
+/** The second line, for a wallet with a backing position: what the contract pays for it now. */
+export const yourBackingLine = (amount: string, side: 'for' | 'against') =>
+  side === 'against' ? `Your backing against it: ${amount} tTRUST` : `Your backing: ${amount} tTRUST`
+export const REDEEM_BACKING = 'Redeem backing'
+export const REDEEM_BACKING_PREVIEW = 'What the contract pays if you redeem now, after its fees. Read live.'
+export const REDEEM_BACKING_UNREAD = 'Couldn’t read what the contract would pay right now, so Redeem backing is off. Try again in a moment.'
+export const YOUR_BACKING_UNREAD = 'Couldn’t read your backing right now. This is not an empty record.'
+/** The profile's link to the modal's backing lines. */
+export const SEE_BACKING = 'See backing'
+export const SEE_BACKING_NOTE = 'Opens this agent with its backing line, and Redeem backing if you hold some.'

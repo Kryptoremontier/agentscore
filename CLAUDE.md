@@ -53,6 +53,15 @@ shows or returns one number about an item, it is people. Capital on an item's ow
   wallet holds X% of this side." (`getDiversityDiagnostic` on tTRUST put in, above half, two people or more).
   Only when true; a failed read is no line. On the `/check` card and in the dialog before signing
   (`GET /api/items/warnings`, an app route). The tier, the gate, the reader and the stats never import them (a test checks).
+- **Backing is two plain lines (Etap 12, plan §8)**: no Buy, Sell, PnL, bonding curve or curve chart on agent
+  surfaces. "Backing: X tTRUST by N wallets" (X = put in minus taken out on the atom vault, `backingTotalsOf`) and,
+  for a wallet with a backing position, its amount and `Redeem backing` (`components/agents/BackingLines.tsx`,
+  `src/lib/backing-lines.ts`): shares read with `getShares` on every curve and side, the amount = the contract's
+  `previewRedeem`; a preview not read disables the button. Nobody is left with a locked deposit.
+- **One product (Etap 12)**: menu Start: Check before you use · Trust what you use · For developers; More: Trust
+  contexts; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=tool` (not with
+  `?open=`: My Profile opens skill positions there), `/register` → `/check`, `/leaderboard` → `/agents`
+  (`next.config.js`, temporary). `/claims`, `/evaluators`, `/explore/intuforge` still work.
 - **Agent tier = attestations only, both sides** (thesis §6 "Agent tiers"): `agentTierOf(entries)` in
   `src/lib/agent-profile.ts` = `calculateAgentTier(summarizeAttesters(entries), summarizeAgainst(entries))`
   (`src/lib/agent-tier.ts`; the second side is a required argument, so no surface can read one side) — Verified

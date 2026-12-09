@@ -82,7 +82,8 @@ describe('used everywhere a primary action is', () => {
     expect(read('components/wallet/WalletButton.tsx')).toMatch(/<Button onClick=\{\(\) => openConnectModal\(\)\} className="px-3 sm:px-6">/)
     expect(read('components/agents/RegisterAgentForm.tsx')).toMatch(/className="btn-primary w-full"/)
     const agents = read('app/agents/agents-client.tsx')
-    expect(agents.match(/className="btn-primary(?: w-full)?"/g)?.length).toBeGreaterThanOrEqual(2)
+    // Etap 12: the Buy/Sell button is gone (backing is two plain lines); the confirm dialog's button stays.
+    expect(agents.match(/className="btn-primary(?: w-full)?"/g)?.length).toBeGreaterThanOrEqual(1)
     expect(read('app/skills/page.tsx')).toMatch(/className="btn-primary"/)
   })
 
