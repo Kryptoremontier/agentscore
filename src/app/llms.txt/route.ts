@@ -13,6 +13,7 @@ import { GATE_AREAS, GATE_NOBODY, GATE_NOT_FOUND, GATE_PEOPLE_MAX, GATE_TRUSTED_
 import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES } from '@/lib/gate-example'
 import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
+import { SCORE_IS_PEOPLE } from '@/lib/people-headline'
 
 function exampleJson(): string {
   return JSON.stringify({
@@ -36,7 +37,13 @@ export async function GET() {
 
   const body = `# AgentScore
 
-AgentScore is an on-chain reputation marketplace for AI agents, built on Intuition Protocol (Intuition Testnet). Every score is derived from real staked tTRUST — support/oppose positions recorded on-chain, not self-reported ratings.
+AgentScore is where you see, before you use an AI agent or a tool, which named people trust it and which are against it, and for what. Built on Intuition Protocol (Intuition Testnet).
+
+${SCORE_IS_PEOPLE} Every agent object carries people: { for, against } (distinct
+people who count: past 0.01 tTRUST, there for 7 days) and peoplePending: { for, against }
+(there, not counting yet); null = could not be read, never 0. Capital on an agent's own
+vault is "backing": the older score envelope (score.kind "backing"), API only, never the
+headline, never the default ranking, never an input to the tier or the gate.
 
 ## Words
 
@@ -173,6 +180,14 @@ events: an agent's tier comes only from attestations. Historical score snapshots
 not persisted: scoreHistory carries only the current score and
 meta.history is "not_recorded" — there is no historical score curve.
 
+GET ${API_V1_ENDPOINTS.agents}
+GET ${API_V1_ENDPOINTS.agents}?sort=backing
+The listed agents, in the people order by default: people for (who count), most
+first, then people against, fewest first (sort=people). Each has people { for, against },
+peoplePending { for, against }, trustTier, disputed and the backing envelope (score).
+sort=backing (or the older sort=score) gives the order by the backing score, as before;
+sort=stakers and sort=newest as before.
+
 GET ${API_V1_ENDPOINTS.leaderboard}
 Ranked agents across the platform, sorted by score.
 
@@ -198,11 +213,18 @@ count, at least 0.05 tTRUST behind them, and at least one in three of everyone w
 counts. A Disputed item is in neither itemsEstablished nor itemsVerified.
 peopleAgainst = distinct people with a live position against anything in items ("it
 didn't work for me"), counted or not yet. A count of people, never an amount.
+mostTrusted = { id, name, peopleFor, peopleAgainst, tier }: the listed agent the most
+people who count trust, then the fewest against (the first of GET ${API_V1_ENDPOINTS.agents}
+with anybody for it); null when nobody counts for any agent yet.
+topAgent (deprecated) = the agent with the most backing, basis "backing"; kept as it was.
 
 GET ${API_V1_ENDPOINTS.api_index}
 Index of every route in the Trust API, machine-readable.
 
-## ScoreEnvelope fields
+## ScoreEnvelope fields (backing)
+
+The envelope is the backing score: capital on the object's own vault. kind = "backing"
+on every envelope. It is not the headline (people are, above).
 
 trustScore   number, 0-100. Economic confidence from the on-chain support/oppose
              stake ratio. Always present.
@@ -214,9 +236,10 @@ objectScore  number|null, 0-100. The published AGENTSCORE:
 tier         string. Human-readable tier derived from objectScore, falling back
              to trustScore when objectScore is null.
 computedAt   ISO-8601 string. When this envelope was computed.
+kind         "backing". What these numbers are (added in Etap 12).
 
-Use score.objectScore ?? score.trustScore as the display/ranking value — it is
-never null.
+score.objectScore ?? score.trustScore is the backing value (never null): the
+sort=backing order. Rank agents by people, not by it.
 
 Note: the response carries two distinct tier concepts — score.tier (the band
 derived from the score, e.g. "good") and tier.current (the agent's tier:
@@ -229,9 +252,9 @@ attestation read failed (unknown). tier.disputed = true when it is Disputed (the
 tier.current is "unverified"); tier.attestersAgainst / tier.attestersAgainstPending =
 distinct people against who count / do not count yet; tier.disputedFrom = from when
 it is Disputed if everyone already here stays. Agent objects carry "disputed" next
-to "trustTier" (MCP: next to "tier"). Consumers ranking agents should use the
-score fields; tier.requirements shows what the next rung needs, not a ranking
-signal.
+to "trustTier" (MCP: next to "tier"). Consumers ranking agents should use
+people (people.for, then people.against); tier.requirements shows what the next
+rung needs, not a ranking signal.
 
 ## Limits & caching
 

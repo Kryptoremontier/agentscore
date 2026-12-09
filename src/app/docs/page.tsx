@@ -16,6 +16,7 @@ import { ASK_FIRST_ANCHOR, ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, C
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE } from '@/lib/people-copy'
 import { WHO_COUNTS_MAPPING, DISPUTED_MAPPING } from '@/lib/trust-gate'
+import { SCORE_IS_PEOPLE } from '@/lib/people-headline'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -537,7 +538,14 @@ function TabScoring() {
 
       {/* AGENTSCORE formula */}
       <DocCard>
-        <SectionTitle icon={TrendingUp} color="#2ECC71" label="AGENTSCORE Formula" />
+        <SectionTitle icon={TrendingUp} color="#2ECC71" label="Backing score (legacy, API only)" />
+        <p className="text-[#9BA5B0] text-sm leading-relaxed mb-4" data-testid="docs-backing-legacy">
+          {SCORE_IS_PEOPLE} Every agent object carries <code>people</code> {'{ for, against }'} and <code>peoplePending</code>;
+          lists rank by people. The formula below is the <strong className="text-white">backing score</strong>: capital on an
+          agent&apos;s own vault, still in the API under its old names (<code>score.trustScore</code>, <code>score.objectScore</code>,
+          <code> agentScore</code>) with <code>score.kind: &quot;backing&quot;</code>. It is never the headline, never the default ranking
+          (<code>?sort=backing</code> asks for it) and never an input to the tier or the gate.
+        </p>
 
         <Formula label="AGENTSCORE formula">
           <div>AGENTSCORE = <span className="text-[#C8963C]">Trust Score × 0.60</span>{' '}
@@ -1213,7 +1221,7 @@ function TabFees() {
 
 function TabApiMcp() {
   const restEndpoints = [
-    { method: 'GET', path: '/api/v1/agents',                  desc: 'List agents (sort, minTrust, limit, offset)' },
+    { method: 'GET', path: '/api/v1/agents',                  desc: 'List agents, by people (people for, then people against fewest first); ?sort=backing for the old order' },
     { method: 'GET', path: '/api/v1/agents/:id',              desc: 'Agent detail by termId' },
     { method: 'GET', path: '/api/v1/agents/:id/trust',        desc: 'Deep trust breakdown with evaluator weights' },
     { method: 'GET', path: '/api/v1/gate?q=',                 desc: 'Trust gate for any address or id, with the people named' },
@@ -1225,19 +1233,19 @@ function TabApiMcp() {
     { method: 'GET', path: '/api/v1/evaluators',              desc: 'Evaluator leaderboard (accuracy-ranked)' },
     { method: 'GET', path: '/api/v1/evaluators/:address',     desc: 'Evaluator profile with track record' },
     { method: 'GET', path: '/api/v1/trust/query',             desc: 'Lens query: filter by skill, minTrust, minStakers' },
-    { method: 'GET', path: '/api/v1/stats',                   desc: 'Platform stats (agents, domains, total staked)' },
+    { method: 'GET', path: '/api/v1/stats',                   desc: 'Platform stats: mostTrusted (by people), the North Star, items; topAgent (backing) is deprecated' },
     { method: 'GET', path: '/api/v1',                         desc: 'API index — endpoint directory' },
   ]
   const mcpTools = [
     { name: 'should_i_trust',     desc: 'Ask first, before you add a tool or pay an agent: allow / deny / unknown, with the people named' },
-    { name: 'search_agents',      desc: 'Search agents by score, stakers, or newest' },
+    { name: 'search_agents',      desc: 'Search agents, ranked by people (sort backing for the old order)' },
     { name: 'get_agent_trust',    desc: 'Full trust breakdown for a specific agent' },
     { name: 'get_domain_ranking', desc: 'Top agents in a skill domain' },
     { name: 'list_domains',       desc: 'All domains with stats and top agents' },
     { name: 'trust_query',        desc: 'Main lens — filter by skill, trust, stakers' },
     { name: 'get_evaluator',      desc: 'Evaluator accuracy profile and track record' },
     { name: 'top_evaluators',     desc: 'Evaluator leaderboard by accuracy' },
-    { name: 'compare_agents',     desc: 'Side-by-side comparison of 2–5 agents' },
+    { name: 'compare_agents',     desc: 'Side-by-side comparison of 2–5 agents, ranked by people' },
     { name: 'platform_stats',     desc: 'Ecosystem overview (agents, stake, top agent)' },
   ]
   return (
@@ -1624,6 +1632,8 @@ export default function DocsPage() {
               A decentralized trust and reputation layer for AI agents and skills,
               built on top of the Intuition Protocol on Ethereum.
             </p>
+            {/* Etap 12 (thesis §6 P4): the one headline, word for word. */}
+            <p className="mt-4 text-white text-lg max-w-2xl leading-relaxed font-medium" data-testid="docs-score-is-people">{SCORE_IS_PEOPLE}</p>
           </div>
 
           {/* Tab navigation — 2 rows × 4 cols, no scroll */}

@@ -76,3 +76,6 @@ export function mostTrustedOf<T extends PeopleFields & { id: string; name: strin
   if (!top || !top.people) return null
   return { id: top.id, name: top.name, peopleFor: top.people.for, peopleAgainst: top.people.against, tier: top.trustTier }
 }
+
+/** The one sentence (plan §6): /docs, llms.txt, SKILL.md, the README and CLAUDE.md carry it word for word (a test reads them). */
+export const SCORE_IS_PEOPLE = 'The score is people: how many trust it, how many are against it, and for what.'

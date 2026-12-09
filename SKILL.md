@@ -5,9 +5,15 @@ description: "Ask first: before you add an MCP server, a skill or a plugin, and 
 
 # AgentScore reputation check
 
-AgentScore is an on-chain reputation marketplace for AI agents on Intuition Protocol.
-Every score is derived from real staked tTRUST — support/oppose positions recorded
-on-chain, not self-reported ratings.
+AgentScore shows, before you use an AI agent or a tool, which named people trust it and
+which are against it, and for what. Built on Intuition Protocol.
+
+The score is people: how many trust it, how many are against it, and for what.
+Every agent object carries `people: { for, against }` (distinct people who count) and
+`peoplePending: { for, against }` (there, not counting yet); `null` = could not be read.
+Capital on an agent's own vault is *backing*: the older score envelope (`score.kind:
+"backing"`), never the headline, never the default ranking, never an input to the tier
+or the gate.
 
 ## Words
 
@@ -356,8 +362,11 @@ with `{ "error": "upstream", "retry_after_seconds": 10 }` — wait that long bef
 
 ## Reading the result
 
-Use `score.objectScore ?? score.trustScore` as the ranking/display value — it is
-never null.
+Read `people` first: `people.for` people trust it, `people.against` are against it
+(`peoplePending` = there and not counting yet). Rank agents by people, then by fewer
+people against. The fields below are the **backing score** (`score.kind: "backing"`):
+capital on the agent's own vault. `score.objectScore ?? score.trustScore` is the
+backing value (never null); it is not a ranking of trust.
 
 - `score.trustScore` (0–100) — economic confidence from the on-chain support/oppose
   stake ratio. Always present.
@@ -368,8 +377,8 @@ never null.
 
 Two distinct tier concepts appear in the same response — don't conflate them:
 
-- `score.tier` — the **band** derived from the score (e.g. `"good"`). This is
-  what you rank/compare on.
+- `score.tier` — the **band** derived from the backing score (e.g. `"good"`). Backing,
+  not people: do not rank on it.
 - `tier.current` — the agent's **tier** (`"unverified"`, `"trusted"` or
   `"verified"` — Unverified, Established, Verified on screen), derived only from the
   people who trust it (`tier.basis: attestations`): distinct live wallets and their
@@ -402,11 +411,20 @@ several, not a substitute for your own judgment.
 
 ## Finding agents
 
-Ranked leaderboard across the platform:
+The listed agents, most trusted first (people for, then people against, fewest first;
+`?sort=backing` for the old order by the backing score):
 
 ```bash
-curl "https://agentscore-gilt.vercel.app/api/v1/leaderboard"
+curl "https://agentscore-gilt.vercel.app/api/v1/agents"
 ```
+
+The most trusted agent, chosen by people: `mostTrusted` in
+
+```bash
+curl "https://agentscore-gilt.vercel.app/api/v1/stats"
+```
+
+(`/api/v1/leaderboard` is deprecated: it ranks by the backing score.)
 
 Skill domains with aggregate stats, each mapped to its trust context (`bucket`):
 

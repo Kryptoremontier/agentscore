@@ -1,3 +1,7 @@
+> **Archived (Etap 12).** The score is people: how many trust it, how many are against it, and for what.
+> This file describes the backing score's Trust Score part as first designed; the current backing
+> document is `docs/TRUST_SCORING.md`, and the headline is in `CLAUDE.md`.
+
 # Trust Score Model (AgentScore)
 
 Ten dokument opisuje pełną logikę Trust Score dla agentów w skali `0-100`.

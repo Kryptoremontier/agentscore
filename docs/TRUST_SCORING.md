@@ -1,17 +1,25 @@
-# AgentScore — Trust Scoring System
+# AgentScore — Backing Score (legacy, API only)
 
-![AgentScore Trust Model](images/trust-model.svg)
+> **The score is people: how many trust it, how many are against it, and for what.**
+> That headline (thesis §6 P4, Etap 12) is `people: { for, against }` on every agent object, the
+> tier, and the trust gate; see `CLAUDE.md` "The headline: people per side, per context".
+>
+> This document describes the other number: the **backing score**, capital on an item's own
+> vault. It stays in the API under its existing field names (`score.trustScore`,
+> `score.qualityScore`, `score.objectScore`, `agentScore`), now with `score.kind: "backing"`. It
+> is never the headline, never the default ranking (`/api/v1/agents?sort=backing` asks for it),
+> and never an input to the tier or the gate. `/api/v1/stats` → `topAgent` (`basis: "backing"`)
+> is deprecated; `mostTrusted` is chosen by people.
 
-> Complete technical documentation of the trust scoring engine.
-> All pricing data reads directly from MultiVault contract — no approximations.
+![AgentScore backing model](images/trust-model.svg)
 
 ---
 
 ## Overview
 
-AgentScore's backing score has two parts: economic confidence (Trust Score)
-and multi-dimensional quality metrics (Composite Trust Score). The published
-score is the **AGENTSCORE** (Hybrid Trust Score):
+The backing score has two parts: economic confidence (Trust Score) and multi-dimensional
+quality metrics (Composite Trust Score). Its published value is called the **AGENTSCORE**
+(Hybrid Trust Score) in older text; it is backing:
 
 ```
 AGENTSCORE = Trust Score × 0.60 + Composite Score × 0.40
@@ -22,8 +30,8 @@ Nothing else multiplies it: there is no soft gate (removed in April 2026, see
 agent's own vault. An agent's **tier** and the trust gate do not use it: they
 count people (see "Agent Tiers").
 
-This document describes what the code does today. Parts are named, not
-numbered: there is no list of "layers".
+This document describes what the code does today (checked against the files again in Etap 12,
+plan §5.8; corrections are marked). Parts are named, not numbered: there is no list of "layers".
 
 ---
 
@@ -49,15 +57,17 @@ trustScore = anchored + momentum
 - **Confidence function** — exponential growth. Small stake = low
   confidence = score stays near 50. Large stake = high confidence =
   score reflects true support ratio.
-- **Momentum** — 24-hour stake flow adds reactivity. Capped to
-  prevent manipulation.
+- **Momentum** — 24-hour stake flow adds reactivity, capped at
+  `max(2, 8 × confidence)` points either way (`trust-score-engine.ts`).
 
 ### Parameters
 
 | Parameter | Testnet | Mainnet |
 |-----------|---------|---------|
 | tau (confidence rate) | 0.1 tTRUST | 50 TRUST |
-| Momentum cap | ±5 points | ±5 points |
+| Momentum cap | ±max(2, 8 × confidence) points | the same |
+
+*Corrected in Etap 12: the cap was written as ±5; the code (`TRUST_SCORE_DEFAULTS`) caps at 8 points scaled by confidence, never below 2.*
 
 ### Examples
 
@@ -90,14 +100,15 @@ composite = signalRatio × 0.40
 Time-weighted support vs oppose ratio.
 
 ```
-weight = 0.5 ^ (daysAgo / 90)          — half-life 90 days
-if (daysAgo < 7): weight × 1.5         — freshness bonus
+weight = 0.5 ^ (daysAgo / 90)                          — half-life 90 days
+if (daysAgo ≤ 7): weight × (1 + 0.5 × (1 − daysAgo/7))  — freshness bonus, 1.5× fading to 1.0×
 
 weightedRatio = sum(support × weight) / sum(all × weight) × 100
 ```
 
 - Old stakes gradually lose influence (half-life 90 days)
-- Fresh stakes get 1.5× bonus for first 7 days
+- A stake starts at 1.5× and fades to 1.0× over its first 7 days (`reputation-decay.ts`;
+  *corrected in Etap 12: it was written as a flat 1.5× for 7 days*)
 - Agent ignored for 3 months naturally drops without anyone unstaking
 
 ### Pillar 2: Staker Diversity (25% of Composite)
@@ -154,10 +165,14 @@ Current share price vs the highest price seen.
 priceRetention = min(1, currentPrice / peakPrice) × 100
 ```
 
-- The current price is MultiVault `currentSharePrice()` when it was read.
-- The peak is the on-chain peak when the page has read one; otherwise
-  `findPeakPrice` rebuilds it from the signal history with a linear model
-  (base price + slope × shares).
+- The current price is MultiVault `currentSharePrice()` on curve 1 when it was read. When the
+  read fails, the REST trust breakdown uses 0.001 and that answer is marked incomplete.
+- The peak is never read from the chain. The REST breakdown uses
+  `max(current, findPeakPrice(...))`: `findPeakPrice` rebuilds a peak from the signal history
+  with a linear model (base price + slope × shares). The agent modal uses the highest price the
+  page itself has read since it opened, else the same model. *Corrected in Etap 12: this was
+  written as "the on-chain peak"; the indexer's price history is used only by the "below its
+  peak" warning, below.*
 - Lower weight (10%) because new agents always start at 100% retention
   (peak = current price). On the linear curve (curve 1) the price barely
   moves, so this pillar sits near 100.
@@ -171,7 +186,7 @@ the main score.
 
 ```
 weight = 0.5 ^ (daysAgo / 90)
-if (daysAgo < 7): weight × 1.5    — freshness bonus
+if (daysAgo ≤ 7): weight × (1 + 0.5 × (1 − daysAgo/7))   — freshness bonus
 
 timeWeightedTrust = sum(forStake × weight) / sum(allStake × weight) × 100
 ```
@@ -243,15 +258,25 @@ What the code does today, by name. Each row was checked in the file it names.
 | **A failed read is not data** | `trust-gate.ts`, the readers | The gate answers `unknown` (do not pay) when a read fails; a tier is never computed from a partial read. |
 | **Junk filter and folding** | `agent-junk-filter.ts`, `atom-fold.ts` | Test objects are cut from the lists; duplicates fold into one. |
 
-### Backing (the AGENTSCORE)
+### Two honest warnings (Etap 12): information for the person, never part of a count
+
+| Warning | Where | When it is shown |
+|---------|-------|------------------|
+| "The share price is X% below its peak: early holders have redeemed." | `honest-warnings.ts`, `honest-warnings-data.ts` | A statement's side on curve 2 whose latest price in the indexer's `share_price_changes` is at least 1% below the highest one recorded there. |
+| "One wallet holds X% of this side." | `honest-warnings.ts` (`getDiversityDiagnostic`) | One wallet put in more than half of the tTRUST on a side that has at least two people. Amounts are tTRUST put in, never shares. |
+
+Each appears only when true, on the item's card and in the person's dialog before signing. A
+failed read shows no line, never a zero. Neither enters the people count, the tier or the gate.
+
+### Backing (the backing score)
 
 | Defence | Where | What it does |
 |---------|-------|--------------|
-| **Whale dampening** | `diversity-weight.ts` | A wallet holding > 50% of a side weighs 0.5×; > 25% weighs 0.75×, in the support / oppose ratio. |
+| **Whale dampening** | `diversity-weight.ts` | A wallet holding > 50% of a side weighs 0.5×; > 25% weighs 0.75×, in a support / oppose ratio. *Corrected in Etap 12:* for agents this ratio reaches only `calculateHybridScore`'s ignored `supportRatio` argument (the agent modal) and the REST breakdown reports the plain support ratio as `antiManipulation.diversityWeightedRatio`, so it changes no agent's backing score. It does feed the IntuForge composite (`forge/scoring.ts`). REST `antiManipulation.whaleDetected` is its own rule: the largest support position above 20% of the support vault. |
 | **Minimum stake for diversity** | `api-data.ts` (`MIN_STAKE = 0.1`) | Only wallets with ≥ 0.1 tTRUST count toward the Staker Diversity pillar. |
 | **Logarithmic diversity** | `composite-trust.ts` | Staker Diversity grows with log2 of the qualified stakers: 10 → 50, 100 → 100. |
 | **Time-weighted signals** | `reputation-decay.ts` | A signal loses half its weight every 90 days; the first 7 days weigh 1.5×. |
-| **Evaluator weight** | `evaluator-score.ts` | A staker's effective stake is multiplied by 0.5×–1.5× by track record. A pick is "profitable" by the contract's `previewRedeem`, not by shares × price (`pnl-engine.ts`). |
+| **Evaluator weight** | `evaluator-score.ts` | A staker's weight is 0.5×–1.5× by track record. A pick is "profitable" by the contract's `previewRedeem`, not by shares × price (`pnl-engine.ts`). *Corrected in Etap 12:* the weight enters only the whale-dampened ratio above, so it changes no agent's backing score either; REST says `evaluatorWeightsApplied: false`. |
 | **Attestation gate** | `attestation-gate.ts` | An evaluator weight above 1.0× requires inbound attestations from N distinct wallets, never the wallet's own (testnet: N = 1). Without them the weight is capped at 1.0×. |
 
 ### What the code does not do
@@ -312,4 +337,4 @@ delegations and higher economic stakes.
 
 ---
 
-*AgentScore Trust Scoring System v2.1 — December 2026 (Etap 10a)*
+*AgentScore Backing Score v2.2 — December 2026 (Etap 12: corrected to the code, then named the backing document)*

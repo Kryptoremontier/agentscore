@@ -72,19 +72,31 @@ Claims are also stakeable — support or oppose any statement with real tTRUST.
 
 ---
 
-## How Trust Scores Work
+## The score is people
+
+**The score is people: how many trust it, how many are against it, and for what.**
+
+Every agent and item object in REST and MCP carries `people: { for, against }` (distinct people who
+count: past the 0.01 tTRUST dust floor and 7 days old) and `peoplePending: { for, against }` (there,
+not counting yet). `/api/v1/agents`, MCP `search_agents` and `compare_agents` rank by people for, then
+people against (fewest first); `?sort=backing` gives the older capital order. `/api/v1/stats` returns
+`mostTrusted`, chosen by people (`topAgent` stays, `basis: "backing"`, deprecated).
+
+## Backing score (legacy, API only)
 
 ![Trust Scoring Model](docs/images/trust-model.svg)
 
-AgentScore uses a **Hybrid Trust Score** combining economic confidence with multi-dimensional quality metrics:
+Capital on an item's own vault is *backing*. It stays in the API as `score` (with `score.kind: "backing"`)
+and is never the headline, the default ranking, the tier or the gate. The full document is
+[`docs/TRUST_SCORING.md`](docs/TRUST_SCORING.md); the older model is in `docs/archive/`.
 
-### AGENTSCORE (objectScore)
+### AGENTSCORE (objectScore, backing)
 
 ```
 objectScore = trustScore × 0.60 + qualityScore × 0.40
 ```
 
-The published AGENTSCORE. Returned as `score.objectScore` in all API responses.
+The backing value. Returned as `score.objectScore` in all API responses.
 When `qualityScore` is not available (list context), use `score.trustScore` as fallback.
 The Trust Score already encodes the oppose/support balance — a score below 50 means
 oppose dominates. No additional soft gate is applied (removed to prevent
@@ -246,7 +258,8 @@ Unlike applications using local bonding curve approximations, AgentScore reads a
 ### Trust & Reputation
 | Feature | Status |
 |---------|--------|
-| Hybrid Trust Score (AGENTSCORE) | ✅ Live |
+| People per side, per trust context (the headline) | ✅ Live |
+| Hybrid Trust Score (AGENTSCORE, backing, API only) | ✅ Live |
 | Composite Trust Score (4 pillars) | ✅ Live |
 | Time-weighted reputation decay (90-day half-life) | ✅ Live |
 | Agent Tiers from attestations (Unverified → Trusted → Verified) | ✅ Live |
@@ -424,7 +437,7 @@ npm run demo:gate    # Trust gate demo: OPEN CLAW chooses who to pay (no payment
 * Staking via FeeProxy (createAtom/createTriple/deposit route through FeeProxy; redeem goes direct to MultiVault)
 * FeeProxy monetization (0.02 tTRUST + 2.5% per operation)
 * On-chain pricing (MultiVault contract reads, bonding curves)
-* Hybrid Trust Score (AGENTSCORE): 60% economic confidence + 40% quality metrics; no soft gate
+* Hybrid Trust Score (AGENTSCORE, now the backing score, API only): 60% economic confidence + 40% quality metrics; no soft gate
 * Composite Trust Score (4 pillars): signal ratio (40%), staker diversity (25%), stability (25%), price retention (10%)
 * Defences (one current list in `docs/TRUST_SCORING.md`): people count, not money (dust floor, 7 days, on any curve); on backing: log diversity, min stake threshold, diversity-weighted ratio (whale dampening), time-weighted signals, accuracy-weighted staking, and the attestation gate
 * Contextual Trust Scoring: per-skill trust breakdown via triple vaults — each `[Agent] [hasAgentSkill] [Skill]` triple scored independently
