@@ -985,3 +985,14 @@ export const contextStats = (agents: number, people: number) => `${agentsCount(a
 export const CONTEXT_ALL = 'All trust contexts'
 export const CONTEXT_UNKNOWN = (slug: string) => `There is no trust context called “${slug}”. Here are all of them.`
 export const CONTEXT_RANK_NOTE = 'Ranked by distinct people first, then tTRUST behind them.'
+
+// ─── Two honest warnings (Etap 12, plan §9 Etap 11 point 6) ──────────────────
+
+/** The price of a side on curve 2 is below the highest it has been: somebody earlier has left. */
+export const belowPeakLine = (percent: number) => `The share price is ${percent}% below its peak: early holders have redeemed.`
+/** One wallet holds more than half of what was put in on a side (with at least two people there). */
+export const oneWalletLine = (percent: number) => `One wallet holds ${percent}% of this side.`
+/** Where a warning is about, on the card (the dialog shows only the side and context being signed). */
+export const warningWhere = (side: 'trust' | 'against', area: string) => `${side === 'against' ? WORDS.against : WORDS.trust} · ${area}`
+/** What the warnings are, under them: information, never part of the count. */
+export const WARNINGS_NOTE = 'For your information. These never change how many people count.'
