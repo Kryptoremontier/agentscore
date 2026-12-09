@@ -15,7 +15,7 @@ export async function indexerTicket(): Promise<void> {
   } catch { /* not paced */ }
 }
 
-/** The answer another page already got for this exact read, at most 90 s ago; null = read it yourself. */
+/** The answer another page already got for this exact read in this run; null = read it yourself. */
 async function memoGet(key: string): Promise<string | null> {
   try {
     const res = await fetch(`${PACER}/memo?key=${key}`, { signal: AbortSignal.timeout(20_000) })
@@ -31,7 +31,7 @@ function memoPut(key: string, body: string): void {
 
 /**
  * Every indexer request of the page goes through the harness's one queue, and identical reads
- * share one answer for 90 s (indexer-pacer.cjs says why). Register it before the page loads. A
+ * share one answer for the run (indexer-pacer.cjs says why). Register it before the page loads. A
  * route a shot adds later runs first (Playwright's order): one that answers from the network
  * itself takes its own ticket (early-trust-standin.ts), and what it does not touch it hands on
  * with `route.fallback()`, so it is paced and shared here.
@@ -60,12 +60,22 @@ export async function paceIndexer(page: Page): Promise<void> {
   })
 }
 
-export interface PacerStats { perMinuteLimit: number; tickets: number; waited: number; maxWaitMs: number; byWho: Record<string, number>; perMinute: Record<string, number>; byRead?: Record<string, number>; refunded?: number; memoHits?: number; memoMisses?: number }
+export interface PacerStats { perMinuteLimit: number; queued?: number; tickets: number; waited: number; maxWaitMs: number; byWho: Record<string, number>; perMinute: Record<string, number>; byRead?: Record<string, number>; refunded?: number; memoHits?: number; memoMisses?: number }
 
 export async function pacerStats(): Promise<PacerStats | null> {
   try {
     return await (await fetch(`${PACER}/stats`, { signal: AbortSignal.timeout(2_000) })).json() as PacerStats
   } catch {
     return null
+  }
+}
+
+/** Resolves when nothing is waiting in the queue (or after `capMs`): the warm-up's pace between pages. */
+export async function indexerQueueEmpty(capMs = 90_000): Promise<void> {
+  const until = Date.now() + capMs
+  while (Date.now() < until) {
+    const s = await pacerStats()
+    if (!s || !s.queued) return
+    await new Promise((r) => setTimeout(r, 500))
   }
 }

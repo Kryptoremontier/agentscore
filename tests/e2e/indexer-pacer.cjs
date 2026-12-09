@@ -9,10 +9,13 @@
 // against 75 allowed), so the queue never emptied and a wait in it outlasted the shots' 10 s caps.
 // Half of those requests were the pages' own, and most of them the same read again: one browser
 // plays every visitor here, so ten shots that open the same profile ask the same nineteen
-// questions ten times. The pages' identical reads therefore share one answer for
-// SHOTS_INDEXER_MEMO_MS (90 s): the real answer, as the indexer gave it, kept here between shots.
-// Only complete answers are kept (HTTP 200, no GraphQL `errors`); a stand-in or a failure a shot
-// makes on purpose is answered by the shot's own route and never reaches the memo.
+// questions ten times. So each distinct read of a page is asked of the indexer once per run
+// (SHOTS_INDEXER_MEMO_MS, 20 minutes): the real answer, as the indexer gave it, kept here and
+// shared by every shot that asks the same thing. The warm-up opens the heavy pages, so most first
+// reads happen there, where a wait in the queue costs nothing. Only complete answers are kept
+// (HTTP 200, no GraphQL `errors`); a stand-in or a failure a shot makes on purpose is answered by
+// the shot's own route and never reaches the memo. The server's reads keep their own cache and
+// its real TTLs: nothing about the app changes.
 //   GET /ticket  → 200 when the request may go (body: ms waited)
 //   GET /memo?key=…  → 200 + the kept answer, or 204: nobody has it, the caller reads it (others asking meanwhile wait for that read)
 //   POST /memo?key=… → keeps the answer in the body
@@ -24,7 +27,7 @@ const fs = require('fs')
 const PORT = Number(process.env.SHOTS_PACER_PORT || 3199)
 const PER_MINUTE = Number(process.env.SHOTS_INDEXER_PER_MINUTE || 68)
 const WINDOW_MS = 60_000
-const MEMO_MS = Number(process.env.SHOTS_INDEXER_MEMO_MS || 90_000)
+const MEMO_MS = Number(process.env.SHOTS_INDEXER_MEMO_MS || 20 * 60_000)
 // How long others wait for the one caller that went to read an answer before they read it themselves.
 const MEMO_PENDING_MS = 12_000
 // SHOTS_PACER_LOG=<file>: one line per request (when it was let through, how long it waited, who, which read).
