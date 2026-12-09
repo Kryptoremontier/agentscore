@@ -19,7 +19,7 @@
  */
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import path from 'node:path'
-import { AGENTS, ITEMS, ROUTES } from './shots-routes'
+import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES } from './shots-routes'
 import { installMockWallet, type MockWalletOptions } from './mock-wallet'
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 import { paceIndexer } from './indexer-pace'
@@ -106,6 +106,19 @@ const SHOTS: Shot[] = [
   { name: 'item-unknown-package', url: ROUTES.checkAddress(ITEMS.unknownPackage), prepare: async (page) => { await page.getByTestId('check-item-message').waitFor({ timeout: WAIT_CAP * 2 }) }, check: unknownPackageChecks },
   { name: 'trust-dialog-new-item', url: ROUTES.checkAddress(ITEMS.noAtom, 'ai-coding'), prepare: (page) => openItemTrustDialog(page), target: itemTrustDialogWhole, check: newItemDialogChecks },
   { name: 'badge-item-invite', url: ROUTES.check, prepare: (page) => showBadge(page, ROUTES.badge(encodeURIComponent(ITEMS.noAtom))), target: async (page) => page.getByTestId('shot-badge'), check: (page) => badgeSays(page, ROUTES.badge(encodeURIComponent(ITEMS.noAtom)), /^Used it\? Say so on AgentScore$/, 'public, max-age=300') },
+  // Etap 13, run B: /gate, the decision live. Each state from a real answer: an agent one person trusts
+  // (ALLOW), a tool whose one person does not count yet (DENY), a tool nobody has spoken about (DENY, not
+  // a warning), a policy with its own age rule on screen, and a read that fails after the page is up
+  // (UNKNOWN with the error; the failure is the harness's: the page's own request is answered 503).
+  { name: 'gate-allow', url: GATE_SHOTS.allow, prepare: gateReady, check: (page) => gateChecks(page, 'allow') },
+  { name: 'gate-deny', url: GATE_SHOTS.deny, prepare: gateReady, check: (page) => gateChecks(page, 'deny') },
+  { name: 'gate-deny-nobody', url: GATE_SHOTS.nobody, prepare: gateReady, check: gateNobody },
+  { name: 'gate-age-rule', url: GATE_SHOTS.ageRule, prepare: gateReady, check: gateAgeRule },
+  { name: 'gate-unknown', url: GATE_SHOTS.allow, prepare: gateReadFails, check: gateUnknown },
+  { name: 'gate-refused', url: GATE_SHOTS.refused, prepare: async (page) => { await page.getByTestId('gate-refused').waitFor({ timeout: WAIT_CAP }) }, check: gateRefused },
+  { name: 'gate-empty', url: GATE_SHOTS.empty, prepare: async (page) => { await page.getByTestId('gate-form').waitFor({ timeout: WAIT_CAP }) }, check: pageFitsViewport },
+  // Etap 13, run B: what agents report through ARP, on a real item's card: its own line, beside the people.
+  { name: 'item-arp-report', url: ARP_ITEM_CARD, prepare: itemCardReady, check: arpReportChecks },
   // Etap 10b: the list's second section on its own — the seeds nobody has spoken about.
   { name: 'agents-list-tools', url: ROUTES.agents, prepare: agentsListReady, target: async (page) => withoutFixedChrome(page.getByTestId('items-quiet')), check: toolsSectionChecks },
   // Etap 9c: the nav — Start (the three jobs) and a closed "More"; the phone's bottom nav (first screen).
@@ -294,6 +307,112 @@ test('og-dackie', async ({ request }, testInfo) => {
   expect(res.headers()['content-type']).toBe('image/png')
   expect(res.headers()['cache-control']).toBe('no-store')
 })
+
+/** Etap 13, run B: the /gate link preview — the decision and the data's age, drawn per request (desktop run only). */
+test('og-gate', async ({ request }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one image, not per viewport')
+  const res = await request.get(ROUTES.gateOg(ITEMS.withAtom, 'minPeople=1'), { timeout: 60_000 })
+  const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, 'og-gate.png')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, await res.body())
+  testInfo.annotations.push({ type: 'screenshot', description: path.relative(REPO_ROOT, file) })
+  expect(res.headers()['content-type']).toBe('image/png')
+  expect(res.headers()['cache-control']).toBe('no-store')
+})
+
+/** /gate with an answer on it: the decision, the policy, and the age of the data. */
+async function gateReady(page: Page) {
+  const gate = page.getByTestId('gate-page')
+  await gate.waitFor({ timeout: WAIT_CAP * 2 })
+  await expect(gate).toHaveAttribute('data-state', 'answer', { timeout: WAIT_CAP })
+  await expect(page.getByTestId('gate-age')).toHaveText(/^Data read \d+ (s|min|h) ago\. Asked again every \d+ s\.$/, { timeout: WAIT_CAP })
+}
+
+/** The page says what the gate said: the large word, its reason, the policy in words, the people, the JSON twin. */
+async function gateChecks(page: Page, decision: 'allow' | 'deny') {
+  const gate = page.getByTestId('gate-page')
+  await expect(gate).toHaveAttribute('data-decision', decision)
+  await expect(page.getByTestId('gate-decision')).toHaveText(decision.toUpperCase())
+  await expect(page.getByTestId('gate-reason')).not.toBeEmpty()
+  await expect(page.getByTestId('gate-policy-words')).toHaveText(/\.$/)
+  await expect(page.getByTestId('gate-people')).toBeVisible()
+  expect(await page.getByTestId('gate-person').count(), 'the people behind the answer are named').toBeGreaterThan(0)
+  await expect(page.getByTestId('gate-json')).toHaveAttribute('href', /^\/api\/v1\/gate\?q=/)
+  await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(1)
+  await expect(page.getByTestId('gate-usage')).toContainText('Agents report (ARP)')
+  await expect(gate).not.toContainText(/tTRUST|\$\d/)
+  await pageFitsViewport(page)
+}
+
+/** Nobody has spoken: a plain DENY with the gate's own sentence, the invitation to say so, and no warning. */
+async function gateNobody(page: Page) {
+  const gate = page.getByTestId('gate-page')
+  await expect(gate).toHaveAttribute('data-decision', 'deny')
+  await expect(gate).toHaveAttribute('data-signal', 'none')
+  await expect(page.getByTestId('gate-reason')).toHaveText('Nobody has said anything about this yet.')
+  await expect(page.getByTestId('gate-person')).toHaveCount(0)
+  await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(1)
+  await expect(page.getByTestId('not-affiliated')).toBeVisible()
+  await pageFitsViewport(page)
+}
+
+/** A policy with its own age rule: the rule is on the page, in words. */
+async function gateAgeRule(page: Page) {
+  const words = page.getByTestId('gate-policy-words')
+  await expect(words).toHaveAttribute('data-min-age-days', '0')
+  await expect(words).toHaveText('At least 1 person trusts it, counted from their first minute.')
+  await expect(page.getByTestId('gate-reason')).toContainText('minAgeDays 0')
+  await pageFitsViewport(page)
+}
+
+/**
+ * The page is up with an answer; then its own read of the endpoint fails (the harness answers it 503).
+ * The read is asked for at once (the page reads when its tab is looked at again) instead of waiting 12 s.
+ */
+async function gateReadFails(page: Page) {
+  await gateReady(page)
+  await expect(page.getByTestId('gate-page')).toHaveAttribute('data-decision', 'allow')
+  await page.route('**/api/v1/gate?**', (route) => route.fulfill({
+    status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'The harness failed this read.' }),
+  }))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByTestId('gate-page')).toHaveAttribute('data-state', 'failed', { timeout: WAIT_CAP })
+}
+
+/** A failed read is UNKNOWN with the error. Nothing of the answer from before is left: no reason, no people. */
+async function gateUnknown(page: Page) {
+  const gate = page.getByTestId('gate-page')
+  await expect(gate).toHaveAttribute('data-decision', 'unknown')
+  await expect(page.getByTestId('gate-decision')).toHaveText('UNKNOWN')
+  await expect(page.getByTestId('gate-error')).toContainText('This is not the last answer shown again.')
+  await expect(page.getByTestId('gate-error-detail')).toContainText('The harness failed this read.')
+  for (const id of ['gate-reason', 'gate-summary', 'gate-people', 'gate-person', 'gate-usage', 'gate-trust']) await expect(page.getByTestId(id), id).toHaveCount(0)
+  // The policy is still on the page.
+  await expect(page.getByTestId('gate-policy-words')).toHaveText('At least 1 person trusts it, each for 7 days or more.')
+  await pageFitsViewport(page)
+}
+
+/** Two policies at once: refused with the endpoint's sentence, and nothing asked. */
+async function gateRefused(page: Page) {
+  await expect(page.getByTestId('gate-refused')).toContainText('This policy cannot be used, so nothing was asked.')
+  await expect(page.getByTestId('gate-refused-error')).not.toBeEmpty()
+  await expect(page.getByTestId('gate-page')).toHaveCount(0)
+  await pageFitsViewport(page)
+}
+
+/** The item's card: ARP's line with its link, a separate signal, beside "Nobody has said anything about this yet." */
+async function arpReportChecks(page: Page) {
+  const card = page.getByTestId('check-result')
+  await expect(card.getByTestId('check-name')).toHaveText(ITEMS.arpReported)
+  const report = card.getByTestId('arp-report')
+  await expect(report).toHaveAttribute('data-state', /^(some|nothing)$/)
+  await expect(report.getByTestId('arp-link')).toHaveText('Agents report (ARP)')
+  await expect(report.getByTestId('arp-link')).toHaveAttribute('href', 'https://arp.intuition.box')
+  await expect(report.getByTestId('arp-report-line')).toHaveText(/^(\d+ worked · \d+ failed( · most common reason: [a-z-]+)?|nothing yet)$/)
+  await expect(report).toContainText('It does not count as people.')
+  await pageFitsViewport(page)
+}
 
 /** The landing settled; on a phone, the More sheet is open (the nav's second level). */
 async function navReady(page: Page) {
@@ -510,6 +629,9 @@ async function landingChecks(page: Page) {
   // Etap 9: the second door, under the hero's buttons.
   await expect(page.getByTestId('story-builder-door')).toHaveText('Built an agent? Get your trust link')
   await expect(page.getByTestId('story-builder-door')).toHaveAttribute('href', '/check?builder=1')
+  // Etap 13: under it, the line for someone building an agent.
+  await expect(page.getByTestId('story-ask-first')).toHaveText('Building an agent? Make it ask first')
+  await expect(page.getByTestId('story-ask-first')).toHaveAttribute('href', '/docs#ask-first')
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0)
 }
