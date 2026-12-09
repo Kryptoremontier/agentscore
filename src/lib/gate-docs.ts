@@ -86,5 +86,6 @@ export const GATE_SIGNAL_MEANINGS: ReadonlyArray<{ signal: string; meaning: stri
 
 /** `maxPeopleAgainst`, in the machine surfaces' own words: /docs, llms.txt, SKILL.md. */
 export const GATE_MAX_AGAINST_MEANING =
-  '`maxPeopleAgainst` (with `minPeople` or `minPeopleITrust`; left out = no limit): the most people against it, who count, that you accept. ' +
-  '`0` = nobody may be against it. `minTier` needs none: a Disputed item is never Established or Verified, so `minTier` always denies it.'
+  '`maxPeopleAgainst` (with `minPeople` or `minPeopleITrust`): the most people against it, who count, that you accept. ' +
+  '`0` = nobody may be against it. Left out = no limit on the number, but a Disputed item is denied; pass it to let a Disputed item ' +
+  'through under exactly your limit. `minTier` needs none: a Disputed item is never Established or Verified, so `minTier` always denies it.'

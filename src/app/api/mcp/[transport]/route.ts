@@ -719,7 +719,8 @@ const handler = createMcpHandler(
           '(at least 3 and 0.1); minPeople N — at least N distinct people, optionally for one trust context (area); ' +
           'minPeopleITrust N with trustedWallets — at least N of the people YOU trust (their wallet addresses). ' +
           'trustedWallets may go with any policy: peopleYouTrust then says which of them trust it (count) and which are against it (against). ' +
-          'maxPeopleAgainst N (with minPeople / minPeopleITrust; left out = no limit) refuses when more than N people who count are against it; 0 = nobody may be. ' +
+          'maxPeopleAgainst N (with minPeople / minPeopleITrust) refuses when more than N people who count are against it; 0 = nobody may be. ' +
+          'Left out, a people policy denies a Disputed item; pass maxPeopleAgainst to let one through under exactly your limit. ' +
           'minTier needs none: a Disputed item is never Established or Verified, so minTier always denies it. ' +
           'minAgeDays (with minPeople / minPeopleITrust; default 7, 0 = everyone counts from their first minute) is how long a person must have trusted it to count; ' +
           'the tier always uses its own 7 days. The answer states the age rule it applied (policy.minAgeDays and the reason). ' +
@@ -749,7 +750,7 @@ const handler = createMcpHandler(
           minAgeDays: z.number().int().min(0).optional()
             .describe('How many days a person must have trusted it to count (default 7; 0 = from their first minute). With minPeople or minPeopleITrust only.'),
           maxPeopleAgainst: z.number().int().min(0).optional()
-            .describe('The most people against it (who count) you accept; 0 = nobody. Left out = no limit. With minPeople or minPeopleITrust only.'),
+            .describe('The most people against it (who count) you accept; 0 = nobody. Left out = no limit on the number, but a Disputed item is denied. With minPeople or minPeopleITrust only.'),
         },
       },
       async ({ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst }, extra) => {

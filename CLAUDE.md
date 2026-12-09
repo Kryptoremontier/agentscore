@@ -307,8 +307,9 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **The gate reads both sides (Etap 11)**: `people[].side` is `trust` or `against`; `disputed`, `peopleAgainst`,
   `peopleAgainstPending`, `areasAgainst` (its own list: an `areas` item keeps its three keys) and
   `peopleYouTrust.against` are additions after `usage`. `maxPeopleAgainst` (whole number ≥ 0) goes only with the
-  two people policies and is the caller's limit on people against who count; left out = no limit, and the reason
-  then says so (a people policy lets a Disputed item through unless the caller sets it). `minTier` needs none:
+  two people policies and is the caller's limit on people against who count. Left out (Etap 12, plan §9 Etap 11
+  point 7): no limit on the number, but a Disputed item is `deny`, and the reason opens "Disputed: N people trust it
+  and M are against it, so it is denied: …". Given: exactly the caller's limit, Disputed or not. `minTier` needs none:
   a Disputed item is never Established or Verified, and its reason names both sides. With nobody counting and
   somebody pending the reason starts "No one counts yet: …" and `signal` is `pending`, never `trusted`.
 - **People, never money**: no price and no position value in any gate answer (a test reads the keys). Nothing

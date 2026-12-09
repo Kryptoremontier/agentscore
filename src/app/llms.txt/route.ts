@@ -93,10 +93,11 @@ anything, the second is the older form for an agent id.
   person must have trusted it to count. 0 = everyone counts from their first minute.
   minTier always uses the tier's own 7 days. Every answer states the age rule it
   applied, in "policy" and in "reason".
-  maxPeopleAgainst (with minPeople / minPeopleITrust; left out = no limit) = the
-  most people against it, who count, that you accept. 0 = nobody may be against
-  it. minTier needs none: a Disputed item is never Established or Verified, so
-  minTier always denies it.
+  maxPeopleAgainst (with minPeople / minPeopleITrust) = the most people against
+  it, who count, that you accept. 0 = nobody may be against it. Left out = no
+  limit on the number, but a Disputed item is denied; pass it to let a Disputed
+  item through under exactly your limit. minTier needs none: a Disputed item is
+  never Established or Verified, so minTier always denies it.
   In every answer (additions; no older field changed):
     summary   one plain sentence about what people have said
     signal    what people have said, apart from your policy:
