@@ -586,6 +586,10 @@ const handler = createMcpHandler(
           'when no counter is configured — never 0. ' +
           'items = everything the list holds (the listed agents, the seed list of tools named by their address, the tool atoms people trust); ' +
           'itemsWithPeople = the ones with at least one person who counts, or will once their position is 7 days old. ' +
+          'itemsEstablished / itemsVerified = of items, by the same tier rule. ' +
+          'itemsDisputed = of items, the ones that are Disputed (at least 2 people against who count, at least 0.05 tTRUST behind them, and at least one in three of everyone who counts); ' +
+          'a Disputed item is in neither itemsEstablished nor itemsVerified. ' +
+          'peopleAgainst = distinct people with a live position against anything in items ("it didn\'t work for me"), counted or not yet. ' +
           'Use this for a quick overview of the ecosystem.',
         inputSchema: {},
       },

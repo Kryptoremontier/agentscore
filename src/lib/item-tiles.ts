@@ -95,11 +95,12 @@ export function listItemSections(
 }
 
 /** /stats: the items we list besides the agents, and how many of them have a person who counts or will. */
-export function itemCountsOf(tiles: readonly ItemTile[]): { items: number; itemsWithPeople: number; itemsEstablished: number; itemsVerified: number } {
+export function itemCountsOf(tiles: readonly ItemTile[]): { items: number; itemsWithPeople: number; itemsEstablished: number; itemsVerified: number; itemsDisputed: number } {
   return {
     items: tiles.length,
     itemsWithPeople: tiles.filter((t) => t.counted + t.pending > 0).length,
     itemsEstablished: tiles.filter((t) => t.tier === 'trusted').length,
     itemsVerified: tiles.filter((t) => t.tier === 'verified').length,
+    itemsDisputed: tiles.filter((t) => t.disputed).length,
   }
 }

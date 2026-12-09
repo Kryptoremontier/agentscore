@@ -162,7 +162,9 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   a failed items read must never make their answers incomplete.
 - **Stats** (additions only): `items` = listed agents + item tiles that are not already agents; `itemsWithPeople` =
   those with a person counted or pending past the dust floor; `itemsEstablished` / `itemsVerified` (Etap 13) =
-  of `items`, by the agents' tier rule; `parts.items`. `agentsEstablished` / `agentsVerified` still count listed
+  of `items`, by the agents' tier rule; `itemsDisputed` (Etap 11) = of `items`, Disputed by that rule (in neither of
+  the two); `peopleAgainst` = distinct people with a live position against anything in `items`, counted or not;
+  `parts.items`. `agentsEstablished` / `agentsVerified` still count listed
   agents only, and the North Star is still their sum.
 - **The badge** takes an address too (`/badge/github.com%2Fowner%2Frepo.svg`). Nobody behind it, atom or not, agent
   or item, is the invitation "Used it? Say so", never "0 people".

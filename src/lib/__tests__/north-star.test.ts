@@ -182,7 +182,10 @@ describe('agentsEstablished / agentsVerified — the tier rule\'s own answer, co
   it('no new rule: calculateAgentTier over the list\'s own attestations', () => {
     const src = readFileSync(path.join(__dirname, '..', 'north-star.ts'), 'utf8')
     // Etap 11: the one call that gives the tier of a set of entries, both sides (lib/agent-profile.ts agentTierOf).
-    expect(src).toMatch(/out\.set\(id, agentTierOf\(view\.attestations\.get\(id\) \?\? \[\]\)\)/)
+    // The entries are the list's own (one read for the tier counts and the item counts), and the tier is that one call.
+    expect(src).toMatch(/out\.set\(id, view\.attestations\.get\(id\) \?\? \[\]\)/)
+    expect(src).toMatch(/out\.set\(id, agentTierOf\(\[\.\.\.list\]\)\)/)
+    expect(src).not.toMatch(/calculateAgentTier\(/)
     expect(src).toMatch(/getAgentsPageData\(\)/)
     expect(src).not.toMatch(/minAttesters|minAttestedWei|AGENT_TIER_LADDER/)
   })
@@ -314,6 +317,8 @@ describe('only additions', () => {
       'items', 'itemsWithPeople',
       // Etap 13 — after those.
       'itemsEstablished', 'itemsVerified',
+      // Etap 11 — after those.
+      'itemsDisputed', 'peopleAgainst',
     ])
     expect(Object.keys(data.parts)).toEqual(['corpus', 'skills', 'attesters', 'claims', 'evaluators', 'domains', 'tiers', 'trustEvents', 'gateCalls', 'items'])
   })

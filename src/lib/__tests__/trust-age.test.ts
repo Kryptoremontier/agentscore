@@ -285,7 +285,7 @@ describe('the read: the start comes from deposits and redemptions, not from the 
 describe('agentsEstablished: a young person does not make an agent Established', () => {
   it('the North Star reads the same tier', () => {
     const src = readFileSync(join(__dirname, '..', 'north-star.ts'), 'utf8')
-    expect(src).toMatch(/agentTierOf\(view\.attestations\.get\(id\)/) // Etap 11: the tier of both sides, one call
+    expect(src).toMatch(/out\.set\(id, agentTierOf\(\[\.\.\.list\]\)\)/) // Etap 11: the tier of both sides, one call, over the list's own entries
     const young = aggregateAttestations([triple([pos(W(1), daysAgo(1)), pos(W(2), daysAgo(2))])])
     expect(calculateAgentTier(summarizeAttesters(young, NOW), []).tier).toBe('unverified')
     expect(calculateAgentTier(summarizeAttesters(young, NOW + 7 * DAY), []).tier).toBe('trusted')

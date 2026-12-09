@@ -20,8 +20,9 @@
 import { getPlatformStats, type StatsPartStatus } from './api-data'
 import { getAgentsPageData, loadItems } from './agents-page-data'
 import { agentsPageView, type AgentsPagePayload } from './agents-page-types'
-import { agentTierOf } from './agent-profile'
+import { agentTierOf, summarizeAgainst } from './agent-profile'
 import type { AgentTierResult } from './agent-tier'
+import type { AttestedEntry } from './attestation-reader'
 import { itemCountsOf, itemTilesOf, type ItemsRead } from './item-tiles'
 import { fetchTrustEvents7d } from './trust-events'
 import { readGateCalls7d } from './gate-calls'
@@ -48,8 +49,8 @@ export interface TierCounts {
   verified: number
 }
 
-/** Every listed agent's tier result, by id; null when a read it needs failed or stopped at a cap. */
-function listedAgentTiers(payload: AgentsPagePayload | null): Map<string, AgentTierResult> | null {
+/** Every listed agent's attestation entries, by id; null when a read they need failed or stopped at a cap. */
+function listedAgentEntries(payload: AgentsPagePayload | null): Map<string, readonly AttestedEntry[]> | null {
   if (!payload) return null
   const view = agentsPageView(payload)
   if (view.agentScore.status !== 'ok' || view.cohort.status !== 'ok') return null
@@ -58,8 +59,17 @@ function listedAgentTiers(payload: AgentsPagePayload | null): Map<string, AgentT
   if (payload.agentScore.status !== 'ok' || !payload.agentScore.value.attestations) return null
   if (payload.cohortAttestations.status !== 'ok' || !view.attestations) return null
   const ids = new Set([...view.agentScore.rows.map((r) => r.term_id), ...view.cohort.agents.map((c) => c.termId)])
+  const out = new Map<string, readonly AttestedEntry[]>()
+  for (const id of ids) out.set(id, view.attestations.get(id) ?? [])
+  return out
+}
+
+/** Every listed agent's tier result, by id; null when a read it needs failed or stopped at a cap. */
+function listedAgentTiers(payload: AgentsPagePayload | null): Map<string, AgentTierResult> | null {
+  const entries = listedAgentEntries(payload)
+  if (!entries) return null
   const out = new Map<string, AgentTierResult>()
-  for (const id of ids) out.set(id, agentTierOf(view.attestations.get(id) ?? []))
+  for (const [id, list] of entries) out.set(id, agentTierOf([...list]))
   return out
 }
 
@@ -84,6 +94,13 @@ export interface ItemCounts {
   itemsEstablished: number
   /** How many of them are Verified. What passes the default gate = itemsEstablished + itemsVerified. */
   itemsVerified: number
+  /** Etap 11 — how many of them are Disputed by the tier rule (never Established or Verified). */
+  itemsDisputed: number
+  /**
+   * Etap 11 — distinct people with a live position against anything on the list: everyone live, as
+   * `attesters` counts the other side, whether or not they count yet. One person against three items is one.
+   */
+  peopleAgainst: number
 }
 
 /**
@@ -93,16 +110,27 @@ export interface ItemCounts {
  * null when the agents' reads or the items' read failed: half a list is not a count.
  */
 export function itemCountsWithAgents(payload: AgentsPagePayload | null, items: ItemsRead | null, now: number = Date.now()): ItemCounts | null {
-  const agents = listedAgentTiers(payload)
-  if (!agents || !items) return null
+  const agentEntries = listedAgentEntries(payload)
+  if (!agentEntries || !items) return null
+  const agents = new Map<string, AgentTierResult>()
+  for (const [id, list] of agentEntries) agents.set(id, agentTierOf([...list], now))
   const tools = itemTilesOf(items, now).filter((t) => !agents.has(t.id))
   const ofTools = itemCountsOf(tools)
   const ofAgents = [...agents.values()]
+  // People, not positions: a wallet against two items, or against an atom that is an agent and a tool, is one.
+  const against = new Set<string>()
+  const read = (entries: readonly AttestedEntry[]) => {
+    for (const person of summarizeAgainst(entries, now)) against.add(person.wallet.toLowerCase())
+  }
+  for (const list of agentEntries.values()) read(list)
+  for (const tool of tools) read(items.attestations[tool.id] ?? items.attestations[tool.id.toLowerCase()] ?? [])
   return {
     items: agents.size + ofTools.items,
     itemsWithPeople: ofAgents.filter((t) => t.attesters + t.attestersPending > 0).length + ofTools.itemsWithPeople,
     itemsEstablished: ofAgents.filter((t) => t.tier === 'trusted').length + ofTools.itemsEstablished,
     itemsVerified: ofAgents.filter((t) => t.tier === 'verified').length + ofTools.itemsVerified,
+    itemsDisputed: ofAgents.filter((t) => t.disputed).length + ofTools.itemsDisputed,
+    peopleAgainst: against.size,
   }
 }
 
@@ -148,6 +176,17 @@ export async function getStatsWithNorthStar() {
      */
     itemsEstablished: itemCounts ? itemCounts.itemsEstablished : null,
     itemsVerified: itemCounts ? itemCounts.itemsVerified : null,
+    /**
+     * Etap 11 — of `items`, how many are Disputed by the tier rule (at least 2 people against who
+     * count, at least 0.05 tTRUST behind them, at least one in three of everyone who counts). A
+     * Disputed item is in neither `itemsEstablished` nor `itemsVerified`. null = unread.
+     */
+    itemsDisputed: itemCounts ? itemCounts.itemsDisputed : null,
+    /**
+     * Distinct people with a live position against anything in `items` ("it didn't work for me"),
+     * everyone live, counted or not. People, never an amount. null = unread.
+     */
+    peopleAgainst: itemCounts ? itemCounts.peopleAgainst : null,
     parts: {
       ...stats.parts,
       tiers: status(tiers !== null),

@@ -3,6 +3,9 @@
  * list holds (the listed agents, the seed list, the tool atoms people trust by address);
  * `itemsWithPeople` = the ones with at least one person who counts, or will once their position is
  * 7 days old. People, never money; one rule for an agent and a tool. Additions only.
+ *
+ * Etap 11 commit 6 — `itemsDisputed` (of `items`, Disputed by the tier rule) and `peopleAgainst`
+ * (distinct people with a live position against anything on the list).
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -62,7 +65,7 @@ const leftPad = { id: LEFT_PAD.atomId, address: LEFT_PAD.address, kind: LEFT_PAD
 
 describe('items and itemsWithPeople', () => {
   it('today\'s shape: the listed agents and the 45 seeds; two agents have a person who counts or will', () => {
-    expect(itemCountsWithAgents(page(), items(), NOW)).toEqual({ items: 3 + 45, itemsWithPeople: 2, itemsEstablished: 0, itemsVerified: 0 })
+    expect(itemCountsWithAgents(page(), items(), NOW)).toEqual({ items: 3 + 45, itemsWithPeople: 2, itemsEstablished: 0, itemsVerified: 0, itemsDisputed: 0, peopleAgainst: 0 })
   })
 
   it('a seeded tool and an unseeded one somebody trusted are counted like an agent: counted or waiting, not dust', () => {
@@ -120,7 +123,77 @@ describe('wiring', () => {
     }
     expect(src).not.toMatch(/people-copy/)
   })
-  it('no against side yet (Etap 11): the stats carry no such field', () => {
-    expect(src).not.toMatch(/peopleAgainst|itemsDisputed/)
+  it('Etap 11: the two new fields are read the same way: unread → null, never 0', () => {
+    expect(src).toMatch(/itemsDisputed: itemCounts \? itemCounts\.itemsDisputed : null,/)
+    expect(src).toMatch(/peopleAgainst: itemCounts \? itemCounts\.peopleAgainst : null,/)
+    const llms = readFileSync(path.join(SRC, 'app/llms.txt/route.ts'), 'utf8')
+    const mcp = readFileSync(path.join(SRC, 'app/api/mcp/[transport]/route.ts'), 'utf8')
+    for (const text of [llms, mcp]) {
+      expect(text).toMatch(/itemsDisputed/)
+      expect(text).toMatch(/peopleAgainst/)
+    }
+  })
+})
+
+describe('Etap 11: itemsDisputed and peopleAgainst', () => {
+  type Person = [string, bigint, number]
+  const both = (subject: string, people: Person[], against: Person[]): AttestedEntry => ({
+    ...entry(subject, people),
+    againstStakes: against.map(([wallet, wei, since]) => ({ wallet, shares: wei, putInWei: wei, since })),
+    distinctAgainst: against.length,
+    opposeStake: against.reduce((a, [, w]) => a + w, 0n),
+  })
+  const agentsWith = (attestations: Record<string, AttestedEntry[]>) =>
+    page({ attestations: { [LUDA]: [], [DACKIE]: [], [OPEN_CLAW]: [], ...attestations } })
+
+  it('nobody against anything: 0 and 0, and they are numbers (a read that answered)', () => {
+    expect(itemCountsWithAgents(page(), items(), NOW)).toMatchObject({ itemsDisputed: 0, peopleAgainst: 0 })
+  })
+
+  it('one person against is a person, and never a Disputed item', () => {
+    const read = items({ [ARP.atomId]: [both(ARP.atomId, [['0xD4', WEI, OLD]], [['0xE5', 1000n * WEI, OLD]])] })
+    expect(itemCountsWithAgents(page(), read, NOW)).toMatchObject({ itemsDisputed: 0, peopleAgainst: 1 })
+  })
+
+  it('two people who count, against a tool: Disputed, and out of the tier counts', () => {
+    const three: Person[] = [['0x1', WEI, OLD], ['0x2', WEI, OLD], ['0x3', WEI, OLD]]
+    const verified = itemCountsWithAgents(page(), items({ [ARP.atomId]: [entry(ARP.atomId, three)] }), NOW)
+    expect(verified).toMatchObject({ itemsVerified: 1, itemsDisputed: 0, peopleAgainst: 0 })
+    const disputed = itemCountsWithAgents(page(), items({ [ARP.atomId]: [both(ARP.atomId, three, [['0x8', WEI, OLD], ['0x9', WEI, OLD]])] }), NOW)
+    expect(disputed).toMatchObject({ itemsVerified: 0, itemsEstablished: 0, itemsDisputed: 1, peopleAgainst: 2 })
+  })
+
+  it('an agent is counted by the same rule as a tool', () => {
+    const against: Person[] = [['0x8', WEI, OLD], ['0x9', WEI, OLD]]
+    const counts = itemCountsWithAgents(agentsWith({ [LUDA]: [both(LUDA, [['0xA1', WEI, OLD]], against)] }), items(), NOW)
+    expect(counts).toMatchObject({ itemsDisputed: 1, peopleAgainst: 2 })
+    // The North Star fields read the same tier: a Disputed agent is in neither.
+    expect(tierCountsOf(agentsWith({ [LUDA]: [both(LUDA, [['0xA1', WEI, OLD], ['0xA2', WEI, OLD]], against)] }))).toEqual({ established: 0, verified: 0 })
+  })
+
+  it('people against who do not count yet are people, and make nothing Disputed', () => {
+    const young: Person[] = [['0x8', WEI, NOW - DAY], ['0x9', WEI, NOW - DAY]]
+    const read = items({ [ARP.atomId]: [both(ARP.atomId, [['0x1', WEI, OLD]], young)] })
+    expect(itemCountsWithAgents(page(), read, NOW)).toMatchObject({ itemsDisputed: 0, peopleAgainst: 2 })
+  })
+
+  it('people, not positions: one wallet against two items, in either letter case, is one person', () => {
+    const read = items({
+      [ARP.atomId]: [both(ARP.atomId, [], [['0xAbC8', WEI, OLD]])],
+      [LEFT_PAD.atomId]: [both(LEFT_PAD.atomId, [], [['0xabc8', WEI, OLD]])],
+    }, [leftPad])
+    const counts = itemCountsWithAgents(agentsWith({ [LUDA]: [both(LUDA, [], [['0xABC8', WEI, OLD]])] }), read, NOW)
+    expect(counts).toMatchObject({ peopleAgainst: 1, itemsDisputed: 0 })
+  })
+
+  it('an atom that is both an agent and a tool is read once', () => {
+    const e = both(ARP.atomId, [], [['0x8', WEI, OLD], ['0x9', WEI, OLD]])
+    const agents = page({ ids: [LUDA, ARP.atomId], attestations: { [LUDA]: [], [ARP.atomId]: [e] } })
+    expect(itemCountsWithAgents(agents, items({ [ARP.atomId]: [e] }), NOW)).toMatchObject({ itemsDisputed: 1, peopleAgainst: 2 })
+  })
+
+  it('half a list is not a count for these either', () => {
+    expect(itemCountsWithAgents(page(), null, NOW)).toBeNull()
+    expect(itemCountsWithAgents(null, items(), NOW)).toBeNull()
   })
 })
