@@ -19,9 +19,12 @@
  *
  * No new scoring and no new decision: `decideTrustGate` makes every allow / deny. ENS names are
  * added afterwards, for the people the answer lists; a failed name read leaves the wallet.
+ * So is `usage`, what agents report through ARP (lib/arp-usage.ts): its own block, read beside
+ * the people and attached after the decision. A failed read of it is `usage: null`, never 0.
  */
 
 import { getGateSubject, loadSubjectAttestations } from './api-data'
+import { arpUsageWithoutAtom, getArpUsage, type ArpUsage } from './arp-usage'
 import { checkLookup, type CheckLookup } from './check-data'
 import { parseCheckQuery } from './check-agent'
 import { readItemAtomById } from './item-data'
@@ -70,23 +73,31 @@ async function withNames<T extends GateDecision>(answer: T): Promise<T> {
   }
 }
 
-async function decided(subject: GateSubject, policy: GatePolicy, ctx: GateContext, agentId: string | null): Promise<GateAnswer> {
-  return { ...(await withNames(decideTrustGate(subject, policy, meta(), Date.now(), ctx))), agentId }
+/**
+ * The decision first, from the people alone; `usage` (what agents report through ARP) is attached
+ * beside it afterwards and is never an input to it.
+ */
+async function decided(subject: GateSubject, policy: GatePolicy, ctx: GateContext, agentId: string | null, usage: ArpUsage | null = null): Promise<GateAnswer> {
+  return { ...(await withNames(decideTrustGate(subject, policy, meta(), Date.now(), ctx))), agentId, usage }
 }
+
+/** An answer about no single thing (unknown, not found, cannot be used): no agent id, no reports. */
+const aboutNothing = (answer: GateDecision): GateAnswer => ({ ...answer, agentId: null, usage: null })
 
 /** An agent by its term id; null = the id is no agent (it may still be a tool's atom). */
 async function agentAnswer(termId: string, policy: GatePolicy, caller: GateCaller): Promise<GateAnswer | null> {
   const subject = await getGateSubject(termId)
   if (subject.status === 'not-found') return null
-  const about: GateAbout | null = subject.status === 'found' ? { kind: 'agent', name: subject.name ?? termId, address: null, atom: true } : null
-  return decided(subject, policy, { about, id: termId, trustedWallets: caller.trustedWallets }, subject.status === 'found' ? termId : null)
+  const found = subject.status === 'found'
+  const about: GateAbout | null = found ? { kind: 'agent', name: subject.name ?? termId, address: null, atom: true } : null
+  return decided(subject, policy, { about, id: termId, trustedWallets: caller.trustedWallets }, found ? termId : null, found ? await getArpUsage(termId) : null)
 }
 
 /** An item whose atom exists: who trusts it, read as for any agent. A failed read is `unknown`. */
 async function itemAnswer(item: { address: string; atomId: string }, policy: GatePolicy, caller: GateCaller): Promise<GateAnswer> {
-  const attested = await loadSubjectAttestations(item.atomId).catch(() => null)
+  const [attested, usage] = await Promise.all([loadSubjectAttestations(item.atomId).catch(() => null), getArpUsage(item.atomId)])
   const about: GateAbout = { kind: 'item', name: item.address, address: item.address, atom: true }
-  return decided({ status: 'found', attested }, policy, { about, id: item.atomId, trustedWallets: caller.trustedWallets }, item.atomId)
+  return decided({ status: 'found', attested }, policy, { about, id: item.atomId, trustedWallets: caller.trustedWallets }, item.atomId, usage)
 }
 
 export async function trustGateFor(rawId: string, policy: GatePolicy, caller: GateCaller = {}): Promise<GateAnswer> {
@@ -102,7 +113,7 @@ export async function trustGateFor(rawId: string, policy: GatePolicy, caller: Ga
     try {
       item = await readItemAtomById(q.termId)
     } catch {
-      return { ...unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx), agentId: null }
+      return aboutNothing(unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx))
     }
     if (item) return itemAnswer(item, policy, caller)
     return decided({ status: 'not-found' }, policy, ctx, null)
@@ -118,23 +129,21 @@ export async function trustGateFor(rawId: string, policy: GatePolicy, caller: Ga
   if (address) {
     if (address.status === 'no-atom') {
       const about: GateAbout = { kind: 'item', name: address.card.name, address: address.card.item?.address ?? address.card.name, atom: false }
-      return decided({ status: 'found', attested: [] }, policy, { ...ctx, about, id: null }, null)
+      // No atom: no line can point at it, so the block is a true zero, known without a read.
+      return decided({ status: 'found', attested: [] }, policy, { ...ctx, about, id: null }, null, arpUsageWithoutAtom())
     }
     if (address.status === 'missing') {
-      return { ...nothingGateAnswer(`${HOST_NAME[address.host]} has nothing at ${address.address}. Check the spelling.`, policy, meta(), ctx), agentId: null }
+      return aboutNothing(nothingGateAnswer(`${HOST_NAME[address.host]} has nothing at ${address.address}. Check the spelling.`, policy, meta(), ctx))
     }
     if (address.status === 'unchecked') {
-      return {
-        ...unknownGateAnswer(
-          `Couldn’t ask ${HOST_NAME[address.host]} about ${address.address} right now, so this is not a yes — do not proceed on this answer; try again shortly.`,
-          policy, meta(), ctx),
-        agentId: null,
-      }
+      return aboutNothing(unknownGateAnswer(
+        `Couldn’t ask ${HOST_NAME[address.host]} about ${address.address} right now, so this is not a yes — do not proceed on this answer; try again shortly.`,
+        policy, meta(), ctx))
     }
     if (address.status === 'unusable') {
-      return { ...nothingGateAnswer(`AgentScore cannot use this address: ${UNUSABLE[address.reason]}.`, policy, meta(), ctx), agentId: null }
+      return aboutNothing(nothingGateAnswer(`AgentScore cannot use this address: ${UNUSABLE[address.reason]}.`, policy, meta(), ctx))
     }
-    return { ...unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx), agentId: null }
+    return aboutNothing(unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx))
   }
 
   if (resolution.status === 'found') {
@@ -144,9 +153,9 @@ export async function trustGateFor(rawId: string, policy: GatePolicy, caller: Ga
   }
   if (resolution.status === 'choose') {
     const candidates: GateCandidate[] = resolution.candidates.map((c) => ({ id: c.id, name: c.name, origin: c.origin, peopleVouching: c.counted }))
-    return { ...unknownGateAnswer(gateAmbiguousReason(raw, candidates, resolution.more), policy, meta(), ctx), agentId: null, candidates }
+    return { ...aboutNothing(unknownGateAnswer(gateAmbiguousReason(raw, candidates, resolution.more), policy, meta(), ctx)), candidates }
   }
-  if (resolution.status === 'unread') return { ...unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx), agentId: null }
+  if (resolution.status === 'unread') return aboutNothing(unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx))
   // Nothing fits: the answer for an id that names nothing.
   return decided({ status: 'not-found' }, policy, ctx, null)
 }

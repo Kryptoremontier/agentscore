@@ -12,7 +12,7 @@ import {
 import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'
 import { GATE_ADDRESS_EXAMPLES } from '@/lib/gate-example'
-import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_SIGNAL_MEANINGS, MCP_SERVER_URL } from '@/lib/gate-docs'
+import { ASK_FIRST_ANCHOR, ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE } from '@/lib/people-copy'
 import { WHO_COUNTS_MAPPING } from '@/lib/trust-gate'
@@ -1284,7 +1284,9 @@ function TabApiMcp() {
             <li><code>sayUrl</code>: where a human can say it under their own name. After a session in which the agent used the tool, it hands this link to its human.</li>
             <li><code>trustedWallets</code> (the wallets of the people you trust, 200 at most) may go with any policy: <code>peopleYouTrust</code> then names which of them trust it. With <code>minPeopleITrust=N</code> the decision is theirs alone. An entry that is not a wallet address is HTTP 400, never a silent deny.</li>
             <li><code>minAgeDays</code> (with <code>minPeople</code> or <code>minPeopleITrust</code>; default 7, minimum 0): how long a person must have trusted it to count. <code>minTier</code> always uses the tier&apos;s own 7 days. Every answer states the age rule it applied.</li>
+            <li><code>usage</code> <code>{GATE_USAGE_FIELDS}</code>: {GATE_USAGE_MEANING.replace(/`/g, '')}</li>
             <li>People are counted, never money: no price and no position value is in any answer.</li>
+            <li>The same answer as a page, read again every few seconds: <a href={GATE_LIVE_PAGE_EXAMPLE} className="text-[#C8963C] hover:underline break-all" data-testid="docs-gate-live">{GATE_LIVE_PAGE_EXAMPLE}</a></li>
           </ul>
           <div className="text-[#6B7480] text-xs uppercase tracking-wider mb-2">Real answer — {EXAMPLE_GATE.agent}</div>
           <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-4 mb-4 overflow-x-auto"
@@ -1336,7 +1338,7 @@ function TabApiMcp() {
             style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
             {GATE_SNIPPET}
           </pre>
-          <div className="text-[#6B7480] text-xs uppercase tracking-wider mt-5 mb-2">Make your agent ask first</div>
+          <div id={ASK_FIRST_ANCHOR} className="scroll-mt-24 text-[#6B7480] text-xs uppercase tracking-wider mt-5 mb-2">Make your agent ask first</div>
           <div data-testid="docs-ask-first">
             <Formula label="MCP server (Streamable HTTP)">
               <span className="break-all">{MCP_SERVER_URL}</span>
@@ -1582,11 +1584,19 @@ function TabContracts() {
 export default function DocsPage() {
   const [activeTab, setActiveTab] = useState('getting-started')
 
-  // URL hash support: /docs#evaluators
+  const [scrollTo, setScrollTo] = useState<string | null>(null)
+
+  // URL hash support: /docs#evaluators; /docs#ask-first is a block inside the API & MCP tab.
   useEffect(() => {
     const hash = window.location.hash.slice(1)
     if (TABS.some(t => t.id === hash)) setActiveTab(hash)
+    if (hash === ASK_FIRST_ANCHOR) { setActiveTab('api'); setScrollTo(hash) }
   }, [])
+
+  // Once that tab is drawn, go to the block.
+  useEffect(() => {
+    if (scrollTo && activeTab === 'api') document.getElementById(scrollTo)?.scrollIntoView({ block: 'start' })
+  }, [scrollTo, activeTab])
 
   const handleTabChange = (tabId: string) => {
     setActiveTab(tabId)

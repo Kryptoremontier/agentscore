@@ -260,10 +260,25 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   Every answer states the age rule it applied (`policy.minAgeDays`, the reason). The default tally must equal
   `countedAttesters(summarizeAttesters(...))` (a test pins it).
 - **People, never money**: no price and no position value in any gate answer (a test reads the keys). Nothing
-  about a decision is for sale. ARP's machine reports (Run B) get their own `usage` block and never enter the
-  people count, the tier or the decision.
-- **The gate has its own words**: `trust-gate.ts`, `gate-any-id.ts`, `gate-route.ts` and `gate-docs.ts` never
-  import `people-copy.ts` (a test checks). What a builder pastes (the MCP add command, the standing rule for a
+  about a decision is for sale.
+- **What agents report (ARP) is its own block** (`src/lib/arp-usage.ts`): `usage: { source: "arp", worked, failed,
+  topReason, readAt }` on every gate answer and on an item's card ("Agents report (ARP)", linked to `ARP_URL`).
+  `worked` / `failed` = distinct agents with an outcome line somebody still holds; `topReason` = the reason most
+  agents gave. A failed or cut-off read is `null` ("couldn't read right now"), never 0, and the answer is then
+  not cached. It never enters the people count, the tier or the decision: `agent-tier.ts`, `trust-gate.ts` and
+  the attestation reader do not import the reader (a test checks). ARP's term ids are constants there
+  (`ARP_TERMS`); `in context of` differs per chain and is matched by label.
+- **`/gate` shows the decision live** (`src/app/gate/page.tsx`, `components/gate/GateLive.tsx`,
+  `lib/gate-page.ts`, `lib/gate-page-data.ts`): `/gate?q=<address-or-id>&<the endpoint's policy params>`. First
+  read on the server (`trustGateFor`), then `GET /api/v1/gate` every `GATE_PAGE_POLL_SECONDS` (12) with
+  `X-AgentScore-Internal: 1` (not counted as an outside call). **A failed read is UNKNOWN with the read's error,
+  never the answer from before** (`gateViewOf` / `gateViewDecision`; the component has one `setView`). The policy
+  is always on the page in plain words (`gatePolicyWords`, the age rule included); the decision word, reason and
+  summary are the gate's own. `/gate/og` is the link preview (no-store): decision, policy, data age. No price
+  and no amount on the page (a test reads the sources). The landing's section 03 asks the gate about
+  `LANDING_GATE_ADDRESS` (`lib/landing-data.ts`, its own read) and links to this page.
+- **The gate has its own words**: `trust-gate.ts`, `gate-any-id.ts`, `gate-route.ts`, `gate-docs.ts`, `gate-page.ts`
+  and `gate-page-data.ts` never import `people-copy.ts` (a test checks). What a builder pastes (the MCP add command, the standing rule for a
   `CLAUDE.md`) lives in `src/lib/gate-docs.ts`, one source for `/llms.txt`, `SKILL.md` and `/docs`. A command
   goes in only after it was read on the tool's own documentation; one that could not be read is not printed.
 - **Examples are captured, never typed**: `scripts/capture-gate-example.ts` (against a running server) writes

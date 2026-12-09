@@ -17,6 +17,7 @@ import { mcpReadFailed } from '@/lib/api-helpers'
 import { headersOfRecord, recordGateCall } from '@/lib/gate-calls'
 import { getStatsWithNorthStar } from '@/lib/north-star'
 import { GATE_AREAS, parseGatePolicy } from '@/lib/trust-gate'
+import { GATE_USAGE_FIELDS, GATE_USAGE_MEANING } from '@/lib/gate-docs'
 import { fetchTimelineDataCached as fetchTimelineData } from '@/lib/timeline-data'
 import { buildAgentTimeline } from '@/lib/trust-timeline'
 import { publishedAgentScore } from '@/lib/score-basis'
@@ -713,6 +714,7 @@ const handler = createMcpHandler(
           '"deny" with "Not found in AgentScore or the ERC-8004 registry" means the id is not a known agent; ' +
           '"deny" with "Nobody has said anything about this yet." means the address is fine and nobody has spoken. ' +
           '`agentId` in the answer is the term ID the decision is about; an id that fits more than one agent gets "unknown" and `candidates` (ask again with one term ID). ' +
+          `usage ${GATE_USAGE_FIELDS} is ${GATE_USAGE_MEANING.replace(/`/g, '')} ` +
           'The address is never fetched by AgentScore. People are counted, never money: an amount past 0.01 tTRUST decides nothing, ' +
           'no price or position value is in any answer, and no parameter or payment can change a decision.',
         inputSchema: {

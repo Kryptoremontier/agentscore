@@ -29,6 +29,7 @@ import { COUNTS_AFTER_DAYS } from './trust-age'
 import { isLivePosition } from './live-position'
 import { contextSlug } from './trust-contexts'
 import { SITE_URL } from './site'
+import type { ArpUsage } from './arp-usage'
 import type { AttestedEntry } from './attestation-reader'
 
 /**
@@ -120,7 +121,13 @@ export interface GateCandidate {
  * thing, the item has no atom yet, or the lookup failed), and `candidates`, only when the id fits
  * more than one agent.
  */
-export type GateAnswer = GateDecision & { agentId: string | null; candidates?: GateCandidate[] }
+/**
+ * What the resolver answers (lib/gate-any-id.ts). `usage` (Etap 13) is what agents report through
+ * ARP: a machine signal in its own block, added after the decision. It is never read by
+ * `decideTrustGate`, so it cannot change the people count, the tier or the decision. null = not
+ * read: the read failed, or the answer is about no single thing.
+ */
+export type GateAnswer = GateDecision & { agentId: string | null; usage: ArpUsage | null; candidates?: GateCandidate[] }
 
 /** What the readers found for the id. `attested: null` = the attestation read failed. */
 export type GateSubject =

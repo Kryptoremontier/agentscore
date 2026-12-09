@@ -284,8 +284,8 @@ describe('gateCalls7d — outside calls to the gate', () => {
     expect(code).not.toMatch(/agentId|policy|x-forwarded-for|user-agent/i)
     // §03 calls the gate's function on the server, not the endpoint: it is counted nowhere.
     const landing = lib('landing-data.ts')
-    expect(landing).toContain('trustGate(chosen.id, policy)')
-    expect(landing).not.toMatch(/gate-calls|recordGateCall|\/gate\b/)
+    expect(landing).toContain('trustGateFor(LANDING_GATE_ADDRESS, LANDING_GATE_POLICY)')
+    expect(landing).not.toMatch(/gate-calls|recordGateCall|gate-route|\/api\/v1|fetch\(/)
     // Both REST routes answer through one handler (Etap 13): the call is counted beside the read, once.
     const route = lib('gate-route.ts')
     expect(route).toMatch(/Promise\.all\(\[\s*trustGateFor\(id, parsed\.policy, \{ trustedWallets: parsed\.trustedWallets \}\),\s*recordGateCall\(request\.headers\),\s*\]\)/)

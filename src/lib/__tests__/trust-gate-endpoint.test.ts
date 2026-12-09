@@ -8,6 +8,8 @@ import { trustGate as pastedTrustGate } from '../../../examples/trust-gate'
 import { itemOfAddress } from '../item-address'
 import { clearPersonNamesCache } from '../person-names-server'
 import type { ItemExistence } from '../item-existence'
+import { readFileSync } from 'node:fs'
+import { ARP_TERMS, type ArpBecauseRow, type ArpOutcomeRow } from '../arp-usage'
 
 /**
  * Etap 7 — the trust gate on its machine surfaces: REST GET /api/v1/agents/:id/gate and MCP
@@ -82,6 +84,24 @@ const itemDeposit = (wallet: string, at: string, i: number) => ({
 })
 const ITEM_DEPOSITS = [itemDeposit(ADA, '2026-09-08T14:00:00+00:00', 1), itemDeposit(BOB, '2026-10-16T14:00:00+00:00', 2)]
 
+// Etap 13 — what agents report through ARP: the live indexer's rows of 2026-12-09 (fixtures/arp-lines.json).
+// `aboutArp()` is two of those real lines with their `uses` edge pointed at the fixture's item, so the
+// item has reports: one agent says it worked, another that it failed for a missing key.
+const ARP_FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/arp-lines.json', import.meta.url), 'utf8')) as { outcomes: ArpOutcomeRow[]; because: ArpBecauseRow[] }
+function aboutArp(): ArpOutcomeRow[] {
+  const direct = (r: ArpOutcomeRow) => r.subject_term?.triple?.predicate_id === ARP_TERMS.uses
+  const reasoned = new Set(ARP_FIXTURE.because.filter((b) => b.object?.label === 'missing-key').map((b) => b.subject_id))
+  const worked = ARP_FIXTURE.outcomes.find((r) => r.object_id === ARP_TERMS.worked && direct(r))!
+  const failed = ARP_FIXTURE.outcomes.find((r) => r.object_id === ARP_TERMS.failed && reasoned.has(r.term_id!))!
+  const pointAt = (r: ArpOutcomeRow, agent: string): ArpOutcomeRow => {
+    const above = r.subject_term!.triple!
+    const t1 = direct(r) ? { ...above, object_id: ARP.atomId, subject_id: agent } : { ...above.subject_term!.triple!, object_id: ARP.atomId, subject_id: agent }
+    return { ...r, subject_term: { triple: direct(r) ? t1 : { ...above, subject_term: { triple: t1 } } } }
+  }
+  return [pointAt(worked, `0x${'a1'.repeat(32)}`), pointAt(failed, `0x${'a2'.repeat(32)}`)]
+}
+const arp: { outcomes: ArpOutcomeRow[]; down: boolean } = { outcomes: [], down: false }
+
 const indexer = { down: false, attestationsDown: false }
 /** The indexer's account labels (ENS names); `down` = that one read fails. */
 const names: { rows: Array<{ id: string; label: string | null }>; down: boolean } = { rows: [], down: false }
@@ -108,6 +128,8 @@ function tables(): FakeTable[] {
     { match: (q) => q.includes('GetErc8004CohortCount'), field: 'triples', rows: SAME_AS },
     { match: (q) => q.includes('GetErc8004CohortAgent'), field: 'triples', rows: (_q, v) => SAME_AS.filter((r) => r.subject.term_id === v.id) },
     { match: (q) => q.includes('GetCohortClassification'), field: 'triples', rows: [] },
+    { match: (q) => q.includes('ArpOutcomes'), field: 'triples', rows: () => arp.outcomes },
+    { match: (q) => q.includes('ArpBecause'), field: 'triples', rows: (_q, v) => ARP_FIXTURE.because.filter((b) => (v.outcomes as string[]).includes(b.subject_id!)) },
     // Etap 13: a term id that is no agent may be a tool's atom.
     {
       match: (q) => q.includes('ItemAtomById') || q.includes('ItemAtoms'), field: 'atoms',
@@ -126,6 +148,8 @@ beforeEach(() => {
   setDefaultCacheImplForTests(cache.impl)
   indexer.down = false
   indexer.attestationsDown = false
+  arp.outcomes = []
+  arp.down = false
   names.rows = []
   names.down = false
   existence.answer = { status: 'exists', canonical: null }
@@ -134,7 +158,7 @@ beforeEach(() => {
   installFakeHasura({
     tables: tables(),
     other: (q) => (q.includes('PersonNames') ? { accounts: names.rows } : undefined),
-    fail: (q) => (indexer.down || (indexer.attestationsDown && q.includes('GetAttestationTriple')) || (names.down && q.includes('PersonNames')) ? 'throw' : undefined),
+    fail: (q) => (indexer.down || (indexer.attestationsDown && q.includes('GetAttestationTriple')) || (names.down && q.includes('PersonNames')) || (arp.down && q.includes('Arp')) ? 'throw' : undefined),
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -342,7 +366,7 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
     // The fields from before Etap 13 come first and in their order; what was added follows, and `agentId` is last.
     expect(Object.keys(r.body.data)).toEqual([
       'decision', 'reason', 'tier', 'peopleVouching', 'peoplePending', 'areas', 'policy', 'meta',
-      'summary', 'signal', 'people', 'peopleMore', 'sayUrl', 'peopleYouTrust', 'subject', 'agentId',
+      'summary', 'signal', 'people', 'peopleMore', 'sayUrl', 'peopleYouTrust', 'subject', 'agentId', 'usage',
     ])
     expect((await rest(NOBODY)).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND, agentId: null })
   })
@@ -555,6 +579,45 @@ describe('Etap 13 — any address: a tool is asked about like an agent', () => {
     expect(((await mcp({ address: NO_ATOM })).answer as unknown as { signal: string; decision: string })).toMatchObject({ decision: 'deny', signal: 'none' })
     expect((await mcp({})).isError).toBe(true)
     expect((await mcp({ agentId: LUDA, address: ARP.address })).isError).toBe(true)
+  })
+
+  it('what agents report (ARP) is its own block: it never changes the people count, the tier or the decision', async () => {
+    const before = (await gateQ(ARP.address, 'minPeople=2')).body.data
+    expect(before).toMatchObject({ decision: 'deny', peopleVouching: 1, peoplePending: 1, tier: 'unverified' })
+    expect(before.usage).toEqual({ source: 'arp', worked: 0, failed: 0, topReason: null, readAt: new Date(clock.t).toISOString() })
+
+    // The same item once two agents have reported about it. A fresh cache: the lines are cached for a minute.
+    cache = fakeNextCache(clock)
+    setDefaultCacheImplForTests(cache.impl)
+    arp.outcomes = aboutArp()
+    const after = (await gateQ(ARP.address, 'minPeople=2')).body.data
+    expect(after.usage).toEqual({ source: 'arp', worked: 1, failed: 1, topReason: 'missing-key', readAt: new Date(clock.t).toISOString() })
+    const { usage: _a, meta: _ma, ...decisionAfter } = after
+    const { usage: _b, meta: _mb, ...decisionBefore } = before
+    expect(decisionAfter).toEqual(decisionBefore)
+    // A hundred machine reports are still not a person: `worked` never reaches a people policy.
+    expect((await gateQ(ARP.address, 'minPeople=2&minAgeDays=0')).body.data).toMatchObject({ decision: 'allow', peopleVouching: 2 })
+    expect((await gateQ(ARP.address, 'minPeople=3&minAgeDays=0')).body.data).toMatchObject({ decision: 'deny', peopleVouching: 2 })
+    // MCP carries the same block.
+    expect((await mcp({ address: ARP.address })).answer).toMatchObject({ usage: { source: 'arp', worked: 1, failed: 1 } })
+  })
+
+  it('ARP\'s lines could not be read → usage null (never 0); the decision stands, and the answer is not cached', async () => {
+    arp.down = true
+    const r = await gateQ(ARP.address, 'minPeople=1&area=AI%20%2F%20Coding')
+    expect(r.status).toBe(200)
+    expect(r.body.data).toMatchObject({ decision: 'allow', peopleVouching: 1, signal: 'trusted', usage: null })
+    expect(r.cacheControl).toBe('no-store')
+  })
+
+  it('usage by kind of answer: an agent has its block; no atom is a true zero without a read; no single subject is null', async () => {
+    arp.down = true // nothing below may need ARP's lines…
+    expect((await gateQ(NO_ATOM)).body.data.usage).toEqual({ source: 'arp', worked: 0, failed: 0, topReason: null, readAt: new Date(clock.t).toISOString() })
+    expect((await gateQ(NO_ATOM)).cacheControl).not.toBe('no-store')
+    expect((await gateQ(NOBODY)).body.data).toMatchObject({ decision: 'deny', usage: null })
+    expect((await gateQ('localhost:3000/mcp')).body.data.usage).toBeNull()
+    arp.down = false // …and an agent's answer reads them like an item's.
+    expect((await gateQ(LUDA)).body.data.usage).toMatchObject({ source: 'arp', worked: 0, failed: 0 })
   })
 
   it('no answer says anything about a price or what a position is worth', async () => {

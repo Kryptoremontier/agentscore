@@ -31,8 +31,10 @@ describe('the captured example', () => {
     }])
     // Etap 9: the answer also says which agent it is about (agentId). Etap 13: the people are named by the
     // resolver after the decision (ENS, lib/gate-any-id.ts), so the pure answer is compared with the name set.
-    const { agentId, ...decision } = EXAMPLE_GATE.answer.data
+    // Run B: what agents report (ARP) is the resolver's own block beside the decision, never part of it.
+    const { agentId, usage, ...decision } = EXAMPLE_GATE.answer.data
     expect(agentId).toBe(DACKIE)
+    expect(usage).toEqual({ source: 'arp', worked: expect.any(Number), failed: expect.any(Number), topReason: usage.topReason, readAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) })
     const emitted = decideTrustGate(
       { status: 'found', attested }, parsed.policy, EXAMPLE_GATE.answer.data.meta, Date.parse(EXAMPLE_GATE.answer.data.meta.dataReadAt),
       { about: { kind: 'agent', name: 'Captain Dackie', address: null, atom: true }, id: DACKIE },

@@ -13,7 +13,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   STORY_HEADLINE, STORY_SUB, STORY_STEPS, STORY_SECTIONS, storyEyebrow, CLOSING_HEADLINE, CLOSING_REASSURE, CLOSING_PILL,
-  FOOTER_BRAND, CONTEXT_EMPTY, FIRST_TRUST_NOTE, OVER_TIME_FEW, OVER_TIME_UNREAD, GATE_UNREAD, CONTEXTS_UNREAD, contextsFeatured, contextsOpenLine,
+  FOOTER_BRAND, CONTEXT_EMPTY, FIRST_TRUST_NOTE, OVER_TIME_FEW, OVER_TIME_UNREAD, GATE_UNREAD, GATE_LIVE_LINK, CONTEXTS_UNREAD, contextsFeatured, contextsOpenLine,
 } from '../people-copy'
 import type { AgentsPageView } from '../agents-page-types'
 import type { AttestedEntry } from '../attestation-reader'
@@ -24,6 +24,7 @@ import { curveGeometry, isFirstTrust, shouldDrawCurve, sortEvents, trustSteps, M
 import { AGENT_TIER_DISPLAY } from '../agent-tier'
 import { TrustOverTimeCard, TrustOverTimeUnread } from '../../components/trust/TrustOverTimeCard'
 import { gateCallLine, GateExample } from '../../components/landing/GateExample'
+import { gatePolicyQuery } from '../gate-page'
 import { TrustContexts, TrustContextsBody } from '../../components/landing/TrustContexts'
 import { TrustOverTime } from '../../components/landing/TrustOverTime'
 
@@ -265,25 +266,47 @@ describe('the card renders each state honestly', () => {
   })
 })
 
-describe('03: the gate, from a real answer', () => {
-  it('the call as a reader writes it', () => {
-    expect(gateCallLine(LUDA, { minPeople: 1, area: 'Knowledge / Productivity' })).toBe('should_i_trust({ agentId: "0x82d8…2c5a", minPeople: 1, area: "Knowledge / Productivity" })')
+describe('03: the gate, from a real answer about a real tool', () => {
+  it('the call as a reader writes it: the tool by its address', () => {
+    expect(gateCallLine('github.com/intuition-box/ARP', { minPeople: 1 })).toBe('should_i_trust({ address: "github.com/intuition-box/ARP", minPeople: 1 })')
+    expect(gateCallLine('github.com/owner/repo', { minPeople: 2, area: 'AI / Coding' })).toBe('should_i_trust({ address: "github.com/owner/repo", minPeople: 2, area: "AI / Coding" })')
   })
-  it('the answer is the gate\'s own JSON (dataAgeSeconds in it), from trustGate on the server — never hand-typed', () => {
+  it('the address is a real one from the seed list, and the policy is one person under the gate\'s own age rule', async () => {
+    const { LANDING_GATE_ADDRESS, LANDING_GATE_POLICY } = await import('../landing-data')
+    const { SEED_ITEMS } = await import('../seed-items')
+    expect(SEED_ITEMS.map((i) => i.address)).toContain(LANDING_GATE_ADDRESS)
+    expect(LANDING_GATE_POLICY).toEqual({ minPeople: 1 })
+  })
+  it('the answer is the gate\'s own JSON (people and dataAgeSeconds in it), from trustGateFor on the server — never hand-typed', () => {
+    const person = { name: 'ada.eth', wallet: '0x00000000000000000000000000000000000000Ad', side: 'trust' as const, context: 'AI / Coding', since: '2026-12-08T10:00:00.000Z', counts: false, countsFrom: '2026-12-15T10:00:00.000Z' }
     const answer = {
-      decision: 'allow' as const, reason: '1 person trusts this agent for Knowledge / Productivity; your policy needs at least 1.', tier: 'unverified' as const,
-      peopleVouching: 1, peoplePending: 0, areas: [{ area: 'Knowledge / Productivity', people: 1, tTrust: '0.03069' }], policy: { minPeople: 1, area: 'Knowledge / Productivity', minAgeDays: 7 },
-      meta: { dataAgeSeconds: 12, dataReadAt: '2026-11-15T10:00:00.000Z' },
-      summary: '1 person trusts it for Knowledge / Productivity.', signal: 'trusted' as const, people: [], peopleMore: 0, sayUrl: null, peopleYouTrust: null, subject: null,
+      decision: 'deny' as const, reason: 'No one counts yet; your policy needs at least 1.', tier: 'unverified' as const,
+      peopleVouching: 0, peoplePending: 1, areas: [], policy: { minPeople: 1, minAgeDays: 7 },
+      meta: { dataAgeSeconds: 12, dataReadAt: '2026-12-09T10:00:00.000Z' },
+      summary: '1 person trusts it for AI / Coding and does not count yet.', signal: 'trusted' as const, people: [person], peopleMore: 0, sayUrl: null, peopleYouTrust: null, subject: null,
+      agentId: null, usage: null,
     }
-    const html = renderToStaticMarkup(createElement(GateExample, { gate: { status: 'ok', value: { agentId: LUDA, agentName: 'Luda', policy: answer.policy, answer } } }))
+    const html = renderToStaticMarkup(createElement(GateExample, { gate: { status: 'ok', value: { address: 'github.com/owner/repo', policy: { minPeople: 1 }, answer } } }))
     expect(html).toContain('&quot;dataAgeSeconds&quot;: 12')
-    expect(html).toContain('&quot;decision&quot;: &quot;allow&quot;')
+    expect(html).toContain('&quot;decision&quot;: &quot;deny&quot;')
+    expect(html).toContain('&quot;people&quot;: [')
+    expect(html).toContain('&quot;name&quot;: &quot;ada.eth&quot;')
+    expect(html).toContain('should_i_trust({ address: &quot;github.com/owner/repo&quot;, minPeople: 1 })')
+    expect(html).toMatch(/data-testid="gate-example"[^>]*data-people="1"/)
+    // One link to the live page, with the same address and the same policy.
+    const live = html.match(/<a[^>]*data-testid="gate-example-live"[^>]*>/)![0]
+    expect(live).toContain('href="/gate?q=github.com/owner/repo&amp;minPeople=1"')
+    expect(html.slice(html.indexOf(live))).toContain(GATE_LIVE_LINK)
     const data = code('lib/landing-data.ts')
-    expect(data).toMatch(/runWithReadLedger\(\(\) => trustGate\(chosen\.id, policy\)\)/)
+    expect(data).toMatch(/runWithReadLedger\(\(\) => trustGateFor\(LANDING_GATE_ADDRESS, LANDING_GATE_POLICY\)\)/)
     // An `unknown` answer is a failed read: the section shows the error, not the answer.
     expect(data).toMatch(/answer\.value\.decision === 'unknown'\) return \{ status: 'failed' \}/)
     expect(read('components/landing/GateExample.tsx')).not.toMatch(/"decision"|'allow'/)
+  })
+  it('the policy in code is the policy in the live page\'s address', () => {
+    expect(gatePolicyQuery({ minPeople: 1 })).toBe('minPeople=1')
+    expect(gatePolicyQuery({ minPeople: 2, area: 'AI / Coding', minAgeDays: 0 })).toBe('minPeople=2&area=AI+%2F+Coding&minAgeDays=0')
+    expect(gatePolicyQuery({ minTier: 'verified' })).toBe('minTier=verified')
   })
   it('a failed answer says so', () => {
     expect(renderToStaticMarkup(createElement(GateExample, { gate: { status: 'failed' } }))).toContain(GATE_UNREAD)
@@ -335,9 +358,35 @@ describe('getLandingData: a failed read is a failed part, never an empty one', (
   beforeEach(() => { vi.resetModules() })
   it('the list unreachable → every live part failed', async () => {
     vi.doMock('../agents-page-data', () => ({ getAgentsPageData: async () => { throw new Error('down') } }))
+    vi.doMock('../gate-any-id', () => ({ trustGateFor: async () => { throw new Error('down') } }))
     const { getLandingData } = await import('../landing-data')
     expect(await getLandingData()).toEqual({ contexts: { status: 'failed' }, story: { status: 'failed' }, gate: { status: 'failed' } })
     vi.doUnmock('../agents-page-data')
+    vi.doUnmock('../gate-any-id')
+  })
+  it('the gate example is its own read: it stands when the list is down, and an `unknown` is never shown as an example', async () => {
+    vi.doMock('../agents-page-data', () => ({ getAgentsPageData: async () => { throw new Error('down') } }))
+    const asked: unknown[][] = []
+    let decision = 'deny'
+    vi.doMock('../gate-any-id', () => ({ trustGateFor: async (...a: unknown[]) => { asked.push(a); return { decision, people: [], meta: { dataAgeSeconds: 1, dataReadAt: '2026-12-09T10:00:00.000Z' } } } }))
+    const { getLandingData, LANDING_GATE_ADDRESS, LANDING_GATE_POLICY, LANDING_GATE_TTL_MS, LANDING_REVALIDATE_SECONDS, resetLandingGateForTests } = await import('../landing-data')
+    const got = await getLandingData()
+    expect(got.contexts).toEqual({ status: 'failed' })
+    expect(got.gate).toMatchObject({ status: 'ok', value: { address: LANDING_GATE_ADDRESS, policy: LANDING_GATE_POLICY, answer: { decision: 'deny' } } })
+    expect(asked).toEqual([[LANDING_GATE_ADDRESS, LANDING_GATE_POLICY]])
+    // The answer is kept for LANDING_GATE_TTL_MS: a second render in that time asks nothing.
+    decision = 'unknown'
+    expect((await getLandingData()).gate).toMatchObject({ status: 'ok', value: { answer: { decision: 'deny' } } })
+    expect(asked).toHaveLength(1)
+    expect(LANDING_GATE_TTL_MS).toBeLessThanOrEqual(LANDING_REVALIDATE_SECONDS * 1000)
+    resetLandingGateForTests()
+    expect((await getLandingData()).gate).toEqual({ status: 'failed' })
+    // A failed read is not kept: the next render asks again.
+    decision = 'allow'
+    expect((await getLandingData()).gate).toMatchObject({ status: 'ok', value: { answer: { decision: 'allow' } } })
+    expect(asked).toHaveLength(3)
+    vi.doUnmock('../agents-page-data')
+    vi.doUnmock('../gate-any-id')
   })
 })
 
