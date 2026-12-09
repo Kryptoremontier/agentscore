@@ -744,6 +744,59 @@ export const OVER_TIME_OPEN = 'Open this agent'
 /** "Showing the latest 5 of 9". */
 export const overTimeShowing = (shown: number, total: number) => `Showing the latest ${shown} of ${total}`
 
+// ── /gate — the decision, live (Etap 13) ────────────────────────────────────
+// The decision word, the reason and the summary on that page are the gate's own (lib/trust-gate.ts):
+// the page shows what an agent hears. These are the words around them.
+export const GATE_PAGE_TITLE = 'The gate, live'
+export const GATE_PAGE_EYEBROW = 'What an agent hears when it asks'
+export const GATE_PAGE_SUB = 'Give it the address of a tool or an agent. The answer is read again every few seconds.'
+export const GATE_PAGE_LABEL = 'A GitHub repo, an npm or PyPI package, an MCP server URL, a website, or an agent’s name or id'
+export const GATE_PAGE_PLACEHOLDER = 'github.com/owner/repo'
+export const GATE_PAGE_BUTTON = 'Ask the gate'
+export const GATE_PAGE_TRY = 'Try'
+export const GATE_PAGE_ASKED_ABOUT = 'Asked about'
+export const GATE_PAGE_POLICY = 'Policy'
+export const GATE_PAGE_POLICY_NOTE = 'The policy is the caller’s. Change it in the address of this page.'
+export const GATE_PAGE_DECISION: Record<'allow' | 'deny' | 'unknown', string> = { allow: 'ALLOW', deny: 'DENY', unknown: 'UNKNOWN' }
+export const GATE_PAGE_PEOPLE = 'People'
+export const GATE_PAGE_NO_PEOPLE = 'Nobody yet.'
+export const GATE_PAGE_YOUR_PEOPLE = 'Of the people this caller trusts'
+export const gatePageMore = (n: number) => `and ${n} more`
+export const GATE_PAGE_COUNTS = 'counts'
+export const gatePageSince = (iso: string | null) => (iso ? `since ${dayOf(Date.parse(iso))}` : 'since an unknown day')
+export const gatePageCountsFrom = (iso: string | null) => countsFromLine(iso ? Date.parse(iso) : null)
+/** "Data read 8 s ago", counted in the browser from the read time the answer carries. */
+export const gatePageAge = (seconds: number) =>
+  seconds < 60 ? `Data read ${seconds} s ago` : seconds < 3600 ? `Data read ${Math.floor(seconds / 60)} min ago` : `Data read ${Math.floor(seconds / 3600)} h ago`
+export const gatePageEvery = (seconds: number) => `Asked again every ${seconds} s.`
+export const GATE_PAGE_PAUSED = 'Paused while this tab is in the background.'
+/** A failed read is never the last answer: it is no answer, and the page says which read failed. */
+export const GATE_PAGE_FAILED = 'The gate could not be read just now, so there is no answer. This is not the last answer shown again.'
+export const gatePageFailedAt = (time: string, error: string) => `${time}: ${error}`
+export const GATE_PAGE_REFUSED = 'This policy cannot be used, so nothing was asked.'
+export const GATE_PAGE_JSON = 'The same answer as JSON'
+export const GATE_PAGE_DOCS = 'Make your agent ask first'
+export const GATE_PAGE_IMAGE_ALT = 'The gate’s answer and how old its data is'
+/** The link preview: the decision and the data’s age, as they were when the picture was drawn. */
+export const gateImageAge = (readAt: string, age: string) => `${age} · ${readAt.slice(0, 16).replace('T', ' ')} UTC`
+
+const gateAgeWords = (days: number) =>
+  days === 0 ? ', counted from their first minute' : `, each for ${days} day${days === 1 ? '' : 's'} or more`
+/** The caller’s policy in plain words. Always on the page, the age rule included. */
+export function gatePolicyWords(policy: {
+  minTier?: 'trusted' | 'verified'; minPeople?: number; minPeopleITrust?: number; area?: string; minAgeDays: number; trustedWallets?: number
+}): string {
+  if (policy.minTier) return policy.minTier === 'verified' ? `${TIER_LABEL.verified}.` : `${TIER_LABEL.trusted} or above.`
+  const context = policy.area ? ` for ${policy.area}` : ''
+  if (policy.minPeopleITrust !== undefined) {
+    const n = policy.minPeopleITrust
+    const k = policy.trustedWallets ?? 0
+    return `At least ${n} of the people this caller trusts (${k} wallet${k === 1 ? '' : 's'}) ${n === 1 ? 'trusts' : 'trust'} it${context}${gateAgeWords(policy.minAgeDays)}.`
+  }
+  const n = policy.minPeople ?? 0
+  return `At least ${n} ${n === 1 ? 'person trusts' : 'people trust'} it${context}${gateAgeWords(policy.minAgeDays)}.`
+}
+
 /** 03 — the gate, from a real answer. */
 export const GATE_HEADING = 'Agents ask first.'
 export const GATE_WHY = ['Agents will pay agents.', 'Before they do, they can ask who stands behind the other side.'] as const

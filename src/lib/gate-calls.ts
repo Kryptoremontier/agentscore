@@ -13,9 +13,10 @@
  * - Only a count: no id, no policy, no caller is stored.
  */
 
+import { INTERNAL_HEADER_NAME } from './gate-internal'
 import { upstashCommandFromEnv } from './snapshot-store'
 
-export const INTERNAL_HEADER = 'x-agentscore-internal'
+export const INTERNAL_HEADER = INTERNAL_HEADER_NAME
 export const GATE_CALLS_WINDOW_DAYS = 7
 /** A day's counter outlives the window by a few days, then expires by itself. */
 const DAY_KEY_TTL_SECONDS = 10 * 86_400
