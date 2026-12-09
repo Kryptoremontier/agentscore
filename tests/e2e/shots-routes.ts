@@ -24,6 +24,17 @@ export const ITEMS = {
   arpReported: 'github.com/anthropics/skills?skill=pdf',
 } as const
 
+/**
+ * Etap 11 — STAND-IN items (tests/e2e/against-standin.cjs): two addresses that name nothing, with
+ * people who do not exist on chain, added to the harness server's reads only. Testnet has no Against
+ * position on any statement we read (2026-12-09), so a card with both sides and a Disputed card
+ * cannot be shot from live data. Every shot of them is named `standin-*`.
+ */
+export const STAND_IN_ITEMS = {
+  bothSides: 'github.com/agentscore-harness/stand-in-both-sides',
+  disputed: 'github.com/agentscore-harness/stand-in-disputed',
+} as const
+
 /** The slashes of an address stay readable in a link, as the app writes them (lib/gate-page.ts). */
 const inQuery = (value: string) => encodeURIComponent(value).replace(/%2F/gi, '/')
 
@@ -57,6 +68,9 @@ export const GATE_SHOTS = {
   ageRule: ROUTES.gate(ITEMS.withAtom, 'minPeople=1&minAgeDays=0'),
   refused: ROUTES.gate(AGENTS.luda, 'minTier=trusted&minPeople=1'),
   empty: ROUTES.gate(),
+  /** Etap 11, stand-in items: the default policy on a Disputed item, and the caller's own limit on people against. */
+  standInDisputed: ROUTES.gate(STAND_IN_ITEMS.disputed),
+  standInMaxAgainst: ROUTES.gate(STAND_IN_ITEMS.bothSides, 'minPeople=1&maxPeopleAgainst=0'),
 } as const
 
 /** The card of the item agents reported on, by its address (its `?skill=` kept inside `q`). */
@@ -98,4 +112,10 @@ export const WARMUP_PATHS: string[] = [
   GATE_SHOTS.nobody,
   GATE_SHOTS.ageRule,
   ARP_ITEM_CARD,
+  // Etap 11: the Against dialog's pages and the stand-in items, read once before the first shot.
+  `${ROUTES.checkCard(AGENTS.luda)}?for=ai-coding`,
+  ROUTES.checkAddress(STAND_IN_ITEMS.bothSides),
+  ROUTES.checkAddress(STAND_IN_ITEMS.disputed),
+  GATE_SHOTS.standInDisputed,
+  GATE_SHOTS.standInMaxAgainst,
 ]

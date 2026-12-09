@@ -19,7 +19,7 @@
  */
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import path from 'node:path'
-import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES } from './shots-routes'
+import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES, STAND_IN_ITEMS } from './shots-routes'
 import { installMockWallet, type MockWalletOptions } from './mock-wallet'
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 import { paceIndexer } from './indexer-pace'
@@ -119,6 +119,21 @@ const SHOTS: Shot[] = [
   { name: 'gate-empty', url: GATE_SHOTS.empty, prepare: async (page) => { await page.getByTestId('gate-form').waitFor({ timeout: WAIT_CAP }) }, check: pageFitsViewport },
   // Etap 13, run B: what agents report through ARP, on a real item's card: its own line, beside the people.
   { name: 'item-arp-report', url: ARP_ITEM_CARD, prepare: itemCardReady, check: arpReportChecks },
+  // Etap 11 — Against ("it didn't work for me"). The dialog's shots are live reads with the harness wallet (no
+  // key, signs nothing; the sequence is the contract's own simulation): the first Against on a statement
+  // whose other side was never opened (3 signatures), on an item with no atom yet (4 signatures), and what
+  // a wallet that trusts the agent is told (the owner's test wallet, presented read-only).
+  { name: 'against-dialog-first', url: `${ROUTES.checkCard(AGENTS.luda)}?for=ai-coding`, prepare: (page) => openAgainstDialog(page, checkCardReady), target: againstDialogWhole, check: (page) => firstAgainstChecks(page, 3) },
+  { name: 'against-dialog-new-item', url: ROUTES.checkAddress(ITEMS.noAtom, 'ai-coding'), prepare: (page) => openAgainstDialog(page, itemCardReady), target: againstDialogWhole, check: (page) => firstAgainstChecks(page, 4) },
+  { name: 'against-dialog-you-trust-it', url: `${ROUTES.checkCard(AGENTS.luda)}?for=ai-coding`, prepare: (page) => openAgainstDialog(page, checkCardReady, { account: TRUSTING_WALLET }, 'other-side'), target: againstDialogWhole, check: otherSideChecks },
+  // Etap 11, with STAND-IN data (tests/e2e/against-standin.cjs: two items and their people do not exist
+  // on chain; testnet has no Against position on anything we read). The card with both sides, its
+  // "on both sides" wallet, the Disputed card, and the gate's page about each.
+  { name: 'standin-card-both-sides', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, check: standInBothSides },
+  { name: 'standin-both-sides-wallet', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, target: async (page) => page.getByTestId('who-said-what'), check: standInBothSidesWallet },
+  { name: 'standin-card-disputed', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed), prepare: standInCardReady, check: standInDisputed },
+  { name: 'standin-gate-disputed', url: GATE_SHOTS.standInDisputed, prepare: standInGateReady, check: standInGateDisputed },
+  { name: 'standin-gate-max-against', url: GATE_SHOTS.standInMaxAgainst, prepare: standInGateReady, check: standInGateMaxAgainst },
   // Etap 10b: the list's second section on its own — the seeds nobody has spoken about.
   { name: 'agents-list-tools', url: ROUTES.agents, prepare: agentsListReady, target: async (page) => withoutFixedChrome(page.getByTestId('items-quiet')), check: toolsSectionChecks },
   // Etap 9c: the nav — Start (the three jobs) and a closed "More"; the phone's bottom nav (first screen).
@@ -339,7 +354,9 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   await expect(page.getByTestId('gate-people')).toBeVisible()
   expect(await page.getByTestId('gate-person').count(), 'the people behind the answer are named').toBeGreaterThan(0)
   await expect(page.getByTestId('gate-json')).toHaveAttribute('href', /^\/api\/v1\/gate\?q=/)
-  await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(1)
+  // Both answers (Etap 11): Trust, and Against.
+  await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(2)
+  await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against')
   await expect(page.getByTestId('gate-usage')).toContainText('Agents report (ARP)')
   // People, never money: no amount beside a person or in the policy. (The reason is the gate's own sentence;
   // under a tier policy it states the tier's rule, its threshold included.)
@@ -354,7 +371,9 @@ async function gateNobody(page: Page) {
   await expect(gate).toHaveAttribute('data-signal', 'none')
   await expect(page.getByTestId('gate-reason')).toHaveText('Nobody has said anything about this yet.')
   await expect(page.getByTestId('gate-person')).toHaveCount(0)
-  await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(1)
+  // Both answers (Etap 11): Trust, and Against.
+  await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(2)
+  await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against')
   await expect(page.getByTestId('not-affiliated')).toBeVisible()
   await pageFitsViewport(page)
 }
@@ -879,6 +898,232 @@ async function itemTrustDialogWhole(page: Page): Promise<Locator> {
     }
   })
   return dialog
+}
+
+/** The dialog laid out at its full height for the capture, as itemTrustDialogWhole does for the item's. */
+async function againstDialogWhole(page: Page): Promise<Locator> {
+  const dialog = await withoutFixedChrome(page.getByTestId('trust-dialog'))
+  await dialog.evaluate((el: HTMLElement) => {
+    const wrap = el.parentElement as HTMLElement
+    const before = { maxHeight: el.style.maxHeight, position: wrap.style.position }
+    const w = window as unknown as { __restoreShotChrome?: () => void }
+    const restoreChrome = w.__restoreShotChrome
+    el.style.maxHeight = 'none'
+    wrap.style.position = 'absolute'
+    w.__restoreShotChrome = () => {
+      restoreChrome?.()
+      el.style.maxHeight = before.maxHeight
+      wrap.style.position = before.position
+    }
+  })
+  return dialog
+}
+
+/**
+ * Etap 11: the dialog on its Against side, with the harness wallet (it signs nothing). Opened from the
+ * card's own second button; `until` is what the dialog shows once its reads answered: the cost with
+ * every signature, or the "redeem that first" block for a wallet on the other side.
+ */
+async function openAgainstDialog(page: Page, ready: (page: Page) => Promise<void>, opts: MockWalletOptions = {}, until: 'trust-cost' | 'other-side' = 'trust-cost') {
+  await installMockWallet(page, opts)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await ready(page)
+  const modal = page.getByTestId('connect-wallet-modal')
+  await clickUntil(page.getByTestId('against-cta').first(), () => expect(modal).toBeVisible({ timeout: 2_000 }))
+  await modal.getByRole('button', { name: /Browser Wallet/ }).first().click()
+  const dialog = page.getByTestId('trust-dialog')
+  await dialog.waitFor({ timeout: WAIT_CAP })
+  await expect(page.getByTestId('side-pick')).toHaveAttribute('data-side', 'against', { timeout: WAIT_CAP })
+  // The side this wallet is on, the fee and the whole sequence are read from the chain before anything shows.
+  await expect(page.getByTestId(until)).toBeVisible({ timeout: 30_000 })
+  if (until === 'trust-cost') await expect(page.getByTestId('against-signatures')).toBeVisible({ timeout: 30_000 })
+}
+
+/**
+ * The first Against on a statement: one sentence, then every signature by name with what it carries,
+ * what goes out and what comes back, all before any wallet window. Numbers are the contract's own.
+ */
+async function firstAgainstChecks(page: Page, signatures: 3 | 4) {
+  const dialog = page.getByTestId('trust-dialog')
+  await expect(page.getByTestId('trust-dialog-title')).toHaveText(/^Against /)
+  // Inside the dialog: the card behind it has a list of who said what with the same two names.
+  await expect(dialog.getByTestId('side-against')).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByTestId('side-against')).toHaveText('Against: it didn’t work for me')
+  await expect(dialog.getByTestId('side-trust')).toHaveText('Trust: it worked for me')
+  const list = page.getByTestId('against-signatures')
+  await expect(list).toHaveAttribute('data-signatures', String(signatures))
+  await expect(page.getByTestId('first-against-note')).toHaveText(
+    `You’d be the first against it here: the contract first needs 0.001 tTRUST put on the statement and redeemed, so this takes ${signatures} signatures.`)
+  await expect(list).toContainText(`${signatures} signatures in your wallet, in this order`)
+  const lines = page.getByTestId('against-signature')
+  await expect(lines).toHaveCount(signatures)
+  const kinds = await lines.evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))
+  expect(kinds).toEqual(signatures === 3 ? ['open_side', 'redeem', 'against'] : ['create_item', 'create_statement', 'redeem', 'against'])
+  // At most 6 decimals: what goes out is rounded up, what comes back is rounded down (AttestCost.tsx).
+  const amount = '\\d+\\.\\d{1,6}'
+  const words: Record<string, RegExp> = {
+    create_item: new RegExp(`^Put it on the list: ${amount} tTRUST$`),
+    create_statement: new RegExp(`^Create the statement with 0\\.001 tTRUST on it: ${amount} tTRUST$`),
+    open_side: new RegExp(`^Put 0\\.001 tTRUST on the statement: ${amount} tTRUST$`),
+    redeem: new RegExp(`^Redeem it: ${amount} tTRUST comes back$`),
+    against: new RegExp(`^Against: ${amount} tTRUST$`),
+  }
+  for (let i = 0; i < signatures; i++) await expect(lines.nth(i), kinds[i]!).toHaveText(words[kinds[i]!])
+  await expect(page.getByTestId('against-net')).toHaveText(new RegExp(`^${amount} tTRUST goes out, ${amount} comes back: ${amount} tTRUST in the end, plus gas\\.$`))
+  await expect(page.getByTestId('trust-amount')).toHaveValue('0.04')
+  await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.04 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
+  // What the person would hold, and what they would get back right away: the contract's answers.
+  await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
+  await expect(page.getByTestId('early-nth')).toHaveText('You’d be the 1st person against it.')
+  // On a phone the dialog is taller than the screen: it fits it and scrolls inside itself.
+  const box = await dialog.boundingBox()
+  expect(box!.y + box!.height, 'the dialog ends on the screen').toBeLessThanOrEqual(page.viewportSize()!.height)
+  const sign = page.getByTestId('trust-sign')
+  await expect(sign).toHaveAttribute('data-side', 'against')
+  await expect(sign).toHaveText('Against it for AI / Coding')
+  await expect(page.getByTestId('used-it-box')).not.toBeChecked()
+  await expect(sign).toBeDisabled()
+  const text = (await dialog.innerText()).replace(/\s+/g, ' ')
+  expect(text, 'no market words in the dialog').not.toMatch(/\bstake|\bsell\b|\bbuy\b|bonding curve|\bmarket\b|profit|yield/i)
+  console.log(`first Against (${signatures} signatures): ${(await lines.allInnerTexts()).join(' | ')} || ${await page.getByTestId('against-net').innerText()} || ${await page.getByTestId('trust-cost-line').innerText()}`)
+}
+
+/** One wallet, one side: a wallet that trusts it is told to redeem that first, and is offered nothing to sign. */
+async function otherSideChecks(page: Page) {
+  const block = page.getByTestId('other-side')
+  await expect(block).toHaveAttribute('data-holds', 'trust')
+  await expect(block).toContainText('You trust it. Redeem that first.')
+  await expect(block).toContainText('A wallet is on one side of a statement at a time. “Your early Trust” on its page has the Redeem button.')
+  await expect(block.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', `/check/${AGENTS.luda}`)
+  await expect(page.getByTestId('trust-cost')).toHaveCount(0)
+  await expect(page.getByTestId('trust-amount')).toHaveCount(0)
+  await expect(page.getByTestId('trust-sign')).toBeDisabled()
+  console.log(`a wallet that trusts it, on the Against side: ${(await block.innerText()).replace(/\s+/g, ' ')}`)
+}
+
+/** A visible mark on a stand-in shot: the picture says what it is without its file name. */
+async function markStandIn(el: Locator) {
+  await el.evaluate((node: HTMLElement) => {
+    if (node.querySelector('[data-shot-stand-in]')) return
+    const mark = document.createElement('p')
+    mark.setAttribute('data-shot-stand-in', '')
+    mark.textContent = 'Stand-in: these people and this item do not exist on chain (harness data)'
+    mark.style.cssText = 'margin:0 0 12px;padding:6px 10px;border:1px dashed #F59E0B;border-radius:8px;color:#F59E0B;font:600 12px/1.4 ui-sans-serif,system-ui,sans-serif;'
+    node.prepend(mark)
+  })
+}
+async function standInCardReady(page: Page) {
+  await itemCardReady(page)
+  await page.getByTestId('who-said-what').waitFor({ timeout: WAIT_CAP })
+  await markStandIn(page.getByTestId('check-result'))
+  await markStandIn(page.getByTestId('who-said-what'))
+}
+async function standInGateReady(page: Page) {
+  await gateReady(page)
+  await markStandIn(page.getByTestId('gate-page'))
+}
+
+/**
+ * STAND-IN. A card with both sides: three people trust it (one for 2 days: "counts from"), one is against
+ * it, one wallet is on both sides and on neither list. Established all the same: one person against is
+ * shown, and decides nothing.
+ */
+async function standInBothSides(page: Page) {
+  const card = page.getByTestId('check-result')
+  await expect(page).toHaveURL(/\/check\/0x114b36045dbd5c4ce67b3ebc950e9c1caa74650f5ce52cb42fa066d7eff2a636$/)
+  await expect(card.getByTestId('check-name')).toHaveText(STAND_IN_ITEMS.bothSides)
+  await expect(card).toHaveAttribute('data-against', '1')
+  await expect(card).toHaveAttribute('data-disputed', 'false')
+  await expect(card.getByTestId('check-people')).toHaveText('3 people trust it for AI / Coding · 1 person is against it')
+  await expect(card.getByTestId('agent-tier-chip').first()).toContainText('Established')
+  const trust = card.getByTestId('side-trust')
+  const against = card.getByTestId('side-against')
+  await expect(trust).toContainText('Trust: it worked for me')
+  await expect(against).toContainText('Against: it didn’t work for me')
+  await expect(trust.getByTestId('side-person')).toHaveCount(3)
+  await expect(against.getByTestId('side-person')).toHaveCount(1)
+  await expect(trust.getByTestId('side-label').first()).toHaveText('Trust')
+  await expect(against.getByTestId('side-label')).toHaveText('Against')
+  // Earliest first, each with their place and the day they came; the one who came 2 days ago does not count yet.
+  await expect(trust.getByTestId('side-since').first()).toHaveText(/^1st · since \w+ \d+, \d{4}$/)
+  const from = new Date(Date.now() + 5 * 86_400_000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  await expect(trust.getByTestId('counts-from')).toHaveCount(1)
+  await expect(trust.getByTestId('counts-from')).toHaveText(`counts from ${from}`)
+  await expect(against.getByTestId('counts-from')).toHaveCount(0)
+  // Both answers are on the card, each in its own words.
+  await expect(card.getByTestId('attest-cta').first()).toBeVisible()
+  await expect(card.getByTestId('against-cta').first()).toHaveText('Against')
+  await expect(card.getByTestId('against-means').first()).toHaveText('Against: it didn’t work for me')
+  // People, never money: no amount anywhere in the list of who said what.
+  await expect(card.getByTestId('who-said-what')).not.toContainText(/tTRUST|\$\d/)
+  console.log(`STAND-IN, both sides: ${(await card.getByTestId('check-people').innerText())} || ${(await card.getByTestId('who-said-what').innerText()).replace(/\s+/g, ' ')}`)
+  await pageFitsViewport(page)
+}
+
+/** STAND-IN. One wallet, one side: the wallet on both sides is named, on neither list, and the card says why. */
+async function standInBothSidesWallet(page: Page) {
+  const list = page.getByTestId('who-said-what')
+  const both = list.getByTestId('both-sides')
+  await expect(both).toContainText('On both sides')
+  await expect(both.getByTestId('both-sides-person')).toHaveCount(1)
+  await expect(both.getByTestId('both-sides-person')).toContainText('on both sides for AI / Coding: not counted on either')
+  await expect(both.getByTestId('both-sides-rule')).toHaveText('One wallet, one side: a wallet on both sides of a statement is not counted on either.')
+  const name = (await both.getByTestId('both-sides-person').innerText()).split(/\s/)[0]
+  const listed = await list.getByTestId('side-person').allInnerTexts()
+  expect(listed.some((row) => row.includes(name)), 'the wallet on both sides is on neither list').toBe(false)
+  expect(listed, 'three for and one against, without it').toHaveLength(4)
+  console.log(`STAND-IN, on both sides: ${(await both.innerText()).replace(/\s+/g, ' ')}`)
+}
+
+/** STAND-IN. Three people trust it and two are against it: Disputed, never Established or Verified. */
+async function standInDisputed(page: Page) {
+  const card = page.getByTestId('check-result')
+  await expect(page).toHaveURL(/\/check\/0xe699cbbb27bbf06a9195cbd8592bba39d04d1504288d6a5a89febc83da4951bf$/)
+  await expect(card).toHaveAttribute('data-against', '2')
+  await expect(card).toHaveAttribute('data-disputed', 'true')
+  await expect(card.getByTestId('check-people')).toHaveText('3 people trust it for AI / Coding · 2 people are against it')
+  const chip = card.getByTestId('agent-tier-chip').first()
+  await expect(chip).toContainText('Disputed')
+  await expect(chip).not.toContainText(/Established|Verified/)
+  await expect(card.getByTestId('side-trust').getByTestId('side-person')).toHaveCount(3)
+  await expect(card.getByTestId('side-against').getByTestId('side-person')).toHaveCount(2)
+  await expect(card.getByTestId('both-sides')).toHaveCount(0)
+  await expect(card.getByTestId('against-cta').first()).toBeVisible()
+  console.log(`STAND-IN, disputed: ${(await card.getByTestId('check-people').innerText())} || chip: ${(await chip.innerText()).replace(/\s+/g, ' ')}`)
+  await pageFitsViewport(page)
+}
+
+/** STAND-IN. The default policy on a Disputed item: DENY, in the gate's own words, with the people on both sides named. */
+async function standInGateDisputed(page: Page) {
+  const gate = page.getByTestId('gate-page')
+  await expect(gate).toHaveAttribute('data-decision', 'deny')
+  await expect(gate).toHaveAttribute('data-signal', 'disputed')
+  await expect(gate).toHaveAttribute('data-disputed', 'true')
+  await expect(page.getByTestId('gate-decision')).toHaveText('DENY')
+  await expect(page.getByTestId('gate-reason')).toHaveText(/^Disputed: 3 people trust it and 2 are against it\. A Disputed item is never Established or Verified, so it does not meet your minimum of /)
+  await expect(page.getByTestId('gate-policy-words')).toHaveText(/Never Disputed\.$/)
+  await expect(page.getByTestId('gate-disputed')).toHaveText('Disputed')
+  await expect(page.getByTestId('gate-people')).toHaveAttribute('data-against', '2')
+  const sides = await page.getByTestId('gate-person-side').allInnerTexts()
+  expect(sides.filter((s) => s === 'Trust'), 'people who trust it').toHaveLength(3)
+  expect(sides.filter((s) => s === 'Against'), 'people against it').toHaveLength(2)
+  for (const id of ['gate-people', 'gate-policy']) await expect(page.getByTestId(id), id).not.toContainText(/tTRUST|\$\d/)
+  console.log(`STAND-IN, gate on a Disputed item: ${await page.getByTestId('gate-decision').innerText()} || ${await page.getByTestId('gate-reason').innerText()} || ${await page.getByTestId('gate-policy-words').innerText()}`)
+  await pageFitsViewport(page)
+}
+
+/** STAND-IN. The caller's own limit: enough people trust it, one person against is one too many for this caller. */
+async function standInGateMaxAgainst(page: Page) {
+  const gate = page.getByTestId('gate-page')
+  await expect(gate).toHaveAttribute('data-decision', 'deny')
+  await expect(gate).toHaveAttribute('data-signal', 'mixed')
+  await expect(gate).toHaveAttribute('data-disputed', 'false')
+  await expect(page.getByTestId('gate-reason')).toHaveText(/1 person is against it; your policy allows at most 0\./)
+  await expect(page.getByTestId('gate-policy-words')).toHaveText(/Nobody who counts is against it\.$/)
+  await expect(page.getByTestId('gate-disputed')).toHaveCount(0)
+  await expect(page.getByTestId('gate-people')).toHaveAttribute('data-against', '1')
+  console.log(`STAND-IN, gate with maxPeopleAgainst=0: ${await page.getByTestId('gate-decision').innerText()} || ${await page.getByTestId('gate-reason').innerText()} || ${await page.getByTestId('gate-policy-words').innerText()}`)
+  await pageFitsViewport(page)
 }
 
 /**

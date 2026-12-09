@@ -171,6 +171,27 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 - The trust dialog never grows taller than the screen (it scrolls inside itself), and its cost line prints
   6 decimals rounded up (`costAmount` in `AttestCost.tsx`), the exact amounts in the line's `title`.
 
+## Against: "it didn't work for me" (Etap 11)
+
+- **Against = a deposit on the statement's counter-triple, on curve 2, through FeeProxy** (`src/lib/against-service.ts`).
+  It adds no `writeContract` call: it plans and sequences the rails of `intuition.ts` (explicit gas on each;
+  the redeem in the middle goes straight to MultiVault, no gas override).
+- **Which signatures there are is the contract's answer**, read before any wallet window (`resolveAgainstPlan`,
+  measured with `scripts/simulate-first-against.ts`, an `eth_simulateV1`, nothing sent): `direct` (the side on
+  curve 2 was opened before) 1 signature; `open_side` (the statement exists, curve 2 never used: the contract
+  refuses the counter-triple with `MultiVault_CannotDirectlyInitializeCounterTriple`) 3 signatures: put
+  `OPENING_DEPOSIT_WEI` (0.001) on the statement, redeem all of it, then Against; `create_statement` (nobody made
+  the statement) the same 3, plus 1 for a new item's atom. The dialog names every signature with what it carries
+  and the net amount (`AGAINST_SIGNATURE`, `againstNetLine`); the steps signed are the steps shown (`PLAN_CHANGED`).
+- **One wallet, one side, before signing**: `src/lib/statement-sides.ts` reads the wallet's shares on the
+  statement and on its counter-triple over every curve (`TRUST_CURVES`). A wallet on the other side is told to
+  redeem first (`other-side` block) and is offered nothing to sign: on the Trust path too. A failed read
+  (`side-unread`) signs nothing.
+- **Both answers are on every card** (`AttestButton both`): `attest-cta` and `against-cta`, each with what it
+  means (`TRUST_MEANS`, `AGAINST_MEANS`). Who said what is `WhoSaidWhat` (`statementSides` in `agent-profile.ts`):
+  per side and trust context, earliest first, with place, date and "counts from"; then the wallets on both
+  sides and the rule. Names and dates only: no amount.
+
 ## GraphQL quirks (Intuition Hasura)
 
 - Use `creator { id }` not `account { address }`
@@ -219,6 +240,12 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
     therefore one list per process (`processInflight` in `server-cache.ts`, on `globalThis`).
   - A shot acts only after `<html data-hydrated>` (`HydrationMarker`); every wait has a cap and a cap that runs out
     leaves a PNG and names the requests still open. No retries.
+  - **Stand-in shots are named `standin-*`** and carry a visible "Stand-in" line. Etap 10a's are added in the
+    browser (`early-trust-standin.ts`). Etap 11's (`against-standin.cjs`) are two items that do not exist on chain
+    (`github.com/agentscore-harness/stand-in-*`), added to the harness server's indexer reads when
+    `SHOTS_STAND_IN=1` (the config and `shots:server` set it): only reads that name one of them, so they are on
+    no list and in no count. No real tool is ever given people it does not have. A unit test
+    (`against-standin.test.ts`) runs the rows through the app's reader, tier rule and gate.
 
 ## Don'ts
 

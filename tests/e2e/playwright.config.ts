@@ -83,7 +83,8 @@ export default defineConfig({
       // What the warm-up compiled stays compiled (next.config.js), and the server's indexer requests
       // take their turn in the queue. A server you started yourself is reused as it is: start it
       // with `npm run shots:server`, or every route compiles again mid-run and nothing is paced.
-      env: { SHOTS_KEEP_ROUTES: '1', NODE_OPTIONS: '--require ./tests/e2e/indexer-pace-server.cjs' },
+      // SHOTS_STAND_IN: the two stand-in items of Etap 11 (against-standin.cjs), for the `standin-*` shots.
+      env: { SHOTS_KEEP_ROUTES: '1', SHOTS_STAND_IN: '1', NODE_OPTIONS: '--require ./tests/e2e/indexer-pace-server.cjs' },
       cwd: REPO_ROOT,
       // Ready = the server answers a route that reads nothing. Asking for the landing here rendered
       // it once more, cold, beside the warm-up's first page.
