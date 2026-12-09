@@ -29,6 +29,11 @@ export const CURSOR_NOT_VERIFIED =
   'Cursor: add a remote MCP server with the URL above, the way Cursor\'s own MCP documentation describes. ' +
   'No Cursor command is printed here because its documentation could not be read when this was written.'
 
+
+/** Where "Make your agent ask first" is on /docs: the block's anchor, inside the API & MCP tab. */
+export const ASK_FIRST_ANCHOR = 'ask-first'
+export const ASK_FIRST_HREF = `/docs#${ASK_FIRST_ANCHOR}`
+
 /**
  * The standing rule, for the builder's own CLAUDE.md, AGENTS.md or rules file. It names the tool,
  * the moment, what each answer means and what to hand the human afterwards.

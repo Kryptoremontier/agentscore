@@ -9,8 +9,10 @@
  * - contexts: per trust context, the agents people trust for it (lib/landing-story.ts).
  * - story: one agent's trust over time — the most distinct people, ties to the oldest trust event —
  *   from the timeline reader's triples and their positions (lib/trust-events.ts).
- * - gate: a real should_i_trust answer for that agent (lib/api-data.ts trustGate — the REST and MCP
- *   gate's own function), JSON as the gate returns it, its meta.dataAgeSeconds included.
+ * - gate: a real should_i_trust answer about a real tool's address (Etap 13: lib/gate-any-id.ts
+ *   trustGateFor — the REST and MCP gate's own function), JSON as the gate returns it, the people
+ *   behind it and its meta.dataAgeSeconds included. Its own read: it does not wait for the list
+ *   and does not fail with it.
  */
 
 import { getAgentsPageData } from './agents-page-data'
@@ -18,10 +20,10 @@ import { agentsPageView, type AgentsPagePayload, type AgentsPageView } from './a
 import { checkCardOf, type CheckCard } from './check-agent'
 import { agentsByPeople, contextSummaries, featuredContext, pickStoryAgent, topByPeople, type ContextSummary } from './landing-story'
 import { fetchAgentTrustEvents, fetchFirstTrust, type FirstTrust, type TrustEvent } from './trust-events'
-import { trustGate } from './api-data'
+import { trustGateFor } from './gate-any-id'
 import { runWithReadLedger, readWithFreshness } from './server-cache'
 import { resolvePersonNames } from './person-names-server'
-import type { GateDecision, GatePolicy } from './trust-gate'
+import type { GateAnswer, GatePolicy } from './trust-gate'
 
 /** How often the landing is regenerated (ISR). Every part prints its own age on top of this. */
 export const LANDING_REVALIDATE_SECONDS = 120
@@ -43,17 +45,26 @@ export interface StoryCard {
   eventsReadAt: string
 }
 
+/**
+ * The tool the landing asks the gate about (Etap 13): a real address from the seed list
+ * (lib/seed-items.ts), the one people have spoken about. Whatever the gate answers is what the
+ * section prints: the address is fixed, the answer never is.
+ */
+export const LANDING_GATE_ADDRESS = 'github.com/intuition-box/ARP'
+/** The caller's policy in that example: one person is enough, under the gate's own age rule. */
+export const LANDING_GATE_POLICY: GatePolicy = { minPeople: 1 }
+
 export interface GateExample {
-  agentId: string
-  agentName: string
+  /** The address the gate was asked about, as a caller writes it. */
+  address: string
   policy: GatePolicy
-  answer: GateDecision
+  answer: GateAnswer
 }
 
 export interface LandingData {
   contexts: Part<{ summaries: ContextSummary[]; featured: ContextSummary | null; dataReadAt: string }>
   story: Part<StoryCard> | { status: 'none' }
-  gate: Part<GateExample> | { status: 'none' }
+  gate: Part<GateExample>
 }
 
 function withTimeout<T>(p: Promise<T>, ms = LANDING_READ_TIMEOUT_MS): Promise<T> {
@@ -79,16 +90,6 @@ function listReadAt(payload: AgentsPagePayload): string | null {
   return at ?? null
 }
 
-/** The trust context a gate example names: the story agent's context with the most people, then the most tTRUST. */
-export function gateContextFor(view: AgentsPageView, agentId: string): string | null {
-  const entries = view.attestations?.get(agentId) ?? []
-  const ranked = entries
-    .map((e) => ({ label: e.domain.label, people: e.distinctAttesters, stake: e.totalStake }))
-    .filter((e) => e.people > 0)
-    .sort((a, b) => b.people - a.people || (a.stake === b.stake ? 0 : a.stake > b.stake ? -1 : 1))
-  return ranked[0]?.label ?? null
-}
-
 function readList() {
   return attempt('agents-page', async () => {
     const payload = await getAgentsPageData()
@@ -112,16 +113,27 @@ export async function getTrustContexts(): Promise<LandingData['contexts']> {
   return list.status === 'ok' ? contextsPart(list.value.payload, list.value.view) : { status: 'failed' }
 }
 
+/** 03: what the gate answers about LANDING_GATE_ADDRESS, people and all. */
+async function gatePart(): Promise<LandingData['gate']> {
+  const answer = await attempt('gate', () => runWithReadLedger(() => trustGateFor(LANDING_GATE_ADDRESS, LANDING_GATE_POLICY)))
+  if (answer.status !== 'ok') return { status: 'failed' }
+  // An `unknown` answer is a failed read on the gate's side: shown as the error it is, never as an example.
+  if (answer.value.decision === 'unknown') return { status: 'failed' }
+  return { status: 'ok', value: { address: LANDING_GATE_ADDRESS, policy: LANDING_GATE_POLICY, answer: answer.value } }
+}
+
 export async function getLandingData(): Promise<LandingData> {
+  // The gate example is its own read, started with the list: neither waits for the other.
+  const gateRead = gatePart()
   const list = await readList()
-  if (list.status !== 'ok') return { contexts: { status: 'failed' }, story: { status: 'failed' }, gate: { status: 'failed' } }
+  if (list.status !== 'ok') return { contexts: { status: 'failed' }, story: { status: 'failed' }, gate: await gateRead }
   const { payload, view } = list.value
   const contexts = contextsPart(payload, view)
 
   // The story agent: most people; a tie goes to the oldest first trust event.
-  if (!view.attestations) return { contexts, story: { status: 'failed' }, gate: { status: 'failed' } }
+  if (!view.attestations) return { contexts, story: { status: 'failed' }, gate: await gateRead }
   const candidates = topByPeople(agentsByPeople(view))
-  if (candidates.length === 0) return { contexts, story: { status: 'none' }, gate: { status: 'none' } }
+  if (candidates.length === 0) return { contexts, story: { status: 'none' }, gate: await gateRead }
   const eventsById = new Map<string, Part<{ events: TrustEvent[]; readAt: string }>>()
   await Promise.all(candidates.map(async (c) => {
     eventsById.set(c.id, await attempt(`trust-events ${c.id}`, async () => {
@@ -142,15 +154,7 @@ export async function getLandingData(): Promise<LandingData> {
     events?.status === 'ok'
       ? attempt('person-names', () => resolvePersonNames(events.value.events.filter((e) => !e.ens).map((e) => e.wallet)))
       : Promise.resolve({ status: 'failed' } as const),
-    (async (): Promise<LandingData['gate']> => {
-      const area = gateContextFor(view, chosen.id)
-      const policy: GatePolicy = area ? { minPeople: 1, area } : { minPeople: 1 }
-      const answer = await attempt('gate', () => runWithReadLedger(() => trustGate(chosen.id, policy)))
-      if (answer.status !== 'ok') return { status: 'failed' }
-      // An `unknown` answer is a failed read on the gate's side: shown as the error it is, never as an example.
-      if (answer.value.decision === 'unknown') return { status: 'failed' }
-      return { status: 'ok', value: { agentId: chosen.id, agentName: card?.name ?? chosen.name, policy, answer: answer.value } }
-    })(),
+    gateRead,
   ])
 
   const story: LandingData['story'] = card && events?.status === 'ok'

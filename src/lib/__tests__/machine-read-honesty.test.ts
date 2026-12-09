@@ -559,7 +559,7 @@ describe('the components use those lib decisions (source guards — no DOM in th
     const data = src('src/lib/landing-data.ts')
     expect(data).toContain('getAgentsPageData()')
     expect(data).toContain('fetchAgentTrustEvents(')
-    expect(data).toContain('trustGate(chosen.id, policy)')
+    expect(data).toContain('trustGateFor(LANDING_GATE_ADDRESS, LANDING_GATE_POLICY)')
     for (const f of ['src/lib/landing-data.ts', 'src/app/page.tsx', ...['Hero', 'HowItWorks', 'TrustOverTime', 'GateExample', 'TrustContexts', 'CTA'].map((c) => `src/components/landing/${c}.tsx`)]) {
       expect(src(f), f).not.toMatch(/GRAPHQL_URL|triples_aggregate|positions_aggregate/)
     }

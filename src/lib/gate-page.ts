@@ -10,7 +10,7 @@
  * answer from before, and never an `allow`.
  */
 
-import type { GateAnswer, GatePolicyInput } from './trust-gate'
+import type { GateAnswer, GatePolicy, GatePolicyInput } from './trust-gate'
 
 /** The policy's query parameters: exactly the ones the REST gate reads (lib/gate-route.ts). */
 export const GATE_POLICY_PARAMS = ['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays'] as const
@@ -40,6 +40,14 @@ export function gatePageQuery(sp: PageSearchParams): { q: string; policyQuery: s
       trustedWallets: policy.getAll('trustedWallets'), minAgeDays: one('minAgeDays'),
     },
   }
+}
+
+/** A policy written in code, as the address of the page (and the endpoint) carries it. */
+export function gatePolicyQuery(policy: GatePolicy): string {
+  const given = policy as Partial<Record<(typeof GATE_POLICY_PARAMS)[number], string | number>>
+  const query = new URLSearchParams()
+  for (const name of GATE_POLICY_PARAMS) if (given[name] !== undefined) query.append(name, String(given[name]))
+  return query.toString()
 }
 
 /** An address stays readable in a link: its slashes are kept. */

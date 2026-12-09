@@ -803,7 +803,10 @@ export const GATE_WHY = ['Agents will pay agents.', 'Before they do, they can as
 export const GATE_DEVELOPERS = 'For developers'
 export const GATE_UNREAD = 'Couldn’t get a live answer from the gate right now, so no example is shown.'
 export const GATE_CAPTION = 'A live answer from the gate, as it returned it.'
-export const GATE_NONE = 'No one trusts an agent here yet, so there is no answer to show.'
+/** To /gate with the same address and policy: the same answer, read again every few seconds. */
+export const GATE_LIVE_LINK = 'Watch this answer live'
+/** Under the hero's second door (Etap 13): for someone building an agent. */
+export const LANDING_DOOR_ASK_FIRST = 'Building an agent? Make it ask first'
 
 /** 04 — the trust contexts. */
 export const CONTEXTS_HEADING = 'What people trust agents for.'

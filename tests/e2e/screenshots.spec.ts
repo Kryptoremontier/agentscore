@@ -490,7 +490,9 @@ async function landingChecks(page: Page) {
   const gate = page.getByTestId('gate-example')
   if ((await gate.getAttribute('data-state')) === 'ok') {
     await expect(gate.locator('pre'), 'the answer carries its age').toContainText('"dataAgeSeconds"')
-    await expect(gate.locator('pre')).toContainText('should_i_trust({ agentId:')
+    await expect(gate.locator('pre')).toContainText('should_i_trust({ address:')
+    await expect(gate.locator('pre'), 'the people behind the answer are in it').toContainText('"people"')
+    await expect(page.getByTestId('gate-example-live')).toHaveAttribute('href', /^\/gate\?q=/)
   }
   if ((await page.getByTestId('trust-contexts').getAttribute('data-state')) === 'ok') {
     // Etap 9, honest emptiness: only the contexts someone trusts an agent for, then one line for the rest.

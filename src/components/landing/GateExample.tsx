@@ -1,23 +1,25 @@
 /**
- * 03 / Agents ask first (Etap 8b): why, in two lines, and a real should_i_trust call with the answer
- * the gate gave — rendered on the server when the page was built or regenerated (lib/landing-data.ts,
- * the REST and MCP gate's own function), never hand-typed. The JSON is the answer as returned, its
- * meta.dataAgeSeconds included; the caption counts the age again in the browser.
+ * 03 / Agents ask first: why, in two lines, and a real should_i_trust call about a real tool's
+ * address with the answer the gate gave, the people behind it included (Etap 13). Rendered on the
+ * server when the page was built or regenerated (lib/landing-data.ts, the REST and MCP gate's own
+ * function), never hand-typed. The JSON is the answer as returned, its meta.dataAgeSeconds
+ * included; the caption counts the age again in the browser. One link under it goes to /gate with
+ * the same address and policy: the same answer, read again every few seconds.
  */
 
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
-import { STORY_SECTIONS, GATE_HEADING, GATE_WHY, GATE_DEVELOPERS, GATE_UNREAD, GATE_CAPTION, GATE_NONE } from '@/lib/people-copy'
+import { STORY_SECTIONS, GATE_HEADING, GATE_WHY, GATE_DEVELOPERS, GATE_UNREAD, GATE_CAPTION, GATE_LIVE_LINK } from '@/lib/people-copy'
 import type { LandingData } from '@/lib/landing-data'
+import { gatePagePath, gatePolicyQuery } from '@/lib/gate-page'
 import type { GatePolicy } from '@/lib/trust-gate'
 import { DataAge } from '@/components/shared/DataAge'
 import { StorySection } from './story-parts'
 
-/** The call as a reader writes it: should_i_trust({ agentId: "0x82d8…2c5a", minPeople: 1, area: "…" }). */
-export function gateCallLine(agentId: string, policy: GatePolicy): string {
-  const short = agentId.length > 12 ? `${agentId.slice(0, 6)}…${agentId.slice(-4)}` : agentId
+/** The call as a reader writes it: should_i_trust({ address: "github.com/owner/repo", minPeople: 1 }). */
+export function gateCallLine(address: string, policy: GatePolicy): string {
   const args = Object.entries(policy).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')
-  return `should_i_trust({ agentId: "${short}", ${args} })`
+  return `should_i_trust({ address: ${JSON.stringify(address)}, ${args} })`
 }
 
 export function GateExample({ gate }: { gate: LandingData['gate'] }) {
@@ -33,11 +35,11 @@ export function GateExample({ gate }: { gate: LandingData['gate'] }) {
             <ArrowRight aria-hidden className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
           </Link>
         </div>
-        <div className="min-w-0" data-testid="gate-example" data-state={gate.status}>
+        <div className="min-w-0" data-testid="gate-example" data-state={gate.status} data-people={gate.status === 'ok' ? gate.value.answer.people.length : undefined}>
           {gate.status === 'ok' ? (
             <>
-              <pre className="rounded-2xl border border-white/10 bg-[#0B0D10]/90 p-4 sm:p-5 font-mono text-[11px] sm:text-xs leading-relaxed text-[#B5BDC6] whitespace-pre-wrap break-words">
-                <span className="text-accent">{gateCallLine(gate.value.agentId, gate.value.policy)}</span>
+              <pre className="max-h-[34rem] overflow-auto rounded-2xl border border-white/10 bg-[#0B0D10]/90 p-4 sm:p-5 font-mono text-[11px] sm:text-xs leading-relaxed text-[#B5BDC6] whitespace-pre-wrap break-words" tabIndex={0}>
+                <span className="text-accent">{gateCallLine(gate.value.address, gate.value.policy)}</span>
                 {'\n'}
                 <span className="text-[#7A838D]">{'// →'}</span>
                 {'\n'}
@@ -46,9 +48,17 @@ export function GateExample({ gate }: { gate: LandingData['gate'] }) {
               <p className="mt-2 text-xs text-[#7A838D]">
                 {GATE_CAPTION} <DataAge readAt={gate.value.answer.meta.dataReadAt} />
               </p>
+              <Link
+                href={gatePagePath(gate.value.address, gatePolicyQuery(gate.value.policy))}
+                className="group mt-3 inline-flex items-center gap-1.5 min-h-[44px] text-sm font-medium text-accent hover:text-[#ffc35a]"
+                data-testid="gate-example-live"
+              >
+                {GATE_LIVE_LINK}
+                <ArrowRight aria-hidden className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              </Link>
             </>
           ) : (
-            <p className="rounded-2xl border border-white/10 bg-[#0B0D10]/90 p-5 text-sm text-[#B5BDC6]">{gate.status === 'none' ? GATE_NONE : GATE_UNREAD}</p>
+            <p className="rounded-2xl border border-white/10 bg-[#0B0D10]/90 p-5 text-sm text-[#B5BDC6]">{GATE_UNREAD}</p>
           )}
         </div>
       </div>

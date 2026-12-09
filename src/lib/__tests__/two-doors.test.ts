@@ -42,6 +42,23 @@ describe('1 — the hero\'s second door', () => {
     expect(door).not.toMatch(/btn-primary|btn-secondary/)
   })
 
+  it('under it, one line for someone building an agent: "Make it ask first", to that block of /docs', async () => {
+    const { LANDING_DOOR_ASK_FIRST } = await import('../people-copy')
+    const { ASK_FIRST_HREF, ASK_FIRST_ANCHOR } = await import('../gate-docs')
+    expect(LANDING_DOOR_ASK_FIRST).toBe('Building an agent? Make it ask first')
+    expect(ASK_FIRST_HREF).toBe('/docs#ask-first')
+    const line = html.match(/<a[^>]*data-testid="story-ask-first"[^>]*>/)![0]
+    expect(line).toContain('href="/docs#ask-first"')
+    expect(line).not.toMatch(/btn-primary|btn-secondary/)
+    expect(html.indexOf(LANDING_DOOR_BUILDER)).toBeLessThan(html.indexOf(LANDING_DOOR_ASK_FIRST))
+    expect(html.match(/class="btn-primary/g)).toHaveLength(1)
+    // /docs opens the API & MCP tab on that anchor and has the block it names.
+    const docs = code('app/docs/page.tsx')
+    expect(docs).toMatch(/if \(hash === ASK_FIRST_ANCHOR\) \{ setActiveTab\('api'\); setScrollTo\(hash\) \}/)
+    expect(docs).toMatch(/<div id=\{ASK_FIRST_ANCHOR\}[^>]*>Make your agent ask first<\/div>/)
+    expect(ASK_FIRST_ANCHOR).toBe('ask-first')
+  })
+
   it('/check in builder mode: says what to do, keeps the mode through the search, and offers registering', () => {
     const box = (builder: boolean) => renderToStaticMarkup(createElement(CheckBox, { q: '', builder }))
     expect(box(true)).toContain('<input type="hidden" name="builder" value="1"/>')

@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AttestButton } from '@/components/attest/AttestButton'
 import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
+import { ASK_FIRST_HREF } from '@/lib/gate-docs'
 import { INTERNAL_HEADER_NAME } from '@/lib/gate-internal'
 import {
   GATE_PAGE_FETCH_TIMEOUT_MS, GATE_PAGE_POLL_SECONDS, gateApiPath, gateViewDecision, gateViewOf, gateViewOfError, type GateView,
@@ -223,7 +224,7 @@ export function GateLive({ q, policyQuery, policy, initial }: {
 
       <p className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <a href={apiPath} className="text-[#C8963C] hover:underline" data-testid="gate-json">{GATE_PAGE_JSON}</a>
-        <Link href="/docs#api" className="text-[#C8963C] hover:underline">{GATE_PAGE_DOCS}</Link>
+        <Link href={ASK_FIRST_HREF} className="text-[#C8963C] hover:underline">{GATE_PAGE_DOCS}</Link>
       </p>
     </section>
   )
