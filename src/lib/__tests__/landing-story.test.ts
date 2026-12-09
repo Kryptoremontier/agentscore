@@ -369,13 +369,22 @@ describe('getLandingData: a failed read is a failed part, never an empty one', (
     const asked: unknown[][] = []
     let decision = 'deny'
     vi.doMock('../gate-any-id', () => ({ trustGateFor: async (...a: unknown[]) => { asked.push(a); return { decision, people: [], meta: { dataAgeSeconds: 1, dataReadAt: '2026-12-09T10:00:00.000Z' } } } }))
-    const { getLandingData, LANDING_GATE_ADDRESS, LANDING_GATE_POLICY } = await import('../landing-data')
+    const { getLandingData, LANDING_GATE_ADDRESS, LANDING_GATE_POLICY, LANDING_GATE_TTL_MS, LANDING_REVALIDATE_SECONDS, resetLandingGateForTests } = await import('../landing-data')
     const got = await getLandingData()
     expect(got.contexts).toEqual({ status: 'failed' })
     expect(got.gate).toMatchObject({ status: 'ok', value: { address: LANDING_GATE_ADDRESS, policy: LANDING_GATE_POLICY, answer: { decision: 'deny' } } })
     expect(asked).toEqual([[LANDING_GATE_ADDRESS, LANDING_GATE_POLICY]])
+    // The answer is kept for LANDING_GATE_TTL_MS: a second render in that time asks nothing.
     decision = 'unknown'
+    expect((await getLandingData()).gate).toMatchObject({ status: 'ok', value: { answer: { decision: 'deny' } } })
+    expect(asked).toHaveLength(1)
+    expect(LANDING_GATE_TTL_MS).toBeLessThanOrEqual(LANDING_REVALIDATE_SECONDS * 1000)
+    resetLandingGateForTests()
     expect((await getLandingData()).gate).toEqual({ status: 'failed' })
+    // A failed read is not kept: the next render asks again.
+    decision = 'allow'
+    expect((await getLandingData()).gate).toMatchObject({ status: 'ok', value: { answer: { decision: 'allow' } } })
+    expect(asked).toHaveLength(3)
     vi.doUnmock('../agents-page-data')
     vi.doUnmock('../gate-any-id')
   })

@@ -198,8 +198,12 @@ export async function readArpLines(request: GqlRequest = gqlRequest): Promise<Ar
   return arpLinesOf(outcomes.rows, because)
 }
 
-/** Seconds the lines are served from the cache. One read answers for every item. */
-export const ARP_LINES_TTL_SECONDS = 60
+/**
+ * Seconds the lines are served from the cache. One read answers for every item. Five minutes:
+ * machine reports are a slow signal, the block prints its own `readAt`, and a shorter time would
+ * spend the indexer's budget (75 requests a minute per IP) on a line that rarely changes.
+ */
+export const ARP_LINES_TTL_SECONDS = 300
 
 export const loadArpLines = completeReadCache(
   'arp-lines',

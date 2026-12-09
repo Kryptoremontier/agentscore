@@ -122,9 +122,32 @@ async function gatePart(): Promise<LandingData['gate']> {
   return { status: 'ok', value: { address: LANDING_GATE_ADDRESS, policy: LANDING_GATE_POLICY, answer: answer.value } }
 }
 
+/** One gate read answers the landing for this long: half of the page's own regeneration time. */
+export const LANDING_GATE_TTL_MS = 60_000
+let gateKept: { at: number; part: Promise<LandingData['gate']> } | null = null
+
+/**
+ * The gate example, read at most once per LANDING_GATE_TTL_MS in this process. Production renders
+ * the landing every LANDING_REVALIDATE_SECONDS, so nothing changes there; `next dev` renders it on
+ * every request, and each would otherwise ask the indexer for the address's atom again. The
+ * answer says how old it is either way. A failed read is not kept: the next render asks again.
+ */
+function gatePartKept(now: number = Date.now()): Promise<LandingData['gate']> {
+  if (gateKept && now - gateKept.at < LANDING_GATE_TTL_MS) return gateKept.part
+  const part = gatePart()
+  gateKept = { at: now, part }
+  void part.then((p) => { if (p.status !== 'ok' && gateKept?.part === part) gateKept = null })
+  return part
+}
+
+/** Tests only: forget the kept gate example. */
+export function resetLandingGateForTests(): void {
+  gateKept = null
+}
+
 export async function getLandingData(): Promise<LandingData> {
   // The gate example is its own read, started with the list: neither waits for the other.
-  const gateRead = gatePart()
+  const gateRead = gatePartKept()
   const list = await readList()
   if (list.status !== 'ok') return { contexts: { status: 'failed' }, story: { status: 'failed' }, gate: await gateRead }
   const { payload, view } = list.value

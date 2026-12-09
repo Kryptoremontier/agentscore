@@ -341,7 +341,9 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   await expect(page.getByTestId('gate-json')).toHaveAttribute('href', /^\/api\/v1\/gate\?q=/)
   await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(1)
   await expect(page.getByTestId('gate-usage')).toContainText('Agents report (ARP)')
-  await expect(gate).not.toContainText(/tTRUST|\$\d/)
+  // People, never money: no amount beside a person or in the policy. (The reason is the gate's own sentence;
+  // under a tier policy it states the tier's rule, its threshold included.)
+  for (const id of ['gate-people', 'gate-policy']) await expect(page.getByTestId(id), id).not.toContainText(/tTRUST|\$\d/)
   await pageFitsViewport(page)
 }
 
