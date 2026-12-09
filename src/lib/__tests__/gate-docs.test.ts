@@ -49,6 +49,34 @@ describe('the standing rule', () => {
   })
 })
 
+describe('what agents report, and the live page', () => {
+  it('the usage sentence is one source: /llms.txt, SKILL.md, /docs and the MCP tool carry it', async () => {
+    const { GATE_USAGE_FIELDS, GATE_USAGE_MEANING } = await import('../gate-docs')
+    const { ARP_URL } = await import('../arp-usage')
+    expect(GATE_USAGE_FIELDS).toBe('{ source: "arp", worked, failed, topReason, readAt }')
+    expect(GATE_USAGE_MEANING).toContain(ARP_URL)
+    expect(GATE_USAGE_MEANING).toMatch(/`null` means the reports could not be read, never zero\./)
+    expect(GATE_USAGE_MEANING).toMatch(/It never enters the people count, the tier or the decision\.$/)
+    expect(await llmsText()).toContain(GATE_USAGE_MEANING.replace(/`/g, '"'))
+    expect(readFileSync('SKILL.md', 'utf8')).toContain(`\`data.usage\` \`${GATE_USAGE_FIELDS}\`: ${GATE_USAGE_MEANING}`)
+    expect(readFileSync('src/app/docs/page.tsx', 'utf8')).toMatch(/<code>usage<\/code> <code>\{GATE_USAGE_FIELDS\}<\/code>: \{GATE_USAGE_MEANING/)
+    expect(readFileSync('src/app/api/mcp/[transport]/route.ts', 'utf8')).toMatch(/`usage \$\{GATE_USAGE_FIELDS\} is \$\{GATE_USAGE_MEANING/)
+  })
+
+  it('the live page is linked with a real address and a policy, on this site', async () => {
+    const { GATE_LIVE_PAGE, GATE_LIVE_PAGE_EXAMPLE, ASK_FIRST_HREF } = await import('../gate-docs')
+    const { gatePagePath } = await import('../gate-page')
+    const { LANDING_GATE_ADDRESS, LANDING_GATE_POLICY } = await import('../landing-data')
+    const { gatePolicyQuery } = await import('../gate-page')
+    expect(GATE_LIVE_PAGE).toBe(`${SITE_URL}/gate`)
+    expect(GATE_LIVE_PAGE_EXAMPLE).toBe(`${SITE_URL}${gatePagePath(LANDING_GATE_ADDRESS, gatePolicyQuery(LANDING_GATE_POLICY))}`)
+    expect(await llmsText()).toContain(GATE_LIVE_PAGE_EXAMPLE)
+    expect(readFileSync('SKILL.md', 'utf8')).toContain(GATE_LIVE_PAGE_EXAMPLE)
+    expect(readFileSync('src/app/docs/page.tsx', 'utf8')).toContain('href={GATE_LIVE_PAGE_EXAMPLE}')
+    expect(ASK_FIRST_HREF).toBe('/docs#ask-first')
+  })
+})
+
 describe('what each signal means', () => {
   it('covers the signals the gate returns, then the reserved ones, marked', () => {
     expect(GATE_SIGNAL_MEANINGS.filter((m) => !m.reserved).map((m) => m.signal)).toEqual([...GATE_SIGNALS])

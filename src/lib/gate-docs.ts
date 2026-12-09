@@ -30,6 +30,20 @@ export const CURSOR_NOT_VERIFIED =
   'No Cursor command is printed here because its documentation could not be read when this was written.'
 
 
+/**
+ * The `usage` block of every gate answer (Etap 13, run B): what agents report through ARP. One
+ * sentence for /llms.txt, SKILL.md, /docs and the MCP tool. A test holds the link to lib/arp-usage.ts ARP_URL.
+ */
+export const GATE_USAGE_FIELDS = '{ source: "arp", worked, failed, topReason, readAt }'
+export const GATE_USAGE_MEANING =
+  'what agents report about it through ARP (https://arp.intuition.box), a separate signal from machines: ' +
+  '`worked` and `failed` are distinct agents with a report of that outcome, `topReason` is the reason most agents gave for a failure. ' +
+  '`null` means the reports could not be read, never zero. ' +
+  'It never enters the people count, the tier or the decision.'
+/** The page that shows a decision live: the same answer, read again every few seconds. */
+export const GATE_LIVE_PAGE = `${SITE}/gate`
+export const GATE_LIVE_PAGE_EXAMPLE = `${SITE}/gate?q=github.com/intuition-box/ARP&minPeople=1`
+
 /** Where "Make your agent ask first" is on /docs: the block's anchor, inside the API & MCP tab. */
 export const ASK_FIRST_ANCHOR = 'ask-first'
 export const ASK_FIRST_HREF = `/docs#${ASK_FIRST_ANCHOR}`
