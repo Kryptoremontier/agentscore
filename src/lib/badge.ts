@@ -3,6 +3,9 @@
  * "AgentScore · {tier label} · N people trust it · {age}". Pure: the route (app/badge/[id])
  * reads the /check card and this module only draws it.
  *
+ * Etap 11 — both sides: with anybody against, "AgentScore · Established · 3 trust it · 1 against · …";
+ * a Disputed one reads "Disputed" in red. The people against are never left off the badge.
+ *
  * Etap 10b — with nobody behind it the badge never shows a zero: it invites ("Used it? Say so on
  * AgentScore"). And an item's badge is asked for by its address (`/badge/github.com%2Fowner%2Frepo.svg`),
  * so the same picture goes from the invitation to the count when the first person speaks.
@@ -14,10 +17,15 @@
  */
 
 import type { AgentTier } from './agent-tier'
-import { TIER_LABEL, peopleVouch, BADGE_INVITE, BADGE_INVITE_LABEL } from './people-copy'
+import { TIER_LABEL, DISPUTED_LABEL, badgeSides, BADGE_INVITE, BADGE_INVITE_LABEL } from './people-copy'
 
 export type BadgeState =
-  | { kind: 'ok'; tier: AgentTier; people: number; readAt: string }
+  /**
+   * `against` (Etap 11): the people against it; when there are any the badge says so
+   * ("3 trust it · 1 against"), never only the people for. `disputed`: the tier rule says Disputed
+   * (then `tier` is `unverified`); the badge reads "Disputed" in its own colour.
+   */
+  | { kind: 'ok'; tier: AgentTier; people: number; readAt: string; against?: number; disputed?: boolean }
   /** Read, and nobody has spoken: an invitation, never "0 people". */
   | { kind: 'invite' }
   /** The read failed: we can't say anything about this agent right now. */
@@ -37,6 +45,8 @@ const GREY = '#6b7280'
 /** The invitation's colour: none of the tiers', and not the grey of "we can't say". */
 const INVITE = '#1d4ed8'
 const TIER_COLOR: Record<AgentTier, string> = { verified: '#b45309', trusted: '#15803d', unverified: '#4b5563' }
+/** Disputed: none of the tiers' colours. */
+export const DISPUTED_COLOR = '#b91c1c'
 
 /** "as of 2026-11-18 19:40 UTC" — the read's own time; '' when it isn't a time (then no age is claimed). */
 export function badgeAge(readAt: string): string {
@@ -50,7 +60,7 @@ export function badgeMessage(state: BadgeState): string {
   if (state.kind === 'not-found') return BADGE_NOT_FOUND
   if (state.kind === 'ambiguous') return BADGE_AMBIGUOUS
   if (state.kind === 'invite') return BADGE_INVITE
-  return [TIER_LABEL[state.tier], peopleVouch(state.people), badgeAge(state.readAt)].filter(Boolean).join(' · ')
+  return [state.disputed ? DISPUTED_LABEL : TIER_LABEL[state.tier], badgeSides(state.people, state.against ?? 0), badgeAge(state.readAt)].filter(Boolean).join(' · ')
 }
 
 /** The whole badge as words (the image's accessible name). */
@@ -77,7 +87,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 export function badgeSvg(state: BadgeState): string {
   const message = badgeMessage(state)
-  const color = state.kind === 'ok' ? TIER_COLOR[state.tier] : state.kind === 'invite' ? INVITE : GREY
+  const color = state.kind === 'ok' ? (state.disputed ? DISPUTED_COLOR : TIER_COLOR[state.tier]) : state.kind === 'invite' ? INVITE : GREY
   const pad = 7
   const lw = textWidth(BADGE_BRAND)
   const mw = textWidth(message)

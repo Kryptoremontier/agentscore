@@ -49,6 +49,9 @@ function makePublicClient(exists: Record<string, boolean>): PublicClient {
       if (functionName === 'isTermCreated') return !!exists[args![0] as string]
       if (functionName === 'getAtomCost') return ATOM_COST
       if (functionName === 'getTripleCost') return TRIPLE_COST
+      // One wallet, one side (Etap 11): the Trust path reads what this wallet holds against the statement.
+      if (functionName === 'getCounterIdFromTripleId') return ('0x' + 'cc'.repeat(32)) as `0x${string}`
+      if (functionName === 'getShares') return 0n
       throw new Error(`unexpected read: ${functionName}`)
     }),
     waitForTransactionReceipt: vi.fn(async () => ({ status: 'success' })),
@@ -222,8 +225,8 @@ describe('the dialog', () => {
 
   it('"I\'ve used this myself." is required: unticked, the button is disabled and nothing runs', () => {
     expect(USED_IT_MYSELF).toBe('I’ve used this myself.')
-    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
-    expect(dialog).toMatch(/if \(!walletClient \|\| !publicClient \|\| !domain \|\| !stakeWei \|\| !usedIt\) return/)
+    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !!blocked \|\| !sideRead \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
+    expect(dialog).toMatch(/if \(!walletClient \|\| !publicClient \|\| !domain \|\| !stakeWei \|\| !usedIt \|\| blocked\) return/)
     expect(dialog).toMatch(/const \[usedIt, setUsedIt\] = useState\(false\)/) // never ticked for the person
     expect(dialog).toMatch(/setUsedIt\(false\)/) // and cleared when the dialog closes
   })

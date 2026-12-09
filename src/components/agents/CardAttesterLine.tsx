@@ -39,7 +39,7 @@ export function CardAttesterLine({ line, agentName, onAttest, size = 'xs', class
     onAttest()
   }
   return (
-    <p className={`${ATTESTER_LINE_CLASS[size]} ${className}`} data-testid="card-attester-line" data-state={line.kind} aria-busy={line.kind === 'loading' || undefined}>
+    <p className={`${ATTESTER_LINE_CLASS[size]} ${className}`} data-testid="card-attester-line" data-state={line.kind} data-against={line.kind === 'some' ? line.against : undefined} aria-busy={line.kind === 'loading' || undefined}>
       {line.kind === 'loading' && (
         <span aria-hidden className="inline-block align-middle h-2.5 w-24 rounded bg-white/[0.08] animate-pulse" />
       )}

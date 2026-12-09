@@ -65,7 +65,9 @@ import { TRUST_CURVE_ID } from './curves'
 import {
   trustingFor, TRUST_TESTNET_ONLY, FEE_UNREAD, TRUST_NO_FUNDS, TRUST_AMOUNT_INVALID,
   ITEM_PUBLISHING, ITEM_CREATING, ITEM_PIN_UNAVAILABLE, ITEM_PIN_MISMATCH, ITEM_PIN_REFUSED,
+  ON_OTHER_SIDE, YOU_ARE_AGAINST_REDEEM_FIRST, SIDE_UNREAD,
 } from './people-copy'
+import { readWalletSides } from './statement-sides'
 import { atomIdOfUri, toolAtomUri } from './item-address'
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
@@ -83,9 +85,12 @@ export type AttestErrorCode =
   | 'PIN_UNAVAILABLE'      // a new item's document couldn't be pinned: nothing is signed
   | 'PIN_MISMATCH'         // the pinned document's URI is not the derived one: nothing is signed
   | 'PIN_REFUSED'          // our server will not pin this address (a typo, an address we can't use)
+  | 'ON_OTHER_SIDE'        // Etap 11: the wallet holds the statement's other side — redeem that first; nothing is signed
+  | 'PLAN_CHANGED'         // Etap 11: the steps are no longer the ones the dialog named — nothing is signed
+  | 'READ_FAILED'          // a read the plan depends on failed: nothing is signed, nothing is guessed
 
 /** Which write in the plan a TX_FAILED error came from. */
-export type AttestStep = 'create_atom' | 'create_triple' | 'deposit'
+export type AttestStep = 'create_atom' | 'create_triple' | 'deposit' | 'redeem'
 
 export class AttestError extends Error {
   constructor(
@@ -104,7 +109,7 @@ export class AttestError extends Error {
  * success. Re-verify here for every rails call, uniformly, without touching
  * the rails themselves.
  */
-async function assertTxSucceeded(
+export async function assertTxSucceeded(
   publicClient: PublicClient,
   hash: `0x${string}`,
   step: AttestStep,
@@ -126,6 +131,11 @@ export function mapWriteError(err: unknown): AttestError {
   }
   if (lower.includes('insufficient funds') || lower.includes('exceeds the balance')) {
     return new AttestError('INSUFFICIENT_FUNDS', TRUST_NO_FUNDS)
+  }
+  // The contract's own refusal of a wallet that holds the other side (one curve only; the app's
+  // read in lib/statement-sides.ts covers every curve and comes first).
+  if (lower.includes('hascounterstake')) {
+    return new AttestError('ON_OTHER_SIDE', ON_OTHER_SIDE)
   }
   return new AttestError('TX_FAILED', msg || 'Transaction failed')
 }
@@ -404,6 +414,58 @@ export const pinItemViaServer: PinItem = async (item) => {
 }
 
 /**
+ * A new item (Etap 10b): its document is pinned and the URI compared BEFORE the first wallet
+ * window. Unpinned, or pinned under any other URI → stop; nothing has been signed. Then its atom,
+ * one signature. Nothing to do when the item exists.
+ */
+export async function createItemFirst(
+  config: WriteConfig,
+  plan: Pick<AttestPlan, 'newItem'>,
+  agentTermId: `0x${string}`,
+  opts: { pin?: PinItem },
+  onProgress?: (step: string) => void,
+  creating: string = ITEM_CREATING,
+): Promise<void> {
+  if (!plan.newItem) return
+  assertItemSubject(plan.newItem, agentTermId)
+  onProgress?.(ITEM_PUBLISHING)
+  const pinned = await (opts.pin ?? pinItemViaServer)(plan.newItem)
+  if (pinned !== plan.newItem.atomUri) throw new AttestError('PIN_MISMATCH', ITEM_PIN_MISMATCH)
+  onProgress?.(creating)
+  const created = await createItemAtom(config, plan.newItem.atomUri)
+  if (created.termId.toLowerCase() !== agentTermId.toLowerCase()) {
+    // Unreachable given the checks above; fail loudly if the rails drift.
+    throw new AttestError('PAYLOAD_MISMATCH', `Created term_id ${created.termId} != the item's ${agentTermId}.`)
+  }
+  await assertTxSucceeded(config.publicClient, created.transactionHash, 'create_atom')
+}
+
+/** Create missing registry atoms (trust context and/or predicate), one signature each. */
+export async function createRegistryAtoms(
+  config: WriteConfig,
+  plan: Pick<AttestPlan, 'missingAtoms'>,
+  onProgress?: (step: string) => void,
+): Promise<void> {
+  for (const atom of plan.missingAtoms) {
+    // Determinism check — pure hash, no tx. Refuse rather than mint a stray atom.
+    const computed = sdkCalculateAtomId(stringToHex(atom.payload) as Hex) as `0x${string}`
+    if (computed !== atom.termId) {
+      throw new AttestError(
+        'PAYLOAD_MISMATCH',
+        `Registry payload for "${atom.label}" hashes to ${computed}, expected ${atom.termId}. Refusing to mint.`
+      )
+    }
+    onProgress?.(`Creating "${atom.label}" atom on testnet (one-time)…`)
+    const result = await createSimpleAtom(config, atom.payload)
+    if (result.termId !== atom.termId) {
+      // Should be unreachable given the pre-check; fail loudly if rails drift.
+      throw new AttestError('PAYLOAD_MISMATCH', `Minted term_id ${result.termId} != registry ${atom.termId} for "${atom.label}".`)
+    }
+    await assertTxSucceeded(config.publicClient, result.transactionHash, 'create_atom')
+  }
+}
+
+/**
  * Execute an attestation: [agent] — is skilled in — [domain] + stake.
  * Find-or-create-then-stake; see module header for paths + invariants.
  */
@@ -433,21 +495,15 @@ export async function attestAgentSkill(
     // The fee before any wallet window: unreadable → FEE_UNREAD, and nothing is signed.
     await getFeeConfig(config.publicClient)
 
-    // A new item (Etap 10b): its document is pinned and the URI compared BEFORE the first wallet
-    // window. Unpinned, or pinned under any other URI → stop; nothing has been signed.
-    if (plan.newItem) {
-      assertItemSubject(plan.newItem, agentTermId)
-      onProgress?.(ITEM_PUBLISHING)
-      const pinned = await (opts.pin ?? pinItemViaServer)(plan.newItem)
-      if (pinned !== plan.newItem.atomUri) throw new AttestError('PIN_MISMATCH', ITEM_PIN_MISMATCH)
-      onProgress?.(ITEM_CREATING)
-      const created = await createItemAtom(config, plan.newItem.atomUri)
-      if (created.termId.toLowerCase() !== agentTermId.toLowerCase()) {
-        // Unreachable given the checks above; fail loudly if the rails drift.
-        throw new AttestError('PAYLOAD_MISMATCH', `Created term_id ${created.termId} != the item's ${agentTermId}.`)
-      }
-      await assertTxSucceeded(config.publicClient, created.transactionHash, 'create_atom')
+    // One wallet, one side (Etap 11): a wallet that is against this statement, on any curve,
+    // redeems that first. Read from the chain before any wallet window; a failed read signs nothing.
+    if (plan.path === 'deposit') {
+      const sides = await readWalletSides(config.publicClient, config.walletClient.account.address, plan.tripleId)
+        .catch(() => { throw new AttestError('READ_FAILED', SIDE_UNREAD) })
+      if (sides.againstShares > 0n) throw new AttestError('ON_OTHER_SIDE', YOU_ARE_AGAINST_REDEEM_FIRST)
     }
+
+    await createItemFirst(config, plan, agentTermId, opts, onProgress)
     if (plan.path === 'deposit') {
       // Triple exists — stake into its vault (FeeProxy, slippage-guarded).
       onProgress?.(trustingFor(domain.label))
@@ -456,24 +512,7 @@ export async function attestAgentSkill(
       return { tripleId: plan.tripleId, transactionHash, path: plan.path }
     }
 
-    // Create missing registry atoms first (domain and/or predicate).
-    for (const atom of plan.missingAtoms) {
-      // Determinism check — pure hash, no tx. Refuse rather than mint a stray atom.
-      const computed = sdkCalculateAtomId(stringToHex(atom.payload) as Hex) as `0x${string}`
-      if (computed !== atom.termId) {
-        throw new AttestError(
-          'PAYLOAD_MISMATCH',
-          `Registry payload for "${atom.label}" hashes to ${computed}, expected ${atom.termId}. Refusing to mint.`
-        )
-      }
-      onProgress?.(`Creating "${atom.label}" atom on testnet (one-time)…`)
-      const result = await createSimpleAtom(config, atom.payload)
-      if (result.termId !== atom.termId) {
-        // Should be unreachable given the pre-check; fail loudly if rails drift.
-        throw new AttestError('PAYLOAD_MISMATCH', `Minted term_id ${result.termId} != registry ${atom.termId} for "${atom.label}".`)
-      }
-      await assertTxSucceeded(config.publicClient, result.transactionHash, 'create_atom')
-    }
+    await createRegistryAtoms(config, plan, onProgress)
 
     // Create the triple — the user's stake IS the triple deposit (1 tx).
     onProgress?.(trustingFor(domain.label))

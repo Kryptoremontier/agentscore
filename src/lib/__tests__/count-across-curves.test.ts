@@ -32,7 +32,7 @@ const E = (t: string) => BigInt(Math.round(Number(t) * 1e6)) * 10n ** 12n // tTR
 const pos = (wallet: string, shares: bigint, putInWei: bigint): AttesterPosition => ({ wallet, shares, putInWei, since: 0 })
 const triple = (domain = CODING, support: AttesterPosition[] = [], oppose: AttesterPosition[] = [], tripleId = 't'): RawAttestation =>
   ({ tripleId, agentId: AGENT, agentName: 'Agent', domainTermId: domain.termId, supportPositions: support, opposePositions: oppose })
-const tierOf = (raw: RawAttestation[]) => calculateAgentTier(summarizeAttesters(aggregateAttestations(raw)))
+const tierOf = (raw: RawAttestation[]) => calculateAgentTier(summarizeAttesters(aggregateAttestations(raw)), [])
 const META = { dataAgeSeconds: 0, dataReadAt: '2026-12-06T00:00:00.000Z' }
 
 // What 0.04 tTRUST becomes on curve 2 (testnet 13579, SLOPE 2e18, OFFSET 5e17; plan §7.6): every
@@ -128,7 +128,7 @@ describe('the tier counts tTRUST put in, not shares', () => {
     ])
     const people = summarizeAttesters(luda)
     expect(people).toEqual([{ wallet: KRYPTO, domains: ['Knowledge / Productivity', 'AI / Coding'], totalStake: 40_590_000_000_000_000n, countedStake: 40_590_000_000_000_000n }])
-    expect(calculateAgentTier(people)).toMatchObject({ tier: 'unverified', attesters: 1, attestedWei: 40_590_000_000_000_000n })
+    expect(calculateAgentTier(people, [])).toMatchObject({ tier: 'unverified', attesters: 1, attestedWei: 40_590_000_000_000_000n })
     // Captain Dackie: one person, from a 0.01 deposit (0.0099 kept) — still one person.
     const dackie = summarizeAttesters(aggregateAttestations([triple(CRYPTO, [pos(KRYPTO, 9_900_000_000_000_000n, 9_900_000_000_000_000n)])]))
     expect(countedAttesters(dackie)).toHaveLength(1)
@@ -152,7 +152,7 @@ describe('one dust floor: 0.01 tTRUST, next to the ladder', () => {
     const people = summarizeAttesters(entries)
     expect(people).toHaveLength(3)
     expect(countedAttesters(people).map((p) => p.wallet)).toEqual([W(1), W(2)])
-    expect(calculateAgentTier(people)).toMatchObject({ tier: 'trusted', attesters: 2, attestedWei: 2n * KEPT })
+    expect(calculateAgentTier(people, [])).toMatchObject({ tier: 'trusted', attesters: 2, attestedWei: 2n * KEPT })
     const gate = decideTrustGate({ status: 'found', attested: entries }, { minPeople: 3 }, META)
     expect(gate).toMatchObject({ decision: 'deny', peopleVouching: 2 })
     expect(gate.areas).toEqual([{ area: 'AI / Coding', people: 2, tTrust: '0.0792' }])
@@ -215,7 +215,7 @@ describe('the read: every curve, the amounts from the indexer, never guessed', (
     expect(e.distinctAttesters).toBe(2)
     expect(Object.fromEntries(e.attesterStakes.map((a) => [a.wallet, a.putInWei]))).toEqual({ [W(1)]: 2n * KEPT, [W(2)]: KEPT })
     expect(e.totalStake).toBe(3n * KEPT)
-    expect(calculateAgentTier(summarizeAttesters([e])).tier).toBe('trusted')
+    expect(calculateAgentTier(summarizeAttesters([e]), []).tier).toBe('trusted')
   })
 
   it('a row whose amounts the indexer did not return fails the read: never a person with a guessed amount', async () => {

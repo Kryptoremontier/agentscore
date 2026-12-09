@@ -63,16 +63,28 @@ export const ASK_FIRST_RULE = [
   '- `deny`: stop and tell me the `summary`. `signal: "none"` means nobody has said anything about it',
   '  yet. That is not a warning; ask me whether to go on.',
   '- `unknown`: the answer could not be read. Do not go on because of it; ask again or ask me.',
+  '- Whatever the decision: if `signal` is `"disputed"`, `"mixed"` or `"against"`, tell me who is against it',
+  '  (the `people` with `side: "against"`) before you go on.',
   '',
   'After a session in which you used the tool, give me its `sayUrl`, so I can say that it worked',
   'for me under my own name.',
 ].join('\n')
 
-/** What `signal` says, apart from the caller's policy. The last two are reserved for Etap 11 and never returned today. */
+/**
+ * What `signal` says, apart from the caller's policy. Since Etap 11 nothing is reserved: `pending`,
+ * `mixed`, `against` and `disputed` are returned. (`reserved` stays in the type for a future value.)
+ */
 export const GATE_SIGNAL_MEANINGS: ReadonlyArray<{ signal: string; meaning: string; reserved?: true }> = [
-  { signal: 'trusted', meaning: 'at least one person trusts it (whether that is enough is your policy\'s call: read `decision`)' },
+  { signal: 'trusted', meaning: 'somebody who trusts it counts, and nobody is against it (whether that is enough is your policy\'s call: read `decision`)' },
   { signal: 'none', meaning: 'nobody has said anything about it yet. Not a warning: most tools are simply new here' },
   { signal: 'unknown', meaning: 'it could not be read right now. Do not proceed on this answer' },
-  { signal: 'disputed', meaning: 'reserved: people have said it did not work', reserved: true },
-  { signal: 'mixed', meaning: 'reserved: people have said both', reserved: true },
+  { signal: 'pending', meaning: 'people have spoken and none of them counts yet (a person counts after the days your policy applies). Before Etap 11 this read `trusted`' },
+  { signal: 'mixed', meaning: 'people on both sides: some trust it, some are against it, and it is not Disputed. Read `people`, each with its `side`' },
+  { signal: 'against', meaning: 'only people against it, and it is not Disputed (one person, or too little behind them)' },
+  { signal: 'disputed', meaning: 'Disputed by the tier rule (`disputed: true`): at least 2 people against, 0.05 tTRUST behind them, and at least one in three of everyone who counts' },
 ]
+
+/** `maxPeopleAgainst`, in the machine surfaces' own words: /docs, llms.txt, SKILL.md. */
+export const GATE_MAX_AGAINST_MEANING =
+  '`maxPeopleAgainst` (with `minPeople` or `minPeopleITrust`; left out = no limit): the most people against it, who count, that you accept. ' +
+  '`0` = nobody may be against it. `minTier` needs none: a Disputed item is never Established or Verified, so `minTier` always denies it.'

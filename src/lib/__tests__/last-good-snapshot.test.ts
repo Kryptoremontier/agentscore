@@ -227,7 +227,12 @@ describe('the /agents list after a deploy with a slow indexer', () => {
 describe('wiring', () => {
   it('Etap 10a: the reads whose stored value changed carry a new version, so a new build never reads the old shape', () => {
     // Every person in an attestation entry now has `putInWei` and `since`; an entry without them must not be counted.
-    expect(SNAPSHOT_VERSION).toMatchObject({ agentCorpus: 2, cohortAttestations: 2, platformStats: 2, evaluatorLeaderboard: 2 })
+    expect(SNAPSHOT_VERSION).toMatchObject({ evaluatorLeaderboard: 2 })
+    expect(SNAPSHOT_VERSION.platformStats).toBeGreaterThanOrEqual(2)
+  })
+
+  it('Etap 11: the reads that store attestation entries carry a new version (entries now hold both sides)', () => {
+    expect(SNAPSHOT_VERSION).toMatchObject({ agentCorpus: 3, cohortAttestations: 3, items: 2 })
   })
 
   it('every 24 h-ceiling read keeps a snapshot, with a schema version', () => {

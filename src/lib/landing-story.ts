@@ -10,7 +10,7 @@
  * - The story agent: the most distinct people; a tie goes to the agent with the oldest trust event.
  */
 
-import { summarizeAttesters } from './agent-profile'
+import { summarizeAttesters, summarizeAgainst } from './agent-profile'
 import type { AttestedEntry } from './attestation-reader'
 import type { AgentsPageView } from './agents-page-types'
 import { effectiveLabel } from './api-data'
@@ -22,6 +22,8 @@ export interface RankedAgent {
   name: string
   /** Distinct live wallets trusting it for this context. */
   people: number
+  /** Etap 11 — distinct live wallets against it for this context. Never part of the order; printed beside the people for. */
+  against: number
   stakeWei: bigint
   /** The attestation score (lib/attestation-reader.ts): distinct people first, then stake points. */
   score: number
@@ -68,7 +70,7 @@ export function contextSummaries(view: AgentsPageView): ContextSummary[] | null 
       for (const s of live) slot.wallets.add(s.wallet.toLowerCase())
       const stakeWei = live.reduce((sum, s) => sum + s.totalStake, 0n)
       slot.stakeWei += stakeWei
-      slot.agents.push({ id, name, people: live.length, stakeWei, score: e.score })
+      slot.agents.push({ id, name, people: live.length, against: summarizeAgainst([e]).length, stakeWei, score: e.score })
     }
   }
   return TRUST_CONTEXTS.map((context) => {

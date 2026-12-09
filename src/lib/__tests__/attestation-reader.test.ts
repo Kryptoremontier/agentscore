@@ -19,6 +19,7 @@ const CRYPTO_BUCKET_ID = '0xecc2b1dce5f8269777d9001faa532642691d7038eed3c639f048
 
 const WALLET_A = '0x1392aBcDeF00112233445566778899aabb000006'
 const WALLET_B = '0x2f76eF07Df7b3904c1350e24Ad192e507fd4ec41'
+const WALLET_C = '0x00000000000000000000000000000000000000C3'
 
 const STAKE = 100_000_000_000_000n // 0.0001 tTRUST
 
@@ -167,7 +168,7 @@ describe('a wallet that sold out is not an attester (thesis §4 rule 5, §8 mine
   // that can fail is the score: a sold-out wallet must not add an attester's weight.
   it('tTRUST attested sums only live positions; the score ignores sold-out wallets', () => {
     const [e] = aggregateAttestations([
-      A('0xluda', KNOWLEDGE_BUCKET_ID, [P(WALLET_A, 2n * STAKE), P(WALLET_B, 0n)], [P(WALLET_B, 0n), P(WALLET_A, STAKE)]),
+      A('0xluda', KNOWLEDGE_BUCKET_ID, [P(WALLET_A, 2n * STAKE), P(WALLET_B, 0n)], [P(WALLET_B, 0n), P(WALLET_C, STAKE)]),
     ])
     expect(e.totalStake).toBe(2n * STAKE)
     expect(e.opposeStake).toBe(STAKE)

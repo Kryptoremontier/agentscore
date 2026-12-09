@@ -148,12 +148,14 @@ describe('Etap 13 — an address: one real answer per kind of question, on every
   const REPO = 'github.com/intuition-box/ARP'
   const byWhat = (start: string) => GATE_ADDRESS_EXAMPLES.find((ex) => ex.what.startsWith(start))!.data
 
-  it('the five questions, each a captured answer of GET /api/v1/gate, none of them a failed read', () => {
+  it('the six questions, each a captured answer of GET /api/v1/gate, none of them a failed read', () => {
     expect(GATE_ADDRESS_EXAMPLES.map((ex) => ex.request)).toEqual([
       `/api/v1/gate?q=${REPO}`,
       `/api/v1/gate?q=${REPO}&minPeople=1`,
       `/api/v1/gate?q=${REPO}&minPeople=1&minAgeDays=0`,
       expect.stringMatching(new RegExp(`^/api/v1/gate\\?q=${REPO}&minPeopleITrust=1&trustedWallets=0x[0-9a-fA-F]{40}&minAgeDays=0$`)),
+      // Etap 11 — the caller's own limit on the other side.
+      `/api/v1/gate?q=${REPO}&minPeople=1&minAgeDays=0&maxPeopleAgainst=0`,
       '/api/v1/gate?q=npmjs.com/package/mcp-handler',
     ])
     for (const ex of GATE_ADDRESS_EXAMPLES) {
@@ -161,6 +163,20 @@ describe('Etap 13 — an address: one real answer per kind of question, on every
       expect(ex.data.subject, ex.what).toMatchObject({ kind: 'item' })
       expect(typeof ex.data.meta.dataAgeSeconds).toBe('number')
     }
+  })
+
+  it('Etap 11: every captured answer carries the other side, and the limit is in the policy and the reason', () => {
+    for (const ex of GATE_ADDRESS_EXAMPLES) {
+      const d = ex.data as unknown as Record<string, unknown>
+      for (const key of ['disputed', 'peopleAgainst', 'peopleAgainstPending', 'areasAgainst']) expect(d, `${ex.what}: ${key}`).toHaveProperty(key)
+      for (const person of (d.people as Array<{ side: string }>) ?? []) expect(['trust', 'against']).toContain(person.side)
+    }
+    const limited = GATE_ADDRESS_EXAMPLES.find((ex) => ex.what.endsWith('nobody against it'))!.data as unknown as
+      { policy: Record<string, unknown>; reason: string; peopleAgainst: number; decision: string }
+    expect(limited.policy).toEqual({ minPeople: 1, minAgeDays: 0, maxPeopleAgainst: 0 })
+    expect(limited.reason).toMatch(/your policy allows at most 0\./)
+    // The limit decides by the people against who count, whatever the day of the capture.
+    if (limited.peopleAgainst > 0) expect(limited.decision).toBe('deny')
   })
 
   it('every answer states the age rule it applied; the default is 7 days', () => {

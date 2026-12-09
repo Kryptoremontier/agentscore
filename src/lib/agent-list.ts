@@ -17,11 +17,11 @@
 
 import { sumSharesByVault, type VaultPosition, type VaultPositionWithMeta } from './vault-positions'
 import { countLiveStakers } from './live-position'
-import { summarizeAttesters } from './agent-profile'
+import { summarizeAttesters, summarizeAgainst, bothSidesOf } from './agent-profile'
 import { calculateAgentTier, type AgentTierResult, type AgentTierDisplay } from './agent-tier'
-import type { AttestedEntry } from './attestation-reader'
+import { withPeopleFor, type AttestedEntry } from './attestation-reader'
 import type { QualityBucket } from './score-basis'
-import { NOBODY_VOUCHES, peopleLine, ERC8004_TAB_TITLE, ALL_BACKING_LEVELS } from './people-copy'
+import { NOBODY_VOUCHES, twoSidesLine, ERC8004_TAB_TITLE, ALL_BACKING_LEVELS } from './people-copy'
 import { stakeReadingOf, hasMeasuredScore } from './score-basis'
 import { calculateTrustScoreFromStakes } from './trust-score-engine'
 import { compareAgentEntries, parseSort, type AgentListSortBy, type SortableAgentEntry, type VouchCount } from './agent-list-sort'
@@ -365,6 +365,10 @@ export function agentResultsLine(shown: number, of: number): { shown: number; of
  */
 export interface CardAttestationView {
   attesters: number
+  /** Etap 11: distinct live people against it (summarizeAgainst), across its statements. */
+  against: number
+  /** Etap 11: wallets on both sides of one of its statements: on neither count above. */
+  bothSides: number
   domains: number
   /** The attested domains' labels, in read order — the line names the area when there is one. */
   areas: string[]
@@ -375,12 +379,17 @@ export interface CardAttestationView {
 
 export function cardAttestationView(entries: readonly AttestedEntry[]): CardAttestationView {
   const summary = summarizeAttesters(entries)
+  const against = summarizeAgainst(entries)
+  // The contexts somebody trusts it for (Etap 11: a statement with people only against is not one).
+  const trusted = withPeopleFor(entries)
   return {
     attesters: summary.length,
-    domains: entries.length,
-    areas: entries.map((e) => e.domain.label),
+    against: against.length,
+    bothSides: bothSidesOf(entries).length,
+    domains: trusted.length,
+    areas: trusted.map((e) => e.domain.label),
     stakeWei: entries.reduce((sum, e) => sum + e.totalStake, 0n),
-    tier: calculateAgentTier(summary),
+    tier: calculateAgentTier(summary, against),
   }
 }
 
@@ -394,12 +403,15 @@ export function cardAttestationView(entries: readonly AttestedEntry[]): CardAtte
  * - `none`: the read succeeded and found no live attester → "Nobody vouches yet · Vouch".
  * - `some`: "1 person vouches · for Knowledge / Productivity" — the area named when there is
  *   one, "for 2 areas" when more (lib/people-copy.ts peopleLine).
+ *   Etap 11: somebody on either side is `some`, and the line names both sides
+ *   ("3 people trust it for AI / Coding · 1 person is against it"): people against are never
+ *   left out, and a row with people only against never reads "Nobody trusts it yet" alone.
  */
 export type CardAttesterLine =
   | { kind: 'loading'; claim: null; cta: false }
   | { kind: 'unread'; claim: null; cta: true }
   | { kind: 'none'; claim: string; cta: true }
-  | { kind: 'some'; claim: string; cta: false; attesters: number; domains: number }
+  | { kind: 'some'; claim: string; cta: false; attesters: number; domains: number; against: number }
 
 export const CARD_NO_ATTESTATIONS = NOBODY_VOUCHES
 
@@ -421,13 +433,15 @@ export function cardViewFor(
 export function cardAttesterLine(view: CardAttestationView | null | undefined): CardAttesterLine {
   if (view === undefined) return { kind: 'loading', claim: null, cta: false }
   if (view === null) return { kind: 'unread', claim: null, cta: true }
-  if (view.attesters === 0) return { kind: 'none', claim: CARD_NO_ATTESTATIONS, cta: true }
+  const against = view.against ?? 0
+  if (view.attesters === 0 && against === 0) return { kind: 'none', claim: CARD_NO_ATTESTATIONS, cta: true }
   return {
     kind: 'some',
-    claim: peopleLine(view.attesters, view.areas),
+    claim: twoSidesLine(view.attesters, view.areas, against),
     cta: false,
     attesters: view.attesters,
     domains: view.domains,
+    against,
   }
 }
 
@@ -453,7 +467,8 @@ export function tierChipOf(
   termId: string,
 ): AgentTierDisplay | null {
   const tier = cardViewFor(views, termId)?.tier
-  return tier && tier.tier !== 'unverified' ? tier.display : null
+  // Etap 11: a Disputed row always shows its chip (its `tier` is `unverified`, and it is not the default state).
+  return tier && (tier.disputed || tier.tier !== 'unverified') ? tier.display : null
 }
 
 /**
@@ -487,7 +502,7 @@ export function attestScrollStep(s: { modalOpen: boolean; requested: boolean; pr
 /** Who vouches for one row, for the sort: null = not read (or nobody) — sorts as nobody. */
 export function vouchOf(views: ReadonlyMap<string, CardAttestationView> | null | undefined, termId: string): VouchCount | null {
   const v = views?.get(termId)
-  return v ? { people: v.attesters, stakeWei: v.stakeWei } : null
+  return v ? { people: v.attesters, stakeWei: v.stakeWei, against: v.against ?? 0 } : null
 }
 
 /** One row's stake reading and backing score as the list derives them (lib/score-basis.ts). */
@@ -526,5 +541,7 @@ export function orderAgents<E extends SortableAgentEntry & { agent: { term_id: s
  */
 export function trustSections<E extends { vouch?: VouchCount | null }>(sorted: readonly E[]): { trusted: E[]; untrusted: E[] } | null {
   if (sorted.some((e) => !e.vouch)) return null
-  return { trusted: sorted.filter((e) => e.vouch!.people > 0), untrusted: sorted.filter((e) => e.vouch!.people === 0) }
+  // Etap 11: "People have spoken" is either side. A row with people only against is not "nobody has spoken yet".
+  const spoken = (e: E) => e.vouch!.people > 0 || (e.vouch!.against ?? 0) > 0
+  return { trusted: sorted.filter(spoken), untrusted: sorted.filter((e) => !spoken(e)) }
 }

@@ -93,12 +93,14 @@ describe('REST/MCP agent tier — attestations only', () => {
       current: 'unverified', basis: 'attestations', nextTier: 'trusted',
       requirements: { attesters: '0/2', tTrustAttested: '0.0000/0.05 tTRUST' },
       attestersPending: 0, pending: null, // additive (Etap 10a): nobody waiting out their 7 days
+      disputed: false, attestersAgainst: 0, attestersAgainstPending: 0, disputedFrom: null, // additive (Etap 11): nobody against
     })
     const two = await getAgentTrustBreakdown(TWO)
     expect(two?.tier).toEqual({
       current: 'trusted', basis: 'attestations', nextTier: 'verified',
       requirements: { attesters: '2/3', tTrustAttested: '0.0500/0.1 tTRUST' },
       attestersPending: 0, pending: null,
+      disputed: false, attestersAgainst: 0, attestersAgainstPending: 0, disputedFrom: null,
     })
   })
 })

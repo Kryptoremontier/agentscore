@@ -48,6 +48,7 @@ const ADDRESSES: Array<{ what: string; query: string }> = [
   { what: 'the same repository: at least 1 person, for 7 days (the default age rule)', query: `q=${REPO}&minPeople=1` },
   { what: 'the same repository: everyone counts from their first minute', query: `q=${REPO}&minPeople=1&minAgeDays=0` },
   { what: 'the people I trust', query: `q=${REPO}&minPeopleITrust=1&trustedWallets=${CIRCLE}&minAgeDays=0` },
+  { what: 'the same repository: at least 1 person, and nobody against it', query: `q=${REPO}&minPeople=1&minAgeDays=0&maxPeopleAgainst=0` },
   { what: 'an npm package nobody has said anything about', query: 'q=npmjs.com/package/mcp-handler' },
 ]
 const addressExamples: Array<{ what: string; request: string; data: unknown }> = []

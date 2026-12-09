@@ -14,8 +14,8 @@
 import type { AgentsPagePayload, AgentsPageView, PagePart } from './agents-page-types'
 import { partAgeSeconds } from './agents-page-types'
 import { attesterLineOf, cardAttestationView, listEntryOf, type CardAttesterLine } from './agent-list'
-import { summarizeAttesters, countedAttesters, type AttesterSummary } from './agent-profile'
-import { calculateAgentTier, type AgentTierResult } from './agent-tier'
+import { summarizeAttesters, summarizeAgainst, statementSides, countedAttesters, agentTierOf, type AttesterSummary, type StatementSides } from './agent-profile'
+import type { AgentTierResult } from './agent-tier'
 import { measuredScore, noScoreTooltip } from './score-basis'
 import { effectiveLabel } from './api-data'
 import { cleanAtomName } from '@/types/claim'
@@ -59,6 +59,8 @@ export interface CheckCandidate {
   people: number | null
   /** Of those, the people who count toward the tier and the gate (lib/agent-profile.ts countedAttesters); null = unread. */
   counted: number | null
+  /** Etap 11 — distinct people against it; null = unread. */
+  against: number | null
 }
 
 export type CheckResolution =
@@ -79,9 +81,9 @@ function agentsOf(view: AgentsPageView): CheckCandidate[] {
   // An agent missing from the map was not read (the list's rule, lib/agent-list.ts cardViewFor): unknown, never 0.
   const people = (id: string) => {
     const entries = view.attestations?.get(id)
-    if (!entries) return { people: null, counted: null }
+    if (!entries) return { people: null, counted: null, against: null }
     const summary = summarizeAttesters(entries)
-    return { people: summary.length, counted: countedAttesters(summary).length }
+    return { people: summary.length, counted: countedAttesters(summary).length, against: summarizeAgainst(entries).length }
   }
   return [
     ...(view.agentScore.status === 'ok'
@@ -173,6 +175,10 @@ export interface CheckCard {
   line: CardAttesterLine
   /** Who vouches, most tTRUST first — the seals. null = the attestation read failed. */
   attesters: AttesterSummary[] | null
+  /** Etap 11 — the people against it, by the same rules. null = the attestation read failed. */
+  against: AttesterSummary[] | null
+  /** Etap 11 — the people list: both sides per trust context, and the wallets on both. null = the read failed. */
+  sides: StatementSides | null
   /** null = the attestation read failed (unknown, never "Unverified"). */
   tier: AgentTierResult | null
   /** The backing score (vault-based); null = no measurement, with `backingTip` saying why. */
@@ -210,7 +216,9 @@ export function checkCardOf(id: string, payload: AgentsPagePayload, view: Agents
     origin: row ? 'agentscore' : 'erc8004',
     line: attesterLineOf(view.attestations ? views : null, id),
     attesters,
-    tier: attesters ? calculateAgentTier(attesters) : null,
+    against: entries ? summarizeAgainst(entries) : null,
+    sides: entries ? statementSides(entries) : null,
+    tier: entries ? agentTierOf(entries) : null,
     backing: measuredScore(entry.trust, entry.measured),
     backingTip: noScoreTooltip(entry.reading),
     ...ageOf(row ? [payload.agentScore] : [payload.cohort, payload.cohortAttestations], now),
@@ -237,7 +245,9 @@ export function itemCardOf(
     item: { address: item.address, url: item.url, kind: item.kind, atomUri: item.atomUri, atom },
     line: attesterLineOf(entries ? views : null, item.atomId),
     attesters,
-    tier: attesters ? calculateAgentTier(attesters) : null,
+    against: entries ? summarizeAgainst(entries) : null,
+    sides: entries ? statementSides(entries) : null,
+    tier: entries ? agentTierOf(entries) : null,
     backing: null,
     backingTip: '',
     dataAgeSeconds: age.dataAgeSeconds,

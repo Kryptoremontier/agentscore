@@ -21,7 +21,7 @@ import {
   UNCATEGORIZED,
   type SkillBucketStatus,
 } from '@/lib/skill-domain-map'
-import { fetchAttestations, type AttestedEntry } from '@/lib/attestation-reader'
+import { fetchAttestations, withPeopleFor, type AttestedEntry } from '@/lib/attestation-reader'
 import { fetchVaultPositions, vaultStakeStats } from '@/lib/vault-positions'
 import { fetchAllRows, SERVER_ROW_CAP } from '@/lib/gql-pager'
 
@@ -222,7 +222,8 @@ function AttestedEntryRow({ entry }: { entry: AttestedEntry }) {
 function AttestedSection({ entries, loading }: { entries: AttestedEntry[] | null; loading: boolean }) {
   const byDomain = useMemo(() => {
     const m = new Map<string, AttestedEntry[]>()
-    for (const e of entries ?? []) {
+    // The ranking lists who people trust for a context (Etap 11: an entry with people only against is not listed here).
+    for (const e of withPeopleFor(entries ?? [])) {
       const arr = m.get(e.domain.termId)
       if (arr) arr.push(e)
       else m.set(e.domain.termId, [e])

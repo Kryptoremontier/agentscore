@@ -11,6 +11,10 @@
 // 2. Every GraphQL request the dev server makes takes a ticket from the pacer first
 //    (indexer-pacer.cjs), so the server and the pages together stay under the indexer's 75
 //    requests per minute. No pacer answering → the request goes as it always did.
+//
+// 3. With SHOTS_STAND_IN=1 (Etap 11), reads about two items that do not exist on chain are
+//    answered here with stand-in rows (against-standin.cjs says what, and why), without asking the
+//    indexer. Only reads that are about one of those two items; every other read goes out untouched.
 const http = require('http')
 
 const emit = http.Server.prototype.emit
@@ -24,6 +28,11 @@ http.Server.prototype.emit = function emitAsAVisitorAsks(event, req, ...rest) {
 
 const PORT = Number(process.env.SHOTS_PACER_PORT || 3199)
 const realFetch = globalThis.fetch
+const standIn = process.env.SHOTS_STAND_IN === '1' ? require('./against-standin.cjs') : null
+
+function bodyOf(init) {
+  try { return JSON.parse(init.body) } catch { return null }
+}
 
 // The operation's name (or the start of an unnamed query), for the pacer's per-read counts.
 function nameOf(init) {
@@ -44,6 +53,11 @@ function ticket(op) {
 
 globalThis.fetch = async function fetchPaced(input, init) {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url
+  if (standIn && url && url.includes('/v1/graphql')) {
+    const body = bodyOf(init)
+    const json = body ? standIn.answer(body) : null
+    if (json) return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
   if (url && url.includes('/v1/graphql')) {
     await ticket(nameOf(init))
     // The caller's own timeout ran out in the queue: the request will not be sent, so its turn goes back.

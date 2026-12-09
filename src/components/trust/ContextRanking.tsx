@@ -9,7 +9,7 @@
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import {
-  CONTEXT_EYEBROW, contextHeadline, contextStats, CONTEXT_ALL, CONTEXT_RANK_NOTE, CONTEXT_EMPTY, CONTEXTS_UNREAD, peopleVouch,
+  CONTEXT_EYEBROW, contextHeadline, contextStats, CONTEXT_ALL, CONTEXT_RANK_NOTE, CONTEXT_EMPTY, CONTEXTS_UNREAD, twoSidesShort,
 } from '@/lib/people-copy'
 import type { ContextSummary } from '@/lib/landing-story'
 import type { TrustContext } from '@/lib/trust-contexts'
@@ -66,7 +66,7 @@ export function ContextRanking({ context, summary, readAt }: {
                     <InitialsTile name={a.name} />
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold text-white truncate">{a.name}</span>
-                      <span className="block text-sm text-accent">{peopleVouch(a.people)}</span>
+                      <span className="block text-sm text-accent">{twoSidesShort(a.people, a.against ?? 0)}</span>
                     </span>
                     <span className="hidden sm:block text-sm text-[#7A838D] tabular-nums">{formatTTrust(a.stakeWei)}</span>
                     <ArrowRight aria-hidden className="w-4 h-4 text-[#7A838D] group-hover:text-white transition-colors" />

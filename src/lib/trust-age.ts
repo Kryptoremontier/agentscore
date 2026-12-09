@@ -40,6 +40,12 @@ export interface PositionStart {
   since: number | null
   /** Shares at the end of the replay, summed over curves. The reader compares it with the position rows. */
   shares: bigint
+  /**
+   * The rows add up and end in a full exit: the wallet deposited, and its last redemption took out
+   * everything it held, on every curve. The reader then treats a position row that still shows
+   * shares as left over (Etap 11): the indexer keeps some curve-2 rows after a full redeem.
+   */
+  exited: boolean
 }
 
 export const positionKey = (termId: string, wallet: string) => `${termId.toLowerCase()}:${wallet.toLowerCase()}`
@@ -78,7 +84,9 @@ export function positionStarts(events: readonly VaultEvent[]): Map<string, Posit
         if (total <= 0n) since = null // a full exit, from every curve
       }
     }
-    out.set(k, { since: broken || total <= 0n ? null : since, shares: total })
+    const moved = list.filter((e) => e.shares > 0n)
+    const exited = !broken && total === 0n && moved.length > 0 && moved[moved.length - 1].kind === 'redemption'
+    out.set(k, { since: broken || total <= 0n ? null : since, shares: total, exited })
   }
   return out
 }

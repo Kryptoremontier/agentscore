@@ -27,11 +27,12 @@ vi.mock('../check-data', () => ({ checkLookup: (raw: string) => checkLookup(raw)
 const people = (n: number, each: bigint): AttesterSummary[] =>
   Array.from({ length: n }, (_, i) => ({ wallet: `0x${String(i + 1).padStart(40, '0')}`, domains: ['Social'], totalStake: each, countedStake: each }))
 
-function cardWith(attesters: AttesterSummary[] | null): CheckCard {
+function cardWith(attesters: AttesterSummary[] | null, against: AttesterSummary[] = []): CheckCard {
   return {
     id: LUDA, name: 'Luda', origin: 'agentscore',
     line: { kind: 'none', claim: null, cta: true, attesters: 0, domains: 0 } as unknown as CheckCard['line'],
-    attesters, tier: attesters ? calculateAgentTier(attesters) : null,
+    attesters, against: attesters ? against : null, sides: attesters ? { trust: [], against: [], bothSides: [] } : null,
+    tier: attesters ? calculateAgentTier(attesters, against) : null,
     backing: null, backingTip: '', dataAgeSeconds: 30, dataReadAt: READ_AT,
   }
 }

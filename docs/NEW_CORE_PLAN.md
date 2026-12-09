@@ -1306,6 +1306,11 @@ Przebieg B — żywa strona bramki i linia agentów:
 8. `/api/v1/stats`: `peopleAgainst`, `itemsDisputed`. Znaczek: `3 trust it · 1 against`.
 9. Testy: 3/2 sporne, 10/2 niesporne, 1/1 nic; jeden portfel nie robi sporu; osoba młodsza niż 7 dni nie robi sporu.
 
+*Zbudowane (grudzień 2026). Różnice wobec tego szkicu:*
+- *Punkt 4, zmierzone na testnecie (blok 9 715 699, `scripts/simulate-first-against.ts`): pierwsze `Against` na trójce, na której nikt nie wpłacał na krzywej 2, to 3 podpisy (0,001 „za" → `Redeem` → `Against`); nowa pozycja bez atomu: 4; strona już otwarta: 1. `createTriples` na krzywej 2 otwiera obie strony tylko wtedy, gdy niesie wpłatę.*
+- *Punkt 6 (ostrzeżenia) nie jest zbudowany: nie było go w zleceniu etapu.*
+- *Punkt 7: polityka `minTier` odmawia pozycji spornej z reguły tieru. Polityka `minPeople` bez `maxPeopleAgainst` jej nie odmawia (tak mówiło zlecenie etapu), ale zdanie w odpowiedzi mówi, że pozycja jest sporna. Zamiast `areas[].peopleAgainst` jest osobna lista `areasAgainst` (element `areas` zachowuje swoje trzy klucze); strona osoby jest w `people[].side`. `signal` ma też `against` i `pending`.*
+
 **Etap 12 — Jedna liczba**
 1. `people: { for, against }` na każdym obiekcie pozycji w REST i MCP; `score.kind: "backing"`.
 2. `stats.mostTrusted` po ludziach; `topAgent` zostaje z `basis: "backing"`; żaden ekran go nie pokazuje.

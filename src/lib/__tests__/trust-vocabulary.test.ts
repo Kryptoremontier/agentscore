@@ -113,7 +113,9 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     const a = decideTrustGate({ status: 'found', attested }, byPeople.policy, meta)
     // peoplePending: additive, Etap 10a. Etap 13 adds the people: summary, signal, people, peopleMore, sayUrl, peopleYouTrust, subject.
     const before13 = ['areas', 'decision', 'meta', 'peoplePending', 'peopleVouching', 'policy', 'reason', 'tier']
-    expect(Object.keys(a).sort()).toEqual([...before13, 'people', 'peopleMore', 'peopleYouTrust', 'sayUrl', 'signal', 'subject', 'summary'].sort())
+    // Etap 11 adds the other side: disputed, peopleAgainst, peopleAgainstPending, areasAgainst. `areas` keeps its three keys.
+    const etap11 = ['areasAgainst', 'disputed', 'peopleAgainst', 'peopleAgainstPending']
+    expect(Object.keys(a).sort()).toEqual([...before13, 'people', 'peopleMore', 'peopleYouTrust', 'sayUrl', 'signal', 'subject', 'summary', ...etap11].sort())
     for (const k of before13) expect(a).toHaveProperty(k)
     expect(Object.keys(a.areas![0]).sort()).toEqual(['area', 'people', 'tTrust'])
     expect(a).toMatchObject({ decision: 'allow', tier: 'unverified', peopleVouching: 1, policy: { minPeople: 1, area: 'Crypto / Onchain' } })
@@ -145,7 +147,7 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     expect(gate).toMatch(/minPeople: z\.number\(\)\.int\(\)\.min\(1\)\.optional\(\)/)
     expect(gate).toMatch(/area: z\.enum\(GATE_AREAS as \[string, \.\.\.string\[\]\]\)\.optional\(\)/)
     // Etap 13 — additions only: the four inputs keep their names and types; the new ones stand beside them.
-    expect(gate).toMatch(/async \(\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays \}, extra\)/) // `extra` is the request (Etap 9: is the call ours?)
+    expect(gate).toMatch(/async \(\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst \}, extra\)/) // `extra` is the request (Etap 9: is the call ours?)
     expect(gate).toMatch(/address: z\.string\(\)\.optional\(\)/)
     expect(gate).toMatch(/minPeopleITrust: z\.number\(\)\.int\(\)\.min\(1\)\.optional\(\)/)
     expect(gate).toMatch(/trustedWallets: z\.array\(z\.string\(\)\)\.optional\(\)/)

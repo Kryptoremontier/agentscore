@@ -58,20 +58,20 @@ describe('the start of a position: the first deposit after the last full exit', 
   const start = (events: VaultEvent[], w = W(1)) => positionStarts(events).get(positionKey(T, w))
 
   it('one deposit: that deposit', () => {
-    expect(start([ev('deposit', W(1), 10n, 1000, 1)])).toEqual({ since: 1000, shares: 10n })
+    expect(start([ev('deposit', W(1), 10n, 1000, 1)])).toEqual({ since: 1000, shares: 10n, exited: false })
   })
   it('a top-up does not restart the clock', () => {
-    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('deposit', W(1), 5n, 9000, 9)])).toEqual({ since: 1000, shares: 15n })
+    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('deposit', W(1), 5n, 9000, 9)])).toEqual({ since: 1000, shares: 15n, exited: false })
   })
   it('a partial redeem does not restart it either', () => {
-    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 4n, 5000, 5)])).toEqual({ since: 1000, shares: 6n })
+    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 4n, 5000, 5)])).toEqual({ since: 1000, shares: 6n, exited: false })
   })
   it('a full exit and a new deposit: the clock starts at the new deposit, not at the row\'s first day', () => {
     const s = start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 10n, 5000, 5), ev('deposit', W(1), 7n, 8000, 8)])
-    expect(s).toEqual({ since: 8000, shares: 7n })
+    expect(s).toEqual({ since: 8000, shares: 7n, exited: false })
   })
   it('a full exit: nothing held, no start', () => {
-    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 10n, 5000, 5)])).toEqual({ since: null, shares: 0n })
+    expect(start([ev('deposit', W(1), 10n, 1000, 1), ev('redemption', W(1), 10n, 5000, 5)])).toEqual({ since: null, shares: 0n, exited: true })
   })
   it('every curve together: leaving curve 1 while holding curve 2 is not an exit', () => {
     const s = start([
@@ -79,17 +79,17 @@ describe('the start of a position: the first deposit after the last full exit', 
       ev('deposit', W(1), 6n, 2000, 2, '2'),
       ev('redemption', W(1), 10n, 3000, 3, '1'),
     ])
-    expect(s).toEqual({ since: 1000, shares: 6n })
+    expect(s).toEqual({ since: 1000, shares: 6n, exited: false })
   })
   it('moving from curve 1 to curve 2 with a gap is an exit: the clock restarts', () => {
     const s = start([ev('deposit', W(1), 10n, 1000, 1, '1'), ev('redemption', W(1), 10n, 3000, 3, '1'), ev('deposit', W(1), 6n, 4000, 4, '2')])
-    expect(s).toEqual({ since: 4000, shares: 6n })
+    expect(s).toEqual({ since: 4000, shares: 6n, exited: false })
   })
   it('order is the chain\'s (block, log index), not the rows\' order', () => {
     const s = start([ev('deposit', W(1), 7n, 8000, 8), ev('redemption', W(1), 10n, 5000, 5), ev('deposit', W(1), 10n, 1000, 1)])
-    expect(s).toEqual({ since: 8000, shares: 7n })
+    expect(s).toEqual({ since: 8000, shares: 7n, exited: false })
     const sameBlock = start([ev('deposit', W(1), 7n, 5000, 5, '2', 3), ev('redemption', W(1), 10n, 5000, 5, '2', 2), ev('deposit', W(1), 10n, 1000, 1)])
-    expect(sameBlock).toEqual({ since: 5000, shares: 7n })
+    expect(sameBlock).toEqual({ since: 5000, shares: 7n, exited: false })
   })
   it('a redemption without its deposit: the rows do not add up, no start', () => {
     expect(start([ev('redemption', W(1), 4n, 5000, 5), ev('deposit', W(1), 10n, 6000, 6)])?.since).toBeNull()
@@ -97,8 +97,8 @@ describe('the start of a position: the first deposit after the last full exit', 
   it('a creation row with no shares changes nothing; wallets are case-insensitive and kept apart', () => {
     const A = '0xAbCd000000000000000000000000000000000001'
     const m = positionStarts([ev('deposit', A, 0n, 500, 0), ev('deposit', A.toLowerCase(), 10n, 1000, 1), ev('deposit', W(2), 3n, 2000, 2)])
-    expect(m.get(positionKey(T, A))).toEqual({ since: 1000, shares: 10n })
-    expect(m.get(positionKey(T, W(2)))).toEqual({ since: 2000, shares: 3n })
+    expect(m.get(positionKey(T, A))).toEqual({ since: 1000, shares: 10n, exited: false })
+    expect(m.get(positionKey(T, W(2)))).toEqual({ since: 2000, shares: 3n, exited: false })
   })
 })
 
@@ -114,29 +114,29 @@ describe('a younger person is shown, and does not count', () => {
     expect(personCountsFrom(young)).toBe(NOW + 4 * DAY)
     expect(personCountsFrom(people[0])).toBeUndefined() // already counts
 
-    const tier = calculateAgentTier(people)
+    const tier = calculateAgentTier(people, [])
     expect(tier).toMatchObject({ tier: 'trusted', attesters: 2, attestedWei: 2n * KEPT, attestersPending: 1, pending: { tier: 'verified', from: NOW + 4 * DAY } })
     expect(tierNote(tier, 3)).toBe('3 people trust it · Verified from Dec 10')
   })
 
   it('three people who all came today: Unverified now, "3 people trust it · Verified from Dec 13"', () => {
     const entries = aggregateAttestations([triple([pos(W(1), NOW - 3_600_000), pos(W(2), NOW - 1_800_000), pos(W(3), NOW - 60_000)])])
-    const tier = calculateAgentTier(summarizeAttesters(entries, NOW))
+    const tier = calculateAgentTier(summarizeAttesters(entries, NOW), [])
     expect(tier).toMatchObject({ tier: 'unverified', attesters: 0, attestersPending: 3 })
     // Verified needs the third person: the date is the day the LAST of the three turns 7 days old.
     expect(tier.pending).toEqual({ tier: 'verified', from: NOW - 60_000 + 7 * DAY })
     expect(tierNote(tier, 3)).toBe('3 people trust it · Verified from Dec 13')
     // …and a week later the same rows are Verified, with nothing waiting.
-    const later = calculateAgentTier(summarizeAttesters(entries, NOW + 7 * DAY))
+    const later = calculateAgentTier(summarizeAttesters(entries, NOW + 7 * DAY), [])
     expect(later).toMatchObject({ tier: 'verified', attesters: 3, attestersPending: 0, pending: null })
     expect(tierNote(later, 3)).toBeNull()
   })
 
   it('an old and a young person: Established from the day the young one counts; a young person alone is promised nothing', () => {
-    const tier = calculateAgentTier(summarizeAttesters(aggregateAttestations([triple([pos(W(1), daysAgo(30)), pos(W(2), daysAgo(1))])]), NOW))
+    const tier = calculateAgentTier(summarizeAttesters(aggregateAttestations([triple([pos(W(1), daysAgo(30)), pos(W(2), daysAgo(1))])]), NOW), [])
     expect(tier).toMatchObject({ tier: 'unverified', attesters: 1, attestersPending: 1, pending: { tier: 'trusted', from: NOW + 6 * DAY } })
     expect(tierNote(tier, 3)).toBe('2 people trust it · Established from Dec 12')
-    const alone = calculateAgentTier(summarizeAttesters(aggregateAttestations([triple([pos(W(1), daysAgo(1))])]), NOW))
+    const alone = calculateAgentTier(summarizeAttesters(aggregateAttestations([triple([pos(W(1), daysAgo(1))])]), NOW), [])
     expect(alone).toMatchObject({ tier: 'unverified', attesters: 0, attestersPending: 1, pending: null })
     expect(tierNote(alone, 3)).toBe('0 of 3 people needed to verify · 1 person not counted yet')
   })
@@ -146,7 +146,7 @@ describe('a younger person is shown, and does not count', () => {
     const [p] = summarizeAttesters(entries, NOW)
     expect(p).toMatchObject({ totalStake: 2n * KEPT, countedStake: KEPT, pending: [{ domain: 'Social', wei: KEPT, countsFrom: NOW + 7 * DAY }] })
     expect(personCountsFrom(p)).toBeUndefined()
-    expect(calculateAgentTier([p])).toMatchObject({ attesters: 1, attestedWei: KEPT, attestersPending: 0 })
+    expect(calculateAgentTier([p], [])).toMatchObject({ attesters: 1, attestedWei: KEPT, attestersPending: 0 })
   })
 
   it('a start that could not be read: shown, never counted, no date promised', () => {
@@ -156,11 +156,11 @@ describe('a younger person is shown, and does not count', () => {
     expect(unknown).toMatchObject({ countedStake: 0n, pending: [{ countsFrom: null }] })
     expect(personCountsFrom(unknown)).toBeNull()
     expect(countsFromLine(null)).toBe('not counted yet')
-    const tier = calculateAgentTier(people)
+    const tier = calculateAgentTier(people, [])
     expect(tier).toMatchObject({ tier: 'trusted', attesters: 2, attestersPending: 1, pending: null })
     expect(tierNote(tier, 3)).toBe('2 of 3 people needed to verify · 1 person not counted yet')
     // far in the future it still does not count: only a start that was read can
-    expect(calculateAgentTier(summarizeAttesters(entries, NOW + 365 * DAY)).attesters).toBe(2)
+    expect(calculateAgentTier(summarizeAttesters(entries, NOW + 365 * DAY), []).attesters).toBe(2)
   })
 
   it('below the dust floor nobody waits for anything: no "counts from"', () => {
@@ -245,17 +245,19 @@ describe('the read: the start comes from deposits and redemptions, not from the 
     expect(entries[0].distinctAttesters).toBe(2)
     const people = summarizeAttesters(entries, NOW)
     expect(countedAttesters(people).map((p) => p.wallet)).toEqual([W(1)])
-    expect(calculateAgentTier(people)).toMatchObject({ tier: 'unverified', attesters: 1, attestersPending: 1, pending: { tier: 'trusted', from: Date.parse('2026-12-12T12:00:00Z') } })
+    expect(calculateAgentTier(people, [])).toMatchObject({ tier: 'unverified', attesters: 1, attestersPending: 1, pending: { tier: 'trusted', from: Date.parse('2026-12-12T12:00:00Z') } })
   })
 
-  it('the position row says shares, the history says it left (a stale indexer row): shown, not counted', async () => {
+  // Etap 11: before, this wallet was listed and did not count. A row left over after a full exit is
+  // not a position (the contract reads 0 there), so nobody is listed: one wallet, one side needs it.
+  it('the position row says shares, the history says it left (a stale indexer row): not a position, nobody is listed', async () => {
     fake(
       [position(W(1), '989021833830227', '2026-02-09T11:20:47+00:00')],
       [hist(W(1), '989021833830227', '2026-02-09T11:20:47+00:00', 9022147)],
       [hist(W(1), '989021833830227', '2026-02-09T11:20:50+00:00', 9022148)],
     )
     const entries = await fetchAttestations({ subjectId: AGENT })
-    expect(entries[0].attesterStakes[0].since).toBeNull()
+    expect(entries).toEqual([])
     expect(countedAttesters(summarizeAttesters(entries, NOW))).toHaveLength(0)
   })
 
@@ -283,9 +285,9 @@ describe('the read: the start comes from deposits and redemptions, not from the 
 describe('agentsEstablished: a young person does not make an agent Established', () => {
   it('the North Star reads the same tier', () => {
     const src = readFileSync(join(__dirname, '..', 'north-star.ts'), 'utf8')
-    expect(src).toMatch(/calculateAgentTier\(summarizeAttesters\(/)
+    expect(src).toMatch(/out\.set\(id, agentTierOf\(\[\.\.\.list\]\)\)/) // Etap 11: the tier of both sides, one call, over the list's own entries
     const young = aggregateAttestations([triple([pos(W(1), daysAgo(1)), pos(W(2), daysAgo(2))])])
-    expect(calculateAgentTier(summarizeAttesters(young, NOW)).tier).toBe('unverified')
-    expect(calculateAgentTier(summarizeAttesters(young, NOW + 7 * DAY)).tier).toBe('trusted')
+    expect(calculateAgentTier(summarizeAttesters(young, NOW), []).tier).toBe('unverified')
+    expect(calculateAgentTier(summarizeAttesters(young, NOW + 7 * DAY), []).tier).toBe('trusted')
   })
 })

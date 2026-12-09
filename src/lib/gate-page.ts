@@ -13,7 +13,7 @@
 import type { GateAnswer, GatePolicy, GatePolicyInput } from './trust-gate'
 
 /** The policy's query parameters: exactly the ones the REST gate reads (lib/gate-route.ts). */
-export const GATE_POLICY_PARAMS = ['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays'] as const
+export const GATE_POLICY_PARAMS = ['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst'] as const
 
 /** Seconds between two reads on the page. The endpoint's own cache is 15 s: a read costs the indexer nothing most of the time. */
 export const GATE_PAGE_POLL_SECONDS = 12
@@ -37,7 +37,7 @@ export function gatePageQuery(sp: PageSearchParams): { q: string; policyQuery: s
     policyQuery: policy.toString(),
     input: {
       minTier: one('minTier'), minPeople: one('minPeople'), area: one('area'), minPeopleITrust: one('minPeopleITrust'),
-      trustedWallets: policy.getAll('trustedWallets'), minAgeDays: one('minAgeDays'),
+      trustedWallets: policy.getAll('trustedWallets'), minAgeDays: one('minAgeDays'), maxPeopleAgainst: one('maxPeopleAgainst'),
     },
   }
 }

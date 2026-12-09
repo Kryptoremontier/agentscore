@@ -42,7 +42,7 @@ const [CRYPTO, AI, KNOWLEDGE, SOCIAL] = CANONICAL_DOMAINS_REGISTRY
 const entry = (agentId: string, agentName: string, domain: (typeof CANONICAL_DOMAINS_REGISTRY)[number], stakes: Array<[string, bigint]>): AttestedEntry => ({
   agentId, agentName, domain, distinctAttesters: stakes.filter(([, s]) => s > 0n).length, attesters: stakes.map(([w]) => w),
   attesterStakes: stakes.map(([wallet, shares]) => ({ wallet, shares, putInWei: shares, since: 0 })), totalStake: stakes.reduce((a, [, s]) => a + s, 0n),
-  opposeStake: 0n, positionCount: stakes.length, score: stakes.length * 10,
+  opposeStake: 0n, againstStakes: [], distinctAgainst: 0, bothSides: [], positionCount: stakes.length, score: stakes.length * 10,
 })
 
 /** The live shape on 2026-11-15: Luda (2 people, 3 contexts), Captain Dackie (1, Crypto / Onchain), OPEN CLAW (nobody). */
@@ -283,8 +283,9 @@ describe('03: the gate, from a real answer about a real tool', () => {
       decision: 'deny' as const, reason: 'No one counts yet; your policy needs at least 1.', tier: 'unverified' as const,
       peopleVouching: 0, peoplePending: 1, areas: [], policy: { minPeople: 1, minAgeDays: 7 },
       meta: { dataAgeSeconds: 12, dataReadAt: '2026-12-09T10:00:00.000Z' },
-      summary: '1 person trusts it for AI / Coding and does not count yet.', signal: 'trusted' as const, people: [person], peopleMore: 0, sayUrl: null, peopleYouTrust: null, subject: null,
+      summary: '1 person trusts it for AI / Coding and does not count yet.', signal: 'pending' as const, people: [person], peopleMore: 0, sayUrl: null, peopleYouTrust: null, subject: null,
       agentId: null, usage: null,
+      disputed: false, peopleAgainst: 0, peopleAgainstPending: 0, areasAgainst: [],
     }
     const html = renderToStaticMarkup(createElement(GateExample, { gate: { status: 'ok', value: { address: 'github.com/owner/repo', policy: { minPeople: 1 }, answer } } }))
     expect(html).toContain('&quot;dataAgeSeconds&quot;: 12')

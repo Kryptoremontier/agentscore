@@ -99,7 +99,7 @@ function fakeRequest(opts: { subjects?: unknown[]; seedAtoms?: string[]; count?:
 const entry = (agentId: string, domain: (typeof CANONICAL_DOMAINS_REGISTRY)[number], people: Array<[string, bigint, number]>): AttestedEntry => ({
   agentId, agentName: agentId, domain, distinctAttesters: people.length, attesters: people.map(([w]) => w),
   attesterStakes: people.map(([wallet, wei, since]) => ({ wallet, shares: wei, putInWei: wei, since })),
-  totalStake: people.reduce((a, [, w]) => a + w, 0n), opposeStake: 0n, positionCount: people.length, score: people.length * 10,
+  totalStake: people.reduce((a, [, w]) => a + w, 0n), opposeStake: 0n, againstStakes: [], distinctAgainst: 0, bothSides: [], positionCount: people.length, score: people.length * 10,
 })
 const [CODING, SOCIAL] = CANONICAL_DOMAINS_REGISTRY
 const OLD = NOW - 30 * DAY
@@ -200,7 +200,7 @@ describe('tiles, sections, counts', () => {
 
   it('counts for /stats: the items listed, and the ones with a person who counts or will', () => {
     expect(itemCountsOf(itemTilesOf(spoken, NOW))).toMatchObject({ items: 46, itemsWithPeople: 2 }) // ARP, left-pad; the dust-only one is not
-    expect(itemCountsOf(itemTilesOf(readOf(), NOW))).toEqual({ items: 46, itemsWithPeople: 0, itemsEstablished: 0, itemsVerified: 0 })
+    expect(itemCountsOf(itemTilesOf(readOf(), NOW))).toEqual({ items: 46, itemsWithPeople: 0, itemsEstablished: 0, itemsVerified: 0, itemsDisputed: 0 })
   })
 
   it('the page view: tiles when the part was read; null when it failed or was not asked for', () => {

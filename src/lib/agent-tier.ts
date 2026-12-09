@@ -16,10 +16,16 @@
  * Etap 10a (thesis P7): a person counts once they are past the dust floor in a trust context and
  * have held that position for 7 days (lib/trust-age.ts). Until then they are on the page, and the
  * tier says from when it changes (`pending`).
+ *
+ * Etap 11 (thesis §6 P3, plan §5.5 rules 8–9): the tier reads both sides. DISPUTED = at least 2
+ * people against, at least 0.05 tTRUST behind them, and at least one in three of everyone who
+ * spoke — all of them people who count (the dust floor, 7 days). A Disputed item is never
+ * Established or Verified: its `tier` is `unverified` with `disputed: true`, and on screen it reads
+ * Disputed. Otherwise the ladder is unchanged. One wallet can never make an item Disputed.
  */
 
 import type { AttesterSummary } from './agent-profile'
-import { TIER_LABEL, TIER_RULE } from './people-copy'
+import { TIER_LABEL, TIER_RULE, DISPUTED_LABEL, DISPUTED_RULE_LINE } from './people-copy'
 
 export type AgentTier = 'unverified' | 'trusted' | 'verified'
 
@@ -39,6 +45,22 @@ export const AGENT_TIER_LADDER = {
   verified: { minAttesters: 3, minAttestedWei: WEI / 10n },  // 0.1 tTRUST
   trusted: { minAttesters: 2, minAttestedWei: WEI / 20n },   // 0.05 tTRUST
 } as const
+
+// ─── Disputed (Etap 11, thesis §6 P3) ─────────────────────────────────────────
+
+/**
+ * Disputed: at least `minAgainst` people against, at least `minAgainstWei` tTRUST behind them, and
+ * at least one in `oneIn` of everyone who spoke (the people who count, both sides). The numbers of
+ * the Established rung, on the other side: one wallet can never do it, and neither can dust.
+ */
+export const DISPUTED_RULE = { minAgainst: 2, minAgainstWei: WEI / 20n, oneIn: 3 } as const
+
+/** `peopleFor`, `peopleAgainst`: distinct people who count on each side; `againstWei`: what the people against put in. */
+export function isDisputed(peopleFor: number, peopleAgainst: number, againstWei: bigint): boolean {
+  return peopleAgainst >= DISPUTED_RULE.minAgainst
+    && againstWei >= DISPUTED_RULE.minAgainstWei
+    && DISPUTED_RULE.oneIn * peopleAgainst >= peopleFor + peopleAgainst
+}
 
 // ─── The dust floor (Etap 10a, plan §5.5) ─────────────────────────────────────
 
@@ -130,8 +152,20 @@ export const AGENT_TIER_DISPLAY: Record<AgentTier, AgentTierDisplay> = {
   },
 }
 
+/**
+ * The chip of a Disputed item (Etap 11). Not a rung of the ladder and not an API tier value: the
+ * API says `tier: "unverified"` with `disputed: true` (thesis §6 P3); the screen reads "Disputed".
+ */
+export const AGENT_TIER_DISPUTED_DISPLAY: AgentTierDisplay = {
+  tier: 'unverified', label: DISPUTED_LABEL, color: '#f97316',
+  bgColor: 'rgba(249, 115, 22, 0.15)', borderColor: 'rgba(249, 115, 22, 0.35)', icon: '≠',
+  description: DISPUTED_RULE_LINE,
+}
+
 export interface AgentTierResult {
+  /** `unverified` when `disputed` (thesis §6 P3): a Disputed item is never Established or Verified. */
   tier: AgentTier
+  /** What the chip shows: the tier's own display, or the Disputed one. */
   display: AgentTierDisplay
   basis: AgentTierBasis
   /** Distinct people who count (live, past the dust floor in at least one trust context, there for 7 days). */
@@ -150,6 +184,20 @@ export interface AgentTierResult {
    * date the last amount it needs turns 7 days old. null = nobody waiting would change the tier.
    */
   pending: { tier: Exclude<AgentTier, 'unverified'>; from: number } | null
+  // ── Etap 11 (additions) ──
+  /** Disputed by the rule above. Then `tier` is `unverified`, whatever the people for would make it. */
+  disputed: boolean
+  /** Distinct people against who count (the same dust floor and the same 7 days). */
+  against: number
+  /** tTRUST those people put in, wei. */
+  againstWei: bigint
+  /** People against who are here and do not count yet. */
+  againstPending: number
+  /**
+   * From when (epoch ms) the item is Disputed if everyone already here stays, on both sides.
+   * null = it is Disputed now, or the people waiting do not make it so.
+   */
+  disputedFrom: number | null
 }
 
 const RANK: Record<AgentTier, number> = { unverified: 0, trusted: 1, verified: 2 }
@@ -159,34 +207,59 @@ const tierFor = (count: number, wei: bigint): AgentTier => {
 }
 
 /**
- * The agent tier. Input = `summarizeAttesters(entries)` — the one distinct-attester
- * derivation (agent-profile.ts) — and nothing else.
+ * The agent tier. Input = both sides of the agent's statements, each as the one derivation gives it
+ * (agent-profile.ts): `summarizeAttesters(entries)` and `summarizeAgainst(entries)` — and nothing
+ * else. `against` is required so no surface can read one side and call the result a tier.
  */
-export function calculateAgentTier(attesters: readonly AttesterSummary[]): AgentTierResult {
+export function calculateAgentTier(attesters: readonly AttesterSummary[], against: readonly AttesterSummary[]): AgentTierResult {
   // summarizeAttesters already drops wallets with no shares and marks who counts; the same rule
   // again so a hand-built summary can't lift an agent (commit be09ad3): only an amount that counts.
-  const counted = (attesters ?? []).filter((a) => !!a?.wallet && a.countedStake > 0n)
+  const countedOf = (side: readonly AttesterSummary[]) => (side ?? []).filter((a) => !!a?.wallet && a.countedStake > 0n)
+  const sum = (side: readonly AttesterSummary[]) => side.reduce((total, a) => total + a.countedStake, 0n)
+  const counted = countedOf(attesters)
+  const countedAgainst = countedOf(against)
   const count = counted.length
-  const attestedWei = counted.reduce((sum, a) => sum + a.countedStake, 0n)
-  const tier = tierFor(count, attestedWei)
+  const attestedWei = sum(counted)
+  const againstCount = countedAgainst.length
+  const againstWei = sum(countedAgainst)
+  const disputed = isDisputed(count, againstCount, againstWei)
+  const tier = disputed ? 'unverified' : tierFor(count, attestedWei)
 
   // What the people already here make it, once their positions are 7 days old (dated ones only:
-  // an amount whose start could not be read is promised no date).
+  // an amount whose start could not be read is promised no date). Both sides, in the order they
+  // start to count: a person against who is waiting can make it Disputed, or end a promise of a
+  // higher tier.
   const live = (attesters ?? []).filter((a) => !!a?.wallet)
-  const waiting = live.flatMap((a) => (a.pending ?? []).filter((p) => p.countsFrom !== null).map((p) => ({ wallet: a.wallet.toLowerCase(), wei: p.wei, from: p.countsFrom as number })))
-    .sort((a, b) => a.from - b.from)
+  const liveAgainst = (against ?? []).filter((a) => !!a?.wallet)
+  const waitingOf = (side: readonly AttesterSummary[], isAgainst: boolean) => side.flatMap((a) =>
+    (a.pending ?? []).filter((p) => p.countsFrom !== null).map((p) => ({ wallet: a.wallet.toLowerCase(), wei: p.wei, from: p.countsFrom as number, against: isAgainst })))
+  const waiting = [...waitingOf(live, false), ...waitingOf(liveAgainst, true)].sort((a, b) => a.from - b.from)
   const people = new Set(counted.map((a) => a.wallet.toLowerCase()))
+  const peopleAgainst = new Set(countedAgainst.map((a) => a.wallet.toLowerCase()))
   let wei = attestedWei
+  let weiAgainst = againstWei
   let pending: AgentTierResult['pending'] = null
+  let disputedFrom: number | null = null
+  let endsDisputed = disputed
   for (const w of waiting) {
-    people.add(w.wallet)
-    wei += w.wei
+    if (w.against) { peopleAgainst.add(w.wallet); weiAgainst += w.wei } else { people.add(w.wallet); wei += w.wei }
+    endsDisputed = isDisputed(people.size, peopleAgainst.size, weiAgainst)
+    if (endsDisputed) {
+      if (!disputed && disputedFrom === null) disputedFrom = w.from
+      continue
+    }
     const then = tierFor(people.size, wei)
     if (then !== 'unverified' && RANK[then] > RANK[pending?.tier ?? tier]) pending = { tier: then, from: w.from }
   }
-  const attestersPending = live.filter((a) => !(a.countedStake > 0n) && (a.pending?.length ?? 0) > 0).length
+  // A higher tier is promised only if it still stands when everyone here counts.
+  if (endsDisputed) pending = null
+  const pendingCount = (side: readonly AttesterSummary[]) => side.filter((a) => !(a.countedStake > 0n) && (a.pending?.length ?? 0) > 0).length
   const next = tier === 'verified' ? null
     : tier === 'trusted' ? { tier: 'verified' as const, ...AGENT_TIER_LADDER.verified }
     : { tier: 'trusted' as const, ...AGENT_TIER_LADDER.trusted }
-  return { tier, display: AGENT_TIER_DISPLAY[tier], basis: AGENT_TIER_BASIS, attesters: count, attestedWei, next, attestersPending, pending }
+  return {
+    tier, display: disputed ? AGENT_TIER_DISPUTED_DISPLAY : AGENT_TIER_DISPLAY[tier], basis: AGENT_TIER_BASIS,
+    attesters: count, attestedWei, next, attestersPending: pendingCount(live), pending,
+    disputed, against: againstCount, againstWei, againstPending: pendingCount(liveAgainst), disputedFrom,
+  }
 }

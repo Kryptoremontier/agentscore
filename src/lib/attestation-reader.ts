@@ -25,6 +25,13 @@
  * of their current unbroken position, replayed from the indexer's deposits and redemptions
  * (lib/vault-history.ts, lib/trust-age.ts). Who counts yet is decided from it in
  * lib/agent-profile.ts summarizeAttesters; here everyone live is on the list.
+ *
+ * Etap 11 (thesis §4 rule 6, plan §5.5): a statement has two sides. The counter-vault's positions
+ * are read exactly as the vault's — every curve, the same amounts, the same start — and each entry
+ * carries the people against (`againstStakes`) next to the people for (`attesterStakes`).
+ * ONE WALLET, ONE SIDE: a wallet with live shares on both sides of one triple, on any curves, is on
+ * neither list. It is on `bothSides`, so a screen can say so. The contract only stops a wallet
+ * holding both sides on the same curve; across curves the rule is kept here.
  */
 
 import { APP_CONFIG } from './app-config'
@@ -84,12 +91,35 @@ export interface RawAttestation {
   opposePositions: AttesterPosition[]
 }
 
-/** Aggregated attested entry: one (agent, domain) pair. */
+/** One person on one side of a statement: a wallet's rows on that side, summed across every curve. */
+export interface PersonStake {
+  wallet: string
+  /** Live shares on any curve (> 0 for every row listed; the liveness test, never an amount). */
+  shares: bigint
+  /** tTRUST the wallet put in on that side and has not taken out, across curves, never below zero. */
+  putInWei: bigint
+  /** Epoch ms: the start of its current unbroken position on that side; null = could not be established. */
+  since: number | null
+}
+
+/** A wallet with live shares on both sides of one statement: it counts on neither (thesis §4 rule 6). */
+export interface BothSidesStake {
+  wallet: string
+  /** What it put in on each side, wei. Shown to nobody as a count; kept so the wallet's own screen can say what it holds. */
+  forWei: bigint
+  againstWei: bigint
+}
+
+/**
+ * Aggregated attested entry: one (agent, domain) pair — one statement, with both of its sides.
+ * An entry exists when a wallet holds shares on either side; `distinctAttesters` can be 0 when
+ * only the other side has people (Etap 11).
+ */
 export interface AttestedEntry {
   agentId: string
   agentName: string
   domain: CanonicalDomainDef
-  /** Distinct wallets with a support position — dedup by wallet (sybil-safe). */
+  /** Distinct wallets with a support position — dedup by wallet (sybil-safe). A wallet on both sides is not one of them. */
   distinctAttesters: number
   /** Distinct attester wallets (support side), first-seen casing preserved. */
   attesters: string[]
@@ -103,12 +133,21 @@ export interface AttestedEntry {
    *  - `since`: epoch ms, the start of the wallet's current unbroken position in this context; null
    *    when it could not be established. The person counts 7 days after it (lib/trust-age.ts).
    */
-  attesterStakes: Array<{ wallet: string; shares: bigint; putInWei: bigint; since: number | null }>
+  attesterStakes: PersonStake[]
   /** tTRUST put in (and not taken out) by the live attesters above, wei. On curve 1 with nothing
    *  redeemed this equals their shares, so every figure from before Etap 10a reads the same. */
   totalStake: bigint
-  /** The same amount on the counter-vault: tTRUST put in by wallets with live shares there, wei. */
+  /** The same amount on the counter-vault: tTRUST put in by the people against (`againstStakes`), wei. */
   opposeStake: bigint
+  /**
+   * Etap 11 — the people against: one row per distinct wallet with live shares on the counter-vault
+   * (any curve) and none on the vault. Same fields and the same rules as `attesterStakes`.
+   */
+  againstStakes: PersonStake[]
+  /** `againstStakes.length`. */
+  distinctAgainst: number
+  /** Etap 11 — wallets with live shares on both sides of this statement, on any curves: on neither list above. */
+  bothSides: BothSidesStake[]
   /** Live support position count (a wallet may hold several) — 0-share rows are not counted. */
   positionCount: number
   /** Attested score v1 — see scoreAttestation. */
@@ -168,18 +207,25 @@ const DOMAIN_BY_TERM_ID: ReadonlyMap<string, CanonicalDomainDef> = new Map(
  *
  * Only live wallets count (isLivePosition on the wallet's shares summed over
  * its rows): a wallet with no shares on any curve adds no attester and no
- * position. The amount is tTRUST put in, never shares. A pair with ZERO live support
- * positions yields NO entry: per the thesis the attestation is triple +
+ * position. The amount is tTRUST put in, never shares. A pair with ZERO live
+ * positions on either side yields NO entry: per the thesis the attestation is triple +
  * staked positions. So a triple that was never staked (live on testnet:
  * 9ytshade.eth → Social, no deposit ever indexed) or whose every position
  * was sold out is not an attestation. Sorted by score desc, then agent name.
+ *
+ * Etap 11: the counter-vault is summed the same way. A wallet live on both sides is taken off
+ * both lists and put on `bothSides` (one wallet, one side). A pair with people only against has
+ * an entry with `distinctAttesters: 0`; `withPeopleFor` drops those for a caller that lists what
+ * people trust.
  */
 export function aggregateAttestations(raw: readonly RawAttestation[]): AttestedEntry[] {
   const acc = new Map<string, {
     agentId: string
     agentName: string
     domain: CanonicalDomainDef
-    casing: Map<string, string> // lowercased → first-seen casing
+    casing: Map<string, string> // lowercased → first-seen casing (a live row on either side)
+    order: string[] // lowercased, first seen on the support side
+    orderAgainst: string[] // lowercased, first seen on the counter side
     support: Map<string, Sum> // lowercased → summed across curves
     oppose: Map<string, Sum>
     positionCount: number
@@ -207,6 +253,8 @@ export function aggregateAttestations(raw: readonly RawAttestation[]): AttestedE
         agentName: r.agentName || 'Unknown',
         domain,
         casing: new Map(),
+        order: [],
+        orderAgainst: [],
         support: new Map(),
         oppose: new Map(),
         positionCount: 0,
@@ -219,37 +267,58 @@ export function aggregateAttestations(raw: readonly RawAttestation[]): AttestedE
     for (const p of r.supportPositions ?? []) {
       if (!p?.wallet) continue
       const lower = p.wallet.toLowerCase()
-      if (!e.casing.has(lower) && isLivePosition(p)) e.casing.set(lower, p.wallet)
+      if (isLivePosition(p)) {
+        if (!e.casing.has(lower)) e.casing.set(lower, p.wallet)
+        if (!e.order.includes(lower)) e.order.push(lower)
+        e.positionCount++
+      }
       add(e.support, p)
-      if (isLivePosition(p)) e.positionCount++
     }
     for (const p of r.opposePositions ?? []) {
       if (!p?.wallet) continue
+      const lower = p.wallet.toLowerCase()
+      if (isLivePosition(p)) {
+        if (!e.casing.has(lower)) e.casing.set(lower, p.wallet)
+        if (!e.orderAgainst.includes(lower)) e.orderAgainst.push(lower)
+      }
       add(e.oppose, p)
     }
   }
 
   const entries: AttestedEntry[] = []
   for (const e of acc.values()) {
-    // A person = a wallet with live shares on ANY curve of this triple (the live rule, on the sum).
-    const live = [...e.casing.entries()].filter(([lower]) => isLivePosition({ shares: e.support.get(lower)?.shares ?? 0n }))
-    const distinctAttesters = live.length
-    if (distinctAttesters === 0) continue
-    const attesterStakes = live.map(([lower, wallet]) => {
-      const sum = e.support.get(lower)!
-      return { wallet, shares: sum.shares, putInWei: clamp(sum.putInWei), since: sum.since }
-    })
+    // A person = a wallet with live shares on ANY curve of one side of this triple (the live rule, on the sum).
+    const liveOn = (m: Map<string, Sum>, lower: string) => isLivePosition({ shares: m.get(lower)?.shares ?? 0n })
+    const stakeOf = (m: Map<string, Sum>, lower: string): PersonStake => {
+      const sum = m.get(lower)!
+      return { wallet: e.casing.get(lower)!, shares: sum.shares, putInWei: clamp(sum.putInWei), since: sum.since }
+    }
+    // One wallet, one side (thesis §4 rule 6): live on both, on any curves → on neither list.
+    const both = e.order.filter((lower) => liveOn(e.support, lower) && liveOn(e.oppose, lower))
+    const onBoth = new Set(both)
+    const attesterStakes = e.order.filter((lower) => liveOn(e.support, lower) && !onBoth.has(lower)).map((lower) => stakeOf(e.support, lower))
+    const againstStakes = e.orderAgainst.filter((lower) => liveOn(e.oppose, lower) && !onBoth.has(lower)).map((lower) => stakeOf(e.oppose, lower))
+    const bothSides = both.map((lower) => ({
+      wallet: e.casing.get(lower)!,
+      forWei: clamp(e.support.get(lower)!.putInWei),
+      againstWei: clamp(e.oppose.get(lower)!.putInWei),
+    }))
+    const distinctAttesters = attesterStakes.length
+    if (distinctAttesters + againstStakes.length + bothSides.length === 0) continue
     const totalStake = attesterStakes.reduce((sum, a) => sum + a.putInWei, 0n)
-    const opposeStake = [...e.oppose.values()].reduce((sum, o) => (isLivePosition(o) ? sum + clamp(o.putInWei) : sum), 0n)
+    const opposeStake = againstStakes.reduce((sum, a) => sum + a.putInWei, 0n)
     entries.push({
       agentId: e.agentId,
       agentName: e.agentName,
       domain: e.domain,
       distinctAttesters,
-      attesters: live.map(([, wallet]) => wallet),
+      attesters: attesterStakes.map((a) => a.wallet),
       attesterStakes,
       totalStake,
       opposeStake,
+      againstStakes,
+      distinctAgainst: againstStakes.length,
+      bothSides,
       positionCount: e.positionCount,
       score: scoreAttestation(distinctAttesters, totalStake),
     })
@@ -257,6 +326,17 @@ export function aggregateAttestations(raw: readonly RawAttestation[]): AttestedE
 
   entries.sort((a, b) => b.score - a.score || a.agentName.localeCompare(b.agentName))
   return entries
+}
+
+/**
+ * The entries somebody trusts: for a caller that lists what an agent is trusted for (the /domains
+ * ranking, the "trust contexts" count). An entry with people only against is a statement people
+ * made, and not a context anybody trusts it for.
+ */
+export function withPeopleFor<E extends Pick<AttestedEntry, 'attesterStakes'>>(entries: readonly E[]): E[] {
+  // The live rule again, on the rows themselves (as summarizeAttesters does), so the answer cannot
+  // disagree with the people a screen lists, whatever built the entry.
+  return (entries ?? []).filter((e) => (e.attesterStakes ?? []).some((a) => !!a?.wallet && isLivePosition({ shares: a.shares })))
 }
 
 // ─── Fetch ───────────────────────────────────────────────────────────────────
@@ -302,31 +382,50 @@ export function attesterPositionOf(p: AttestationPositionRow): AttesterPosition 
 /**
  * Since when each live wallet holds its position (the 7-day rule): one history read for the vaults
  * that have a live wallet, replayed per (vault, wallet). A wallet whose replayed shares differ from
- * its position rows' — the indexer keeps some curve-2 rows with shares after a full redeem (2 of 80
- * recent redemptions, 2026-12-06), and its tables can be a block apart — keeps `since: null`: it is
- * shown and does not count. Throws when the history read fails.
+ * its position rows' keeps `since: null`: it is shown and does not count (the indexer's tables can
+ * be a block apart). Throws when the history read fails.
+ *
+ * Etap 11 — a row left over after a full exit is not a position. The indexer keeps some curve-2
+ * rows with shares after a full redeem (2 of 80 recent redemptions, 2026-12-06; the contract reads
+ * 0). When the wallet's deposits and redemptions on a vault add up and end in a full exit, its rows
+ * there hold nothing, whatever `shares` says. This matters for "one wallet, one side": a person who
+ * leaves one side to take the other (and the first person against on curve 2, who must open the
+ * other side and leave it, plan §7.6) would otherwise stay "on both sides" for good. Seen live
+ * 2026-12-09: wallet 0xEfC8…9948, `Andy Beal has totem Basketball`, a curve-2 row with shares on
+ * the vault where `getShares` is 0, and a real position on the counter-vault.
  */
-async function withStarts(byVault: Map<string, AttesterPosition[]>): Promise<void> {
-  const held = new Map<string, bigint>() // positionKey → shares on every curve
-  const liveVaults = new Set<string>()
+export function applyStarts(byVault: Map<string, AttesterPosition[]>, starts: ReadonlyMap<string, { since: number | null; shares: bigint; exited: boolean }>, vaults: Iterable<string>): void {
+  const held = heldByKey(byVault)
+  for (const vaultId of vaults) {
+    for (const r of byVault.get(vaultId) ?? []) {
+      const k = positionKey(vaultId, r.wallet)
+      const start = starts.get(k)
+      if (start?.exited) { r.shares = 0n; r.since = null; continue }
+      r.since = start && start.shares === held.get(k) ? start.since : null
+    }
+  }
+}
+
+/** positionKey → the wallet's shares on that vault, every curve together. */
+function heldByKey(byVault: Map<string, AttesterPosition[]>): Map<string, bigint> {
+  const held = new Map<string, bigint>()
   for (const [vaultId, rows] of byVault) {
     for (const r of rows) {
       const k = positionKey(vaultId, r.wallet)
       held.set(k, (held.get(k) ?? 0n) + r.shares)
     }
   }
+  return held
+}
+
+async function withStarts(byVault: Map<string, AttesterPosition[]>): Promise<void> {
+  const held = heldByKey(byVault)
+  const liveVaults = new Set<string>()
   for (const [vaultId, rows] of byVault) {
     if (rows.some((r) => isLivePosition({ shares: held.get(positionKey(vaultId, r.wallet)) ?? 0n }))) liveVaults.add(vaultId)
   }
   if (liveVaults.size === 0) return
-  const starts = positionStarts(await fetchVaultHistory([...liveVaults]))
-  for (const vaultId of liveVaults) {
-    for (const r of byVault.get(vaultId) ?? []) {
-      const k = positionKey(vaultId, r.wallet)
-      const start = starts.get(k)
-      r.since = start && start.shares === held.get(k) ? start.since : null
-    }
-  }
+  applyStarts(byVault, positionStarts(await fetchVaultHistory([...liveVaults])), liveVaults)
 }
 
 export interface FetchAttestationsOptions {

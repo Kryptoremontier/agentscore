@@ -31,7 +31,8 @@ import {
   GATE_PAGE_ASKED_ABOUT, GATE_PAGE_COUNTS, GATE_PAGE_DECISION, GATE_PAGE_DOCS, GATE_PAGE_FAILED, GATE_PAGE_JSON, GATE_PAGE_NO_PEOPLE,
   GATE_PAGE_PAUSED, GATE_PAGE_PEOPLE, GATE_PAGE_POLICY, GATE_PAGE_POLICY_NOTE, GATE_PAGE_YOUR_PEOPLE,
   gatePageAge, gatePageCountsFrom, gatePageEvery, gatePageFailedAt, gatePageMore, gatePageSince, gatePolicyWords,
-  ITEM_NOT_AFFILIATED, ITEM_TRUST_CTA, ITEM_TRUST_MEANS, ITEM_USED_IT,
+  SIDE_LABEL, DISPUTED_LABEL,
+  ITEM_NOT_AFFILIATED, ITEM_TRUST_CTA, ITEM_USED_IT,
 } from '@/lib/people-copy'
 
 const TONE = {
@@ -43,8 +44,10 @@ const TONE = {
 
 function Person({ person }: { person: GatePerson }) {
   return (
-    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2 border-t border-white/5 first:border-t-0" data-testid="gate-person" data-counts={String(person.counts)}>
+    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2 border-t border-white/5 first:border-t-0" data-testid="gate-person" data-counts={String(person.counts)} data-side={person.side}>
       <span className="text-white font-medium" title={person.wallet}>{personName(person.wallet, person.name)}</span>
+      {/* Etap 11: the side next to the name. Trust: it worked for them. Against: it didn't. */}
+      <span className="text-xs font-medium" style={{ color: person.side === 'against' ? '#EF6B6B' : '#2ECC71' }} data-testid="gate-person-side">{SIDE_LABEL[person.side]}</span>
       <span className="text-sm text-[#B5BDC6]">{person.context}</span>
       <span className="text-xs text-[#7A838D]">
         {gatePageSince(person.since)}
@@ -126,7 +129,7 @@ export function GateLive({ q, policyQuery, policy, initial }: {
   const ageSeconds = !answer ? null : now === null ? answer.meta.dataAgeSeconds : Math.max(0, Math.floor((now - Date.parse(answer.meta.dataReadAt)) / 1000))
 
   return (
-    <section data-testid="gate-page" data-decision={decision} data-state={view.status} data-signal={answer?.signal ?? ''}>
+    <section data-testid="gate-page" data-decision={decision} data-state={view.status} data-signal={answer?.signal ?? ''} data-disputed={answer ? String(answer.disputed === true) : ''}>
       <p className="text-xs uppercase tracking-wider text-[#7A838D]">{GATE_PAGE_ASKED_ABOUT}</p>
       <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold tracking-display leading-display text-white break-all" data-testid="gate-subject">
         {subject?.name ?? q}
@@ -164,24 +167,30 @@ export function GateLive({ q, policyQuery, policy, initial }: {
       </div>
 
       {answer && (
-        <div className="mt-4 rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="gate-people" data-count={answer.people.length}>
-          <p className="text-xs uppercase tracking-wider text-[#7A838D]">{GATE_PAGE_PEOPLE}</p>
+        <div className="mt-4 rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="gate-people" data-count={answer.people.length} data-against={answer.peopleAgainst ?? ''}>
+          <p className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider text-[#7A838D]">
+            {GATE_PAGE_PEOPLE}
+            {/* Etap 11: Disputed is the tier rule's word, shown beside the people whatever the policy decided. */}
+            {answer.disputed === true && (
+              <span className="rounded-full border border-[#f97316]/50 px-2 py-px text-[11px] font-semibold normal-case tracking-normal text-[#f97316]" data-testid="gate-disputed">{DISPUTED_LABEL}</span>
+            )}
+          </p>
           {answer.people.length === 0 ? (
             <p className="mt-2 text-sm text-[#B5BDC6]">{GATE_PAGE_NO_PEOPLE}</p>
           ) : (
             <ul className="mt-1">
-              {answer.people.map((p) => <Person key={`${p.wallet}-${p.context}`} person={p} />)}
+              {answer.people.map((p) => <Person key={`${p.side}-${p.wallet}-${p.context}`} person={p} />)}
             </ul>
           )}
           {answer.peopleMore > 0 && <p className="mt-1 text-xs text-[#7A838D]" data-testid="gate-people-more">{gatePageMore(answer.peopleMore)}</p>}
           {answer.peopleYouTrust && (
-            <div className="mt-3 pt-3 border-t border-white/10" data-testid="gate-your-people" data-count={answer.peopleYouTrust.count}>
+            <div className="mt-3 pt-3 border-t border-white/10" data-testid="gate-your-people" data-count={answer.peopleYouTrust.count} data-against={answer.peopleYouTrust.against}>
               <p className="text-xs uppercase tracking-wider text-[#7A838D]">{GATE_PAGE_YOUR_PEOPLE}</p>
               {answer.peopleYouTrust.people.length === 0 ? (
                 <p className="mt-2 text-sm text-[#B5BDC6]">{GATE_PAGE_NO_PEOPLE}</p>
               ) : (
                 <ul className="mt-1">
-                  {answer.peopleYouTrust.people.map((p) => <Person key={`mine-${p.wallet}-${p.context}`} person={p} />)}
+                  {answer.peopleYouTrust.people.map((p) => <Person key={`mine-${p.side}-${p.wallet}-${p.context}`} person={p} />)}
                 </ul>
               )}
             </div>
@@ -211,13 +220,13 @@ export function GateLive({ q, policyQuery, policy, initial }: {
                 preselect={preselect}
                 item={{ address: item.address, atomUri: item.atomUri }}
                 label={ITEM_TRUST_CTA}
+                both
                 onDone={() => void read()}
               />
-              <p className="mt-2 text-xs text-[#7A838D]">{ITEM_TRUST_MEANS}</p>
               <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEM_NOT_AFFILIATED}</p>
             </>
           ) : (
-            <AttestButton agentId={answer.agentId!} agentName={subject.name} variant="hero" preselect={preselect} onDone={() => void read()} />
+            <AttestButton agentId={answer.agentId!} agentName={subject.name} variant="hero" preselect={preselect} label={ITEM_TRUST_CTA} both onDone={() => void read()} />
           )}
         </div>
       )}

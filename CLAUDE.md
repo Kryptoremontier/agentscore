@@ -96,10 +96,25 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 - Composite = 40% signal ratio + 25% staker diversity + 25% stability + 10% price retention
 - Evaluator weight multiplies each staker's effective stake (0.5x newcomer → 1.5x sage)
 - Attestation gate: evaluator weight > 1.0x requires ≥1 inbound attestation (testnet)
-- **Agent tier = attestations only** (thesis §6 "Agent tiers"): `calculateAgentTier(summarizeAttesters(entries))`
-  in `src/lib/agent-tier.ts` — Verified ≥ 3 distinct people who count and ≥ 0.1 tTRUST put in, Trusted ≥ 2 and
-  ≥ 0.05, otherwise Unverified. Backing on the atom vault never changes it. Every agent surface (card, modal,
-  profile, REST, MCP) uses only this; `calculateTier` (vault ladder) stays for skills, claims, IntuForge, My Agents.
+- **Agent tier = attestations only, both sides** (thesis §6 "Agent tiers"): `agentTierOf(entries)` in
+  `src/lib/agent-profile.ts` = `calculateAgentTier(summarizeAttesters(entries), summarizeAgainst(entries))`
+  (`src/lib/agent-tier.ts`; the second side is a required argument, so no surface can read one side) — Verified
+  ≥ 3 distinct people who count and ≥ 0.1 tTRUST put in, Trusted ≥ 2 and ≥ 0.05, otherwise Unverified. Backing on
+  the atom vault never changes it. Every agent surface (card, modal, profile, REST, MCP) uses only this;
+  `calculateTier` (vault ladder) stays for skills, claims, IntuForge, My Agents.
+- **Disputed (Etap 11, thesis §6 P3)**: at least 2 people against who count, at least 0.05 tTRUST behind them,
+  and at least one in three of everyone who counts (`isDisputed`, `DISPUTED_RULE`). A Disputed item is never
+  Established or Verified: `tier` is `unverified` with `disputed: true` (REST: `disputed` next to `trustTier`,
+  `tier.disputed` / `tier.attestersAgainst` / `tier.attestersAgainstPending` / `tier.disputedFrom` on the trust
+  breakdown), and screens read "Disputed" (`AGENT_TIER_DISPUTED_DISPLAY`). It is NOT a fourth tier enum value.
+  One wallet can never make an item Disputed.
+- **A statement has two sides (Etap 11, thesis §4)**: Trust = a deposit on the triple ("it worked for me"),
+  Against = a deposit on its counter-triple ("it didn't work for me"). The reader reads both the same way
+  (`attesterStakes` / `againstStakes` on every entry; an entry can have people only against, `withPeopleFor`
+  keeps "the contexts somebody trusts it for"). **One wallet, one side**: a wallet with live shares on both sides
+  of one triple, on any curves, is on neither list (`bothSides`); the contract only stops this on one curve.
+  A position row the indexer left after a full exit (deposits and redemptions add up and end in a redemption)
+  holds nothing, whatever its `shares` says.
 - **Who counts (Etap 10a, thesis §6 P3 + P7)**: a person = a wallet with live shares on an attestation triple on
   ANY curve (old positions: curve 1; new Trust: curve 2, `TRUST_CURVE_ID` in `src/lib/curves.ts`). Their amount =
   tTRUST put in minus taken out, summed across curves (`putInWei`), never shares, never current value. They count
@@ -147,12 +162,35 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   a failed items read must never make their answers incomplete.
 - **Stats** (additions only): `items` = listed agents + item tiles that are not already agents; `itemsWithPeople` =
   those with a person counted or pending past the dust floor; `itemsEstablished` / `itemsVerified` (Etap 13) =
-  of `items`, by the agents' tier rule; `parts.items`. `agentsEstablished` / `agentsVerified` still count listed
+  of `items`, by the agents' tier rule; `itemsDisputed` (Etap 11) = of `items`, Disputed by that rule (in neither of
+  the two); `peopleAgainst` = distinct people with a live position against anything in `items`, counted or not;
+  `parts.items`. `agentsEstablished` / `agentsVerified` still count listed
   agents only, and the North Star is still their sum.
 - **The badge** takes an address too (`/badge/github.com%2Fowner%2Frepo.svg`). Nobody behind it, atom or not, agent
   or item, is the invitation "Used it? Say so", never "0 people".
 - The trust dialog never grows taller than the screen (it scrolls inside itself), and its cost line prints
   6 decimals rounded up (`costAmount` in `AttestCost.tsx`), the exact amounts in the line's `title`.
+
+## Against: "it didn't work for me" (Etap 11)
+
+- **Against = a deposit on the statement's counter-triple, on curve 2, through FeeProxy** (`src/lib/against-service.ts`).
+  It adds no `writeContract` call: it plans and sequences the rails of `intuition.ts` (explicit gas on each;
+  the redeem in the middle goes straight to MultiVault, no gas override).
+- **Which signatures there are is the contract's answer**, read before any wallet window (`resolveAgainstPlan`,
+  measured with `scripts/simulate-first-against.ts`, an `eth_simulateV1`, nothing sent): `direct` (the side on
+  curve 2 was opened before) 1 signature; `open_side` (the statement exists, curve 2 never used: the contract
+  refuses the counter-triple with `MultiVault_CannotDirectlyInitializeCounterTriple`) 3 signatures: put
+  `OPENING_DEPOSIT_WEI` (0.001) on the statement, redeem all of it, then Against; `create_statement` (nobody made
+  the statement) the same 3, plus 1 for a new item's atom. The dialog names every signature with what it carries
+  and the net amount (`AGAINST_SIGNATURE`, `againstNetLine`); the steps signed are the steps shown (`PLAN_CHANGED`).
+- **One wallet, one side, before signing**: `src/lib/statement-sides.ts` reads the wallet's shares on the
+  statement and on its counter-triple over every curve (`TRUST_CURVES`). A wallet on the other side is told to
+  redeem first (`other-side` block) and is offered nothing to sign: on the Trust path too. A failed read
+  (`side-unread`) signs nothing.
+- **Both answers are on every card** (`AttestButton both`): `attest-cta` and `against-cta`, each with what it
+  means (`TRUST_MEANS`, `AGAINST_MEANS`). Who said what is `WhoSaidWhat` (`statementSides` in `agent-profile.ts`):
+  per side and trust context, earliest first, with place, date and "counts from"; then the wallets on both
+  sides and the rule. Names and dates only: no amount.
 
 ## GraphQL quirks (Intuition Hasura)
 
@@ -202,6 +240,12 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
     therefore one list per process (`processInflight` in `server-cache.ts`, on `globalThis`).
   - A shot acts only after `<html data-hydrated>` (`HydrationMarker`); every wait has a cap and a cap that runs out
     leaves a PNG and names the requests still open. No retries.
+  - **Stand-in shots are named `standin-*`** and carry a visible "Stand-in" line. Etap 10a's are added in the
+    browser (`early-trust-standin.ts`). Etap 11's (`against-standin.cjs`) are two items that do not exist on chain
+    (`github.com/agentscore-harness/stand-in-*`), added to the harness server's indexer reads when
+    `SHOTS_STAND_IN=1` (the config and `shots:server` set it): only reads that name one of them, so they are on
+    no list and in no count. No real tool is ever given people it does not have. A unit test
+    (`against-standin.test.ts`) runs the rows through the app's reader, tier rule and gate.
 
 ## Don'ts
 
@@ -251,7 +295,8 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   not a warning. A registry that could not be asked → `unknown`. An id that fits several agents → `unknown`
   with `candidates`.
 - **The answer has people in it** (additions only; no older field, param or enum value changes): `summary`,
-  `signal` (`trusted` | `none` | `unknown`; `disputed` and `mixed` are reserved for Etap 11, `GATE_SIGNALS_RESERVED`),
+  `signal` (`GATE_SIGNALS`: `trusted` | `none` | `unknown` | `pending` nobody counts yet | `mixed` people on both
+  sides | `against` only people against | `disputed` the tier says so; nothing is reserved any more),
   `people[]` (up to `GATE_PEOPLE_MAX` = 10: name with ENS when there is one, wallet, side, context, since, counts,
   countsFrom), `peopleMore`, `sayUrl`, `peopleYouTrust`, `subject`. Key order is `laidOut`'s: old fields first.
 - **Policy is the caller's** (`parseGatePolicy`): `minTier` | `minPeople` (+ `area`) | `minPeopleITrust` with
@@ -259,6 +304,13 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   `minAgeDays` (default 7, min 0) only with the two people policies; `minTier` always uses the tier's own 7 days.
   Every answer states the age rule it applied (`policy.minAgeDays`, the reason). The default tally must equal
   `countedAttesters(summarizeAttesters(...))` (a test pins it).
+- **The gate reads both sides (Etap 11)**: `people[].side` is `trust` or `against`; `disputed`, `peopleAgainst`,
+  `peopleAgainstPending`, `areasAgainst` (its own list: an `areas` item keeps its three keys) and
+  `peopleYouTrust.against` are additions after `usage`. `maxPeopleAgainst` (whole number ≥ 0) goes only with the
+  two people policies and is the caller's limit on people against who count; left out = no limit, and the reason
+  then says so (a people policy lets a Disputed item through unless the caller sets it). `minTier` needs none:
+  a Disputed item is never Established or Verified, and its reason names both sides. With nobody counting and
+  somebody pending the reason starts "No one counts yet: …" and `signal` is `pending`, never `trusted`.
 - **People, never money**: no price and no position value in any gate answer (a test reads the keys). Nothing
   about a decision is for sale.
 - **What agents report (ARP) is its own block** (`src/lib/arp-usage.ts`): `usage: { source: "arp", worked, failed,

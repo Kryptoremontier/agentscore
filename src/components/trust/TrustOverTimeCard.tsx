@@ -14,7 +14,7 @@ import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import {
   OVER_TIME_EVENT, OVER_TIME_FEW, OVER_TIME_CHART_LABEL, OVER_TIME_OPEN, OVER_TIME_UNREAD, FIRST_TRUST_NOTE,
-  overTimeShowing, peopleTrustItRest, trustEventsCount, tierNote, STORY_SECTIONS, TIER_UNREAD,
+  overTimeShowing, peopleTrustItRest, peopleAgainst, trustEventsCount, tierNote, STORY_SECTIONS, TIER_UNREAD,
 } from '@/lib/people-copy'
 import { curveGeometry, eventDate, isFirstTrust, shouldDrawCurve, sortEvents, type FirstTrust, type TrustEvent } from '@/lib/trust-events-view'
 import { AGENT_TIER_LADDER, type AgentTierDisplay, type AgentTierResult } from '@/lib/agent-tier'
@@ -33,8 +33,10 @@ export interface TrustOverTimeCardProps {
   first: FirstTrust | null
   /** Distinct live wallets that trust it now — the big number. */
   people: number
+  /** Etap 11 — distinct live wallets against it now. Printed under the number whenever there are any. */
+  against?: number
   /** null = the tier couldn't be read: says so, never a default. */
-  tier: { display: AgentTierDisplay; attesters: number; attestersPending?: number; pending?: AgentTierResult['pending'] } | null
+  tier: { display: AgentTierDisplay; attesters: number; attestersPending?: number; pending?: AgentTierResult['pending']; disputed?: boolean; against?: number; disputedFrom?: number | null } | null
   /** The oldest read behind the card. */
   readAt: string
   /** Where the curve ends: the time the card was built. */
@@ -73,13 +75,13 @@ function Curve({ events, now, label }: { events: readonly TrustEvent[]; now: str
 }
 
 export function TrustOverTimeCard({
-  agentId, agentName, events, names = {}, first, people, tier, readAt, now, openHref = `/agents?open=${agentId}`, maxEvents = 5, compact = false,
+  agentId, agentName, events, names = {}, first, people, against = 0, tier, readAt, now, openHref = `/agents?open=${agentId}`, maxEvents = 5, compact = false,
 }: TrustOverTimeCardProps) {
   const sorted = sortEvents(events)
   const shownFrom = Math.max(0, sorted.length - maxEvents)
   const shown = sorted.slice(shownFrom)
   const curve = shouldDrawCurve(sorted)
-  const tierLine = tier ? tierNote({ tier: tier.display.tier, attesters: tier.attesters, attestersPending: tier.attestersPending, pending: tier.pending }, AGENT_TIER_LADDER.verified.minAttesters) : null
+  const tierLine = tier ? tierNote({ tier: tier.display.tier, attesters: tier.attesters, attestersPending: tier.attestersPending, pending: tier.pending, disputed: tier.disputed, against: tier.against, disputedFrom: tier.disputedFrom }, AGENT_TIER_LADDER.verified.minAttesters) : null
   return (
     <article
       className={`rounded-2xl border border-white/10 bg-[#111318]/85 backdrop-blur-md ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-8'}`}
@@ -152,6 +154,7 @@ export function TrustOverTimeCard({
             <span className={`font-display font-black text-white tabular-nums ${compact ? 'text-4xl' : 'text-5xl sm:text-6xl'}`}>{people}</span>{' '}
             <span className="text-base sm:text-lg text-[#B5BDC6]">{peopleTrustItRest(people)}</span>
           </p>
+          {against > 0 && <p className="mt-1 text-sm text-[#EF6B6B]" data-testid="people-against">{peopleAgainst(against)}</p>}
           <DataAge readAt={readAt} className="mt-2 block text-xs text-[#7A838D]" />
         </div>
       </footer>

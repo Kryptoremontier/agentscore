@@ -192,7 +192,7 @@ describe('/api/v1/stats — part by part, never a whole-route 500', () => {
       // Etap 10b — the list's size: unread is null.
       items: null, itemsWithPeople: null,
       // Etap 13 — the list per tier: unread is null.
-      itemsEstablished: null, itemsVerified: null,
+      itemsEstablished: null, itemsVerified: null, itemsDisputed: null, peopleAgainst: null,
       parts: {
         corpus: 'failed', skills: 'failed', attesters: 'failed', claims: 'failed', evaluators: 'failed', domains: 'failed',
         tiers: 'failed', trustEvents: 'failed', gateCalls: 'unavailable', items: 'failed',

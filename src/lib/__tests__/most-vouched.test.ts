@@ -16,7 +16,7 @@ const wei = (t: string) => BigInt(Math.round(Number(t) * 1e6)) * (E18 / 1_000_00
 const ATTESTER = '0x1392aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0006'
 const attested = (agentId: string, domainIdx: number, stake: bigint): AttestedEntry => ({
   agentId, agentName: '', domain: CANONICAL_DOMAINS_REGISTRY[domainIdx], distinctAttesters: 1, attesters: [ATTESTER],
-  attesterStakes: [{ wallet: ATTESTER, shares: stake, putInWei: stake, since: 0 }], totalStake: stake, opposeStake: 0n, positionCount: 1, score: 0,
+  attesterStakes: [{ wallet: ATTESTER, shares: stake, putInWei: stake, since: 0 }], totalStake: stake, opposeStake: 0n, againstStakes: [], distinctAgainst: 0, bothSides: [], positionCount: 1, score: 0,
 })
 const row = (term_id: string, label: string, created_at: string, supportWei?: bigint) => ({
   term_id, label, created_at,
@@ -40,7 +40,7 @@ describe('orderAgents — the default order, from the list\'s read', () => {
   it('starts Luda, Captain Dackie (1 person each; 0.0208 > 0.0099 tTRUST), then backing, then newest', () => {
     const order = orderAgents([COHORT_NEW, OPEN_CLAW, CODEBUDDY, DACKIE, LUDA].map(listEntryOf), VIEWS, DEFAULT_SORT)
     expect(order.map((e) => e.agent.label)).toEqual(['Luda', 'Captain Dackie', 'OPEN CLAW', 'CodeBuddy', 'Cohort new'])
-    expect(order[0].vouch).toEqual({ people: 1, stakeWei: wei('0.0208') })
+    expect(order[0].vouch).toEqual({ people: 1, stakeWei: wei('0.0208'), against: 0 })
   })
   it('before the attestation read answers (undefined) or when it failed (null), nobody is counted: backing, then newest', () => {
     for (const views of [undefined, null]) {

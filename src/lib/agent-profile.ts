@@ -19,8 +19,8 @@
 import { APP_CONFIG } from './app-config'
 import { AGENT_WHERE_STR } from './gql-filters'
 import { TRUST_PREDICATE_TERM_ID } from './intuition'
-import { fetchAttestations, isLivePosition, type AttestedEntry } from './attestation-reader'
-import { isPastDustFloor } from './agent-tier'
+import { fetchAttestations, isLivePosition, withPeopleFor, type AttestedEntry } from './attestation-reader'
+import { isPastDustFloor, calculateAgentTier, type AgentTierResult } from './agent-tier'
 import { countsAt, countsFromOf } from './trust-age'
 import { fetchAllRows, gqlRequest, SERVER_ROW_CAP } from './gql-pager'
 import { fetchVaultPositions } from './vault-positions'
@@ -219,9 +219,25 @@ export function aggregateBackers(
  * `countedStake` and `pending` say who counts at `now`.
  */
 export function summarizeAttesters(entries: readonly AttestedEntry[], now: number = Date.now()): AttesterSummary[] {
+  return summarizeSide(entries, 'for', now)
+}
+
+/**
+ * Etap 11 — the people against, by the same rules as the people for (thesis §6 P3, plan §5.5): one
+ * row per wallet with live shares on a counter-vault of the agent's statements, the trust contexts
+ * it is against for, what it put in, and what of that counts (past the dust floor, held 7 days).
+ * A wallet on both sides of a statement is in neither summary for that statement (`bothSidesOf`).
+ * A wallet that trusts it for one context and is against it for another is once in each.
+ */
+export function summarizeAgainst(entries: readonly AttestedEntry[], now: number = Date.now()): AttesterSummary[] {
+  return summarizeSide(entries, 'against', now)
+}
+
+function summarizeSide(entries: readonly AttestedEntry[], side: 'for' | 'against', now: number): AttesterSummary[] {
   const acc = new Map<string, AttesterSummary>()
   for (const e of entries ?? []) {
-    for (const { wallet, shares, putInWei, since } of e.attesterStakes ?? []) {
+    // An entry stored before Etap 11 has no against side: nobody there, never a throw.
+    for (const { wallet, shares, putInWei, since } of (side === 'for' ? e.attesterStakes : e.againstStakes) ?? []) {
       if (!wallet || !isLivePosition({ shares })) continue
       const key = wallet.toLowerCase()
       const s = acc.get(key) ?? { wallet, domains: [], totalStake: 0n, countedStake: 0n }
@@ -239,6 +255,117 @@ export function summarizeAttesters(entries: readonly AttestedEntry[], now: numbe
   return [...acc.values()].sort((a, b) =>
     a.totalStake === b.totalStake ? 0 : a.totalStake > b.totalStake ? -1 : 1,
   )
+}
+
+/** A wallet that holds both sides of at least one of the agent's statements, and for which trust contexts. */
+export interface BothSidesPerson {
+  wallet: string
+  domains: string[]
+}
+
+/**
+ * Etap 11 — one wallet, one side (thesis §4 rule 6): the wallets with live shares on both sides of
+ * a statement, on any curves. They count on neither side there, and every screen that lists people
+ * says so.
+ */
+export function bothSidesOf(entries: readonly AttestedEntry[]): BothSidesPerson[] {
+  const acc = new Map<string, BothSidesPerson>()
+  for (const e of entries ?? []) {
+    for (const b of e.bothSides ?? []) {
+      if (!b?.wallet) continue
+      const key = b.wallet.toLowerCase()
+      const s = acc.get(key) ?? { wallet: b.wallet, domains: [] }
+      if (!s.domains.includes(e.domain.label)) s.domains.push(e.domain.label)
+      acc.set(key, s)
+    }
+  }
+  return [...acc.values()]
+}
+
+/** Both sides of an agent's statements, as every surface reads them: one call, so no surface reads one side only. */
+export interface PeopleOnBothSides {
+  /** `for`: summarizeAttesters. */
+  for: AttesterSummary[]
+  against: AttesterSummary[]
+  bothSides: BothSidesPerson[]
+}
+
+export function peopleOf(entries: readonly AttestedEntry[], now: number = Date.now()): PeopleOnBothSides {
+  return { for: summarizeAttesters(entries, now), against: summarizeAgainst(entries, now), bothSides: bothSidesOf(entries) }
+}
+
+/** One person on one side of one statement, as a list of people shows them (Etap 11). */
+export interface SidePerson {
+  wallet: string
+  /** Place among the people on this side of this trust context, in the order their positions started. null = a start is unknown: never guessed. */
+  place: number | null
+  /** Start of the wallet's current unbroken position here, epoch ms. null = it could not be established. */
+  since: number | null
+  /** tTRUST put in and not taken out, wei. */
+  putInWei: bigint
+  /** Past the dust floor and held for 7 days at `now`. */
+  counts: boolean
+  /** Under the dust floor: shown, never counted. */
+  belowFloor: boolean
+  /** Past the dust floor and not counted yet: when it starts to count (ms; null = the start could not be read). undefined when it counts or is under the floor. */
+  countsFrom?: number | null
+}
+export interface SideContext {
+  label: string
+  termId: string
+  emoji: string
+  people: SidePerson[]
+}
+/** The people list every surface draws: who trusts it and who is against it, per trust context, and the wallets on both sides. */
+export interface StatementSides {
+  trust: SideContext[]
+  against: SideContext[]
+  bothSides: BothSidesPerson[]
+}
+
+function sideContexts(entries: readonly AttestedEntry[], side: 'trust' | 'against', now: number): SideContext[] {
+  const out: SideContext[] = []
+  for (const e of entries ?? []) {
+    const live = ((side === 'trust' ? e.attesterStakes : e.againstStakes) ?? []).filter((a) => !!a?.wallet && isLivePosition({ shares: a.shares }))
+    if (live.length === 0) continue
+    // A place is a claim about order: with any start unread, nobody gets one (lib/your-trust.ts placeOf, the same rule).
+    const ordered = live.every((a) => typeof a.since === 'number')
+    const people = live
+      .map((a): SidePerson => {
+        const past = isPastDustFloor(a.putInWei)
+        const counts = past && countsAt(a.since, now)
+        return {
+          wallet: a.wallet,
+          place: ordered ? live.filter((b) => (b.since as number) < (a.since as number)).length + 1 : null,
+          since: typeof a.since === 'number' ? a.since : null,
+          putInWei: a.putInWei,
+          counts,
+          belowFloor: !past,
+          ...(past && !counts ? { countsFrom: countsFromOf(a.since) } : {}),
+        }
+      })
+      .sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity))
+    out.push({ label: e.domain.label, termId: e.domain.termId, emoji: e.domain.emoji, people })
+  }
+  return out
+}
+
+/**
+ * Etap 11 — both sides of an agent's statements as a list of people: per trust context, the people
+ * who trust it and the people against it, each with their place and the day their position started,
+ * earliest first. A wallet on both sides of a statement is in `bothSides` and on neither list there.
+ */
+export function statementSides(entries: readonly AttestedEntry[], now: number = Date.now()): StatementSides {
+  return { trust: sideContexts(entries, 'trust', now), against: sideContexts(entries, 'against', now), bothSides: bothSidesOf(entries) }
+}
+
+/**
+ * The agent tier of a set of attestation entries: `calculateAgentTier` over both sides (thesis §6).
+ * The one call for a surface that holds the entries; a surface that already holds the people for
+ * passes `summarizeAgainst(entries)` as the second side itself.
+ */
+export function agentTierOf(entries: readonly AttestedEntry[], now: number = Date.now()): AgentTierResult {
+  return calculateAgentTier(summarizeAttesters(entries, now), summarizeAgainst(entries, now))
 }
 
 /**
@@ -286,7 +413,8 @@ export function computeModalStatSummary(input: {
   signals: number
 }): ModalStatSummary {
   return {
-    domains: input.attested.length,
+    // The contexts somebody trusts it for: a statement with people only against is not one of them.
+    domains: withPeopleFor(input.attested).length,
     attesters: summarizeAttesters(input.attested).length,
     tTrustAttestedWei: input.attested.reduce((sum, e) => sum + e.totalStake, 0n),
     reports: input.reportCount,

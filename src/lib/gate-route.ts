@@ -23,6 +23,7 @@ export async function gateResponse(request: NextRequest, id: string): Promise<Ne
     // Comma-separated, or the parameter repeated.
     trustedWallets: q.getAll('trustedWallets'),
     minAgeDays: q.get('minAgeDays'),
+    maxPeopleAgainst: q.get('maxPeopleAgainst'),
   })
   if (!parsed.ok) return apiError(parsed.error, 400)
 

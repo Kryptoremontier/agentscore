@@ -48,14 +48,14 @@ const THREE = found(
 )
 
 describe('signal — what people have said, apart from the policy', () => {
-  it('the three values returned today; disputed and mixed are reserved for the other side (Etap 11)', () => {
-    expect(GATE_SIGNALS).toEqual(['trusted', 'none', 'unknown'])
-    expect(GATE_SIGNALS_RESERVED).toEqual(['disputed', 'mixed'])
+  it('the three values from before Etap 11 first, then the four it added; nothing is reserved any more', () => {
+    expect(GATE_SIGNALS).toEqual(['trusted', 'none', 'unknown', 'pending', 'mixed', 'against', 'disputed'])
+    expect(GATE_SIGNALS_RESERVED).toEqual([])
   })
-  it('trusted: at least one person past the dust floor — even one who does not count yet, even under a policy that denies', () => {
+  it('trusted: somebody who trusts it counts; pending (Etap 11): people are there and nobody counts yet — never trusted', () => {
     expect(gate(THREE)).toMatchObject({ signal: 'trusted' })
     const young = gate(found(raw('AI / Coding', [[W(3), 2]])))
-    expect(young).toMatchObject({ decision: 'deny', signal: 'trusted', peopleVouching: 0, peoplePending: 1 })
+    expect(young).toMatchObject({ decision: 'deny', signal: 'pending', peopleVouching: 0, peoplePending: 1 })
   })
   it('none: nobody, or only dust — and for an item that is a plain no, never a warning', () => {
     const nobody = gate({ status: 'found', attested: [] })
@@ -261,7 +261,7 @@ describe('position age is the caller\'s choice — with the people policies only
     expect(d.people[0]).toMatchObject({ counts: false, countsFrom: new Date(NOW + 5 * DAY).toISOString() })
   })
   it('the tier never moves with it: same tier and same per-context counts under every age', () => {
-    const tier = calculateAgentTier(summarizeAttesters(THREE.status === 'found' ? THREE.attested! : [], NOW)).tier
+    const tier = calculateAgentTier(summarizeAttesters(THREE.status === 'found' ? THREE.attested! : [], NOW), []).tier
     const base = gate(THREE, { minPeople: 1 })
     for (const minAgeDays of [0, 1, 7, 30, 365]) {
       const d = gate(THREE, { minPeople: 1, minAgeDays })

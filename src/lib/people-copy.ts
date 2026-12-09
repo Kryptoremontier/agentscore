@@ -161,7 +161,7 @@ export const youCountFrom = (ms: number) => `You count toward its tier from ${da
 /** "just now" / "12 s ago" / "3 min ago" — how old a read is. */
 export const readAgo = (seconds: number) => seconds < 5 ? 'just now' : seconds < 60 ? `${Math.floor(seconds)} s ago` : `${Math.floor(seconds / 60)} min ago`
 /** After a redemption, from a new read: "Now: 1 person trusts it · Unverified · read 4 s ago". */
-export const trustNowLine = (n: number, tierLabel: string, age: string) => `Now: ${peopleVouch(n)} · ${tierLabel} · read ${age}`
+export const trustNowLine = (n: number, tierLabel: string, age: string, against = 0) => `Now: ${twoSidesShort(n, against)} · ${tierLabel} · read ${age}`
 
 // ─── Who trusts it: the count and the trust contexts ─────────────────────────
 
@@ -179,6 +179,45 @@ export const forAreas = (areaLabels: readonly string[]) =>
 export const peopleLine = (n: number, areaLabels: readonly string[]) => `${peopleVouch(n)} ${forAreas(areaLabels)}`
 
 export const NOBODY_VOUCHES = 'Nobody trusts it yet'
+
+// ─── Two sides on every surface (Etap 11) ─────────────────────────────────────
+
+/** "1 person is against it" / "2 people are against it". */
+export const peopleAgainst = (n: number) => `${people(n)} ${plural(n, 'is against it', 'are against it')}`
+/**
+ * The people line with both sides: "3 people trust it for AI / Coding · 1 person is against it".
+ * Nobody against: the line as it always was. Nobody for: "Nobody trusts it yet · 1 person is against it".
+ * The other side is never left out when it exists.
+ */
+export const twoSidesLine = (nFor: number, areaLabels: readonly string[], nAgainst: number) =>
+  nAgainst === 0 ? peopleLine(nFor, areaLabels)
+    : nFor === 0 ? `${NOBODY_VOUCHES} · ${peopleAgainst(nAgainst)}`
+      : `${peopleLine(nFor, areaLabels)} · ${peopleAgainst(nAgainst)}`
+/** The same without the trust contexts (the badge, a list tile's short line): "3 people trust it · 1 person is against it". */
+export const twoSidesShort = (nFor: number, nAgainst: number) =>
+  nAgainst === 0 ? peopleVouch(nFor)
+    : nFor === 0 ? peopleAgainst(nAgainst)
+      : `${peopleVouch(nFor)} · ${peopleAgainst(nAgainst)}`
+/** The badge's middle part, short enough for a badge: "3 trust it · 1 against". */
+export const badgeSides = (nFor: number, nAgainst: number) =>
+  nAgainst === 0 ? peopleVouch(nFor)
+    : nFor === 0 ? peopleAgainst(nAgainst)
+      : `${nFor} ${plural(nFor, 'trusts', 'trust')} it · ${nAgainst} against`
+/** The side next to a name in a list of people. */
+export const SIDE_LABEL = { trust: 'Trust', against: 'Against' } as const
+/** "Dec 1, 2026": a day with its year, for a date that can be a year old. */
+export const dayYearOf = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+/** Next to a name: "1st · since Dec 1, 2026"; without a place when a start could not be read. */
+export const sinceLine = (place: number | null, ms: number | null) =>
+  ms === null ? 'since an unknown day' : place === null ? `since ${dayYearOf(ms)}` : `${ordinal(place)} · since ${dayYearOf(ms)}`
+/** An amount under the dust floor: here, never counted. */
+export const BELOW_FLOOR = 'under 0.01 tTRUST: not counted'
+/** One wallet, one side: the wallets on both sides of a statement, said wherever people are listed. */
+export const BOTH_SIDES_HEADING = 'On both sides'
+export const BOTH_SIDES_RULE = 'One wallet, one side: a wallet on both sides of a statement is not counted on either.'
+export const bothSidesFor = (areaLabels: readonly string[]) => `on both sides ${forAreas(areaLabels)}: not counted on either`
+/** The people list's own heading and its accessible name. */
+export const WHO_SAID_WHAT = 'Who said what'
 
 /** The tier chip's subtitle under Verified: "1 of 3 people needed to verify"; "—" while loading. */
 export const tierProgress = (n: number | null, needed: number) => `${n ?? '—'} of ${needed} people needed to verify`
@@ -203,20 +242,41 @@ export const tierFromLine = (peopleHere: number, tierLabel: string, ms: number) 
  *  - otherwise the progress line; nothing at Verified.
  */
 export function tierNote(
-  tier: { tier: keyof typeof TIER_LABEL; attesters: number; attestersPending?: number; pending?: { tier: keyof typeof TIER_LABEL; from: number } | null },
+  tier: {
+    tier: keyof typeof TIER_LABEL; attesters: number; attestersPending?: number; pending?: { tier: keyof typeof TIER_LABEL; from: number } | null
+    /** Etap 11: the other side. */
+    disputed?: boolean; against?: number; disputedFrom?: number | null
+  },
   needed: number,
 ): string | null {
+  // Disputed: the chip says so, and the line says how many of the people who count are against it.
+  if (tier.disputed) return againstOfCounted(tier.against ?? 0, tier.attesters + (tier.against ?? 0))
   const waiting = tier.attestersPending ?? 0
-  if (tier.pending) return tierFromLine(tier.attesters + waiting, TIER_LABEL[tier.pending.tier], tier.pending.from)
+  // People against who are waiting will make it Disputed: said with its date, never left out.
+  const soon = typeof tier.disputedFrom === 'number' ? disputedFromLine(tier.disputedFrom) : null
+  if (tier.pending) return [tierFromLine(tier.attesters + waiting, TIER_LABEL[tier.pending.tier], tier.pending.from), soon].filter(Boolean).join(' · ')
   const base = tier.tier === 'verified' ? null : tierProgress(tier.attesters, needed)
-  return waiting > 0 ? [base, notCountedYet(waiting)].filter(Boolean).join(' · ') : base
+  const line = waiting > 0 ? [base, notCountedYet(waiting)].filter(Boolean).join(' · ') : base
+  return soon ? [line, soon].filter(Boolean).join(' · ') : line
 }
+/** Under a Disputed chip: "2 of 5 people who count are against it". */
+export const againstOfCounted = (against: number, everyone: number) => `${against} of ${people(everyone)} who count ${plural(against, 'is', 'are')} against it`
+/** "Disputed from Dec 15": people against who are here and do not count yet will make it so. */
+export const disputedFromLine = (ms: number) => `Disputed from ${dayOf(ms)}`
 /**
  * Tier labels on screen (Etap 8a). The API values stay `unverified` / `trusted` / `verified`; only
  * `trusted` reads differently — "Established" — because "Trusted" fought the verb ("1 person trusts
  * it · not Trusted"). The rule (thesis §6) is unchanged.
  */
 export const TIER_LABEL = { unverified: 'Unverified', trusted: 'Established', verified: 'Verified' } as const
+/**
+ * Etap 11 — the fourth state on screen. Not an API tier value: the API says `tier: "unverified"`
+ * with `disputed: true` (thesis §6 P3).
+ */
+export const DISPUTED_LABEL = 'Disputed'
+/** What makes an item Disputed (thesis §6 P3), as the chip's "?" and /docs say it. */
+export const DISPUTED_RULE_LINE = 'at least 2 people against, with 0.05 tTRUST behind them, and at least one in three of everyone who spoke'
+export const DISPUTED_SENTENCE = `${DISPUTED_LABEL}: at least 2 people, with at least 0.05 tTRUST behind them, and at least one in three of everyone who spoke, are against it.`
 /** Trust, on-chain — written once in /docs (For developers) and llms.txt. */
 export const TRUST_ONCHAIN_MAPPING =
   'Trusting an agent for a trust context = the triple `<agent> — is skilled in — <context>` with a deposit from your wallet. Only distinct wallets with live shares count.'
@@ -231,7 +291,8 @@ export const ESTABLISHED_MAPPING = `${TIER_LABEL.trusted} (\`trusted\` in the AP
 export const TIER_TOOLTIP =
   'The tier comes only from people who trust the agent: how many distinct wallets, and how much tTRUST is behind their trust. ' +
   `Verified: at least 3 people and 0.1 tTRUST. ${ESTABLISHED_MAPPING}. Otherwise Unverified. ` +
-  `${COUNTS_AFTER_RULE} Backing the agent never changes it; one wallet can never lift it.`
+  `${DISPUTED_SENTENCE} ` +
+  `${COUNTS_AFTER_RULE} Backing the agent never changes it; one wallet can never lift it or make it Disputed.`
 
 // ─── Sections ────────────────────────────────────────────────────────────────
 
@@ -432,7 +493,7 @@ export const builderShareLead = (name: string, contextLabel: string) => `I liste
 export const builderShareText = (name: string, contextLabel: string, link: string) => `${builderShareLead(name, contextLabel)} ${link}`
 export const BUILDER_COPY_MESSAGE = 'Copy message'
 export const BADGE_HEADING = 'A badge for your README'
-export const BADGE_NOTE = 'The badge shows the tier, how many people trust it and when that was read. It refreshes every 5 minutes.'
+export const BADGE_NOTE = 'The badge shows the tier, how many people trust it, how many are against it when anybody is, and when that was read. A disputed one says Disputed. It refreshes every 5 minutes.'
 export const BADGE_MARKDOWN = 'Markdown'
 export const BADGE_HTML = 'HTML'
 export const BADGE_COPY = 'Copy'
@@ -508,6 +569,80 @@ export const ITEM_CREATING = 'Putting it on the list (signature 1 of 2)…'
 export const ITEM_PIN_UNAVAILABLE = 'We couldn’t publish this item’s record right now, so nothing was signed. Try again in a minute.'
 export const ITEM_PIN_MISMATCH = 'The record that got published is not the one this item’s id comes from. Nothing was signed.'
 export const ITEM_PIN_REFUSED = 'We can’t put this address on the list. Nothing was signed.'
+// ─── Against: "it didn't work for me" (Etap 11, thesis §4) ─────────────────────
+// A statement has two sides. The dialog asks which one, and the same declaration applies to both.
+
+/** The dialog's first question, over its two buttons. */
+export const SIDE_QUESTION = 'Did it work for you?'
+/** What each side means, word for word, wherever the two buttons are. */
+export const TRUST_MEANS = ITEM_TRUST_MEANS
+export const AGAINST_CTA = WORDS.against
+export const AGAINST_MEANS = 'Against: it didn’t work for me'
+/** The two headings of the people list, each with what the side means. */
+export const SIDE_HEADING = { trust: TRUST_MEANS, against: AGAINST_MEANS } as const
+/** The dialog's title on the Against side, and the screen-reader name of a card's second button. */
+export const againstTitle = (name: string) => `Against ${name}`
+/** Why the wallet-connect modal opened from the Against button. */
+export const connectToAgainst = (name: string) => `Connect a wallet to say ${name} didn’t work for you.`
+/** The dialog's confirm button once a trust context is chosen. */
+export const againstIn = (areaLabel: string) => `Against it for ${areaLabel}`
+/** "You’d be the 2nd person against it." */
+export const youdBeNthAgainst = (n: number) => `You’d be the ${ordinal(n)} person against it.`
+export const EARLY_RULE_AGAINST = `${WORDS.rewardsOfBeingEarly}: if more people are against it after you, what you put in can grow. If people before you redeem, it shrinks.`
+/** After the Against is confirmed. */
+export const AGAINST_SUCCESS = 'You said it didn’t work for you, for'
+/** The read-back under the button: "You’re against Luda for …". */
+export const AGAINST_READBACK = 'You’re against'
+export const youCountAgainstFrom = (ms: number) => `You count as against it from ${dayOf(ms)}.`
+// One wallet, one side (thesis §4): the side a wallet holds is redeemed before the other one opens.
+export const YOU_TRUST_REDEEM_FIRST = 'You trust it. Redeem that first.'
+export const YOU_ARE_AGAINST_REDEEM_FIRST = 'You’re against it. Redeem that first.'
+export const ON_OTHER_SIDE = 'You are on the other side of this statement. Redeem that first.'
+export const ONE_SIDE_WHERE = `A wallet is on one side of a statement at a time. “${WORDS.yourEarlyTrust}” on its page has the ${WORDS.redeem} button.`
+export const ONE_SIDE_OPEN = 'Open its page'
+/** The cost block's row for the 0.001 tTRUST that opens the statement's side. */
+export const AGAINST_OPENING_ROW = 'On the statement, redeemed right after'
+export const SIDE_UNREAD = 'Couldn’t read which side you are on right now, so nothing was signed. Try again in a minute.'
+export const SIDE_RETRY = 'Try again'
+/**
+ * The first Against for a statement takes more than one signature (docs/NEW_CORE_PLAN.md §7.6): said in
+ * one sentence, above the list that names each of them, before the first wallet window.
+ */
+export const firstAgainstNote = (signatures: number) =>
+  `You’d be the first against it here: the contract first needs 0.001 tTRUST put on the statement and redeemed, so this takes ${count(signatures, 'signature', 'signatures')}.`
+export const signaturesHeading = (n: number) => `${count(n, 'signature', 'signatures')} in your wallet, in this order`
+/** One line per signature: what it is and what it carries. */
+export const AGAINST_SIGNATURE = {
+  create_item: (amount: string) => `Put it on the list: ${amount} tTRUST`,
+  create_context: (label: string, amount: string) => `Create “${label}” (one time): ${amount} tTRUST`,
+  create_statement: (amount: string) => `Create the statement with 0.001 tTRUST on it: ${amount} tTRUST`,
+  open_side: (amount: string) => `Put 0.001 tTRUST on the statement: ${amount} tTRUST`,
+  redeem: (amount: string) => `Redeem it: ${amount} tTRUST comes back`,
+  against: (amount: string) => `Against: ${amount} tTRUST`,
+} as const
+/** Under the list: what is gone from the wallet when every signature is done. */
+export const againstNetLine = (total: string, back: string, net: string) =>
+  `${total} tTRUST goes out, ${back} comes back: ${net} tTRUST in the end, plus gas.`
+/** The pending step's words: "Signature 2 of 3: redeeming it…". */
+export const signatureProgress = (i: number, of: number, what: string) => `Signature ${i} of ${of}: ${what}`
+export const AGAINST_STEP = {
+  create_item: 'putting it on the list…',
+  create_statement: 'creating the statement with 0.001 tTRUST on it…',
+  open_side: 'putting 0.001 tTRUST on the statement…',
+  redeem: 'redeeming it…',
+  against: (areaLabel: string) => `against it for ${areaLabel}…`,
+} as const
+export const AGAINST_PLAN_CHANGED = 'The steps changed while you were reading. Nothing was signed. Check them again.'
+/** A stop in the middle of the first Against: what is where now, and what to do. */
+export const AGAINST_STOPPED_OPENED = `It stopped after the 0.001 tTRUST went on the statement: that is yours, as Trust. Redeem it in “${WORDS.yourEarlyTrust}”, then say Against again (one signature).`
+export const AGAINST_STOPPED_REDEEMED = 'It stopped before the last signature: nothing of yours is on either side. Say Against again (one signature).'
+/** A row of "Your early Trust" on the Against side. */
+export const YOUR_AGAINST_LABEL = 'Against it'
+export const YOUR_TRUST_LABEL = 'Trust'
+export const redeemAgainstSign = (contextLabel: string) => `Redeem what I put against it for ${contextLabel}`
+export const redeemAgainstDone = (contextLabel: string) => `Done. You are no longer against it for ${contextLabel}.`
+export const yourPlaceAgainst = (place: number, of: number) => `You were ${ordinal(place)} of ${of} against it.`
+
 // The builder's door on an item: anyone can copy the link, and it names nobody as the maker.
 // What agents report (Etap 13, lib/arp-usage.ts): ARP's signal, in ARP's words (`worked`, `failed`, its reasons).
 // A separate line on the item's card: it is never added to the people, and never changes the chip.
@@ -600,8 +735,8 @@ export const EXPLAINERS: Record<ExplainerTerm, { label: string; text: string; li
     text: 'To trust an agent is to put a little tTRUST behind one claim: this agent is good at this trust context. It’s on-chain, with your wallet on it.',
   },
   tiers: {
-    label: 'What do Unverified, Established and Verified mean?',
-    text: `${ESTABLISHED_MAPPING}. Verified: at least 3 people and 0.1 tTRUST. One wallet can never lift an agent on its own.`,
+    label: 'What do Unverified, Established, Verified and Disputed mean?',
+    text: `${ESTABLISHED_MAPPING}. Verified: at least 3 people and 0.1 tTRUST. ${DISPUTED_SENTENCE} A Disputed one is never Established or Verified. One wallet can never lift an agent on its own, or make it Disputed.`,
   },
   backing: {
     label: 'What is the backing score?',
@@ -785,16 +920,21 @@ const gateAgeWords = (days: number) =>
 /** The caller’s policy in plain words. Always on the page, the age rule included. */
 export function gatePolicyWords(policy: {
   minTier?: 'trusted' | 'verified'; minPeople?: number; minPeopleITrust?: number; area?: string; minAgeDays: number; trustedWallets?: number
+  /** Etap 11: the most people against it the caller accepts. Left out = no limit, and the words say nothing about it. */
+  maxPeopleAgainst?: number
 }): string {
-  if (policy.minTier) return policy.minTier === 'verified' ? `${TIER_LABEL.verified}.` : `${TIER_LABEL.trusted} or above.`
+  // A Disputed one is never Established or Verified: the tier policy already refuses it, and says so.
+  if (policy.minTier) return policy.minTier === 'verified' ? `${TIER_LABEL.verified}. Never ${DISPUTED_LABEL}.` : `${TIER_LABEL.trusted} or above. Never ${DISPUTED_LABEL}.`
   const context = policy.area ? ` for ${policy.area}` : ''
+  const max = policy.maxPeopleAgainst
+  const against = max === undefined ? '' : max === 0 ? ' Nobody who counts is against it.' : ` No more than ${people(max)} against it.`
   if (policy.minPeopleITrust !== undefined) {
     const n = policy.minPeopleITrust
     const k = policy.trustedWallets ?? 0
-    return `At least ${n} of the people this caller trusts (${k} wallet${k === 1 ? '' : 's'}) ${n === 1 ? 'trusts' : 'trust'} it${context}${gateAgeWords(policy.minAgeDays)}.`
+    return `At least ${n} of the people this caller trusts (${k} wallet${k === 1 ? '' : 's'}) ${n === 1 ? 'trusts' : 'trust'} it${context}${gateAgeWords(policy.minAgeDays)}.${against}`
   }
   const n = policy.minPeople ?? 0
-  return `At least ${n} ${n === 1 ? 'person trusts' : 'people trust'} it${context}${gateAgeWords(policy.minAgeDays)}.`
+  return `At least ${n} ${n === 1 ? 'person trusts' : 'people trust'} it${context}${gateAgeWords(policy.minAgeDays)}.${against}`
 }
 
 /** 03 — the gate, from a real answer. */

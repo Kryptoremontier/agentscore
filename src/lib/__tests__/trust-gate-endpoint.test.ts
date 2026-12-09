@@ -367,6 +367,8 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
     expect(Object.keys(r.body.data)).toEqual([
       'decision', 'reason', 'tier', 'peopleVouching', 'peoplePending', 'areas', 'policy', 'meta',
       'summary', 'signal', 'people', 'peopleMore', 'sayUrl', 'peopleYouTrust', 'subject', 'agentId', 'usage',
+      // Etap 11: the other side, after everything that was there before.
+      'disputed', 'peopleAgainst', 'peopleAgainstPending', 'areasAgainst',
     ])
     expect((await rest(NOBODY)).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND, agentId: null })
   })

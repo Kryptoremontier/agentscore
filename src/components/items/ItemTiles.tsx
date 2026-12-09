@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ItemTile } from '@/lib/item-tiles'
 import { checkPermalink, itemTrustLink } from '@/components/check/CheckShare'
-import { ITEM_KIND_LABEL, ITEM_USED_IT, itemTileName, peopleLine } from '@/lib/people-copy'
+import { ITEM_KIND_LABEL, ITEM_USED_IT, itemTileName, twoSidesLine, DISPUTED_LABEL } from '@/lib/people-copy'
 
 /**
  * The list's item tiles (Etap 10b): a tool or agent named by its address. Name and address only —
@@ -9,7 +9,8 @@ import { ITEM_KIND_LABEL, ITEM_USED_IT, itemTileName, peopleLine } from '@/lib/p
  * else the card by address (`/check?q=<address>`, where the first person creates it).
  *
  * An item somebody has spoken about says who ("2 people trust it for AI / Coding"); one nobody has
- * spoken about never says "0 people": it asks "Used it?".
+ * spoken about never says "0 people": it asks "Used it?". Etap 11: the people against are on the
+ * same line ("… · 1 person is against it"), and a Disputed item says so.
  */
 export function itemHref(tile: Pick<ItemTile, 'id' | 'address' | 'atom'>): string {
   return tile.atom ? checkPermalink(tile.id) : itemTrustLink(tile.address, null)
@@ -27,14 +28,19 @@ export function ItemTiles({ tiles, testId }: { tiles: readonly ItemTile[]; testI
             data-address={tile.address}
             data-atom={tile.atom ? 'yes' : 'no'}
             data-people={tile.people}
+            data-against={tile.against}
+            data-disputed={String(tile.disputed)}
             title={tile.address}
           >
             <span className="min-w-0">
-              <span className="block text-[11px] text-[#7A838D]">{ITEM_KIND_LABEL[tile.kind]}</span>
+              <span className="flex items-center justify-between gap-2 text-[11px] text-[#7A838D]">
+                {ITEM_KIND_LABEL[tile.kind]}
+                {tile.disputed && <span className="rounded-full border border-[#EF6B6B]/40 px-1.5 py-px font-medium text-[#EF6B6B]" data-testid="item-tile-disputed">{DISPUTED_LABEL}</span>}
+              </span>
               <span className="mt-0.5 block break-words font-mono text-sm font-medium text-white">{itemTileName(tile.address)}</span>
             </span>
-            {tile.people > 0
-              ? <span className="text-xs text-[#B5BDC6]" data-testid="item-tile-people">{peopleLine(tile.people, tile.contexts)}</span>
+            {tile.people > 0 || tile.against > 0
+              ? <span className="text-xs text-[#B5BDC6]" data-testid="item-tile-people">{twoSidesLine(tile.people, tile.contexts, tile.against)}</span>
               : <span className="text-xs font-medium text-[#C8963C]" data-testid="item-tile-invite">{ITEM_USED_IT}</span>}
           </Link>
         </li>

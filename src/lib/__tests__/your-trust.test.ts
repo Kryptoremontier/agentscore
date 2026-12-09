@@ -34,7 +34,7 @@ const OWNER_TEST_WALLET = '0xCCA0592b0bf23C10aFc58f65d28eE8C0E78aA21C'
 const CHAIN = { id: 13579 } as const
 
 const row = (context = SOCIAL, tripleId: `0x${string}` = LUDA_SOCIAL, shares = 4_950_000_000_000_000n, over: Partial<YourTrustRow> = {}): YourTrustRow =>
-  ({ tripleId, curveId: 1n, context, shares, putInWei: shares, redeemNowWei: null, place: null, since: null, ...over })
+  ({ side: 'trust', tripleId, vaultId: tripleId, curveId: 1n, context, shares, putInWei: shares, redeemNowWei: null, place: null, since: null, ...over })
 const DEC_1 = Date.UTC(2026, 11, 1)
 const person = (wallet: string, since: number | null, shares = 5n) => ({ wallet, shares, putInWei: shares, since })
 
@@ -50,7 +50,7 @@ describe('the rows: one per trust context this wallet trusts it for', () => {
 
   it('one context', () => {
     const rows = rowsFromIndex(triples, [{ term_id: LUDA_SOCIAL, curve_id: '1', shares: '4950000000000000', total_deposit_assets_after_total_fees: '4950000000000000', total_redeem_assets_for_receiver: '0' }])
-    expect(rows).toEqual([{ tripleId: LUDA_SOCIAL, curveId: 1n, context: SOCIAL, shares: 4_950_000_000_000_000n, putInWei: 4_950_000_000_000_000n, redeemNowWei: null, place: null, since: null }])
+    expect(rows).toEqual([{ side: 'trust', tripleId: LUDA_SOCIAL, vaultId: LUDA_SOCIAL, curveId: 1n, context: SOCIAL, shares: 4_950_000_000_000_000n, putInWei: 4_950_000_000_000_000n, redeemNowWei: null, place: null, since: null }])
   })
   it('two contexts, in the registry order', () => {
     const rows = rowsFromIndex(triples, [
@@ -125,7 +125,7 @@ describe('the block', () => {
     const html = view({ rows: [row(SOCIAL, LUDA_SOCIAL, 4_950_000_000_000_000n, { redeemNowWei: 4_900_500_000_000_000n, place: { place: 1, of: 3 }, since: DEC_1 })], now: DEC_1 + 30 * 86_400_000 })
     expect(count(html, 'your-trust-row')).toBe(1)
     expect(html).toContain('>Your early Trust</p>')
-    expect(html).toContain('>Social</p>')
+    expect(html).toMatch(/>Social<span[^>]*data-testid="your-trust-side">Trust<\/span><\/p>/)
     expect(html).toContain('You put in 0.00495 tTRUST.')
     expect(html).toContain('If you redeem now: 0.00490 tTRUST, after fees.')
     expect(html).toContain('You were 1st of 3. Since Dec 1.')
@@ -193,7 +193,7 @@ describe('the block', () => {
     expect(canSignWithdraw({ status: 'ok', wei: 1n }, false, false)).toBe(true)
   })
   it('after the redemption: the new read of who trusts it and the tier, with its age', () => {
-    const now = { people: 1, tier: { tier: 'unverified' } as never, readAt: 1_000, caughtUp: true }
+    const now = { people: 1, against: 0, tier: { tier: 'unverified', display: { label: 'Unverified' } } as never, readAt: 1_000, caughtUp: true }
     const html = view({ rows: [], result: { status: 'counted', contextLabel: 'Social', now }, now: 13_000 })
     expect(html).toContain('Done. You no longer trust it for Social.')
     expect(html).toContain('Now: 1 person trusts it · Unverified · read 12 s ago')
@@ -231,7 +231,7 @@ describe('Redeem goes straight to MultiVault, never the FeeProxy', () => {
     for (const f of ['lib/your-trust.ts', 'components/trust/YourTrust.tsx']) {
       expect(code(f), f).not.toMatch(/FEE_PROXY|FeeProxy|depositToVault|depositTriple|attestAgentSkill/)
     }
-    expect(code('lib/your-trust.ts')).toMatch(/redeemFromVault\(cfg, row\.tripleId, row\.shares, account, row\.curveId\)/)
+    expect(code('lib/your-trust.ts')).toMatch(/redeemFromVault\(cfg, row\.vaultId, row\.shares, account, row\.curveId\)/)
   })
   it('on every agent surface: the modal, /agents/[id] (both layouts) and /check/[id]', () => {
     expect(code('app/agents/agents-client.tsx')).toMatch(/<YourTrust agentId=\{selectedAgent\.term_id\}/)

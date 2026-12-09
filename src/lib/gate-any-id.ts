@@ -78,11 +78,20 @@ async function withNames<T extends GateDecision>(answer: T): Promise<T> {
  * beside it afterwards and is never an input to it.
  */
 async function decided(subject: GateSubject, policy: GatePolicy, ctx: GateContext, agentId: string | null, usage: ArpUsage | null = null): Promise<GateAnswer> {
-  return { ...(await withNames(decideTrustGate(subject, policy, meta(), Date.now(), ctx))), agentId, usage }
+  return answerOf(await withNames(decideTrustGate(subject, policy, meta(), Date.now(), ctx)), agentId, usage)
+}
+
+/**
+ * The answer's key order: every field from before Etap 11 where it was (the decision, then
+ * `agentId` and `usage`), then Etap 11's additions. Old fields first, always.
+ */
+function answerOf(decision: GateDecision, agentId: string | null, usage: ArpUsage | null): GateAnswer {
+  const { disputed, peopleAgainst, peopleAgainstPending, areasAgainst, ...before } = decision
+  return { ...before, agentId, usage, disputed, peopleAgainst, peopleAgainstPending, areasAgainst }
 }
 
 /** An answer about no single thing (unknown, not found, cannot be used): no agent id, no reports. */
-const aboutNothing = (answer: GateDecision): GateAnswer => ({ ...answer, agentId: null, usage: null })
+const aboutNothing = (answer: GateDecision): GateAnswer => answerOf(answer, null, null)
 
 /** An agent by its term id; null = the id is no agent (it may still be a tool's atom). */
 async function agentAnswer(termId: string, policy: GatePolicy, caller: GateCaller): Promise<GateAnswer | null> {

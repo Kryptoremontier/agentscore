@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "shots": "playwright test -c tests/e2e/playwright.config.ts",
-    "shots:server": "SHOTS_KEEP_ROUTES=1 NODE_OPTIONS=\"--require ./tests/e2e/indexer-pace-server.cjs\" next dev -p ${SHOTS_PORT:-3000}",
+    "shots:server": "SHOTS_KEEP_ROUTES=1 SHOTS_STAND_IN=1 NODE_OPTIONS=\"--require ./tests/e2e/indexer-pace-server.cjs\" next dev -p ${SHOTS_PORT:-3000}",
     "shots:dead-indexer": "playwright test -c tests/e2e/resilience.config.ts",
     "demo:gate": "node --experimental-strip-types --no-warnings scripts/demo-trust-gate.ts",
     "demo:install": "node --experimental-strip-types --no-warnings scripts/demo-install.ts"

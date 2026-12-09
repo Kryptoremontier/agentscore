@@ -39,15 +39,15 @@ describe('the default trust', () => {
   })
 
   it('the tier rule itself says so: 2 people → Established, 3 → Verified, 1 → Unverified', () => {
-    expect(calculateAgentTier(people(1, DEFAULT_TRUST_WEI)).tier).toBe('unverified')
-    expect(calculateAgentTier(people(2, DEFAULT_TRUST_WEI)).tier).toBe('trusted')
-    expect(calculateAgentTier(people(3, DEFAULT_TRUST_WEI)).tier).toBe('verified')
+    expect(calculateAgentTier(people(1, DEFAULT_TRUST_WEI), []).tier).toBe('unverified')
+    expect(calculateAgentTier(people(2, DEFAULT_TRUST_WEI), []).tier).toBe('trusted')
+    expect(calculateAgentTier(people(3, DEFAULT_TRUST_WEI), []).tier).toBe('verified')
     // The old default (0.01) reached neither: the promise was false.
-    expect(calculateAgentTier(people(3, parseEther('0.01'))).tier).toBe('unverified')
+    expect(calculateAgentTier(people(3, parseEther('0.01')), []).tier).toBe('unverified')
   })
 
   it('it is the smallest round amount that keeps the promise (0.03 would not)', () => {
-    expect(calculateAgentTier(people(3, DEFAULT_TRUST_WEI - parseEther('0.01'))).tier).not.toBe('verified')
+    expect(calculateAgentTier(people(3, DEFAULT_TRUST_WEI - parseEther('0.01')), []).tier).not.toBe('verified')
   })
 
   it('one source: derived from the ladder in agent-tier.ts, never a second number', () => {
@@ -69,6 +69,6 @@ describe('the promise, and below the default', () => {
     expect(trustBelowDefault(DEFAULT_TRUST_AMOUNT)).toBe('Below 0.04, three people may not reach Verified.')
     const dialog = code('components/attest/AttestButton.tsx')
     expect(dialog).toMatch(/onChange=\{e => setAmount\(e\.target\.value\)\}/)
-    expect(dialog).toMatch(/\{stakeWei !== null && stakeWei < DEFAULT_TRUST_WEI && \(\s*<p[^>]*data-testid="trust-below-default">\s*\{trustBelowDefault\(DEFAULT_TRUST_AMOUNT\)\}/)
+    expect(dialog).toMatch(/\{side === 'trust' && stakeWei !== null && stakeWei < DEFAULT_TRUST_WEI && \(\s*<p[^>]*data-testid="trust-below-default">\s*\{trustBelowDefault\(DEFAULT_TRUST_AMOUNT\)\}/)
   })
 })

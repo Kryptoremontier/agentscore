@@ -99,6 +99,7 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
                 names={story.names}
                 first={story.first}
                 people={card.attesters ? card.attesters.length : new Set(story.events.map((e) => e.wallet.toLowerCase())).size}
+                against={card.against?.length ?? 0}
                 tier={card.tier}
                 readAt={[card.dataReadAt, story.readAt].sort()[0]}
                 now={now}

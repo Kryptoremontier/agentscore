@@ -20,7 +20,7 @@ type Read =
   | { status: 'failed' }
   | { status: 'ok'; events: TrustEvent[]; first: FirstTrust | null; readAt: string; now: string }
 
-export function AgentTrustOverTime({ agentId, agentName, people, tier, compact = false, openHref = null }: {
+export function AgentTrustOverTime({ agentId, agentName, people, against = null, tier, compact = false, openHref = null }: {
   agentId: string
   agentName: string
   /**
@@ -28,6 +28,8 @@ export function AgentTrustOverTime({ agentId, agentName, people, tier, compact =
    * or failed: then the events' own distinct wallets — the same live-position rule.
    */
   people: number | null
+  /** Etap 11 — distinct live wallets against it (the profile's own count). */
+  against?: number | null
   tier: AgentTierResult | null
   compact?: boolean
   openHref?: string | null
@@ -69,7 +71,8 @@ export function AgentTrustOverTime({ agentId, agentName, people, tier, compact =
       events={read.events}
       first={read.first}
       people={people ?? tier?.attesters ?? new Set(read.events.map((e) => e.wallet.toLowerCase())).size}
-      tier={tier ? { display: tier.display, attesters: tier.attesters } : null}
+      against={against ?? 0}
+      tier={tier ? { display: tier.display, attesters: tier.attesters, disputed: tier.disputed, against: tier.against, disputedFrom: tier.disputedFrom } : null}
       readAt={read.readAt}
       now={read.now}
       openHref={openHref}
