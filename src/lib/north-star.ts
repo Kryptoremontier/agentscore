@@ -3,7 +3,7 @@
  * that pass the default gate — Established or above — is `agentsEstablished + agentsVerified` in
  * `GET /api/v1/stats` and MCP `platform_stats`.
  *
- * Nothing new is computed: the tier is `calculateAgentTier(summarizeAttesters(entries))` over the
+ * Nothing new is computed: the tier is `agentTierOf(entries)` (both sides, lib/agent-profile.ts) over the
  * attestations the /agents list already reads for both corpora (lib/agents-page-data.ts, the
  * shared complete-reads cache) — the same reader and the same rule as every card. Only listed
  * agents count: trusting an atom that is not a listed agent moves nothing here.
@@ -20,8 +20,8 @@
 import { getPlatformStats, type StatsPartStatus } from './api-data'
 import { getAgentsPageData, loadItems } from './agents-page-data'
 import { agentsPageView, type AgentsPagePayload } from './agents-page-types'
-import { summarizeAttesters } from './agent-profile'
-import { calculateAgentTier, type AgentTierResult } from './agent-tier'
+import { agentTierOf } from './agent-profile'
+import type { AgentTierResult } from './agent-tier'
 import { itemCountsOf, itemTilesOf, type ItemsRead } from './item-tiles'
 import { fetchTrustEvents7d } from './trust-events'
 import { readGateCalls7d } from './gate-calls'
@@ -59,7 +59,7 @@ function listedAgentTiers(payload: AgentsPagePayload | null): Map<string, AgentT
   if (payload.cohortAttestations.status !== 'ok' || !view.attestations) return null
   const ids = new Set([...view.agentScore.rows.map((r) => r.term_id), ...view.cohort.agents.map((c) => c.termId)])
   const out = new Map<string, AgentTierResult>()
-  for (const id of ids) out.set(id, calculateAgentTier(summarizeAttesters(view.attestations.get(id) ?? [])))
+  for (const id of ids) out.set(id, agentTierOf(view.attestations.get(id) ?? []))
   return out
 }
 

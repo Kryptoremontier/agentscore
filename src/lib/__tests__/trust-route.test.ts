@@ -25,7 +25,7 @@ const MOCK_BREAKDOWN: AgentTrustBreakdown = {
   compositeScore: { total: 50, signalRatio: 100, stakerDiversity: 0, stability: 0, priceRetention: 100 },
   softGate: { supportRatio: 100, scaleFactor: 1, applied: false },
   antiManipulation: { diversityWeightedRatio: 100, whaleDetected: true, largestStakerShare: 1, evaluatorWeightsApplied: false },
-  tier: { current: 'unverified', basis: 'attestations', nextTier: 'trusted', requirements: { attesters: '0/2', tTrustAttested: '0.0000/0.05 tTRUST' }, attestersPending: 0, pending: null },
+  tier: { current: 'unverified', basis: 'attestations', nextTier: 'trusted', requirements: { attesters: '0/2', tTrustAttested: '0.0000/0.05 tTRUST' }, attestersPending: 0, pending: null, disputed: false, attestersAgainst: 0, attestersAgainstPending: 0, disputedFrom: null },
 }
 
 async function loadRoute() {

@@ -181,7 +181,8 @@ describe('agentsEstablished / agentsVerified — the tier rule\'s own answer, co
 
   it('no new rule: calculateAgentTier over the list\'s own attestations', () => {
     const src = readFileSync(path.join(__dirname, '..', 'north-star.ts'), 'utf8')
-    expect(src).toMatch(/out\.set\(id, calculateAgentTier\(summarizeAttesters\(view\.attestations\.get\(id\) \?\? \[\]\)\)\)/)
+    // Etap 11: the one call that gives the tier of a set of entries, both sides (lib/agent-profile.ts agentTierOf).
+    expect(src).toMatch(/out\.set\(id, agentTierOf\(view\.attestations\.get\(id\) \?\? \[\]\)\)/)
     expect(src).toMatch(/getAgentsPageData\(\)/)
     expect(src).not.toMatch(/minAttesters|minAttestedWei|AGENT_TIER_LADDER/)
   })

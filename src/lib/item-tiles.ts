@@ -8,7 +8,7 @@
 import { withPeopleFor, type AttestedEntry } from './attestation-reader'
 import type { ItemKind } from './item-address'
 import type { SeedGroup } from './seed-items'
-import { summarizeAttesters } from './agent-profile'
+import { summarizeAttesters, summarizeAgainst } from './agent-profile'
 import { calculateAgentTier, type AgentTier } from './agent-tier'
 
 /** One item as the list knows it. */
@@ -50,7 +50,7 @@ export function itemTilesOf(read: ItemsRead, now: number = Date.now()): ItemTile
   return read.items.map((item) => {
     const entries = read.attestations[item.id] ?? read.attestations[item.id.toLowerCase()] ?? []
     const summary = summarizeAttesters(entries, now)
-    const tier = calculateAgentTier(summary)
+    const tier = calculateAgentTier(summary, summarizeAgainst(entries, now))
     return { ...item, people: summary.length, counted: tier.attesters, pending: tier.attestersPending, contexts: withPeopleFor(entries).map((e) => e.domain.label), tier: tier.tier }
   })
 }

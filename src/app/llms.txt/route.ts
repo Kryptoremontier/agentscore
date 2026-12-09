@@ -9,7 +9,7 @@ import {
 } from '@/lib/agent-surface'
 import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
 import { SERVER_CACHE_TTL, TTL_JITTER } from '@/lib/server-cache'
-import { GATE_AREAS, GATE_NOBODY, GATE_NOT_FOUND, GATE_PEOPLE_MAX, GATE_TRUSTED_WALLETS_MAX, WHO_COUNTS_MAPPING } from '@/lib/trust-gate'
+import { GATE_AREAS, GATE_NOBODY, GATE_NOT_FOUND, GATE_PEOPLE_MAX, GATE_TRUSTED_WALLETS_MAX, WHO_COUNTS_MAPPING, DISPUTED_MAPPING } from '@/lib/trust-gate'
 import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES } from '@/lib/gate-example'
 import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
@@ -50,6 +50,9 @@ Field names, params, tool names and enum values never change
 with the words: \`peopleVouching\` = distinct people who trust the agent and count,
 \`areas\` = per trust context. Tier labels: Unverified · Established · Verified.
 Established (\`trusted\` in the API): at least 2 people and 0.05 tTRUST.
+A statement has two sides: Trust ("it worked for me") is a deposit on the triple,
+Against ("it didn't work for me") a deposit on its counter-triple.
+${DISPUTED_MAPPING}
 
 ## Endpoints
 
@@ -204,7 +207,11 @@ Verified; tier.basis "attestations"). The tier comes only from the people who
 trust the agent — distinct live wallets and their tTRUST on "is skilled in"
 claims — Verified >= 3 people and >= 0.1 tTRUST, Established ("trusted") >= 2 and
 >= 0.05, otherwise Unverified; backing never changes it. null = the
-attestation read failed (unknown). Consumers ranking agents should use the
+attestation read failed (unknown). tier.disputed = true when it is Disputed (then
+tier.current is "unverified"); tier.attestersAgainst / tier.attestersAgainstPending =
+distinct people against who count / do not count yet; tier.disputedFrom = from when
+it is Disputed if everyone already here stays. Agent objects carry "disputed" next
+to "trustTier" (MCP: next to "tier"). Consumers ranking agents should use the
 score fields; tier.requirements shows what the next rung needs, not a ranking
 signal.
 

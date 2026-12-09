@@ -76,5 +76,5 @@ export const EXAMPLE_TRUST_BREAKDOWN: AgentTrustBreakdown = {
   antiManipulation: { diversityWeightedRatio: 100, whaleDetected: true, largestStakerShare: 1, evaluatorWeightsApplied: false },
   // Tier from attestations only (thesis §6): Talaria has no attestation, so it is Unverified and
   // the next rung (Trusted) needs 2 distinct attesters and 0.05 tTRUST attested.
-  tier: { current: 'unverified', basis: 'attestations', nextTier: 'trusted', requirements: { attesters: '0/2', tTrustAttested: '0.0000/0.05 tTRUST' }, attestersPending: 0, pending: null },
+  tier: { current: 'unverified', basis: 'attestations', nextTier: 'trusted', requirements: { attesters: '0/2', tTrustAttested: '0.0000/0.05 tTRUST' }, attestersPending: 0, pending: null, disputed: false, attestersAgainst: 0, attestersAgainstPending: 0, disputedFrom: null },
 }

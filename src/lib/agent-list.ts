@@ -17,7 +17,7 @@
 
 import { sumSharesByVault, type VaultPosition, type VaultPositionWithMeta } from './vault-positions'
 import { countLiveStakers } from './live-position'
-import { summarizeAttesters } from './agent-profile'
+import { summarizeAttesters, summarizeAgainst } from './agent-profile'
 import { calculateAgentTier, type AgentTierResult, type AgentTierDisplay } from './agent-tier'
 import { withPeopleFor, type AttestedEntry } from './attestation-reader'
 import type { QualityBucket } from './score-basis'
@@ -382,7 +382,7 @@ export function cardAttestationView(entries: readonly AttestedEntry[]): CardAtte
     domains: trusted.length,
     areas: trusted.map((e) => e.domain.label),
     stakeWei: entries.reduce((sum, e) => sum + e.totalStake, 0n),
-    tier: calculateAgentTier(summary),
+    tier: calculateAgentTier(summary, summarizeAgainst(entries)),
   }
 }
 
@@ -455,7 +455,8 @@ export function tierChipOf(
   termId: string,
 ): AgentTierDisplay | null {
   const tier = cardViewFor(views, termId)?.tier
-  return tier && tier.tier !== 'unverified' ? tier.display : null
+  // Etap 11: a Disputed row always shows its chip (its `tier` is `unverified`, and it is not the default state).
+  return tier && (tier.disputed || tier.tier !== 'unverified') ? tier.display : null
 }
 
 /**

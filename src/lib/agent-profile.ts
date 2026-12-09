@@ -20,7 +20,7 @@ import { APP_CONFIG } from './app-config'
 import { AGENT_WHERE_STR } from './gql-filters'
 import { TRUST_PREDICATE_TERM_ID } from './intuition'
 import { fetchAttestations, isLivePosition, withPeopleFor, type AttestedEntry } from './attestation-reader'
-import { isPastDustFloor } from './agent-tier'
+import { isPastDustFloor, calculateAgentTier, type AgentTierResult } from './agent-tier'
 import { countsAt, countsFromOf } from './trust-age'
 import { fetchAllRows, gqlRequest, SERVER_ROW_CAP } from './gql-pager'
 import { fetchVaultPositions } from './vault-positions'
@@ -292,6 +292,15 @@ export interface PeopleOnBothSides {
 
 export function peopleOf(entries: readonly AttestedEntry[], now: number = Date.now()): PeopleOnBothSides {
   return { for: summarizeAttesters(entries, now), against: summarizeAgainst(entries, now), bothSides: bothSidesOf(entries) }
+}
+
+/**
+ * The agent tier of a set of attestation entries: `calculateAgentTier` over both sides (thesis §6).
+ * The one call for a surface that holds the entries; a surface that already holds the people for
+ * passes `summarizeAgainst(entries)` as the second side itself.
+ */
+export function agentTierOf(entries: readonly AttestedEntry[], now: number = Date.now()): AgentTierResult {
+  return calculateAgentTier(summarizeAttesters(entries, now), summarizeAgainst(entries, now))
 }
 
 /**

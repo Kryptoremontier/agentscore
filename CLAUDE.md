@@ -96,10 +96,25 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 - Composite = 40% signal ratio + 25% staker diversity + 25% stability + 10% price retention
 - Evaluator weight multiplies each staker's effective stake (0.5x newcomer → 1.5x sage)
 - Attestation gate: evaluator weight > 1.0x requires ≥1 inbound attestation (testnet)
-- **Agent tier = attestations only** (thesis §6 "Agent tiers"): `calculateAgentTier(summarizeAttesters(entries))`
-  in `src/lib/agent-tier.ts` — Verified ≥ 3 distinct people who count and ≥ 0.1 tTRUST put in, Trusted ≥ 2 and
-  ≥ 0.05, otherwise Unverified. Backing on the atom vault never changes it. Every agent surface (card, modal,
-  profile, REST, MCP) uses only this; `calculateTier` (vault ladder) stays for skills, claims, IntuForge, My Agents.
+- **Agent tier = attestations only, both sides** (thesis §6 "Agent tiers"): `agentTierOf(entries)` in
+  `src/lib/agent-profile.ts` = `calculateAgentTier(summarizeAttesters(entries), summarizeAgainst(entries))`
+  (`src/lib/agent-tier.ts`; the second side is a required argument, so no surface can read one side) — Verified
+  ≥ 3 distinct people who count and ≥ 0.1 tTRUST put in, Trusted ≥ 2 and ≥ 0.05, otherwise Unverified. Backing on
+  the atom vault never changes it. Every agent surface (card, modal, profile, REST, MCP) uses only this;
+  `calculateTier` (vault ladder) stays for skills, claims, IntuForge, My Agents.
+- **Disputed (Etap 11, thesis §6 P3)**: at least 2 people against who count, at least 0.05 tTRUST behind them,
+  and at least one in three of everyone who counts (`isDisputed`, `DISPUTED_RULE`). A Disputed item is never
+  Established or Verified: `tier` is `unverified` with `disputed: true` (REST: `disputed` next to `trustTier`,
+  `tier.disputed` / `tier.attestersAgainst` / `tier.attestersAgainstPending` / `tier.disputedFrom` on the trust
+  breakdown), and screens read "Disputed" (`AGENT_TIER_DISPUTED_DISPLAY`). It is NOT a fourth tier enum value.
+  One wallet can never make an item Disputed.
+- **A statement has two sides (Etap 11, thesis §4)**: Trust = a deposit on the triple ("it worked for me"),
+  Against = a deposit on its counter-triple ("it didn't work for me"). The reader reads both the same way
+  (`attesterStakes` / `againstStakes` on every entry; an entry can have people only against, `withPeopleFor`
+  keeps "the contexts somebody trusts it for"). **One wallet, one side**: a wallet with live shares on both sides
+  of one triple, on any curves, is on neither list (`bothSides`); the contract only stops this on one curve.
+  A position row the indexer left after a full exit (deposits and redemptions add up and end in a redemption)
+  holds nothing, whatever its `shares` says.
 - **Who counts (Etap 10a, thesis §6 P3 + P7)**: a person = a wallet with live shares on an attestation triple on
   ANY curve (old positions: curve 1; new Trust: curve 2, `TRUST_CURVE_ID` in `src/lib/curves.ts`). Their amount =
   tTRUST put in minus taken out, summed across curves (`putInWei`), never shares, never current value. They count

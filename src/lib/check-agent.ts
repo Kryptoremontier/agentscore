@@ -14,8 +14,8 @@
 import type { AgentsPagePayload, AgentsPageView, PagePart } from './agents-page-types'
 import { partAgeSeconds } from './agents-page-types'
 import { attesterLineOf, cardAttestationView, listEntryOf, type CardAttesterLine } from './agent-list'
-import { summarizeAttesters, countedAttesters, type AttesterSummary } from './agent-profile'
-import { calculateAgentTier, type AgentTierResult } from './agent-tier'
+import { summarizeAttesters, countedAttesters, agentTierOf, type AttesterSummary } from './agent-profile'
+import type { AgentTierResult } from './agent-tier'
 import { measuredScore, noScoreTooltip } from './score-basis'
 import { effectiveLabel } from './api-data'
 import { cleanAtomName } from '@/types/claim'
@@ -210,7 +210,7 @@ export function checkCardOf(id: string, payload: AgentsPagePayload, view: Agents
     origin: row ? 'agentscore' : 'erc8004',
     line: attesterLineOf(view.attestations ? views : null, id),
     attesters,
-    tier: attesters ? calculateAgentTier(attesters) : null,
+    tier: entries ? agentTierOf(entries) : null,
     backing: measuredScore(entry.trust, entry.measured),
     backingTip: noScoreTooltip(entry.reading),
     ...ageOf(row ? [payload.agentScore] : [payload.cohort, payload.cohortAttestations], now),
@@ -237,7 +237,7 @@ export function itemCardOf(
     item: { address: item.address, url: item.url, kind: item.kind, atomUri: item.atomUri, atom },
     line: attesterLineOf(entries ? views : null, item.atomId),
     attesters,
-    tier: attesters ? calculateAgentTier(attesters) : null,
+    tier: entries ? agentTierOf(entries) : null,
     backing: null,
     backingTip: '',
     dataAgeSeconds: age.dataAgeSeconds,

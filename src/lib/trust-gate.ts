@@ -23,8 +23,8 @@
  */
 
 import { CANONICAL_DOMAINS_REGISTRY } from './canonical-domains'
-import { summarizeAttesters, countedAttesters } from './agent-profile'
-import { calculateAgentTier, AGENT_TIER_LADDER, isPastDustFloor, type AgentTier } from './agent-tier'
+import { summarizeAttesters, countedAttesters, agentTierOf } from './agent-profile'
+import { AGENT_TIER_LADDER, isPastDustFloor, type AgentTier } from './agent-tier'
 import { COUNTS_AFTER_DAYS } from './trust-age'
 import { isLivePosition } from './live-position'
 import { contextSlug } from './trust-contexts'
@@ -143,6 +143,16 @@ export type GateSubject =
 export const WHO_COUNTS_MAPPING =
   `A person counts for a trust context once they have put at least 0.01 tTRUST behind it and have trusted it for ${COUNTS_AFTER_DAYS} days. ` +
   'Until then they are listed, reported as pending (`peoplePending` on the gate, `tier.attestersPending` on the trust breakdown), and change neither the tier nor a decision.'
+
+/**
+ * Disputed (Etap 11, thesis §6 P3), in the machine surfaces' own words — /docs, llms.txt; SKILL.md
+ * carries the same rule. Not a fourth tier value: a field next to the tier.
+ */
+export const DISPUTED_MAPPING =
+  'Disputed (`tier: "unverified"` with `disputed: true` in the API; "Disputed" on screen): at least 2 people against, ' +
+  'with at least 0.05 tTRUST behind them, and at least one in three of everyone who spoke. People against count by the same rule as people who trust it ' +
+  `(0.01 tTRUST, ${COUNTS_AFTER_DAYS} days). A Disputed item is never Established or Verified. ` +
+  'A wallet with positions on both sides of one statement counts on neither. One wallet can never make an item Disputed.'
 
 /** The thesis ladder (§6): Trusted or above. */
 export const DEFAULT_GATE_POLICY: GatePolicy = { minTier: 'trusted' }
@@ -511,7 +521,7 @@ export function decideTrustGate(
   const days = gateAgeDays(policy)
 
   // The tier and the per-area counts: the one rule (7 days), whatever the policy's own age is.
-  const tier = calculateAgentTier(summarizeAttesters(attested, now)).tier
+  const tier = agentTierOf(attested, now).tier
   const areas = areasOf(attested, now)
 
   const all = rowsOf(attested)

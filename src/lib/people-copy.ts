@@ -203,20 +203,41 @@ export const tierFromLine = (peopleHere: number, tierLabel: string, ms: number) 
  *  - otherwise the progress line; nothing at Verified.
  */
 export function tierNote(
-  tier: { tier: keyof typeof TIER_LABEL; attesters: number; attestersPending?: number; pending?: { tier: keyof typeof TIER_LABEL; from: number } | null },
+  tier: {
+    tier: keyof typeof TIER_LABEL; attesters: number; attestersPending?: number; pending?: { tier: keyof typeof TIER_LABEL; from: number } | null
+    /** Etap 11: the other side. */
+    disputed?: boolean; against?: number; disputedFrom?: number | null
+  },
   needed: number,
 ): string | null {
+  // Disputed: the chip says so, and the line says how many of the people who count are against it.
+  if (tier.disputed) return againstOfCounted(tier.against ?? 0, tier.attesters + (tier.against ?? 0))
   const waiting = tier.attestersPending ?? 0
-  if (tier.pending) return tierFromLine(tier.attesters + waiting, TIER_LABEL[tier.pending.tier], tier.pending.from)
+  // People against who are waiting will make it Disputed: said with its date, never left out.
+  const soon = typeof tier.disputedFrom === 'number' ? disputedFromLine(tier.disputedFrom) : null
+  if (tier.pending) return [tierFromLine(tier.attesters + waiting, TIER_LABEL[tier.pending.tier], tier.pending.from), soon].filter(Boolean).join(' · ')
   const base = tier.tier === 'verified' ? null : tierProgress(tier.attesters, needed)
-  return waiting > 0 ? [base, notCountedYet(waiting)].filter(Boolean).join(' · ') : base
+  const line = waiting > 0 ? [base, notCountedYet(waiting)].filter(Boolean).join(' · ') : base
+  return soon ? [line, soon].filter(Boolean).join(' · ') : line
 }
+/** Under a Disputed chip: "2 of 5 people who count are against it". */
+export const againstOfCounted = (against: number, everyone: number) => `${against} of ${people(everyone)} who count ${plural(against, 'is', 'are')} against it`
+/** "Disputed from Dec 15": people against who are here and do not count yet will make it so. */
+export const disputedFromLine = (ms: number) => `Disputed from ${dayOf(ms)}`
 /**
  * Tier labels on screen (Etap 8a). The API values stay `unverified` / `trusted` / `verified`; only
  * `trusted` reads differently — "Established" — because "Trusted" fought the verb ("1 person trusts
  * it · not Trusted"). The rule (thesis §6) is unchanged.
  */
 export const TIER_LABEL = { unverified: 'Unverified', trusted: 'Established', verified: 'Verified' } as const
+/**
+ * Etap 11 — the fourth state on screen. Not an API tier value: the API says `tier: "unverified"`
+ * with `disputed: true` (thesis §6 P3).
+ */
+export const DISPUTED_LABEL = 'Disputed'
+/** What makes an item Disputed (thesis §6 P3), as the chip's "?" and /docs say it. */
+export const DISPUTED_RULE_LINE = 'at least 2 people against, with 0.05 tTRUST behind them, and at least one in three of everyone who spoke'
+export const DISPUTED_SENTENCE = `${DISPUTED_LABEL}: at least 2 people, with at least 0.05 tTRUST behind them, and at least one in three of everyone who spoke, are against it.`
 /** Trust, on-chain — written once in /docs (For developers) and llms.txt. */
 export const TRUST_ONCHAIN_MAPPING =
   'Trusting an agent for a trust context = the triple `<agent> — is skilled in — <context>` with a deposit from your wallet. Only distinct wallets with live shares count.'
@@ -231,7 +252,8 @@ export const ESTABLISHED_MAPPING = `${TIER_LABEL.trusted} (\`trusted\` in the AP
 export const TIER_TOOLTIP =
   'The tier comes only from people who trust the agent: how many distinct wallets, and how much tTRUST is behind their trust. ' +
   `Verified: at least 3 people and 0.1 tTRUST. ${ESTABLISHED_MAPPING}. Otherwise Unverified. ` +
-  `${COUNTS_AFTER_RULE} Backing the agent never changes it; one wallet can never lift it.`
+  `${DISPUTED_SENTENCE} ` +
+  `${COUNTS_AFTER_RULE} Backing the agent never changes it; one wallet can never lift it or make it Disputed.`
 
 // ─── Sections ────────────────────────────────────────────────────────────────
 
@@ -600,8 +622,8 @@ export const EXPLAINERS: Record<ExplainerTerm, { label: string; text: string; li
     text: 'To trust an agent is to put a little tTRUST behind one claim: this agent is good at this trust context. It’s on-chain, with your wallet on it.',
   },
   tiers: {
-    label: 'What do Unverified, Established and Verified mean?',
-    text: `${ESTABLISHED_MAPPING}. Verified: at least 3 people and 0.1 tTRUST. One wallet can never lift an agent on its own.`,
+    label: 'What do Unverified, Established, Verified and Disputed mean?',
+    text: `${ESTABLISHED_MAPPING}. Verified: at least 3 people and 0.1 tTRUST. ${DISPUTED_SENTENCE} A Disputed one is never Established or Verified. One wallet can never lift an agent on its own, or make it Disputed.`,
   },
   backing: {
     label: 'What is the backing score?',

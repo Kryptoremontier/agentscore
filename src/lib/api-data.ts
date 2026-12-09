@@ -32,9 +32,9 @@ import { refineSkillTriples, mapSkillToBucket } from './skill-domain-map'
 import { fetchEvaluatorLeaderboard, fetchStakerPositions } from './evaluator-data'
 import { calculateEvaluatorScore, EVALUATOR_TIER_CONFIG, type EvaluatorTier } from './evaluator-score'
 import { getAttestationCount, getAttestationConfig } from './attestation-gate'
-import { calculateAgentTier, AGENT_TIER_BASIS, type AgentTier, type AgentTierBasis } from './agent-tier'
+import { AGENT_TIER_BASIS, type AgentTier, type AgentTierBasis } from './agent-tier'
 import { fetchAttestations, fetchAttestationsForSubjects, withPeopleFor, type AttestedEntry } from './attestation-reader'
-import { summarizeAttesters } from './agent-profile'
+import { summarizeAttesters, agentTierOf } from './agent-profile'
 import { fetchCohortAgent, fetchCohortAgents, type CohortAgent, type CohortFetchResult } from './cohort-reader'
 import { filterAgents, type AgentJunkReason } from './agent-junk-filter'
 import { fetchAllRows, gqlRequest, SERVER_ROW_CAP, type GqlRequest, type PagedRows } from './gql-pager'
@@ -187,6 +187,12 @@ export type AgentApiItem = {
   trustTier: AgentTier | null
   /** What `trustTier` is computed from — always 'attestations' (never backing). */
   tierBasis: AgentTierBasis
+  /**
+   * Etap 11 (thesis §6 P3): at least 2 people who count are against it, with 0.05 tTRUST behind
+   * them, and they are at least one in three of everyone who counts. Then `trustTier` is
+   * `unverified`. null = the attestation read failed.
+   */
+  disputed: boolean | null
   momentum: number
   momentumDirection: string
   supportStake: number
@@ -387,7 +393,8 @@ function rowToAgentItem(row: AgentRow, opposeWei: bigint, stakerCount: number, a
 
   const trustResult = calculateTrustScoreFromStakes(supportWei, opposeWei)
   // Tier from attestations only — backing on the atom vault never changes it (thesis §6).
-  const trustTier = attested ? calculateAgentTier(summarizeAttesters(attested)).tier : null
+  const agentTier = attested ? agentTierOf(attested) : null
+  const trustTier = agentTier?.tier ?? null
 
   // Compound key: termId + lastSignalAt — any new stake invalidates automatically.
   const lastSignalAt = row.positions_aggregate?.aggregate?.max?.created_at ?? ''
@@ -411,6 +418,7 @@ function rowToAgentItem(row: AgentRow, opposeWei: bigint, stakerCount: number, a
     agentScore,
     trustTier,
     tierBasis: AGENT_TIER_BASIS,
+    disputed: agentTier ? agentTier.disputed : null,
     momentum: Math.round(trustResult.momentum * 10) / 10,
     momentumDirection: momentumLabel(trustResult.momentum),
     supportStake: weiToFloat(supportWei),
@@ -601,6 +609,8 @@ export interface CohortAgentDetail {
   declaredSkills: string[] | null
   trustTier: AgentTier | null
   tierBasis: AgentTierBasis
+  /** Etap 11: Disputed by the tier rule (then `trustTier` is `unverified`). null = unread. */
+  disputed: boolean | null
   scoreBasis: null
   /** Distinct live attesters across all domains (summarizeAttesters). null = unread. */
   attesters: number | null
@@ -658,6 +668,7 @@ export async function getCohortAgentDetail(termId: string): Promise<CohortAgentD
   // Declarations unread (a failed classification chunk): the answer is not complete.
   if (cohort.declaredDomains === null || cohort.declaredSkills === null) recordLiveRead('cohort-declarations', false)
   const summary = attested ? summarizeAttesters(attested) : null
+  const cohortTier = attested ? agentTierOf(attested) : null
   return {
     id: termId,
     name: cohort.label,
@@ -666,8 +677,9 @@ export async function getCohortAgentDetail(termId: string): Promise<CohortAgentD
     createdAt: cohort.createdAt,
     declaredDomains: cohort.declaredDomains,
     declaredSkills: cohort.declaredSkills,
-    trustTier: summary ? calculateAgentTier(summary).tier : null,
+    trustTier: cohortTier?.tier ?? null,
     tierBasis: AGENT_TIER_BASIS,
+    disputed: cohortTier ? cohortTier.disputed : null,
     scoreBasis: null,
     attesters: summary ? summary.length : null,
     attestedDomains: attested
@@ -723,6 +735,15 @@ export type AgentTrustBreakdown = {
     attestersPending: number | null
     /** The higher tier the people already here reach if they stay, and from when (ISO). null = none. */
     pending: { tier: AgentTier; from: string } | null
+    // ── Etap 11 (additions; thesis §6 P3) ──
+    /** Disputed: then `current` is `unverified`, whatever the people for would make it. null = unread. */
+    disputed: boolean | null
+    /** Distinct people against who count (past 0.01 tTRUST, there for 7 days). null = unread. */
+    attestersAgainst: number | null
+    /** People against who do not count yet. null = unread. */
+    attestersAgainstPending: number | null
+    /** From when (ISO) it is Disputed if everyone already here stays. null = it is now, or they do not make it so. */
+    disputedFrom: string | null
   }
 }
 
@@ -825,7 +846,7 @@ export async function getAgentTrustBreakdown(termId: string): Promise<AgentTrust
   const agentScore = breakdownScore.objectScore ?? breakdownScore.trustScore
 
   // Tier: attestations only (thesis §6) — stakers, stake, ratio and age are not inputs.
-  const agentTier = attested ? calculateAgentTier(summarizeAttesters(attested)) : null
+  const agentTier = attested ? agentTierOf(attested) : null
   const next = agentTier?.next ?? null
   const tierRequirements: Record<string, string> = agentTier && next ? {
     attesters: `${agentTier.attesters}/${next.minAttesters}`,
@@ -868,6 +889,10 @@ export async function getAgentTrustBreakdown(termId: string): Promise<AgentTrust
       requirements: tierRequirements,
       attestersPending: agentTier ? agentTier.attestersPending : null,
       pending: agentTier?.pending ? { tier: agentTier.pending.tier, from: new Date(agentTier.pending.from).toISOString() } : null,
+      disputed: agentTier ? agentTier.disputed : null,
+      attestersAgainst: agentTier ? agentTier.against : null,
+      attestersAgainstPending: agentTier ? agentTier.againstPending : null,
+      disputedFrom: agentTier?.disputedFrom != null ? new Date(agentTier.disputedFrom).toISOString() : null,
     },
   }
 }

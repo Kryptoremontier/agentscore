@@ -31,7 +31,7 @@ function cardWith(attesters: AttesterSummary[] | null): CheckCard {
   return {
     id: LUDA, name: 'Luda', origin: 'agentscore',
     line: { kind: 'none', claim: null, cta: true, attesters: 0, domains: 0 } as unknown as CheckCard['line'],
-    attesters, tier: attesters ? calculateAgentTier(attesters) : null,
+    attesters, tier: attesters ? calculateAgentTier(attesters, []) : null,
     backing: null, backingTip: '', dataAgeSeconds: 30, dataReadAt: READ_AT,
   }
 }

@@ -114,29 +114,29 @@ describe('a younger person is shown, and does not count', () => {
     expect(personCountsFrom(young)).toBe(NOW + 4 * DAY)
     expect(personCountsFrom(people[0])).toBeUndefined() // already counts
 
-    const tier = calculateAgentTier(people)
+    const tier = calculateAgentTier(people, [])
     expect(tier).toMatchObject({ tier: 'trusted', attesters: 2, attestedWei: 2n * KEPT, attestersPending: 1, pending: { tier: 'verified', from: NOW + 4 * DAY } })
     expect(tierNote(tier, 3)).toBe('3 people trust it · Verified from Dec 10')
   })
 
   it('three people who all came today: Unverified now, "3 people trust it · Verified from Dec 13"', () => {
     const entries = aggregateAttestations([triple([pos(W(1), NOW - 3_600_000), pos(W(2), NOW - 1_800_000), pos(W(3), NOW - 60_000)])])
-    const tier = calculateAgentTier(summarizeAttesters(entries, NOW))
+    const tier = calculateAgentTier(summarizeAttesters(entries, NOW), [])
     expect(tier).toMatchObject({ tier: 'unverified', attesters: 0, attestersPending: 3 })
     // Verified needs the third person: the date is the day the LAST of the three turns 7 days old.
     expect(tier.pending).toEqual({ tier: 'verified', from: NOW - 60_000 + 7 * DAY })
     expect(tierNote(tier, 3)).toBe('3 people trust it · Verified from Dec 13')
     // …and a week later the same rows are Verified, with nothing waiting.
-    const later = calculateAgentTier(summarizeAttesters(entries, NOW + 7 * DAY))
+    const later = calculateAgentTier(summarizeAttesters(entries, NOW + 7 * DAY), [])
     expect(later).toMatchObject({ tier: 'verified', attesters: 3, attestersPending: 0, pending: null })
     expect(tierNote(later, 3)).toBeNull()
   })
 
   it('an old and a young person: Established from the day the young one counts; a young person alone is promised nothing', () => {
-    const tier = calculateAgentTier(summarizeAttesters(aggregateAttestations([triple([pos(W(1), daysAgo(30)), pos(W(2), daysAgo(1))])]), NOW))
+    const tier = calculateAgentTier(summarizeAttesters(aggregateAttestations([triple([pos(W(1), daysAgo(30)), pos(W(2), daysAgo(1))])]), NOW), [])
     expect(tier).toMatchObject({ tier: 'unverified', attesters: 1, attestersPending: 1, pending: { tier: 'trusted', from: NOW + 6 * DAY } })
     expect(tierNote(tier, 3)).toBe('2 people trust it · Established from Dec 12')
-    const alone = calculateAgentTier(summarizeAttesters(aggregateAttestations([triple([pos(W(1), daysAgo(1))])]), NOW))
+    const alone = calculateAgentTier(summarizeAttesters(aggregateAttestations([triple([pos(W(1), daysAgo(1))])]), NOW), [])
     expect(alone).toMatchObject({ tier: 'unverified', attesters: 0, attestersPending: 1, pending: null })
     expect(tierNote(alone, 3)).toBe('0 of 3 people needed to verify · 1 person not counted yet')
   })
@@ -146,7 +146,7 @@ describe('a younger person is shown, and does not count', () => {
     const [p] = summarizeAttesters(entries, NOW)
     expect(p).toMatchObject({ totalStake: 2n * KEPT, countedStake: KEPT, pending: [{ domain: 'Social', wei: KEPT, countsFrom: NOW + 7 * DAY }] })
     expect(personCountsFrom(p)).toBeUndefined()
-    expect(calculateAgentTier([p])).toMatchObject({ attesters: 1, attestedWei: KEPT, attestersPending: 0 })
+    expect(calculateAgentTier([p], [])).toMatchObject({ attesters: 1, attestedWei: KEPT, attestersPending: 0 })
   })
 
   it('a start that could not be read: shown, never counted, no date promised', () => {
@@ -156,11 +156,11 @@ describe('a younger person is shown, and does not count', () => {
     expect(unknown).toMatchObject({ countedStake: 0n, pending: [{ countsFrom: null }] })
     expect(personCountsFrom(unknown)).toBeNull()
     expect(countsFromLine(null)).toBe('not counted yet')
-    const tier = calculateAgentTier(people)
+    const tier = calculateAgentTier(people, [])
     expect(tier).toMatchObject({ tier: 'trusted', attesters: 2, attestersPending: 1, pending: null })
     expect(tierNote(tier, 3)).toBe('2 of 3 people needed to verify · 1 person not counted yet')
     // far in the future it still does not count: only a start that was read can
-    expect(calculateAgentTier(summarizeAttesters(entries, NOW + 365 * DAY)).attesters).toBe(2)
+    expect(calculateAgentTier(summarizeAttesters(entries, NOW + 365 * DAY), []).attesters).toBe(2)
   })
 
   it('below the dust floor nobody waits for anything: no "counts from"', () => {
@@ -245,7 +245,7 @@ describe('the read: the start comes from deposits and redemptions, not from the 
     expect(entries[0].distinctAttesters).toBe(2)
     const people = summarizeAttesters(entries, NOW)
     expect(countedAttesters(people).map((p) => p.wallet)).toEqual([W(1)])
-    expect(calculateAgentTier(people)).toMatchObject({ tier: 'unverified', attesters: 1, attestersPending: 1, pending: { tier: 'trusted', from: Date.parse('2026-12-12T12:00:00Z') } })
+    expect(calculateAgentTier(people, [])).toMatchObject({ tier: 'unverified', attesters: 1, attestersPending: 1, pending: { tier: 'trusted', from: Date.parse('2026-12-12T12:00:00Z') } })
   })
 
   // Etap 11: before, this wallet was listed and did not count. A row left over after a full exit is
@@ -285,9 +285,9 @@ describe('the read: the start comes from deposits and redemptions, not from the 
 describe('agentsEstablished: a young person does not make an agent Established', () => {
   it('the North Star reads the same tier', () => {
     const src = readFileSync(join(__dirname, '..', 'north-star.ts'), 'utf8')
-    expect(src).toMatch(/calculateAgentTier\(summarizeAttesters\(/)
+    expect(src).toMatch(/agentTierOf\(view\.attestations\.get\(id\)/) // Etap 11: the tier of both sides, one call
     const young = aggregateAttestations([triple([pos(W(1), daysAgo(1)), pos(W(2), daysAgo(2))])])
-    expect(calculateAgentTier(summarizeAttesters(young, NOW)).tier).toBe('unverified')
-    expect(calculateAgentTier(summarizeAttesters(young, NOW + 7 * DAY)).tier).toBe('trusted')
+    expect(calculateAgentTier(summarizeAttesters(young, NOW), []).tier).toBe('unverified')
+    expect(calculateAgentTier(summarizeAttesters(young, NOW + 7 * DAY), []).tier).toBe('trusted')
   })
 })

@@ -229,8 +229,9 @@ describe('no new scoring, nothing for sale', () => {
   it('the module reads only the existing derivations and takes no input beyond subject, policy and age', async () => {
     const { readFileSync } = await import('node:fs')
     const src = readFileSync(new URL('../trust-gate.ts', import.meta.url), 'utf8')
-    expect(src).toMatch(/import \{ summarizeAttesters, countedAttesters \} from '\.\/agent-profile'/)
-    expect(src).toMatch(/calculateAgentTier/)
+    expect(src).toMatch(/import \{ [\w, ]*summarizeAttesters, countedAttesters[\w, ]*\} from '\.\/agent-profile'/)
+    // Etap 11: the tier of both sides, by the one derivation (agentTierOf = calculateAgentTier over both summaries).
+    expect(src).toMatch(/agentTierOf\(attested, now\)/)
     expect(src).not.toMatch(/fetch\(|process\.env|headers/)
     expect(decideTrustGate.length).toBe(3)
   })

@@ -69,7 +69,7 @@ export function AgentTrustOverTime({ agentId, agentName, people, tier, compact =
       events={read.events}
       first={read.first}
       people={people ?? tier?.attesters ?? new Set(read.events.map((e) => e.wallet.toLowerCase())).size}
-      tier={tier ? { display: tier.display, attesters: tier.attesters } : null}
+      tier={tier ? { display: tier.display, attesters: tier.attesters, disputed: tier.disputed, against: tier.against, disputedFrom: tier.disputedFrom } : null}
       readAt={read.readAt}
       now={read.now}
       openHref={openHref}

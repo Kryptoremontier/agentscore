@@ -261,7 +261,7 @@ describe('position age is the caller\'s choice — with the people policies only
     expect(d.people[0]).toMatchObject({ counts: false, countsFrom: new Date(NOW + 5 * DAY).toISOString() })
   })
   it('the tier never moves with it: same tier and same per-context counts under every age', () => {
-    const tier = calculateAgentTier(summarizeAttesters(THREE.status === 'found' ? THREE.attested! : [], NOW)).tier
+    const tier = calculateAgentTier(summarizeAttesters(THREE.status === 'found' ? THREE.attested! : [], NOW), []).tier
     const base = gate(THREE, { minPeople: 1 })
     for (const minAgeDays of [0, 1, 7, 30, 365]) {
       const d = gate(THREE, { minPeople: 1, minAgeDays })

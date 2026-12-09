@@ -19,7 +19,6 @@ import { calculateHybridScore } from '@/lib/hybrid-trust'
 import { calculateDiversityWeightedRatio } from '@/lib/diversity-weight'
 import { getCurrentPrice, calculateBuy, calculateSell, getSellProceeds, generateCurveData } from '@/lib/bonding-curve'
 import { useBuyPreview, useSellPreview } from '@/hooks/useOnChainPricing'
-import { calculateAgentTier } from '@/lib/agent-tier'
 import { AgentTierChip } from '@/components/agents/AgentTierChip'
 import type { AttestedEntry } from '@/lib/attestation-reader'
 import { calculateWeightedTrust } from '@/lib/reputation-decay'
@@ -50,7 +49,7 @@ import { ReportsSection } from '@/components/profile/ReportsSection'
 import { AttestersList } from '@/components/profile/AttestersAndBackers'
 import { lookupInList } from '@/lib/agent-lookup'
 import { CouldNotRead } from '@/components/shared/CouldNotRead'
-import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
+import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
 import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, PEOPLE_TAB, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND } from '@/lib/people-copy'
@@ -1512,8 +1511,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     [profileLoaded, profileVector.attested],
   )
   const agentTier = useMemo(
-    () => (attestedRead && modalAttesters ? calculateAgentTier(modalAttesters) : null),
-    [attestedRead, modalAttesters],
+    () => (attestedRead && modalAttesters && profileVector.attested ? agentTierOf(profileVector.attested) : null),
+    [attestedRead, modalAttesters, profileVector.attested],
   )
   // The connected wallet registered this agent: only then the Agent Card shows its
   // "Profile N% complete" bar — a to-do for the owner, not a verdict for visitors (Etap 6).

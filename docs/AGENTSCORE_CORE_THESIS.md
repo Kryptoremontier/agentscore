@@ -56,17 +56,27 @@ domain scoping or community attestation surface. **AgentScore = the only full st
 ## 4. THE CANONICAL DATA UNIT — AN ATTESTATION
 
 ```
-TRIPLE:    [agent] — is skilled in — [canonical domain]
-POSITIONS: stake FOR (vault) / stake AGAINST (counter-vault)
-EACH POSITION HAS A WALLET → that wallet IS the attester
+TRIPLE:    [item] — is skilled in — [canonical context]
+TRUST    (FOR: the triple's vault):      "it worked for me, for this trust context"
+AGAINST  (its counter-vault):            "it didn't work for me, for this trust context"
+EACH POSITION HAS A WALLET → that wallet IS the person speaking
 ```
 
 Rules: (1) reuse `is skilled in` 0xe332e7d6… (cross-network, never mint a new
 competence predicate); (2) object = canonical domain atom ONLY, no free text in
 the UI — cleanliness at the source; (3) the attester is EXPOSED, never hidden —
-"5 attestations" always expands to "by whom"; (4) negative side: `reported for`
-+ our safety taxonomy; (5) sybil resistance at the base: dedup by wallet
-(distinct attesters), a fully-redeemed position is not an attestation.
+"5 attestations" always expands to "by whom"; (5) sybil resistance at the base:
+dedup by wallet (distinct attesters), a fully-redeemed position is not an attestation.
+
+(4) The negative side of a claim is its counter-vault: a person who used the item and for whom
+it did not work. `reported for` + the safety taxonomy stays for a different statement — "this is
+harmful" — and is shown on its own line, never mixed into either count.
+
+(6) One wallet, one side. Per context, a wallet counts on the side where it holds shares. A
+wallet with live shares on both sides of one triple, on any curves, counts on neither.
+
+(7) Speak about what you used. The app asks every person to confirm they used the item before
+they sign. It cannot prove use, and never claims that it did.
 
 ## 5. TABS = USER QUESTIONS
 
@@ -91,11 +101,13 @@ shrinkage for small samples.
 
 Agent tiers. An agent's tier is derived only from attestations: distinct live attesters (wallets with shares > 0 on attestation triples) and tTRUST attested on those triples. Backing on the agent's atom vault never changes its tier. Verified: ≥ 3 attesters and ≥ 0.1 tTRUST. Trusted: ≥ 2 attesters and ≥ 0.05 tTRUST. Otherwise Unverified. A single wallet can never lift an agent above Unverified.
 
-Who counts (Etap 10a, P3). People for: distinct wallets with live shares on an agent's attestation triples, on any curve (positions made before Etap 10a are on curve 1, new ones on curve 2). Past the dust floor (a 0.01 tTRUST deposit in a trust context), amounts decide nothing: 1 tTRUST and 0.04 tTRUST are one person. Amounts are the tTRUST a person put in and has not redeemed, never shares and never the current value of a position. A person counts toward the tier and the gate after 7 full days of holding, counted from the first deposit after their last full exit; from the first minute they are shown, with the date they start to count. (The against side and the Disputed state are Etap 11; until then this paragraph covers the side that exists.)
+Both sides (Etap 10a + Etap 11, P3). People for: distinct wallets with live shares on an item's attestation triples, on any curve (positions made before Etap 10a are on curve 1, new ones on curve 2). People against: distinct wallets with live shares on their counter-vaults. **Disputed**: at least 2 people against, at least 0.05 tTRUST behind them, and at least one in three of everyone who spoke. A Disputed item is never Established or Verified: in the API its `tier` is `unverified` with `disputed: true`; on screen it reads Disputed. Otherwise the ladder is unchanged. A single wallet can never lift an item above Unverified and can never make it Disputed. Past the dust floor (0.01 tTRUST), amounts decide nothing: 1 tTRUST and 0.04 tTRUST are one person. Amounts are the tTRUST a person put in and has not redeemed, never the current value of a position. A person counts toward the tier and toward Disputed after 7 full days of holding; from the first minute they are shown, with the date they start to count.
+
+How this is counted (the same on both sides): the dust floor is per trust context and is a 0.01 tTRUST deposit; amounts are never shares; the 7 days run from the first deposit after the person's last full exit from that side. "Everyone who spoke" is the people who count, on both sides.
 
 **Early is rewarded; money never counts** (Etap 10a, P7). Positions on an item's statements use Intuition's Offset Progressive Curve, so a person who trusts, or is against, an item before others agree can gain when they do. This is the protocol's own reward for being early. It never changes the count: the tier, Disputed and the gate count distinct people only, and past the dust floor the amount decides nothing. A person who redeems stops counting from that moment, and their record keeps the dates. AgentScore never pays anyone for a decision; any gain comes from the protocol, from people who later agreed. A gain is paid from the deposits of people who came later; when early people redeem, later positions are worth less. AgentScore shows both, before a person signs.
 
-Labels on screen (Etap 8a; the rule above is unchanged): the app uses Intuition's words — people *trust* an agent for a *trust context* (an attestation, on-chain) — so the middle rung reads **Established**, not "Trusted", which fought the verb ("1 person trusts it · not Trusted"). Unverified · Established · Verified on screen = `unverified` · `trusted` · `verified` in the API, unchanged. Established (`trusted` in the API): at least 2 people and 0.05 tTRUST.
+Labels on screen (Etap 8a; the rule above is unchanged): the app uses Intuition's words — people *trust* an agent for a *trust context* (an attestation, on-chain) — so the middle rung reads **Established**, not "Trusted", which fought the verb ("1 person trusts it · not Trusted"). Unverified · Established · Verified on screen = `unverified` · `trusted` · `verified` in the API, unchanged. Established (`trusted` in the API): at least 2 people and 0.05 tTRUST. Etap 11 adds a fourth word on screen, **Disputed**, which is not a fourth API value: `tier: "unverified"` with `disputed: true`. The two buttons read **Trust** ("it worked for me") and **Against** ("it didn't work for me").
 
 ## 7. THE ERC-8004 LAYER (v1.1 — what changed 2026-07-21)
 

@@ -31,32 +31,32 @@ function summary(n: number, total: number, extra: Array<[string, bigint]> = []):
 
 describe('calculateAgentTier — the ladder', () => {
   it('0 attesters → Unverified (whatever backs the atom vault — backing is not an input)', () => {
-    const r = calculateAgentTier([])
+    const r = calculateAgentTier([], [])
     expect(r.tier).toBe('unverified')
     expect(r.basis).toBe(AGENT_TIER_BASIS)
     expect(r.next).toEqual({ tier: 'trusted', ...AGENT_TIER_LADDER.trusted })
   })
 
   it('1 attester with 1.0 tTRUST → Unverified: one wallet can never lift an agent', () => {
-    expect(calculateAgentTier(summary(1, 1.0)).tier).toBe('unverified')
+    expect(calculateAgentTier(summary(1, 1.0), []).tier).toBe('unverified')
   })
 
   it('2 attesters / 0.05 tTRUST → Trusted', () => {
-    expect(calculateAgentTier(summary(2, 0.05)).tier).toBe('trusted')
+    expect(calculateAgentTier(summary(2, 0.05), []).tier).toBe('trusted')
   })
 
   it('2 attesters / 0.049 tTRUST → Unverified', () => {
-    expect(calculateAgentTier(summary(2, 0.049)).tier).toBe('unverified')
+    expect(calculateAgentTier(summary(2, 0.049), []).tier).toBe('unverified')
   })
 
   it('3 attesters / 0.1 tTRUST → Verified', () => {
-    const r = calculateAgentTier(summary(3, 0.1))
+    const r = calculateAgentTier(summary(3, 0.1), [])
     expect(r.tier).toBe('verified')
     expect(r.next).toBeNull()
   })
 
   it('3 attesters / 0.099 tTRUST → Trusted', () => {
-    expect(calculateAgentTier(summary(3, 0.099)).tier).toBe('trusted')
+    expect(calculateAgentTier(summary(3, 0.099), []).tier).toBe('trusted')
   })
 
   it('attesters are counted across domains once per wallet (distinct wallets, not rows)', () => {
@@ -64,7 +64,7 @@ describe('calculateAgentTier — the ladder', () => {
       { tripleId: 'a', agentId: '0xa', agentName: 'A', domainTermId: CRYPTO, supportPositions: [{ wallet: W(1), shares: tt(0.05), putInWei: tt(0.05), since: 0 }], opposePositions: [] },
       { tripleId: 'b', agentId: '0xa', agentName: 'A', domainTermId: KNOWLEDGE, supportPositions: [{ wallet: W(1), shares: tt(0.05), putInWei: tt(0.05), since: 0 }], opposePositions: [] },
     ]
-    const r = calculateAgentTier(summarizeAttesters(aggregateAttestations(raw)))
+    const r = calculateAgentTier(summarizeAttesters(aggregateAttestations(raw)), [])
     expect(r.attesters).toBe(1) // one wallet in two domains is still one attester
     expect(r.tier).toBe('unverified')
   })
@@ -73,13 +73,13 @@ describe('calculateAgentTier — the ladder', () => {
 describe('calculateAgentTier — 0-share wallets never count', () => {
   it('2 live attesters + 5 sold-out wallets → still Trusted, never Verified', () => {
     const soldOut = Array.from({ length: 5 }, (_, i): [string, bigint] => [W(100 + i), 0n])
-    const r = calculateAgentTier(summary(2, 0.2, soldOut))
+    const r = calculateAgentTier(summary(2, 0.2, soldOut), [])
     expect(r.attesters).toBe(2)
     expect(r.tier).toBe('trusted')
   })
 
   it('1 live attester + 2 sold-out wallets → Unverified', () => {
-    expect(calculateAgentTier(summary(1, 0.5, [[W(100), 0n], [W(101), 0n]])).tier).toBe('unverified')
+    expect(calculateAgentTier(summary(1, 0.5, [[W(100), 0n], [W(101), 0n]]), []).tier).toBe('unverified')
   })
 
   it('a hand-built summary with 0-share rows can\'t lift an agent either', () => {
@@ -88,19 +88,19 @@ describe('calculateAgentTier — 0-share wallets never count', () => {
       { wallet: W(2), domains: ['Crypto / Onchain'], totalStake: 0n, countedStake: 0n },
       { wallet: W(3), domains: ['Crypto / Onchain'], totalStake: 0n, countedStake: 0n },
     ]
-    expect(calculateAgentTier(handBuilt)).toMatchObject({ tier: 'unverified', attesters: 1 })
+    expect(calculateAgentTier(handBuilt, [])).toMatchObject({ tier: 'unverified', attesters: 1 })
   })
 })
 
 describe('calculateAgentTier — live agents, testnet 2026-09-26', () => {
   it('Captain Dackie (1 attester, 0.0099 tTRUST) → Unverified', () => {
-    expect(calculateAgentTier(summary(1, 0.0099)).tier).toBe('unverified')
+    expect(calculateAgentTier(summary(1, 0.0099), []).tier).toBe('unverified')
   })
   it('Luda (1 attester, 0.02079 tTRUST) → Unverified', () => {
-    expect(calculateAgentTier(summary(1, 0.02079)).tier).toBe('unverified')
+    expect(calculateAgentTier(summary(1, 0.02079), []).tier).toBe('unverified')
   })
   it('OPEN CLAW (0 attesters, 0.3351 tTRUST backing on its atom vault) → Unverified', () => {
-    expect(calculateAgentTier([]).tier).toBe('unverified')
+    expect(calculateAgentTier([], []).tier).toBe('unverified')
   })
 })
 

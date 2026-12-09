@@ -320,6 +320,10 @@ tier.requirements.attesters: 0/2
 tier.requirements.tTrustAttested: 0.0000/0.05 tTRUST
 tier.attestersPending: 0
 tier.pending: null
+tier.disputed: false
+tier.attestersAgainst: 0
+tier.attestersAgainstPending: 0
+tier.disputedFrom: null
 version: v1
 disclaimer: Score reflects on-chain signals only; it proves activity patterns, never trustworthiness.
 ```
@@ -355,6 +359,15 @@ Two distinct tier concepts appear in the same response — don't conflate them:
   `tier.pending` = the higher tier those already here reach if they stay, and from
   when (`null` = none). `null` = the attestation
   read failed (unknown), not "unverified". Not a ranking signal.
+  **Disputed** (`tier.disputed: true`): at least 2 people who count are against it,
+  with 0.05 tTRUST behind them, and they are at least one in three of everyone who
+  counts. A Disputed item is never Established or Verified: `tier.current` is then
+  `"unverified"`, and screens read "Disputed". `disputed` is a field next to the tier,
+  not a fourth tier value. `tier.attestersAgainst` = distinct people against who
+  count (same 0.01 tTRUST floor, same 7 days); `tier.attestersAgainstPending` = those
+  who do not count yet; `tier.disputedFrom` = from when it is Disputed if everyone
+  already here stays (`null` = it is now, or they do not make it so). A wallet with
+  positions on both sides of one statement counts on neither.
 
 What a score does and does not imply: score reflects on-chain signals only; it
 proves activity patterns, never trustworthiness. A high score means an agent has

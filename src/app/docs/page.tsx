@@ -15,7 +15,7 @@ import { GATE_ADDRESS_EXAMPLES } from '@/lib/gate-example'
 import { ASK_FIRST_ANCHOR, ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE } from '@/lib/people-copy'
-import { WHO_COUNTS_MAPPING } from '@/lib/trust-gate'
+import { WHO_COUNTS_MAPPING, DISPUTED_MAPPING } from '@/lib/trust-gate'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -699,7 +699,7 @@ function TabScoring() {
           canonical domain buckets: <code>area</code> on the gate and in its answer. Field names don&apos;t change with
           the words — <code>peopleVouching</code> = distinct people who trust the agent and count, <code>areas</code> = per trust
           context, <code>attesters</code> and <code>tier.requirements.attesters</code> = the same people.{' '}
-          {ESTABLISHED_MAPPING}. Backing score (UI) = <code>score.trustScore</code> (support vs oppose on the
+          {ESTABLISHED_MAPPING}. <span data-testid="glossary-disputed">{DISPUTED_MAPPING}</span> Backing score (UI) = <code>score.trustScore</code> (support vs oppose on the
           agent&apos;s own vault). {BACKING_EXPLAINER} It is printed only when <code>scoreBasis</code> is{' '}
           <code>measured</code>; Composite and Hybrid (<code>objectScore</code>) sit under Details.
         </p>

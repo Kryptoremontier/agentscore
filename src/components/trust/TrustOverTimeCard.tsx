@@ -34,7 +34,7 @@ export interface TrustOverTimeCardProps {
   /** Distinct live wallets that trust it now — the big number. */
   people: number
   /** null = the tier couldn't be read: says so, never a default. */
-  tier: { display: AgentTierDisplay; attesters: number; attestersPending?: number; pending?: AgentTierResult['pending'] } | null
+  tier: { display: AgentTierDisplay; attesters: number; attestersPending?: number; pending?: AgentTierResult['pending']; disputed?: boolean; against?: number; disputedFrom?: number | null } | null
   /** The oldest read behind the card. */
   readAt: string
   /** Where the curve ends: the time the card was built. */
@@ -79,7 +79,7 @@ export function TrustOverTimeCard({
   const shownFrom = Math.max(0, sorted.length - maxEvents)
   const shown = sorted.slice(shownFrom)
   const curve = shouldDrawCurve(sorted)
-  const tierLine = tier ? tierNote({ tier: tier.display.tier, attesters: tier.attesters, attestersPending: tier.attestersPending, pending: tier.pending }, AGENT_TIER_LADDER.verified.minAttesters) : null
+  const tierLine = tier ? tierNote({ tier: tier.display.tier, attesters: tier.attesters, attestersPending: tier.attestersPending, pending: tier.pending, disputed: tier.disputed, against: tier.against, disputedFrom: tier.disputedFrom }, AGENT_TIER_LADDER.verified.minAttesters) : null
   return (
     <article
       className={`rounded-2xl border border-white/10 bg-[#111318]/85 backdrop-blur-md ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-8'}`}

@@ -21,8 +21,9 @@ describe('the four explainers — the words from the spec', () => {
   it('vouch, tiers, backing score, tTRUST', () => {
     expect(EXPLAINERS.vouch.text).toBe('To trust an agent is to put a little tTRUST behind one claim: this agent is good at this trust context. It’s on-chain, with your wallet on it.')
     // Etap 8a: the tier "?" carries the one line that maps the label to the API value.
-    expect(EXPLAINERS.tiers.label).toBe('What do Unverified, Established and Verified mean?')
-    expect(EXPLAINERS.tiers.text).toBe('Established (`trusted` in the API): at least 2 people and 0.05 tTRUST. Verified: at least 3 people and 0.1 tTRUST. One wallet can never lift an agent on its own.')
+    // Etap 11: the fourth word on screen, Disputed, with its rule in the same "?".
+    expect(EXPLAINERS.tiers.label).toBe('What do Unverified, Established, Verified and Disputed mean?')
+    expect(EXPLAINERS.tiers.text).toBe('Established (`trusted` in the API): at least 2 people and 0.05 tTRUST. Verified: at least 3 people and 0.1 tTRUST. Disputed: at least 2 people, with at least 0.05 tTRUST behind them, and at least one in three of everyone who spoke, are against it. A Disputed one is never Established or Verified. One wallet can never lift an agent on its own, or make it Disputed.')
     expect(EXPLAINERS.backing.text).toBe('Capital on the agent itself. It never changes the tier. It is how much tTRUST sits on the agent, not who trusts it.')
     expect(EXPLAINERS.ttrust.text).toBe('Intuition’s testnet token. It’s free — get it from the Intuition Hub.')
   })

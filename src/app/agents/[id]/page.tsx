@@ -49,12 +49,12 @@ import {
   summarizeAttesters,
   statRowView,
   backersFromPositions,
+  agentTierOf,
   type AgentProfileVector,
   type Backer,
   type ProfileAtom,
 } from '@/lib/agent-profile'
 import type { CohortAgent } from '@/lib/cohort-reader'
-import { calculateAgentTier } from '@/lib/agent-tier'
 import { lookupFromStatus } from '@/lib/agent-lookup'
 import { CouldNotRead } from '@/components/shared/CouldNotRead'
 import { AgentTierChip } from '@/components/agents/AgentTierChip'
@@ -210,7 +210,7 @@ export default function AgentDetailPage() {
     signals: modalData?.signals?.status === 'ok' ? modalData.signals.value.totalCount : null,
   })
   // The agent tier — attestations only (thesis §6). null while loading or if the read failed.
-  const agentTier = attesters ? calculateAgentTier(attesters) : null
+  const agentTier = vector.attested ? agentTierOf(vector.attested) : null
 
   // ── Non-scored tier: cohort agent, attested human, any real atom outside the scored corpus ──
   if (!agent && minimalAtom) {
