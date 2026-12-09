@@ -8,6 +8,14 @@
  * Runs against `next dev` on localhost with whatever `.env.local` is present
  * (testnet config) — no Vercel, no SSO. If a dev server is already running on
  * :3000 it is reused, not restarted (and its `.next` cache is left alone).
+ *
+ * A clean run needs four things (Etap 13):
+ *  - every route stays compiled after the warm-up (`SHOTS_KEEP_ROUTES=1`, next.config.js);
+ *  - a shot acts only after the page is interactive (`<html data-hydrated>`, HydrationMarker);
+ *  - every wait has a cap, and a cap that runs out leaves a PNG and names the requests still open;
+ *  - the run stays under the indexer's 75 requests per minute per IP: the server's requests and
+ *    the pages' take turns in one queue (indexer-pacer.cjs), instead of a 429 for whichever shot
+ *    fell into a spent minute.
  */
 import { defineConfig } from '@playwright/test'
 import path from 'node:path'
@@ -19,6 +27,7 @@ process.env.SHOTS_DATE ??= new Date().toISOString().slice(0, 10)
 
 const PORT = Number(process.env.SHOTS_PORT ?? 3000)
 const BASE_URL = `http://localhost:${PORT}`
+const PACER_PORT = Number(process.env.SHOTS_PACER_PORT ?? 3199)
 
 export default defineConfig({
   testDir: '.',
@@ -55,14 +64,34 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    // Plain `next dev`, not `npm run dev` — the npm script wipes `.next` first.
-    command: `npx next dev -p ${PORT}`,
-    cwd: REPO_ROOT,
-    url: BASE_URL,
-    reuseExistingServer: true,
-    timeout: 180_000,
-    stdout: 'ignore',
-    stderr: 'pipe',
-  },
+  // What the run asked of the indexer, minute by minute.
+  globalTeardown: path.join(__dirname, 'pacer-report.ts'),
+  webServer: [
+    {
+      // One queue for every indexer request of the run, the server's and the pages' (indexer-pacer.cjs).
+      command: 'node tests/e2e/indexer-pacer.cjs',
+      cwd: REPO_ROOT,
+      url: `http://127.0.0.1:${PACER_PORT}/`,
+      reuseExistingServer: true,
+      timeout: 30_000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+    {
+      // Plain `next dev`, not `npm run dev` — the npm script wipes `.next` first.
+      command: `npx next dev -p ${PORT}`,
+      // What the warm-up compiled stays compiled (next.config.js), and the server's indexer requests
+      // take their turn in the queue. A server you started yourself is reused as it is: start it
+      // with `npm run shots:server`, or every route compiles again mid-run and nothing is paced.
+      env: { SHOTS_KEEP_ROUTES: '1', NODE_OPTIONS: '--require ./tests/e2e/indexer-pace-server.cjs' },
+      cwd: REPO_ROOT,
+      // Ready = the server answers a route that reads nothing. Asking for the landing here rendered
+      // it once more, cold, beside the warm-up's first page.
+      url: `${BASE_URL}/api/v1`,
+      reuseExistingServer: true,
+      timeout: 180_000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+  ],
 })

@@ -1232,15 +1232,25 @@ kolejności: **10a** (ścieżka wpłaty i liczenie), **10b** (adresy i lista).
 |---|---|---|---|
 | **10a. Pierwsi zyskują** | Nowe pozycje na krzywej 2; czytnik sumuje obie krzywe; próg w tTRUST, nie w udziałach; osoba liczy się po 7 dniach; `Your early Trust` i `Redeem` z prawdziwą kwotą; dokumenty obron uporządkowane (5.8) | Test na żywej trójce: wpłata przez FeeProxy z `curveId 2` w symulacji daje udziały na krzywej 2; stare pozycje z krzywej 1 liczą się jak przedtem (`attesters` bez zmian: 1) | P7; uczciwą obietnicę dla pierwszych osób z kampanii |
 | **10b. Dodaj to, czego używasz** | Każdy adres ma kartę; lista startowa; pierwsza osoba tworzy atom przepisem ARP i trójkę na krzywej 2. Kampania staje się uczciwa. | 14 dni po: `stats.attesters ≥ 10` (dziś 1), `stats.itemsWithPeople ≥ 8` (dziś 2), `stats.trustEvents7d ≥ 10` (dziś 0) | Całą kampanię „zaufaj temu, czego używasz" |
+| **13. Agent pyta przed instalacją** | `should_i_trust` i `GET /api/v1/gate?q=` dla dowolnego adresu; w odpowiedzi ludzie z imienia (`summary`, `signal`, `people[]`, `sayUrl`); krąg pytającego (`trustedWallets`, `minPeopleITrust`) i jego reguła wieku (`minAgeDays`); żywa strona `/gate`; linia ARP. Tylko odczyt. | `stats.gateCalls7d ≥ 50` (dziś `null` — wymaga Upstash, 5 minut właściciela) | Podróż C; wspólny materiał z ARP |
 | **11. `Against`** | Druga strona trójki na krzywej 2 (z otwarciem strony, 7.6 punkt 5), „Disputed", `maxPeopleAgainst` w bramce, ostrzeżenia „cena poniżej szczytu" i „jeden portfel trzyma X%" | 14 dni po: `stats.peopleAgainst ≥ 3`, co najmniej 1 pozycja z ludźmi po obu stronach | Reputację zamiast listy poparć; bramkę, która odmawia z powodu |
 | **12. Jedna liczba** | Ludzie jako nagłówek w API, statystykach i MCP; backing zdegradowany; cięcia z sekcji 8 | `stats.mostTrusted` istnieje i zgadza się z pierwszą pozycją `/api/v1/agents`; `agentsEstablished + agentsVerified ≥ 3` (dziś 0) | Spójny przekaz do zespołu Intuition i do README |
-| **13. Agent pyta przed instalacją** | `should_i_trust` dla dowolnego adresu, `summary` i `signal`, linia ARP, `sayUrl` | `stats.gateCalls7d ≥ 50` (dziś `null` — wymaga Upstash, 5 minut właściciela) | Podróż C; wspólny materiał z ARP |
 | **14. Profil osoby** | „Co powiedzieli", „jak to się utrzymało", kolejność i wyjścia; „znana osoba" z bramki atestacji | `stats.peopleWithRecord ≥ 5` (osoby, po których ≥ 2 inne powiedziały to samo) | Odpowiedź na „co dostaje ten, kto mówi", poza pieniędzmi |
 | **15. Sybil v1 i decyzja o mainnecie** | Flaga jednolitości; imiona i wiek kont w odpowiedzi bramki (`minNamedPeople`); raport z 12 tygodni; słowa „earn" przeczytane przez prawnika; parametry krzywej 2 na mainnecie odczytane | Podrobienie „Verified" albo „Disputed" wymaga 7 dni i znanych osób; dokument z decyzją | Mainnet albo świadome „jeszcze nie" |
 
 Kolejność jest celowa. Etap 10 jest pierwszy, bo bez niego prosimy ludzi o nieuczciwe zaufanie i
 obiecujemy pierwszym coś, czego krzywa 1 nie daje. Etap 11 przed 12, bo „jedna liczba" bez drugiej
 strony byłaby tylko połową nagłówka.
+
+**Kolejność wykonania (decyzja właściciela, grudzień 2026): 10a → 10b → 13 → 11 → 12 → 14 → 15.**
+Etap 13 idzie przed Etapem 11, numery zostają. Powody są dwa. Po pierwsze, założyciel Intuition
+napisał w tym tygodniu, że wykonanie u agentów staje się wymienne, a brakuje im kontekstu: kto czemu
+ufa, w jakim kontekście i skąd to wiadomo. Jego przykłady to restauracje i książki; nikt nie
+odpowiada na pytanie, którym narzędziom i agentom agent ma ufać. To jest dokładnie Etap 13. Po
+drugie, Etap 13 tylko czyta: nie dokłada ryzyka do ścieżki zapisu na krzywej 2, której nie
+przeszła jeszcze żadna żywa transakcja. Skutek dla Etapu 13: `signal` zwraca dziś `trusted` /
+`none` / `unknown`; `disputed` i `mixed` są w dokumentacji zarezerwowane i wchodzą z Etapem 11
+razem z `maxPeopleAgainst`.
 
 **Cena reguły 7 dni, uczciwie.** Builder, który przyprowadzi trzy osoby, zobaczy `Verified` po
 tygodniu, nie od razu. To spowalnia North Star o 7 dni, jednorazowo. Ludzi widać od pierwszej
@@ -1269,6 +1279,22 @@ wypompować i opuścić w jeden wieczór, i to z zyskiem.
 7. `/api/v1/stats`: nowe `items`, `itemsWithPeople`. Istniejące pola bez zmian. Bez strony „przeciw" — to Etap 11.
 8. Testy, harness (karta dla adresu z atomem i bez), CI, merge. Żadnej transakcji z przebiegu.
 
+**Etap 13 — Agent pyta przed instalacją** (wykonany przed Etapem 11; dwa przebiegi)
+
+Przebieg A — bramka dla dowolnego adresu, z ludźmi w odpowiedzi:
+1. `should_i_trust` i nowe `GET /api/v1/gate?q=<adres-lub-id>` używają resolvera `/check` (repo GitHub, paczka npm / PyPI, URL serwera MCP, strona, id ERC-8004, term id, dokładna nazwa); `agentId` zostaje, `address` to jego druga nazwa; stare `GET /api/v1/agents/:id/gate` zostaje i odpowiada tak samo. Adres bez atomu → `deny`, `signal: "none"`, „Nobody has said anything about this yet." — nie błąd i nie ostrzeżenie. Pozycje z adresem mają tier wg tej samej reguły; `/api/v1/stats` dostaje `itemsEstablished`, `itemsVerified`.
+2. Nowe pola odpowiedzi (tylko dodatki): `summary` (jedno zdanie), `signal` (`trusted` / `none` / `unknown`; `disputed` i `mixed` zarezerwowane dla Etapu 11), `people[]` (do 10: imię — ENS, gdy jest — portfel, strona, kontekst, od kiedy, czy już się liczy), `peopleMore`, `sayUrl`, `subject`.
+3. Krąg pytającego: `trustedWallets` (do 200) z `minPeopleITrust`; odpowiedź dostaje `peopleYouTrust { count, people }`. To polityka pytającego, bez nowego kształtu on-chain. Zły adres = odmowa wejścia (400 / błąd MCP), nigdy ciche `deny`.
+4. Wiek pozycji to wybór pytającego: `minAgeDays` (domyślnie 7, minimum 0) tylko z `minPeople` / `minPeopleITrust`; `minTier` zawsze używa 7 dni tieru. Każda odpowiedź mówi, jaką regułę wieku zastosowała.
+5. Opis narzędzia MCP mówi wprost, kiedy wołać (przed dodaniem serwera MCP, skilla albo wtyczki, przed wywołaniem lub płatnością), co znaczy każdy `signal` (`none` to nie ostrzeżenie; `unknown` = nie idź dalej na tej odpowiedzi) i że po sesji podaje się człowiekowi `sayUrl`. `SKILL.md`, `llms.txt`, `/docs`: fragment do własnego `CLAUDE.md` / reguł oraz polecenie dodania serwera MCP, każde sprawdzone w dokumentacji narzędzia.
+6. `npm run demo:install`: agent ma dodać trzy serwery MCP z listy startowej i pyta bramkę o każdy; żywe dane, żadnych podstawionych odpowiedzi.
+7. Testy: adres bez atomu → `deny` + `signal: "none"`; nieudany odczyt → `unknown`; domyślna reguła wieku = dzisiejsze liczenie; odpowiedź bramki nie zawiera ceny ani wartości pozycji.
+
+Przebieg B — żywa strona bramki i linia agentów:
+1. `/gate?q=<adres>&policy=…`: pozycja, polityka zwykłymi słowami, duże ALLOW / DENY / UNKNOWN ze zdaniem, ludzie, wiek danych; odświeża się co 10–15 s przez cache; nieudany odczyt = UNKNOWN z błędem, nigdy poprzednia odpowiedź; przycisk `Trust` otwiera istniejący dialog; obraz OG z decyzją.
+2. Czytnik linii ARP (`uses` → `has outcome`, zapytanie 1 z ich `docs/34`): blok `usage: { source: "arp", worked, failed, topReason, readAt }` na karcie i w odpowiedzi bramki; nieudany odczyt = `null`, nigdy 0; nigdy w liczbie ludzi, w tierze ani w decyzji. Karta: „Agents report (ARP)", osobny sygnał.
+3. Landing §03 pokazuje bramkę dla prawdziwego adresu narzędzia z `people[]`; jedna linia pod drugimi drzwiami: „Building an agent? Make it ask first →".
+
 **Etap 11 — `Against`**
 1. Czytnik liczy ludzi po obu stronach wg sekcji 5.5; portfel po obu stronach jednej trójki, **na dowolnych krzywych**, nie liczy się nigdzie — test na prawdziwym przypadku z testnetu i na parze „krzywa 1 za + krzywa 2 przeciw".
 2. `calculateAgentTier` dostaje stronę przeciwną: `disputed`, tier `unverified` przy sporze; chip `Disputed`; teza §4 i §6 (P2, P3) oraz `CLAUDE.md` w tym samym PR.
@@ -1287,15 +1313,6 @@ wypompować i opuścić w jeden wieczór, i to z zyskiem.
 4. `CLAUDE.md`: nowa sekcja nagłówka, stara jako „Backing score (legacy)"; `llms.txt`, `/docs`, `SKILL.md`, README; `docs/TRUST_SCORE_MODEL.md` do `docs/archive/`.
 5. Cięcia z sekcji 8: menu, stopka, przekierowania `/skills`, `/register`, `/leaderboard`; słowa Buy / Sell znikają, `Redeem backing` zostaje.
 6. Testy: żadna trasa nie zwraca 404; osoba z pozycją backing może ją wyjąć; pola API sprzed zmiany mają te same nazwy i wartości.
-
-**Etap 13 — Agent pyta przed instalacją**
-1. `should_i_trust` i `GET …/gate` przyjmują adres (ten sam resolver co `/check`); `agentId` zostaje jako alias.
-2. Nowe pola odpowiedzi: `summary` (jedno zdanie), `signal` (`trusted` / `disputed` / `mixed` / `none` / `unknown`), `people[]` (do 10: imię, strona, kontekst, od kiedy, czy już się liczy), `reports`, `sayUrl`.
-3. Czytnik linii ARP (`uses` → `has outcome`, zapytanie 1 z ich `docs/34`): blok `usage: { source: "arp", worked, failed, topReason, readAt }`; nieudany odczyt = `null`, nigdy 0; nigdy w liczbie ludzi.
-4. Opis narzędzia MCP mówi wprost, kiedy wołać: przed dodaniem serwera MCP, skilla albo wtyczki, przed wywołaniem lub płatnością; i że `signal: "none"` to nie ostrzeżenie.
-5. `SKILL.md` i fragment do `CLAUDE.md` użytkownika: „before adding an MCP server, call should_i_trust"; po sesji podaj człowiekowi `sayUrl`.
-6. Strona `/docs`: co czytamy od ARP i czego nie liczymy. Tekst wspólnego posta z wieedze w PR.
-7. Testy: adres bez atomu → `deny` + `signal: "none"`; nieudany odczyt → `unknown`; linia ARP nie zmienia tieru; odpowiedź bramki nie zawiera ceny ani wartości pozycji.
 
 **Etap 14 — Profil osoby**
 1. `/profile/[address]`: `What they said` (pozycja, strona, kontekst, data, kolejność `2nd of 4`, `redeemed on <date>`) — z danych, które dziś zbiera `evaluator-data.ts`, bez wagi.

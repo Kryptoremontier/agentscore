@@ -1,53 +1,152 @@
 /**
- * The trust gate takes any id (Etap 9) — REST `GET /api/v1/agents/:id/gate` and MCP
- * `should_i_trust` both answer through `trustGateFor`. The id is resolved with the resolver
- * /check uses (lib/check-agent.ts): an Intuition term id, an ERC-8004 id (`8453:1380` or the CAIP
- * form), the wallet that registered the agent, or an exact name.
+ * The trust gate takes any id or address (Etap 9; addresses: Etap 13) — REST `GET /api/v1/gate?q=`,
+ * `GET /api/v1/agents/:id/gate` and MCP `should_i_trust` all answer through `trustGateFor`. What
+ * was asked is resolved with the resolver /check uses (lib/check-data.ts checkLookup): an
+ * Intuition term id, an ERC-8004 id (`8453:1380` or the CAIP form), the wallet that registered the
+ * agent, an exact name — or the address of a tool: a GitHub repository, an npm or PyPI package, an
+ * MCP server URL, a website (lib/item-address.ts).
  *
- * - A term id is read directly, exactly as before this etap (lib/api-data.ts getGateSubject).
- * - Anything else is resolved first. One agent → the same read, the same decision.
- * - More than one agent fits → `unknown`, naming the candidates (`candidates`). Never a guess
- *   between them: a payer must not be sent to the wrong "Luda".
- * - Nothing fits → today's `deny`, "Not found …". A failed lookup → `unknown`.
+ * - A term id is read directly (lib/api-data.ts getGateSubject); one that is no agent may be a
+ *   tool's atom, and is then read as that item.
+ * - One agent → the same read, the same decision.
+ * - An item: who trusts its atom, read as for any agent, the tier by the same rule. No atom yet →
+ *   `deny` with `signal: "none"`: "Nobody has said anything about this yet." Never an error, and
+ *   not a warning. The address is never fetched: whether it exists is asked only of GitHub, npm
+ *   or PyPI (lib/item-existence.ts), and a host that could not be asked is `unknown` — a renamed
+ *   repository's atom could not be ruled out.
+ * - More than one agent fits → `unknown`, naming the candidates. Never a guess between them.
+ * - Nothing fits → `deny`, "Not found …". Any failed lookup → `unknown`.
  *
- * No new scoring and no new decision: `decideTrustGate` still makes every allow / deny. The
- * answer only gains `agentId` (which agent the answer is about) and, when ambiguous, `candidates`.
+ * No new scoring and no new decision: `decideTrustGate` makes every allow / deny. ENS names are
+ * added afterwards, for the people the answer lists; a failed name read leaves the wallet.
  */
 
-import { getGateSubject } from './api-data'
-import { resolveGateId } from './check-data'
+import { getGateSubject, loadSubjectAttestations } from './api-data'
+import { checkLookup, type CheckLookup } from './check-data'
 import { parseCheckQuery } from './check-agent'
+import { readItemAtomById } from './item-data'
+import type { ItemUnusableReason } from './item-address'
+import { resolvePersonNames } from './person-names-server'
 import { currentFreshness } from './server-cache'
 import {
-  decideTrustGate, gateAmbiguousReason, GATE_LOOKUP_UNREAD, type GateAnswer, type GateCandidate, type GatePolicy,
+  decideTrustGate, gateAmbiguousReason, nothingGateAnswer, unknownGateAnswer, GATE_LOOKUP_UNREAD,
+  type GateAbout, type GateAnswer, type GateCandidate, type GateContext, type GateDecision, type GatePolicy, type GateSubject,
 } from './trust-gate'
 
-async function answerFor(termId: string, policy: GatePolicy): Promise<GateAnswer> {
-  const subject = await getGateSubject(termId)
-  const { dataAgeSeconds, dataReadAt } = currentFreshness()
-  return { ...decideTrustGate(subject, policy, { dataAgeSeconds, dataReadAt }), agentId: subject.status === 'found' ? termId : null }
+/** What the caller's policy input carried beside the policy. */
+export interface GateCaller {
+  /** The caller's circle, lowercased (lib/trust-gate.ts parseGatePolicy); null = none named. */
+  trustedWallets?: readonly string[] | null
 }
 
-export async function trustGateFor(rawId: string, policy: GatePolicy): Promise<GateAnswer> {
+const HOST_NAME = { github: 'GitHub', npm: 'npm', pypi: 'PyPI' } as const
+
+const UNUSABLE: Record<ItemUnusableReason, string> = {
+  'github-not-a-repo': 'a GitHub address needs an owner and a repository (github.com/owner/repo)',
+  'npm-not-a-package': 'an npm address needs a package name (npmjs.com/package/name)',
+  'pypi-not-a-project': 'a PyPI address needs a project name (pypi.org/project/name)',
+  'docker-not-an-image': 'a Docker Hub address needs an image name',
+  'x-not-an-account': 'an X address needs an account name',
+  'private-host': 'it points at a private or local host',
+  'has-port': 'an address with a port is not accepted',
+  'has-credentials': 'an address with a user name or password in it is not accepted',
+}
+
+const meta = (): GateDecision['meta'] => {
+  const { dataAgeSeconds, dataReadAt } = currentFreshness()
+  return { dataAgeSeconds, dataReadAt }
+}
+
+/** ENS names for the people an answer lists. A failed read leaves `name: null`: the wallet is the name. */
+async function withNames<T extends GateDecision>(answer: T): Promise<T> {
+  const listed = [...answer.people, ...(answer.peopleYouTrust?.people ?? [])]
+  if (listed.length === 0) return answer
+  const names = await resolvePersonNames(listed.map((p) => p.wallet)).catch(() => ({} as Record<string, string | null>))
+  const named = <P extends { wallet: string; name: string | null }>(p: P): P => ({ ...p, name: names[p.wallet.toLowerCase()] ?? null })
+  return {
+    ...answer,
+    people: answer.people.map(named),
+    peopleYouTrust: answer.peopleYouTrust ? { ...answer.peopleYouTrust, people: answer.peopleYouTrust.people.map(named) } : null,
+  }
+}
+
+async function decided(subject: GateSubject, policy: GatePolicy, ctx: GateContext, agentId: string | null): Promise<GateAnswer> {
+  return { ...(await withNames(decideTrustGate(subject, policy, meta(), Date.now(), ctx))), agentId }
+}
+
+/** An agent by its term id; null = the id is no agent (it may still be a tool's atom). */
+async function agentAnswer(termId: string, policy: GatePolicy, caller: GateCaller): Promise<GateAnswer | null> {
+  const subject = await getGateSubject(termId)
+  if (subject.status === 'not-found') return null
+  const about: GateAbout | null = subject.status === 'found' ? { kind: 'agent', name: subject.name ?? termId, address: null, atom: true } : null
+  return decided(subject, policy, { about, id: termId, trustedWallets: caller.trustedWallets }, subject.status === 'found' ? termId : null)
+}
+
+/** An item whose atom exists: who trusts it, read as for any agent. A failed read is `unknown`. */
+async function itemAnswer(item: { address: string; atomId: string }, policy: GatePolicy, caller: GateCaller): Promise<GateAnswer> {
+  const attested = await loadSubjectAttestations(item.atomId).catch(() => null)
+  const about: GateAbout = { kind: 'item', name: item.address, address: item.address, atom: true }
+  return decided({ status: 'found', attested }, policy, { about, id: item.atomId, trustedWallets: caller.trustedWallets }, item.atomId)
+}
+
+export async function trustGateFor(rawId: string, policy: GatePolicy, caller: GateCaller = {}): Promise<GateAnswer> {
   const raw = rawId.trim()
   const q = parseCheckQuery(raw)
-  if (q.kind === 'termId') return answerFor(q.termId, policy)
-  // Not an id form the resolver knows a second reading for (empty never reaches here: the route refuses it).
-  const resolution = q.kind === 'empty' ? { status: 'not-found' as const } : await resolveGateId(raw)
-  if (resolution.status === 'found') return answerFor(resolution.id, policy)
+  const ctx: GateContext = { trustedWallets: caller.trustedWallets }
 
-  const { dataAgeSeconds, dataReadAt } = currentFreshness()
-  const meta = { dataAgeSeconds, dataReadAt }
+  if (q.kind === 'termId') {
+    const agent = await agentAnswer(q.termId, policy, caller)
+    if (agent) return agent
+    // No agent has this id: a tool's atom is read on its own.
+    let item: Awaited<ReturnType<typeof readItemAtomById>>
+    try {
+      item = await readItemAtomById(q.termId)
+    } catch {
+      return { ...unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx), agentId: null }
+    }
+    if (item) return itemAnswer(item, policy, caller)
+    return decided({ status: 'not-found' }, policy, ctx, null)
+  }
+  // Empty never reaches here (the routes refuse it); it would name nothing.
+  if (q.kind === 'empty') return decided({ status: 'not-found' }, policy, ctx, null)
+
+  const lookup: CheckLookup = await checkLookup(raw, { exactName: true })
+    .catch(() => ({ resolution: { status: 'unread' as const }, card: null, address: null }))
+  const { resolution, card, address } = lookup
+
+  // An address nobody has said anything about, or one we cannot use.
+  if (address) {
+    if (address.status === 'no-atom') {
+      const about: GateAbout = { kind: 'item', name: address.card.name, address: address.card.item?.address ?? address.card.name, atom: false }
+      return decided({ status: 'found', attested: [] }, policy, { ...ctx, about, id: null }, null)
+    }
+    if (address.status === 'missing') {
+      return { ...nothingGateAnswer(`${HOST_NAME[address.host]} has nothing at ${address.address}. Check the spelling.`, policy, meta(), ctx), agentId: null }
+    }
+    if (address.status === 'unchecked') {
+      return {
+        ...unknownGateAnswer(
+          `Couldn’t ask ${HOST_NAME[address.host]} about ${address.address} right now, so this is not a yes — do not proceed on this answer; try again shortly.`,
+          policy, meta(), ctx),
+        agentId: null,
+      }
+    }
+    if (address.status === 'unusable') {
+      return { ...nothingGateAnswer(`AgentScore cannot use this address: ${UNUSABLE[address.reason]}.`, policy, meta(), ctx), agentId: null }
+    }
+    return { ...unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx), agentId: null }
+  }
+
+  if (resolution.status === 'found') {
+    if (card?.origin === 'item' && card.item) return itemAnswer({ address: card.item.address, atomId: card.id }, policy, caller)
+    const agent = await agentAnswer(resolution.id, policy, caller)
+    return agent ?? decided({ status: 'not-found' }, policy, ctx, null)
+  }
   if (resolution.status === 'choose') {
     const candidates: GateCandidate[] = resolution.candidates.map((c) => ({ id: c.id, name: c.name, origin: c.origin, peopleVouching: c.counted }))
-    return {
-      decision: 'unknown', reason: gateAmbiguousReason(raw, candidates, resolution.more),
-      tier: null, peopleVouching: null, peoplePending: null, areas: null, policy, meta, agentId: null, candidates,
-    }
+    return { ...unknownGateAnswer(gateAmbiguousReason(raw, candidates, resolution.more), policy, meta(), ctx), agentId: null, candidates }
   }
-  if (resolution.status === 'unread') {
-    return { decision: 'unknown', reason: GATE_LOOKUP_UNREAD, tier: null, peopleVouching: null, peoplePending: null, areas: null, policy, meta, agentId: null }
-  }
-  // Nothing fits: today's answer for an id that is no agent.
-  return { ...decideTrustGate({ status: 'not-found' }, policy, meta), agentId: null }
+  if (resolution.status === 'unread') return { ...unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx), agentId: null }
+  // Nothing fits: the answer for an id that names nothing.
+  return decided({ status: 'not-found' }, policy, ctx, null)
 }

@@ -1,14 +1,17 @@
 /**
  * Writes the trust gate's examples into SKILL.md from src/lib/gate-example.ts (captured by
- * scripts/capture-gate-example.ts) — the main answer and one answer per id form (Etap 9), never
- * hand-typed. Run from the repo root, after a capture:
+ * scripts/capture-gate-example.ts) — the main answer, one answer per kind of address question
+ * (Etap 13) and one per id form (Etap 9), never hand-typed — and the "make your agent ask first"
+ * block from src/lib/gate-docs.ts. Run from the repo root, after a capture:
  *   node --experimental-strip-types scripts/write-skill-gate.ts
  * gate-example.test.ts checks SKILL.md carries exactly these.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 // A computed path: node strips the types at run time; the type-check doesn't follow it.
 const modulePath = new URL('../src/lib/gate-example.ts', import.meta.url).href
-const { EXAMPLE_GATE, GATE_ID_EXAMPLES } = (await import(modulePath)) as typeof import('../src/lib/gate-example')
+const { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_ADDRESS_EXAMPLES } = (await import(modulePath)) as typeof import('../src/lib/gate-example')
+const docsPath = new URL('../src/lib/gate-docs.ts', import.meta.url).href
+const DOCS = (await import(docsPath)) as typeof import('../src/lib/gate-docs')
 const SITE = 'https://agentscore-gilt.vercel.app'
 let s = readFileSync('SKILL.md', 'utf8')
 // 1. the main example's JSON block
@@ -16,10 +19,28 @@ const a = s.indexOf('Real response (Captain Dackie):')
 const b = s.indexOf('- `data.decision` is `allow`')
 if (a < 0 || b < 0) throw new Error('anchors')
 s = s.slice(0, a) + 'Real response (Captain Dackie):\n\n```json\n' + JSON.stringify(EXAMPLE_GATE.answer, null, 2) + '\n```\n\n' + s.slice(b)
-// 2. the any-id section, after the gate's bullet list
-const START = '### Any id'
+// 2. the generated sections, after the gate's bullet list: any address, any id, make your agent ask first
+const START = '### Any address'
 const END = '## The full trust breakdown'
 const section = [
+  '### Any address',
+  '',
+  '`q` (and `address` or `agentId` over MCP) is the address of a tool — `github.com/owner/repo`, `npmjs.com/package/name`, `pypi.org/project/name`, an MCP server URL, a website — or an agent id (below). AgentScore never fetches the address. An address nobody has said anything about is `deny` with `signal: "none"`: not an error and not a warning.',
+  '',
+  'One real response per kind of question (`data` only):',
+  '',
+  ...GATE_ADDRESS_EXAMPLES.flatMap((ex) => [
+    `**${ex.what}**`,
+    '',
+    '```bash',
+    `curl "${SITE}${ex.request}"`,
+    '```',
+    '',
+    '```json',
+    JSON.stringify(ex.data),
+    '```',
+    '',
+  ]),
   '### Any id',
   '',
   '`:id` (and `agentId` over MCP) is the agent\'s Intuition term id, its ERC-8004 id (`8453:1380` or the CAIP form), the wallet that registered it, or its exact name — percent-encode it in the path. `data.agentId` is the term id the decision is about. If more than one agent fits, the answer is `unknown` with `data.candidates` (ask again with one term id) — never a guess between them.',
@@ -39,6 +60,32 @@ const section = [
     '',
   ]),
   `A ~20-line client to paste (fetch only, no dependencies; \`unknown\` and an unreachable AgentScore are both a no): [examples/trust-gate.ts](https://github.com/Kryptoremontier/agentscore/blob/main/examples/trust-gate.ts)`,
+  '',
+  '### Make your agent ask first',
+  '',
+  `MCP server (Streamable HTTP): \`${DOCS.MCP_SERVER_URL}\``,
+  '',
+  `Claude Code ([its MCP documentation](${DOCS.CLAUDE_CODE_MCP_DOCS})):`,
+  '',
+  '```bash',
+  DOCS.CLAUDE_CODE_ADD,
+  '```',
+  '',
+  `Or, for everyone who opens the repository, \`${DOCS.CLAUDE_CODE_PROJECT_FILE}\` at its root:`,
+  '',
+  '```json',
+  DOCS.CLAUDE_CODE_PROJECT_JSON,
+  '```',
+  '',
+  `Check it with \`${DOCS.CLAUDE_CODE_CHECK}\`.`,
+  '',
+  DOCS.CURSOR_NOT_VERIFIED,
+  '',
+  'The standing rule, to paste into your own `CLAUDE.md`, `AGENTS.md` or rules file:',
+  '',
+  '```markdown',
+  DOCS.ASK_FIRST_RULE,
+  '```',
   '',
   '',
 ].join('\n')

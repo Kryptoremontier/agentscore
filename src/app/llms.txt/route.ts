@@ -9,8 +9,9 @@ import {
 } from '@/lib/agent-surface'
 import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
 import { SERVER_CACHE_TTL, TTL_JITTER } from '@/lib/server-cache'
-import { GATE_AREAS, GATE_NOT_FOUND, WHO_COUNTS_MAPPING } from '@/lib/trust-gate'
-import { EXAMPLE_GATE, GATE_ID_EXAMPLES } from '@/lib/gate-example'
+import { GATE_AREAS, GATE_NOBODY, GATE_NOT_FOUND, GATE_PEOPLE_MAX, GATE_TRUSTED_WALLETS_MAX, WHO_COUNTS_MAPPING } from '@/lib/trust-gate'
+import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES } from '@/lib/gate-example'
+import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_SIGNAL_MEANINGS, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 
 function exampleJson(): string {
@@ -62,27 +63,63 @@ ${exampleJson()}
 
 Text example (GET ${trustPath.replace(':id', exampleId)}?format=text):
 ${renderTrustText(EXAMPLE_TRUST_BREAKDOWN)}
+GET ${API_V1_ENDPOINTS.gate}?q=<address-or-id>
+GET ${API_V1_ENDPOINTS.gate}?q=github.com/owner/repo&minPeople=1
 GET ${API_V1_ENDPOINTS.agent_gate}?minTier=trusted
 GET ${API_V1_ENDPOINTS.agent_gate}?minPeople=1&area=Crypto%20%2F%20Onchain
-The trust gate: ask BEFORE you pay or delegate to another agent. Answers
+The trust gate: ask BEFORE you add an MCP server, a skill or a plugin, and BEFORE
+you call, pay or delegate to a tool or an agent you do not know. Answers
 decision "allow" | "deny" | "unknown" under YOUR policy, with a one-sentence
-reason, who trusts the agent and for which trust context (peopleVouching, areas),
-the tier and the data's age.
+reason, who trusts it and for which trust context (peopleVouching, areas),
+the tier and the data's age. Both routes give the same answer; the first takes
+anything, the second is the older form for an agent id.
+  q (or :id) = an address: github.com/owner/repo, npmjs.com/package/name,
+                    pypi.org/project/name, an MCP server URL, a website;
+                    or an agent: its Intuition term id, its ERC-8004 id, the wallet
+                    that registered it, its exact name.
+                    AgentScore never fetches the address.
   Policy (one of):  minTier = trusted (the default; Established on screen) | verified
                     minPeople = N (distinct people who trust it), optional area = the
                     trust context, one of:
                     ${GATE_AREAS.join(', ')}
+                    minPeopleITrust = N with trustedWallets = the wallets of the people
+                    YOU trust (comma-separated or repeated, ${GATE_TRUSTED_WALLETS_MAX} at most), optional area
+  trustedWallets may go with any policy: "peopleYouTrust" then names which of them
+  trust it. An address in it that is not a wallet -> HTTP 400, never a silent deny.
+  minAgeDays (with minPeople / minPeopleITrust; default 7, minimum 0) = how long a
+  person must have trusted it to count. 0 = everyone counts from their first minute.
+  minTier always uses the tier's own 7 days. Every answer states the age rule it
+  applied, in "policy" and in "reason".
+  In every answer (additions; no older field changed):
+    summary   one plain sentence about what people have said
+    signal    what people have said, apart from your policy:
+${GATE_SIGNAL_MEANINGS.map((m) => `              "${m.signal}" = ${m.meaning.replace(/`/g, '"')}`).join('\n')}
+    people    up to ${GATE_PEOPLE_MAX}: name (ENS when there is one), wallet, side, context,
+              since, counts, countsFrom. peopleMore = how many more there are.
+    sayUrl    where a human can say it under their own name. After a session in which
+              you used the tool, hand this link to your human.
+    peopleYouTrust   { count, people } when you sent trustedWallets, otherwise null
+    subject   what the answer is about: kind (agent | item), name, address, atom
   "unknown" = the data couldn't be read right now. Treat it as NO: do not pay or
-  delegate; ask again later. It is never cached (Cache-Control: no-store).
+  delegate, do not proceed on this answer; ask again later. It is never cached
+  (Cache-Control: no-store).
   "deny" + "${GATE_NOT_FOUND}" = not a known agent.
-  A policy that doesn't parse (unknown area, both minTier and minPeople) -> HTTP 400.
+  "deny" + signal "none" + "${GATE_NOBODY}" = the address
+  is fine and nobody has spoken about it. Not an error and not a warning.
+  A policy that doesn't parse (unknown area, two policies at once, minAgeDays with
+  minTier, a bad wallet) -> HTTP 400.
   No new scoring: distinct live wallets per trust context (area) and the tier, as
-  read. No parameter, header or payment changes a decision.
+  read. People are counted, never money: no price and no position value is in any
+  answer, and no parameter, header or payment changes a decision.
 Same tool over MCP: should_i_trust({ agentId, minTier }) or
-should_i_trust({ agentId, minPeople, area }).
+should_i_trust({ agentId, minPeople, area }); "address" is another name for agentId:
+should_i_trust({ address: "github.com/owner/repo", minPeople: 1 }).
 
 Real answer (GET ${EXAMPLE_GATE.request}):
 ${JSON.stringify(EXAMPLE_GATE.answer)}
+
+An address: one real answer per kind of question (the "data" of each response):
+${GATE_ADDRESS_EXAMPLES.map((ex) => `${ex.what}: GET ${ex.request}\n${JSON.stringify(ex.data)}`).join('\n')}
 
 Any id: ":id" (and should_i_trust's agentId) is the agent's Intuition term id, its
 ERC-8004 id ("8453:1380", or the CAIP form), the wallet that registered it, or its
@@ -94,6 +131,18 @@ ${GATE_ID_EXAMPLES.map((ex) => `${ex.form}: GET ${ex.request}\n${JSON.stringify(
 
 A ~20-line client to paste (fetch only, no dependencies; "unknown" and an
 unreachable AgentScore are both a no): ${TRUST_GATE_EXAMPLE_URL}
+
+Make your agent ask first.
+MCP server (Streamable HTTP): ${MCP_SERVER_URL}
+Claude Code (${CLAUDE_CODE_MCP_DOCS}):
+  ${CLAUDE_CODE_ADD}
+  or, for everyone who opens the repository, ${CLAUDE_CODE_PROJECT_FILE} at its root:
+${CLAUDE_CODE_PROJECT_JSON.split('\n').map((l) => `  ${l}`).join('\n')}
+  check it: ${CLAUDE_CODE_CHECK}
+${CURSOR_NOT_VERIFIED}
+The standing rule, to paste into your own CLAUDE.md, AGENTS.md or rules file:
+
+${ASK_FIRST_RULE}
 
 GET ${API_V1_ENDPOINTS.agent_card}
 A2A-compatible agent card: identity, capabilities, endpoints, and the same trust envelope.

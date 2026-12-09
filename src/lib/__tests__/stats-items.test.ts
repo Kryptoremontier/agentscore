@@ -62,7 +62,7 @@ const leftPad = { id: LEFT_PAD.atomId, address: LEFT_PAD.address, kind: LEFT_PAD
 
 describe('items and itemsWithPeople', () => {
   it('today\'s shape: the listed agents and the 45 seeds; two agents have a person who counts or will', () => {
-    expect(itemCountsWithAgents(page(), items(), NOW)).toEqual({ items: 3 + 45, itemsWithPeople: 2 })
+    expect(itemCountsWithAgents(page(), items(), NOW)).toEqual({ items: 3 + 45, itemsWithPeople: 2, itemsEstablished: 0, itemsVerified: 0 })
   })
 
   it('a seeded tool and an unseeded one somebody trusted are counted like an agent: counted or waiting, not dust', () => {
@@ -71,7 +71,7 @@ describe('items and itemsWithPeople', () => {
       [LEFT_PAD.atomId]: [entry(LEFT_PAD.atomId, [['0xE5', WEI, OLD], ['0xF6', WEI, OLD]])], // two people: still one item
       [SEED_ENTRIES[0].item.atomId]: [entry(SEED_ENTRIES[0].item.atomId, [['0xA7', DUST_FLOOR_WEI - 1n, OLD]])], // dust only
     }, [leftPad])
-    expect(itemCountsWithAgents(page(), read, NOW)).toEqual({ items: 3 + 45 + 1, itemsWithPeople: 2 + 2 })
+    expect(itemCountsWithAgents(page(), read, NOW)).toMatchObject({ items: 3 + 45 + 1, itemsWithPeople: 2 + 2 })
   })
 
   it('people, never money: a large amount from one wallet is one person, and an item is counted once', () => {
@@ -81,7 +81,7 @@ describe('items and itemsWithPeople', () => {
 
   it('an atom that is both a listed agent and a tool is one item', () => {
     const both = page({ ids: [LUDA, DACKIE, OPEN_CLAW, ARP.atomId], attestations: { [LUDA]: [], [DACKIE]: [], [OPEN_CLAW]: [], [ARP.atomId]: [entry(ARP.atomId, [['0xD4', WEI, OLD]])] } })
-    expect(itemCountsWithAgents(both, items({ [ARP.atomId]: [entry(ARP.atomId, [['0xD4', WEI, OLD]])] }), NOW)).toEqual({ items: 4 + 44, itemsWithPeople: 1 })
+    expect(itemCountsWithAgents(both, items({ [ARP.atomId]: [entry(ARP.atomId, [['0xD4', WEI, OLD]])] }), NOW)).toMatchObject({ items: 4 + 44, itemsWithPeople: 1 })
   })
 
   it('half a list is not a count: any unread part → null, never 0 and never the half that was read', () => {

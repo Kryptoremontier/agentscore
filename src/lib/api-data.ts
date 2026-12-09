@@ -884,10 +884,10 @@ export async function getAgentTrustBreakdown(termId: string): Promise<AgentTrust
 export async function getGateSubject(termId: string): Promise<GateSubject> {
   try {
     const snap = await agentSnapshot(termId)
-    if (snap) return { status: 'found', attested: snap.attested }
+    if (snap) return { status: 'found', attested: snap.attested, name: agentNameOf(effectiveLabel(snap.row)) }
     const cohort = await cohortAgentOf(termId)
     if (!cohort) return { status: 'not-found' }
-    return { status: 'found', attested: await unknownOnFailure('agent-attestations', loadSubjectAttestations(termId)) }
+    return { status: 'found', attested: await unknownOnFailure('agent-attestations', loadSubjectAttestations(termId)), name: agentNameOf(cohort.label) }
   } catch (err) {
     console.warn('[trust-gate] lookup failed:', err instanceof Error ? err.message : err)
     recordLiveRead('gate-lookup', false)

@@ -1,47 +1,109 @@
 /**
- * The trust gate (Etap 7): one yes/no for an agent that is about to pay or delegate to another
- * agent — who vouches, for what, and how old the data is. REST `GET /api/v1/agents/:id/gate`
- * and MCP `should_i_trust` both answer through `decideTrustGate` (any id: lib/gate-any-id.ts).
+ * The trust gate (Etap 7; any address and people in the answer: Etap 13): one answer for an agent
+ * that is about to add an MCP server, call a tool, pay or delegate — who trusts it, for what, and
+ * how old the data is. REST `GET /api/v1/gate?q=`, `GET /api/v1/agents/:id/gate` and MCP
+ * `should_i_trust` all answer through `decideTrustGate` (the lookup: lib/gate-any-id.ts).
  *
- * Pure, and no new scoring: the inputs are the agent's attestations as the attestation reader
- * returns them, and the only derivations are the existing ones — the distinct people who count
- * (`countedAttesters(summarizeAttesters(…))`: live on any curve and past the dust floor; a 0-share
- * wallet never counts) and the agent tier (`calculateAgentTier`, thesis §6). The gate reads no
- * share price and no position value. The data's age is passed through as read.
+ * Pure, and no new scoring: the inputs are the subject's attestations as the attestation reader
+ * returns them. The tier is `calculateAgentTier` (thesis §6), unchanged, for agents and items
+ * alike. A person is a wallet with live shares, past the dust floor, on any curve. The gate reads
+ * no share price and no position value. The data's age is passed through as read.
  *
  * - **Fail closed.** A lookup or attestation read that failed → `unknown`, never `allow`
- *   (thesis §6, REPO_MAP §7 rule 5). `unknown` means "do not pay".
+ *   (thesis §6, REPO_MAP §7 rule 5). `unknown` means "do not proceed on this answer".
  * - **The policy is the caller's.** AgentScore never decides "trusted enough" on its own; the
- *   default is the thesis ladder's `{ minTier: 'trusted' }`. The tier rule itself is unchanged.
- * - **Nothing is for sale.** Only the policy and the agent's on-chain attestations shape a
- *   decision — no other parameter, header or payment is an input here.
+ *   default is the thesis ladder's `{ minTier: 'trusted' }`. A caller may count only the people it
+ *   trusts (`trustedWallets` + `minPeopleITrust`) and choose how old a position must be
+ *   (`minAgeDays`, with the people policies; the tier always uses its own 7 days).
+ * - **Nothing is for sale.** Only the policy and the on-chain attestations shape a decision — no
+ *   other parameter, header or payment is an input here.
+ * - **`signal` is not the decision.** It says what people have said: `trusted`, `none` (nobody has
+ *   said anything: not a warning) or `unknown` (unread). `disputed` and `mixed` are reserved for
+ *   the other side of the triple (Etap 11) and are never returned today.
  */
 
 import { CANONICAL_DOMAINS_REGISTRY } from './canonical-domains'
 import { summarizeAttesters, countedAttesters } from './agent-profile'
-import { calculateAgentTier, AGENT_TIER_LADDER, type AgentTier } from './agent-tier'
+import { calculateAgentTier, AGENT_TIER_LADDER, isPastDustFloor, type AgentTier } from './agent-tier'
 import { COUNTS_AFTER_DAYS } from './trust-age'
+import { isLivePosition } from './live-position'
+import { contextSlug } from './trust-contexts'
+import { SITE_URL } from './site'
 import type { AttestedEntry } from './attestation-reader'
 
+/**
+ * A policy as a caller gives it. `minAgeDays` (people policies only): how many full days a person
+ * must have trusted it to be counted; left out = 7, the tier's own rule.
+ */
 export type GatePolicy =
   | { minTier: 'trusted' | 'verified' }
-  | { minPeople: number; area?: string } // area = canonical domain bucket name
+  | { minPeople: number; area?: string; minAgeDays?: number } // area = canonical domain bucket name
+  | { minPeopleITrust: number; area?: string; minAgeDays?: number } // counted among the caller's `trustedWallets`
+
+/** The policy as the answer states it: with the age rule it applied, and how many wallets the caller named. */
+export type StatedGatePolicy = GatePolicy & { minAgeDays: number; trustedWallets?: number }
+
+export type GateSignal = 'trusted' | 'none' | 'unknown'
+/** What `signal` can be. `disputed` and `mixed` need the other side of the triple (Etap 11): reserved, never returned today. */
+export const GATE_SIGNALS: readonly GateSignal[] = ['trusted', 'none', 'unknown']
+export const GATE_SIGNALS_RESERVED = ['disputed', 'mixed'] as const
+
+/** One person behind the answer, for one trust context. */
+export interface GatePerson {
+  /** Their ENS name when the indexer has one, else null (show the wallet). */
+  name: string | null
+  wallet: string
+  /** Today always `trust`. `against` is reserved for Etap 11. */
+  side: 'trust'
+  /** The trust context (an `area`), exactly as labelled on-chain. */
+  context: string
+  /** Since when, ISO 8601: the start of their current unbroken position. null = could not be established. */
+  since: string | null
+  /** Do they count under the age rule this answer applied (`policy.minAgeDays`)? */
+  counts: boolean
+  /** When they start to count, ISO 8601; null when they already count or `since` is unknown. */
+  countsFrom: string | null
+}
+
+/** What the answer is about. */
+export interface GateAbout {
+  kind: 'agent' | 'item'
+  name: string
+  /** An item's address (`github.com/owner/repo`); null for an agent. */
+  address: string | null
+  /** false = an item nobody has said anything about: its atom does not exist yet. */
+  atom: boolean
+}
 
 export interface GateDecision {
   decision: 'allow' | 'deny' | 'unknown'
-  /** Plain English, one sentence. */
+  /** Plain English: the decision under the caller's policy, and the age rule applied. */
   reason: string
   tier: AgentTier | null
   /** Distinct people who count (in `area` when the policy names one). */
   peopleVouching: number | null
   /**
-   * People who trust it (in `area` when the policy names one) and do not count yet: a person
-   * counts once they have trusted it for 7 days (Etap 10a). Additive; never part of the decision.
+   * People who trust it (in `area` when the policy names one) and do not count yet under the age
+   * rule applied. Additive; never part of the decision.
    */
   peoplePending: number | null
   areas: { area: string; people: number; tTrust: string }[] | null
-  policy: GatePolicy
+  policy: StatedGatePolicy
   meta: { dataAgeSeconds: number; dataReadAt: string }
+  // ── Etap 13 (additions) ──
+  /** One plain sentence about what people have said — not the decision. */
+  summary: string
+  signal: GateSignal
+  /** Up to GATE_PEOPLE_MAX people (in `area` when the policy names one): those who count first, then the earliest. */
+  people: GatePerson[]
+  /** How many more there are than `people` lists. */
+  peopleMore: number
+  /** Where a human can say it under their own name after using it. null = there is nothing to say it about. */
+  sayUrl: string | null
+  /** Only when the caller named `trustedWallets`: which of them trust it. `count` = those who count. */
+  peopleYouTrust: { count: number; people: GatePerson[] } | null
+  /** What the answer is about; null when the id named nothing, or the lookup failed. */
+  subject: GateAbout | null
 }
 
 /** One agent an ambiguous id fits (Etap 9). `peopleVouching: null` = that read failed. */
@@ -53,15 +115,16 @@ export interface GateCandidate {
 }
 
 /**
- * The gate's answer for any id (Etap 9, lib/gate-any-id.ts) — the decision plus two additive
- * fields: `agentId`, the Intuition term id the answer is about (null when the id named no single
- * agent, or the lookup failed), and `candidates`, only when the id fits more than one agent.
+ * The gate's answer for any id (lib/gate-any-id.ts) — the decision plus `agentId`, the Intuition
+ * term id the answer is about (an agent's, or an item's atom; null when the id named no single
+ * thing, the item has no atom yet, or the lookup failed), and `candidates`, only when the id fits
+ * more than one agent.
  */
 export type GateAnswer = GateDecision & { agentId: string | null; candidates?: GateCandidate[] }
 
 /** What the readers found for the id. `attested: null` = the attestation read failed. */
 export type GateSubject =
-  | { status: 'found'; attested: readonly AttestedEntry[] | null }
+  | { status: 'found'; attested: readonly AttestedEntry[] | null; /** The agent's name, when the reader has it. */ name?: string }
   | { status: 'not-found' }
   /** The lookup itself failed — the readers couldn't say whether the agent exists. */
   | { status: 'unread' }
@@ -80,11 +143,21 @@ export const DEFAULT_GATE_POLICY: GatePolicy = { minTier: 'trusted' }
 /** The area names a policy may use — the canonical domain buckets, exactly as labelled on-chain. */
 export const GATE_AREAS: readonly string[] = CANONICAL_DOMAINS_REGISTRY.map((d) => d.label)
 
+/** The most wallets a caller may name as its circle. */
+export const GATE_TRUSTED_WALLETS_MAX = 200
+/** The longest age a caller may ask for (ten years: anything longer is a typo). */
+export const GATE_MIN_AGE_DAYS_MAX = 3650
+/** How many people an answer lists. */
+export const GATE_PEOPLE_MAX = 10
+
 export const GATE_NOT_FOUND = 'Not found in AgentScore or the ERC-8004 registry'
+/** An item nobody has said anything about, atom or not. Not a yes and not a warning. */
+export const GATE_NOBODY = 'Nobody has said anything about this yet.'
 export const GATE_LOOKUP_UNREAD =
   'Couldn’t read this agent from the Intuition network right now, so this is not a yes — do not pay or delegate; try again shortly.'
 export const GATE_VOUCHES_UNREAD =
   'Couldn’t read who trusts this agent right now, so this is not a yes — do not pay or delegate; try again shortly.'
+const SUMMARY_UNREAD = 'Couldn’t read what people have said about this right now. This is not a yes and not a no.'
 
 /** The id fits more than one agent: never a guess between them — `unknown`, naming the candidates. */
 export function gateAmbiguousReason(raw: string, candidates: readonly GateCandidate[], more: number): string {
@@ -99,45 +172,126 @@ const TIER_RANK: Record<AgentTier, number> = { unverified: 0, trusted: 1, verifi
 
 // ─── Policy input ─────────────────────────────────────────────────────────────
 
-export type PolicyParse = { ok: true; policy: GatePolicy } | { ok: false; error: string }
+export type PolicyParse =
+  /** `trustedWallets`: the caller's circle, lowercased and de-duplicated; null = none named. */
+  | { ok: true; policy: GatePolicy; trustedWallets: string[] | null }
+  | { ok: false; error: string }
 
-const present = (v: unknown) => v !== undefined && v !== null && v !== ''
+export interface GatePolicyInput {
+  minTier?: unknown
+  minPeople?: unknown
+  area?: unknown
+  minPeopleITrust?: unknown
+  /** A list, or one string with commas or spaces between addresses (the REST query). */
+  trustedWallets?: unknown
+  minAgeDays?: unknown
+}
+
+const present = (v: unknown) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)
+
+/** A whole number from a number or a digits-only string; NaN for anything else. */
+const wholeNumber = (v: unknown): number =>
+  typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN
+
+const WALLET = /^0x[0-9a-fA-F]{40}$/
+
+/** The caller's circle: every entry a wallet address, at most GATE_TRUSTED_WALLETS_MAX, compared without letter case. */
+function parseTrustedWallets(input: unknown): { ok: true; wallets: string[] } | { ok: false; error: string } {
+  const parts: unknown[] = Array.isArray(input) ? input.flatMap((v) => (typeof v === 'string' ? v.split(/[\s,]+/) : [v]))
+    : typeof input === 'string' ? input.split(/[\s,]+/) : [input]
+  const given = parts.filter((p) => p !== '')
+  const out = new Set<string>()
+  for (const p of given) {
+    if (typeof p !== 'string' || !WALLET.test(p)) {
+      const shown = typeof p === 'string' ? (p.length > 60 ? `${p.slice(0, 60)}…` : p) : String(p)
+      return { ok: false, error: `trustedWallets: ${JSON.stringify(shown)} is not a wallet address (0x and 40 hex characters).` }
+    }
+    out.add(p.toLowerCase())
+  }
+  if (out.size === 0) return { ok: false, error: 'trustedWallets is empty: name at least one wallet address.' }
+  if (out.size > GATE_TRUSTED_WALLETS_MAX) {
+    return { ok: false, error: `trustedWallets takes at most ${GATE_TRUSTED_WALLETS_MAX} wallet addresses (${out.size} given).` }
+  }
+  return { ok: true, wallets: [...out] }
+}
 
 /**
  * The caller's policy from REST query values (strings) or MCP arguments (typed). Only `minTier`,
- * `minPeople` and `area` are read. Anything that doesn't say one policy plainly is refused
- * (400 / MCP error) — never guessed, never a silent `deny`. Neither given → the default.
+ * `minPeople`, `minPeopleITrust`, `area`, `minAgeDays` and `trustedWallets` are read. Anything
+ * that doesn't say one policy plainly is refused (400 / MCP error) — never guessed, never a silent
+ * `deny`. No policy given → the default. `trustedWallets` may go with any policy: the answer then
+ * says which of them trust it (`peopleYouTrust`); only `minPeopleITrust` decides on them.
  */
-export function parseGatePolicy(input: { minTier?: unknown; minPeople?: unknown; area?: unknown }): PolicyParse {
-  const { minTier, minPeople, area } = input
-  if (present(minTier) && present(minPeople)) {
-    return { ok: false, error: 'Give either minTier or minPeople, not both.' }
+export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
+  const { minTier, minPeople, area, minPeopleITrust, trustedWallets, minAgeDays } = input
+  const kinds = [present(minTier), present(minPeople), present(minPeopleITrust)].filter(Boolean).length
+  if (kinds > 1) {
+    // The wording before Etap 13, for the two policies that existed then.
+    if (present(minTier) && present(minPeople) && !present(minPeopleITrust)) return { ok: false, error: 'Give either minTier or minPeople, not both.' }
+    return { ok: false, error: 'Give one of minTier, minPeople or minPeopleITrust, not several.' }
   }
-  if (present(area) && !present(minPeople)) {
+  const peoplePolicy = present(minPeople) || present(minPeopleITrust)
+  if (present(area) && !peoplePolicy) {
     return { ok: false, error: 'area goes with minPeople (e.g. minPeople=1&area=Crypto / Onchain).' }
   }
+  if (present(minAgeDays) && !peoplePolicy) {
+    return { ok: false, error: `minAgeDays goes with minPeople or minPeopleITrust. minTier always uses the tier’s own ${COUNTS_AFTER_DAYS}-day rule.` }
+  }
+  if (present(minPeopleITrust) && !present(trustedWallets)) {
+    return { ok: false, error: 'minPeopleITrust needs trustedWallets: the wallet addresses of the people you trust.' }
+  }
+
+  let circle: string[] | null = null
+  if (present(trustedWallets)) {
+    const wallets = parseTrustedWallets(trustedWallets)
+    if (!wallets.ok) return wallets
+    circle = wallets.wallets
+  }
+
   if (present(minTier)) {
     if (minTier !== 'trusted' && minTier !== 'verified') {
       return { ok: false, error: 'minTier must be "trusted" or "verified".' }
     }
-    return { ok: true, policy: { minTier } }
+    return { ok: true, policy: { minTier }, trustedWallets: circle }
   }
-  if (present(minPeople)) {
-    const n = typeof minPeople === 'number' ? minPeople
-      : typeof minPeople === 'string' && /^\d+$/.test(minPeople.trim()) ? Number(minPeople.trim())
-      : NaN
-    if (!Number.isSafeInteger(n) || n < 1) {
-      return { ok: false, error: 'minPeople must be a whole number, 1 or more.' }
-    }
-    if (!present(area)) return { ok: true, policy: { minPeople: n } }
+  if (!peoplePolicy) return { ok: true, policy: DEFAULT_GATE_POLICY, trustedWallets: circle }
+
+  const which = present(minPeople) ? 'minPeople' : 'minPeopleITrust'
+  const n = wholeNumber(present(minPeople) ? minPeople : minPeopleITrust)
+  if (!Number.isSafeInteger(n) || n < 1) {
+    return { ok: false, error: `${which} must be a whole number, 1 or more.` }
+  }
+  let label: string | undefined
+  if (present(area)) {
     const wanted = typeof area === 'string' ? area.trim().toLowerCase() : null
-    const label = wanted === null ? undefined : GATE_AREAS.find((a) => a.toLowerCase() === wanted)
+    label = wanted === null ? undefined : GATE_AREAS.find((a) => a.toLowerCase() === wanted)
     if (!label) {
       return { ok: false, error: `Unknown area ${JSON.stringify(area)}. Areas: ${GATE_AREAS.join(', ')}.` }
     }
-    return { ok: true, policy: { minPeople: n, area: label } }
   }
-  return { ok: true, policy: DEFAULT_GATE_POLICY }
+  let age: number | undefined
+  if (present(minAgeDays)) {
+    age = wholeNumber(minAgeDays)
+    if (!Number.isSafeInteger(age) || age < 0 || age > GATE_MIN_AGE_DAYS_MAX) {
+      return { ok: false, error: `minAgeDays must be a whole number from 0 to ${GATE_MIN_AGE_DAYS_MAX} (default ${COUNTS_AFTER_DAYS}).` }
+    }
+  }
+  const rest = { ...(label ? { area: label } : {}), ...(age === undefined ? {} : { minAgeDays: age }) }
+  return {
+    ok: true,
+    policy: which === 'minPeople' ? { minPeople: n, ...rest } : { minPeopleITrust: n, ...rest },
+    trustedWallets: circle,
+  }
+}
+
+/** The age rule a policy applies: the caller's `minAgeDays` with a people policy, else the tier's own days. */
+export function gateAgeDays(policy: GatePolicy): number {
+  return 'minTier' in policy ? COUNTS_AFTER_DAYS : policy.minAgeDays ?? COUNTS_AFTER_DAYS
+}
+
+/** The policy as an answer states it. */
+export function statedPolicy(policy: GatePolicy, trustedWallets: readonly string[] | null = null): StatedGatePolicy {
+  return { ...policy, minAgeDays: gateAgeDays(policy), ...(trustedWallets ? { trustedWallets: trustedWallets.length } : {}) }
 }
 
 // ─── The decision ─────────────────────────────────────────────────────────────
@@ -165,13 +319,99 @@ function areasOf(attested: readonly AttestedEntry[], now: number): NonNullable<G
     .map(({ area, people, wei }) => ({ area, people, tTrust: tTrustString(wei) }))
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** One live position past the dust floor: a person, for one trust context. Dust never counts and is not listed. */
+interface Row { wallet: string; area: string; since: number | null }
+
+function rowsOf(attested: readonly AttestedEntry[]): Row[] {
+  const rows: Row[] = []
+  for (const e of attested) {
+    for (const s of e.attesterStakes ?? []) {
+      if (!s?.wallet || !isLivePosition({ shares: s.shares }) || !isPastDustFloor(s.putInWei)) continue
+      rows.push({ wallet: s.wallet, area: e.domain.label, since: typeof s.since === 'number' && Number.isFinite(s.since) ? s.since : null })
+    }
+  }
+  return rows
+}
+
+/**
+ * Does the row count at `now` under an age of `days`? With 0 days everyone listed counts, from
+ * their first minute. Otherwise a start that could not be read never counts (fail closed), exactly
+ * as lib/trust-age.ts `countsAt` — which is this function at 7 days.
+ */
+const rowCounts = (r: Row, days: number, now: number) => days === 0 || (r.since !== null && r.since + days * DAY_MS <= now)
+
+const distinct = (rows: readonly Row[]) => new Set(rows.map((r) => r.wallet.toLowerCase()))
+
+/** Who counts and who waits among `rows` (distinct wallets): a wallet counts if any of its rows does. */
+function tally(rows: readonly Row[], days: number, now: number): { counted: Set<string>; pending: Set<string> } {
+  const counted = distinct(rows.filter((r) => rowCounts(r, days, now)))
+  const pending = new Set([...distinct(rows)].filter((w) => !counted.has(w)))
+  return { counted, pending }
+}
+
+const iso = (ms: number) => new Date(ms).toISOString()
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** "Dec 14" (UTC) — a date a person reads; the exact time is in `people[].countsFrom`. */
+const dayOf = (ms: number) => { const d = new Date(ms); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}` }
+
+function personOf(r: Row, days: number, now: number, names: Readonly<Record<string, string | null>>): GatePerson {
+  const counts = rowCounts(r, days, now)
+  return {
+    name: names[r.wallet.toLowerCase()] ?? null,
+    wallet: r.wallet,
+    side: 'trust',
+    context: r.area,
+    since: r.since === null ? null : iso(r.since),
+    counts,
+    countsFrom: counts || r.since === null ? null : iso(r.since + days * DAY_MS),
+  }
+}
+
+/** Those who count first, then the earliest; a start that could not be read goes last. */
+function listed(rows: readonly Row[], days: number, now: number): Row[] {
+  const rank = (r: Row) => (rowCounts(r, days, now) ? 0 : 1)
+  return [...rows].sort((a, b) =>
+    rank(a) - rank(b) || (a.since ?? Infinity) - (b.since ?? Infinity) || a.wallet.toLowerCase().localeCompare(b.wallet.toLowerCase()) || a.area.localeCompare(b.area))
+}
+
+const peopleTrust = (n: number) => (n === 1 ? '1 person trusts' : `${n} people trust`)
+
+/**
+ * One plain sentence about what people have said — "2 people trust it for AI / Coding; 1 more
+ * counts from Dec 14." It never states the decision, a tier or an amount.
+ */
+function summaryOf(all: readonly Row[], scoped: readonly Row[], area: string | undefined, days: number, now: number, circle: number | null): string {
+  if (all.length === 0) return GATE_NOBODY
+  const { counted, pending } = tally(scoped, days, now)
+  const contexts = [...new Set(scoped.map((r) => r.area))]
+  const scope = area ? ` for ${area}` : contexts.length === 1 ? ` for ${contexts[0]}` : contexts.length > 1 ? ` for ${contexts.length} trust contexts` : ''
+  const circleNote = circle === null ? '' : circle === 0 ? ' None of the people you trust is among them.' : ` ${circle} of the people you trust ${circle === 1 ? 'is' : 'are'} among them.`
+  if (counted.size === 0 && pending.size === 0) {
+    const others = distinct(all).size
+    return `Nobody trusts it for ${area} yet; ${peopleTrust(others)} it for another trust context.`
+  }
+  // When the people who wait start to count: the earliest of them (a start that could not be read has no date).
+  const waiting = scoped.filter((r) => pending.has(r.wallet.toLowerCase()) && r.since !== null).map((r) => (r.since as number) + days * DAY_MS)
+  const from = waiting.length > 0 ? ` from ${dayOf(Math.min(...waiting))}` : ''
+  if (counted.size === 0) {
+    const n = pending.size
+    return `${peopleTrust(n)} it${scope} and ${n === 1 ? 'does' : 'do'} not count yet${from ? `: ${n === 1 ? 'they count' : 'the first counts'}${from}` : ''}.${circleNote}`
+  }
+  const more = pending.size === 0 ? '' : from
+    ? `; ${pending.size} more ${pending.size === 1 ? 'counts' : 'count'}${from}`
+    : `; ${pending.size} more ${pending.size === 1 ? 'does' : 'do'} not count yet`
+  return `${peopleTrust(counted.size)} it${scope}${more}.${circleNote}`
+}
+
 /**
  * "1 person trusts this agent for Social" — `midSentence` after a colon ("Unverified: no one
  * trusts …"). Its own words, not the UI copy module: a machine answer never changes because a
  * screen's wording did. Etap 8a: Intuition's words — trust, for a trust context (`area`).
  */
-const trustPhrase = (n: number, area?: string, midSentence = false) =>
-  `${n === 0 ? (midSentence ? 'no one trusts' : 'No one trusts') : n === 1 ? '1 person trusts' : `${n} people trust`} this agent${area ? ` for ${area}` : ''}`
+const trustPhrase = (n: number, noun: string, area?: string, midSentence = false) =>
+  `${n === 0 ? (midSentence ? 'no one trusts' : 'No one trusts') : n === 1 ? '1 person trusts' : `${n} people trust`} ${noun}${area ? ` for ${area}` : ''}`
 
 /**
  * A tier in a reason: the name people read, and the API value where they differ (Etap 8a). The
@@ -180,42 +420,147 @@ const trustPhrase = (n: number, area?: string, midSentence = false) =>
 const TIER_NAME: Record<AgentTier, string> = { unverified: 'Unverified', trusted: 'Established (`trusted`)', verified: 'Verified' }
 const tierName = (tier: AgentTier) => TIER_NAME[tier]
 
+/** The age rule, as every reason states it. */
+const TIER_AGE_RULE = `A person counts toward the tier once they have trusted it for ${COUNTS_AFTER_DAYS} days.`
+function peopleAgeRule(days: number, youngerThanTierRule: number): string {
+  if (days === 0) {
+    const also = youngerThanTierRule > 0
+      ? `, including ${youngerThanTierRule} who ${youngerThanTierRule === 1 ? 'has' : 'have'} trusted it for less than ${COUNTS_AFTER_DAYS} days`
+      : ''
+    return `Everyone counts from their first minute (minAgeDays 0)${also}.`
+  }
+  return `A person counts once they have trusted it for ${days} ${days === 1 ? 'day' : 'days'}${days === COUNTS_AFTER_DAYS ? '' : ` (minAgeDays ${days})`}.`
+}
+const notYet = (n: number) => (n > 0 ? ` ${n === 1 ? '1 more person trusts it and does' : `${n} more people trust it and do`} not count yet.` : '')
+
+/** Where a human says it under their own name: the item's or the agent's card, on the policy's trust context when it names one. */
+function sayUrlOf(about: GateAbout | null, id: string | null, area: string | undefined): string | null {
+  if (!about) return null
+  const slug = area ? contextSlug(area) : null
+  // The address as the app's own trust link carries it: slashes stay readable, everything else is escaped.
+  if (about.kind === 'item' && about.address) return `${SITE_URL}/check?q=${encodeURIComponent(about.address).replace(/%2F/gi, '/')}${slug ? `&for=${slug}` : ''}`
+  return id ? `${SITE_URL}/check/${id}${slug ? `?for=${slug}` : ''}` : null
+}
+
+/** What the lookup knows beside the attestations. All optional: without it the answer is about "this agent". */
+export interface GateContext {
+  about?: GateAbout | null
+  /** The term id the answer is about (for `sayUrl`); null = none. */
+  id?: string | null
+  /** The caller's circle, lowercased; null = none named. */
+  trustedWallets?: readonly string[] | null
+  /** ENS names by lowercased wallet (lib/person-names-server.ts); a wallet not in it has no name here. */
+  names?: Readonly<Record<string, string | null>>
+}
+
+/** One key order for every answer: the fields from before Etap 13 as they were, then the additions. */
+function laidOut(d: GateDecision): GateDecision {
+  return {
+    decision: d.decision, reason: d.reason, tier: d.tier, peopleVouching: d.peopleVouching, peoplePending: d.peoplePending,
+    areas: d.areas, policy: d.policy, meta: d.meta,
+    summary: d.summary, signal: d.signal, people: d.people, peopleMore: d.peopleMore, sayUrl: d.sayUrl,
+    peopleYouTrust: d.peopleYouTrust, subject: d.subject,
+  }
+}
+
+/** The fields of an answer that has nobody in it. */
+function emptyAnswer(policy: GatePolicy, meta: GateDecision['meta'], ctx: GateContext) {
+  const circle = ctx.trustedWallets ?? null
+  return {
+    tier: null, peopleVouching: null, peoplePending: null, areas: null,
+    policy: statedPolicy(policy, circle), meta,
+    people: [] as GatePerson[], peopleMore: 0, sayUrl: null as string | null,
+    peopleYouTrust: null as GateDecision['peopleYouTrust'], subject: ctx.about ?? null,
+  }
+}
+
+/** An answer for a read that failed: `unknown`, with nobody in it — never the last answer, never a guess. */
+export function unknownGateAnswer(reason: string, policy: GatePolicy, meta: GateDecision['meta'], ctx: GateContext = {}): GateDecision {
+  return laidOut({ ...emptyAnswer(policy, meta, ctx), decision: 'unknown', reason, summary: SUMMARY_UNREAD, signal: 'unknown' })
+}
+
+/** A `deny` because there is nothing to decide on: the id names nothing, or a fixed host says the address does not exist. */
+export function nothingGateAnswer(reason: string, policy: GatePolicy, meta: GateDecision['meta'], ctx: GateContext = {}): GateDecision {
+  return laidOut({ ...emptyAnswer(policy, meta, ctx), decision: 'deny', reason, summary: reason, signal: 'none' })
+}
+
 export function decideTrustGate(
   subject: GateSubject,
   policy: GatePolicy,
   meta: GateDecision['meta'],
   now: number = Date.now(),
+  ctx: GateContext = {},
 ): GateDecision {
-  const base = { tier: null, peopleVouching: null, peoplePending: null, areas: null, policy, meta }
-  if (subject.status === 'unread') return { ...base, decision: 'unknown', reason: GATE_LOOKUP_UNREAD }
-  if (subject.status === 'not-found') return { ...base, decision: 'deny', reason: GATE_NOT_FOUND }
-  if (subject.attested === null) return { ...base, decision: 'unknown', reason: GATE_VOUCHES_UNREAD }
+  if (subject.status === 'unread') return unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta, { ...ctx, about: null })
+  if (subject.status === 'not-found') return nothingGateAnswer(GATE_NOT_FOUND, policy, meta, { ...ctx, about: null })
+  if (subject.attested === null) return unknownGateAnswer(GATE_VOUCHES_UNREAD, policy, meta, ctx)
 
   const attested = subject.attested
+  const about = ctx.about ?? null
+  const circle = ctx.trustedWallets ?? null
+  const names = ctx.names ?? {}
+  const noun = about?.kind === 'item' ? 'it' : 'this agent'
+  const area = 'minTier' in policy ? undefined : policy.area
+  const days = gateAgeDays(policy)
+
+  // The tier and the per-area counts: the one rule (7 days), whatever the policy's own age is.
   const tier = calculateAgentTier(summarizeAttesters(attested, now)).tier
   const areas = areasOf(attested, now)
-  // People here who do not count yet (the 7-day rule): said next to the count, never added to it.
-  const pendingIn = (entries: readonly AttestedEntry[]) =>
-    summarizeAttesters(entries, now).filter((a) => !(a.countedStake > 0n) && (a.pending?.length ?? 0) > 0).length
-  const pendingNote = (n: number) => (n > 0 ? ` ${n === 1 ? '1 more person trusts it and does' : `${n} more people trust it and do`} not count yet: a person counts once they have trusted it for ${COUNTS_AFTER_DAYS} days.` : '')
+
+  const all = rowsOf(attested)
+  const scoped = area === undefined ? all : all.filter((r) => r.area === area)
+  const { counted, pending } = tally(scoped, days, now)
+  const inCircle = circle === null ? null : scoped.filter((r) => circle.includes(r.wallet.toLowerCase()))
+  const circleTally = inCircle === null ? null : tally(inCircle, days, now)
+
+  const order = listed(scoped, days, now)
+  const shared = {
+    tier, areas, meta,
+    policy: statedPolicy(policy, circle),
+    peopleVouching: counted.size,
+    peoplePending: pending.size,
+    summary: summaryOf(all, scoped, area, days, now, circleTally ? distinct(inCircle ?? []).size : null),
+    signal: (all.length > 0 ? 'trusted' : 'none') as GateSignal,
+    people: order.slice(0, GATE_PEOPLE_MAX).map((r) => personOf(r, days, now, names)),
+    peopleMore: Math.max(0, order.length - GATE_PEOPLE_MAX),
+    sayUrl: sayUrlOf(about, ctx.id ?? null, area),
+    peopleYouTrust: inCircle === null || circleTally === null ? null : {
+      count: circleTally.counted.size,
+      people: listed(inCircle, days, now).slice(0, GATE_PEOPLE_MAX).map((r) => personOf(r, days, now, names)),
+    },
+    subject: about,
+  }
+
+  // An item nobody has said anything about (its atom may not exist yet): a plain no under any policy, never a warning.
+  if (about?.kind === 'item' && all.length === 0) return laidOut({ ...shared, decision: 'deny', reason: GATE_NOBODY })
 
   if ('minTier' in policy) {
-    const people = countedAttesters(summarizeAttesters(attested, now)).length
-    const peoplePending = pendingIn(attested)
     const label = tierName(tier)
     const min = tierName(policy.minTier)
     const rung = AGENT_TIER_LADDER[policy.minTier]
     const allow = TIER_RANK[tier] >= TIER_RANK[policy.minTier]
     const reason = allow
-      ? `${label}: ${trustPhrase(people, undefined, true)}, which meets your minimum of ${min}.`
-      : `${label}: ${trustPhrase(people, undefined, true)}; your minimum is ${min} (at least ${rung.minAttesters} people and ${tTrustString(rung.minAttestedWei)} tTRUST behind their trust).${pendingNote(peoplePending)}`
-    return { decision: allow ? 'allow' : 'deny', reason, tier, peopleVouching: people, peoplePending, areas, policy, meta }
+      ? `${label}: ${trustPhrase(counted.size, noun, undefined, true)}, which meets your minimum of ${min}. ${TIER_AGE_RULE}`
+      : `${label}: ${trustPhrase(counted.size, noun, undefined, true)}; your minimum is ${min} (at least ${rung.minAttesters} people and ${tTrustString(rung.minAttestedWei)} tTRUST behind their trust).${notYet(pending.size)} ${TIER_AGE_RULE}`
+    return laidOut({ ...shared, decision: allow ? 'allow' : 'deny', reason })
   }
 
-  const inArea = policy.area === undefined ? attested : attested.filter((e) => e.domain.label === policy.area)
-  const people = countedAttesters(summarizeAttesters(inArea, now)).length
-  const peoplePending = pendingIn(inArea)
-  const allow = people >= policy.minPeople
-  const reason = `${trustPhrase(people, policy.area)}; your policy needs at least ${policy.minPeople}.${allow ? '' : pendingNote(peoplePending)}`
-  return { decision: allow ? 'allow' : 'deny', reason, tier, peopleVouching: people, peoplePending, areas, policy, meta }
+  // With minAgeDays 0: how many of the counted would still be waiting under the tier's own rule — said, never hidden.
+  const youngOf = (rows: readonly Row[]) => (days === 0 ? tally(rows, COUNTS_AFTER_DAYS, now).pending.size : 0)
+
+  if ('minPeopleITrust' in policy) {
+    const mine = circleTally ?? { counted: new Set<string>(), pending: new Set<string>() }
+    const n = mine.counted.size
+    const allow = n >= policy.minPeopleITrust
+    const said = n === 0
+      ? `None of the people you trust has said it worked${area ? ` for ${area}` : ''}`
+      : `${n} of the people you trust ${n === 1 ? 'says' : 'say'} it worked${area ? ` for ${area}` : ''}`
+    const waiting = mine.pending.size > 0 ? ` ${mine.pending.size} more of them ${mine.pending.size === 1 ? 'does' : 'do'} not count yet.` : ''
+    const reason = `${said}; your policy needs at least ${policy.minPeopleITrust}.${allow ? '' : waiting} ${peopleAgeRule(days, youngOf(inCircle ?? []))}`
+    return laidOut({ ...shared, decision: allow ? 'allow' : 'deny', reason })
+  }
+
+  const allow = counted.size >= policy.minPeople
+  const reason = `${trustPhrase(counted.size, noun, area)}; your policy needs at least ${policy.minPeople}.${allow ? '' : notYet(pending.size)} ${peopleAgeRule(days, youngOf(scoped))}`
+  return laidOut({ ...shared, decision: allow ? 'allow' : 'deny', reason })
 }

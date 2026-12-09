@@ -272,8 +272,9 @@ describe('03: the gate, from a real answer', () => {
   it('the answer is the gate\'s own JSON (dataAgeSeconds in it), from trustGate on the server — never hand-typed', () => {
     const answer = {
       decision: 'allow' as const, reason: '1 person trusts this agent for Knowledge / Productivity; your policy needs at least 1.', tier: 'unverified' as const,
-      peopleVouching: 1, peoplePending: 0, areas: [{ area: 'Knowledge / Productivity', people: 1, tTrust: '0.03069' }], policy: { minPeople: 1, area: 'Knowledge / Productivity' },
+      peopleVouching: 1, peoplePending: 0, areas: [{ area: 'Knowledge / Productivity', people: 1, tTrust: '0.03069' }], policy: { minPeople: 1, area: 'Knowledge / Productivity', minAgeDays: 7 },
       meta: { dataAgeSeconds: 12, dataReadAt: '2026-11-15T10:00:00.000Z' },
+      summary: '1 person trusts it for Knowledge / Productivity.', signal: 'trusted' as const, people: [], peopleMore: 0, sayUrl: null, peopleYouTrust: null, subject: null,
     }
     const html = renderToStaticMarkup(createElement(GateExample, { gate: { status: 'ok', value: { agentId: LUDA, agentName: 'Luda', policy: answer.policy, answer } } }))
     expect(html).toContain('&quot;dataAgeSeconds&quot;: 12')

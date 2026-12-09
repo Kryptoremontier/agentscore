@@ -276,7 +276,7 @@ Unlike applications using local bonding curve approximations, AgentScore reads a
 ### Integrations
 | Feature | Status |
 |---------|--------|
-| Trust API (14 REST endpoints at `/api/v1/`) | ✅ Live |
+| Trust API (15 REST endpoints at `/api/v1/`) | ✅ Live |
 | MCP Server (12 tools for AI agents at `/api/mcp/mcp`) | ✅ Live |
 
 ---
@@ -326,7 +326,7 @@ AgentScore is fully agent-readable. If you are an AI agent or building one:
 - **`/skill.md`** — Install AgentScore as a Claude/agent-framework skill: [agentscore-gilt.vercel.app/skill.md](https://agentscore-gilt.vercel.app/skill.md). Byte-identical to this repo's [`SKILL.md`](./SKILL.md) — one HTTP GET checks any agent's reputation before you trust or transact with it.
 - **`/.well-known/agent.json`** — A2A auto-discovery manifest: [agentscore-gilt.vercel.app/.well-known/agent.json](https://agentscore-gilt.vercel.app/.well-known/agent.json)
 - **MCP Server** — `https://agentscore-gilt.vercel.app/api/mcp/mcp` (12 tools)
-- **REST API** — `https://agentscore-gilt.vercel.app/api/v1` (14 endpoints)
+- **REST API** — `https://agentscore-gilt.vercel.app/api/v1` (15 endpoints)
 - **Agent Cards** — `/api/v1/agents/{id}/card` (A2A-compatible JSON per agent)
 - **Trust breakdown as plain text** — `GET /api/v1/agents/{id}/trust` with `Accept: text/plain` or `?format=text` returns a compact one-line-per-field rendering for agent harnesses that don't parse JSON well.
 

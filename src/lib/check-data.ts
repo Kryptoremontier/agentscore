@@ -55,14 +55,15 @@ function bareHost(raw: string): boolean {
 /**
  * What the box resolves to. An address (Etap 10b) is an item: its atom id is derived from it and
  * read; a host alone is first looked for among agent names. Anything else is the agent lookup —
- * and an atom id that is no agent may still be a tool atom.
+ * and an atom id that is no agent may still be a tool atom. `exactName` (the trust gate, Etap 13):
+ * a name is matched whole, never by a part of it.
  */
-export async function checkLookup(raw: string | null | undefined): Promise<CheckLookup> {
+export async function checkLookup(raw: string | null | undefined, opts: { exactName?: boolean } = {}): Promise<CheckLookup> {
   const text = (raw ?? '').trim()
   const shape = parseItemAddress(text).status
   if (shape !== 'not-an-address') {
     if (bareHost(text)) {
-      const byName = await resolve(text)
+      const byName = await resolve(text, opts)
       if (byName.resolution.status === 'found' || byName.resolution.status === 'choose') {
         const { resolution, snap } = byName
         return { resolution, card: snap && resolution.status === 'found' ? checkCardOf(resolution.id, snap.payload, snap.view) : null, address: null }
@@ -73,7 +74,7 @@ export async function checkLookup(raw: string | null | undefined): Promise<Check
     if (answer?.status === 'unread') return { resolution: { status: 'unread' }, card: null, address: null }
     if (answer) return { resolution: { status: 'not-found', query: { kind: 'name', name: text } }, card: null, address: answer }
   }
-  const { resolution, snap } = await resolve(text)
+  const { resolution, snap } = await resolve(text, opts)
   if (snap && resolution.status === 'found') return { resolution, card: checkCardOf(resolution.id, snap.payload, snap.view), address: null }
   // An atom id the agent list does not hold (or could not be read): a tool atom is read on its own.
   const q = parseCheckQuery(text)

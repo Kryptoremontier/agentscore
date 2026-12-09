@@ -199,8 +199,8 @@ describe('tiles, sections, counts', () => {
   })
 
   it('counts for /stats: the items listed, and the ones with a person who counts or will', () => {
-    expect(itemCountsOf(itemTilesOf(spoken, NOW))).toEqual({ items: 46, itemsWithPeople: 2 }) // ARP, left-pad; the dust-only one is not
-    expect(itemCountsOf(itemTilesOf(readOf(), NOW))).toEqual({ items: 46, itemsWithPeople: 0 })
+    expect(itemCountsOf(itemTilesOf(spoken, NOW))).toMatchObject({ items: 46, itemsWithPeople: 2 }) // ARP, left-pad; the dust-only one is not
+    expect(itemCountsOf(itemTilesOf(readOf(), NOW))).toEqual({ items: 46, itemsWithPeople: 0, itemsEstablished: 0, itemsVerified: 0 })
   })
 
   it('the page view: tiles when the part was read; null when it failed or was not asked for', () => {

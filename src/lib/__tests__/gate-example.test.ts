@@ -5,9 +5,9 @@
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_SNIPPET } from '../gate-example'
+import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES, GATE_SNIPPET } from '../gate-example'
 import { TRUST_GATE_EXAMPLE_URL } from '../site'
-import { decideTrustGate, parseGatePolicy } from '../trust-gate'
+import { decideTrustGate, parseGatePolicy, GATE_NOBODY } from '../trust-gate'
 import { aggregateAttestations } from '../attestation-reader'
 
 const DACKIE = '0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb'
@@ -20,18 +20,36 @@ describe('the captured example', () => {
     expect(EXAMPLE_GATE.answer.data.meta).toEqual({ dataAgeSeconds: EXAMPLE_GATE.answer.meta.dataAgeSeconds, dataReadAt: EXAMPLE_GATE.answer.meta.dataReadAt })
   })
 
-  it('is what the gate emits for the attestations behind it (one person, 0.0099 tTRUST in Crypto / Onchain)', () => {
+  it('is what the gate emits for the attestations behind it (one person, 0.0099 tTRUST in Crypto / Onchain, since September)', () => {
     const q = new URLSearchParams(EXAMPLE_GATE.request.split('?')[1])
     const parsed = parseGatePolicy({ minPeople: q.get('minPeople'), area: q.get('area') })
     if (!parsed.ok) throw new Error(parsed.error)
+    const [person] = EXAMPLE_GATE.answer.data.people
     const attested = aggregateAttestations([{
       tripleId: '0xe8565630aee28d221ca6e33461ca76faaa2e20e8865b0e9be2fbd8875186f906', agentId: DACKIE, agentName: 'Captain Dackie', domainTermId: CRYPTO,
-      supportPositions: [{ wallet: '0x139219107C1eBE569f543C581b3B807Cf6740006', shares: 9_900_000_000_000_000n, putInWei: 9_900_000_000_000_000n, since: 0 }], opposePositions: [],
+      supportPositions: [{ wallet: person.wallet, shares: 9_900_000_000_000_000n, putInWei: 9_900_000_000_000_000n, since: Date.parse(person.since) }], opposePositions: [],
     }])
-    // Etap 9: the answer also says which agent it is about (agentId) — the decision is decideTrustGate's, unchanged.
+    // Etap 9: the answer also says which agent it is about (agentId). Etap 13: the people are named by the
+    // resolver after the decision (ENS, lib/gate-any-id.ts), so the pure answer is compared with the name set.
     const { agentId, ...decision } = EXAMPLE_GATE.answer.data
     expect(agentId).toBe(DACKIE)
-    expect(decideTrustGate({ status: 'found', attested }, parsed.policy, EXAMPLE_GATE.answer.data.meta)).toEqual(decision)
+    const emitted = decideTrustGate(
+      { status: 'found', attested }, parsed.policy, EXAMPLE_GATE.answer.data.meta, Date.parse(EXAMPLE_GATE.answer.data.meta.dataReadAt),
+      { about: { kind: 'agent', name: 'Captain Dackie', address: null, atom: true }, id: DACKIE },
+    )
+    expect({ ...emitted, people: emitted.people.map((p) => ({ ...p, name: person.name })) }).toEqual(decision)
+  })
+
+  it('has people in it: a summary, a signal, the person by name and wallet, where to say so; nothing about money', () => {
+    const d = EXAMPLE_GATE.answer.data
+    expect(d.signal).toBe('trusted')
+    expect(d.summary).toBe('1 person trusts it for Crypto / Onchain.')
+    expect(d.people).toHaveLength(1)
+    expect(d.people[0]).toMatchObject({ side: 'trust', context: 'Crypto / Onchain', counts: true, countsFrom: null })
+    expect(d.people[0].wallet).toMatch(/^0x[0-9a-fA-F]{40}$/)
+    expect(d.sayUrl).toBe(`https://agentscore-gilt.vercel.app/check/${DACKIE}?for=crypto-onchain`)
+    expect(d.subject).toEqual({ kind: 'agent', name: 'Captain Dackie', address: null, atom: true })
+    expect(Object.keys(d.people[0]).join(' ')).not.toMatch(/price|value|worth|shares|tTrust/i)
   })
 
   it('is the generated module, not a hand edit', () => {
@@ -78,7 +96,7 @@ describe('Etap 9 — any id: one real answer per id form, on every surface', () 
     ])
     for (const ex of GATE_ID_EXAMPLES) {
       expect(ex.request).toBe(`/api/v1/agents/${encodeURIComponent(ex.id)}/gate?minPeople=1`)
-      expect(ex.data.policy).toEqual({ minPeople: 1 })
+      expect(ex.data.policy).toEqual({ minPeople: 1, minAgeDays: 7 })
       expect(typeof ex.data.meta.dataAgeSeconds).toBe('number')
     }
   })
@@ -121,5 +139,86 @@ describe('Etap 9 — any id: one real answer per id form, on every surface', () 
     expect(skill).toContain(`[examples/trust-gate.ts](${TRUST_GATE_EXAMPLE_URL})`)
     expect(docs).toContain('<a href={TRUST_GATE_EXAMPLE_URL}')
     expect(readFileSync('examples/trust-gate.ts', 'utf8').length).toBeGreaterThan(0)
+  })
+})
+
+describe('Etap 13 — an address: one real answer per kind of question, on every surface', () => {
+  const REPO = 'github.com/intuition-box/ARP'
+  const byWhat = (start: string) => GATE_ADDRESS_EXAMPLES.find((ex) => ex.what.startsWith(start))!.data
+
+  it('the five questions, each a captured answer of GET /api/v1/gate, none of them a failed read', () => {
+    expect(GATE_ADDRESS_EXAMPLES.map((ex) => ex.request)).toEqual([
+      `/api/v1/gate?q=${REPO}`,
+      `/api/v1/gate?q=${REPO}&minPeople=1`,
+      `/api/v1/gate?q=${REPO}&minPeople=1&minAgeDays=0`,
+      expect.stringMatching(new RegExp(`^/api/v1/gate\\?q=${REPO}&minPeopleITrust=1&trustedWallets=0x[0-9a-fA-F]{40}&minAgeDays=0$`)),
+      '/api/v1/gate?q=npmjs.com/package/mcp-handler',
+    ])
+    for (const ex of GATE_ADDRESS_EXAMPLES) {
+      expect(ex.data.decision, ex.what).not.toBe('unknown')
+      expect(ex.data.subject, ex.what).toMatchObject({ kind: 'item' })
+      expect(typeof ex.data.meta.dataAgeSeconds).toBe('number')
+    }
+  })
+
+  it('every answer states the age rule it applied; the default is 7 days', () => {
+    expect(byWhat('a GitHub repository').policy).toEqual({ minTier: 'trusted', minAgeDays: 7 })
+    expect(byWhat('the same repository: at least 1 person').policy).toEqual({ minPeople: 1, minAgeDays: 7 })
+    expect(byWhat('the same repository: everyone counts').policy).toEqual({ minPeople: 1, minAgeDays: 0 })
+    for (const ex of GATE_ADDRESS_EXAMPLES) {
+      const d = ex.data as { decision: string; signal: string; reason: string; policy: { minAgeDays: number } }
+      if (d.signal === 'none') continue
+      expect(d.reason, ex.what).toMatch(d.policy.minAgeDays === 0 ? /Everyone counts from their first minute \(minAgeDays 0\)/ : /for 7 days/)
+    }
+  })
+
+  it('an answer with someone pending counts them only under minAgeDays 0, and says so', () => {
+    const seven = byWhat('the same repository: at least 1 person') as { peopleVouching: number; peoplePending: number; decision: string }
+    const zero = byWhat('the same repository: everyone counts') as { peopleVouching: number; peoplePending: number; decision: string; reason: string }
+    expect(zero.peopleVouching).toBe(seven.peopleVouching + seven.peoplePending)
+    expect(zero.peoplePending).toBe(0)
+    if (seven.peoplePending > 0) expect(zero.reason).toMatch(/including \d+ who ha(s|ve) trusted it for less than 7 days/)
+  })
+
+  it('the people I trust: the answer names them; the policy states how many wallets were asked about, not the list', () => {
+    const ex = GATE_ADDRESS_EXAMPLES.find((e) => e.what === 'the people I trust')!
+    const asked = new URLSearchParams(ex.request.split('?')[1]).get('trustedWallets')!.split(',').map((w) => w.toLowerCase())
+    const circle = ex.data as {
+      policy: { minPeopleITrust: number; trustedWallets: number }; peopleYouTrust: { count: number; people: ReadonlyArray<{ wallet: string }> } | null; decision: string
+    }
+    expect(circle.policy).toMatchObject({ minPeopleITrust: 1, trustedWallets: asked.length })
+    expect(circle.peopleYouTrust).not.toBeNull()
+    expect(circle.peopleYouTrust!.people).toHaveLength(circle.peopleYouTrust!.count)
+    for (const p of circle.peopleYouTrust!.people) expect(asked).toContain(p.wallet.toLowerCase())
+    expect(circle.decision).toBe(circle.peopleYouTrust!.count >= 1 ? 'allow' : 'deny')
+  })
+
+  it('an address with no atom: deny, signal none, the plain sentence, and a place to say so', () => {
+    expect(byWhat('an npm package')).toMatchObject({
+      decision: 'deny', signal: 'none', reason: GATE_NOBODY, summary: GATE_NOBODY, people: [], peopleMore: 0, agentId: null,
+      subject: { kind: 'item', address: 'npmjs.com/package/mcp-handler', atom: false },
+      sayUrl: 'https://agentscore-gilt.vercel.app/check?q=npmjs.com/package/mcp-handler',
+    })
+  })
+
+  it('no answer has a price or a position value in it', () => {
+    const keys = (v: unknown): string[] => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x)]) : [])
+    for (const ex of [...GATE_ADDRESS_EXAMPLES, ...GATE_ID_EXAMPLES]) {
+      expect(keys(ex.data).join(' '), ex.request).not.toMatch(/price|value|worth|pnl|shares|redeem|market|profit/i)
+    }
+  })
+
+  it('/llms.txt, SKILL.md and /docs carry each one', async () => {
+    const { GET } = await import('@/app/llms.txt/route')
+    const llms = await (await GET()).text()
+    const skill = readFileSync('SKILL.md', 'utf8')
+    for (const ex of GATE_ADDRESS_EXAMPLES) {
+      expect(llms).toContain(`${ex.what}: GET ${ex.request}\n${JSON.stringify(ex.data)}`)
+      expect(skill).toContain(`curl "https://agentscore-gilt.vercel.app${ex.request}"`)
+      expect(skill).toContain(JSON.stringify(ex.data))
+    }
+    const docs = readFileSync('src/app/docs/page.tsx', 'utf8')
+    expect(docs).toContain("import { GATE_ADDRESS_EXAMPLES } from '@/lib/gate-example'")
+    expect(docs).toContain('{GATE_ADDRESS_EXAMPLES.map((ex) => (')
   })
 })

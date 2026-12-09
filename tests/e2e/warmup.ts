@@ -9,6 +9,7 @@
  */
 import { chromium, type FullConfig } from '@playwright/test'
 import { WARMUP_PATHS } from './shots-routes'
+import { indexerQueueEmpty, paceIndexer } from './indexer-pace'
 
 // Long enough for the page's own client-side requests to reach the dev server
 // and trigger their compiles; the warm-up doesn't judge readiness.
@@ -19,12 +20,17 @@ export default async function warmup(config: FullConfig) {
   if (!baseURL) return
   const browser = await chromium.launch()
   const page = await browser.newPage()
+  await paceIndexer(page)
   try {
     for (const p of WARMUP_PATHS) {
       const started = Date.now()
       try {
         const res = await page.goto(new URL(p, baseURL).toString(), { waitUntil: 'load', timeout: 180_000 })
+        // Interactive first (the page's own client reads start from its effects), then the dwell.
+        await page.waitForFunction(() => document.documentElement.dataset.hydrated === 'true', null, { timeout: 60_000 }).catch(() => undefined)
         await page.waitForTimeout(DWELL_MS)
+        // The next page starts when this one's reads have left the indexer queue: the warm-up is where waiting is free.
+        await indexerQueueEmpty()
         console.log(`[warmup] ${res?.status() ?? '—'} ${p} (${Date.now() - started} ms)`)
       } catch (e) {
         // A route that fails to compile is reported by its shot, not here.

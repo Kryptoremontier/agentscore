@@ -174,7 +174,7 @@ describe('a younger person is shown, and does not count', () => {
     const attested = aggregateAttestations([triple([pos(W(1), daysAgo(30)), pos(W(2), daysAgo(2))])])
     const byTier = decideTrustGate({ status: 'found', attested }, DEFAULT_GATE_POLICY, META, NOW)
     expect(byTier).toMatchObject({ decision: 'deny', tier: 'unverified', peopleVouching: 1, peoplePending: 1 })
-    expect(byTier.reason).toContain('1 more person trusts it and does not count yet: a person counts once they have trusted it for 7 days.')
+    expect(byTier.reason).toContain('1 more person trusts it and does not count yet. A person counts toward the tier once they have trusted it for 7 days.')
     expect(byTier.areas).toEqual([{ area: 'AI / Coding', people: 1, tTrust: '0.0396' }])
     const byPeople = decideTrustGate({ status: 'found', attested }, { minPeople: 2, area: 'AI / Coding' }, META, NOW)
     expect(byPeople).toMatchObject({ decision: 'deny', peopleVouching: 1, peoplePending: 1 })

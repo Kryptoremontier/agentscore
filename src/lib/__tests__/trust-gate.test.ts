@@ -46,7 +46,7 @@ describe('the reference agents (live-shaped)', () => {
     // 0xCCA0… put 0.00495 tTRUST behind Social (a 0.005 deposit): shown on the page, below the 0.01 dust floor, not counted (Etap 10a).
     const d = gate(LUDA, DEFAULT_GATE_POLICY)
     expect(d).toMatchObject({ decision: 'deny', tier: 'unverified', peopleVouching: 1 })
-    expect(d.reason).toBe('Unverified: 1 person trusts this agent; your minimum is Established (`trusted`) (at least 2 people and 0.05 tTRUST behind their trust).')
+    expect(d.reason).toBe('Unverified: 1 person trusts this agent; your minimum is Established (`trusted`) (at least 2 people and 0.05 tTRUST behind their trust). A person counts toward the tier once they have trusted it for 7 days.')
     expect(d.areas).toEqual([
       { area: 'Knowledge / Productivity', people: 1, tTrust: '0.03069' },
       { area: 'AI / Coding', people: 1, tTrust: '0.0099' },
@@ -62,7 +62,7 @@ describe('the reference agents (live-shaped)', () => {
     expect(gate(DACKIE, DEFAULT_GATE_POLICY)).toMatchObject({ decision: 'deny', tier: 'unverified', peopleVouching: 1 })
     const d = gate(DACKIE, { minPeople: 1, area: 'Crypto / Onchain' })
     expect(d).toMatchObject({ decision: 'allow', tier: 'unverified', peopleVouching: 1, areas: [{ area: 'Crypto / Onchain', people: 1, tTrust: '0.0099' }] })
-    expect(d.reason).toBe('1 person trusts this agent for Crypto / Onchain; your policy needs at least 1.')
+    expect(d.reason).toBe('1 person trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.')
   })
 
   it('OPEN CLAW: nobody vouches (backing is not vouching) → deny under every policy, areas []', () => {
@@ -70,9 +70,9 @@ describe('the reference agents (live-shaped)', () => {
       expect(gate(OPEN_CLAW, p)).toMatchObject({ decision: 'deny', tier: 'unverified', peopleVouching: 0, areas: [] })
     }
     expect(gate(OPEN_CLAW, { minPeople: 1, area: 'Crypto / Onchain' }).reason)
-      .toBe('No one trusts this agent for Crypto / Onchain; your policy needs at least 1.')
+      .toBe('No one trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.')
     expect(gate(OPEN_CLAW, DEFAULT_GATE_POLICY).reason)
-      .toBe('Unverified: no one trusts this agent; your minimum is Established (`trusted`) (at least 2 people and 0.05 tTRUST behind their trust).')
+      .toBe('Unverified: no one trusts this agent; your minimum is Established (`trusted`) (at least 2 people and 0.05 tTRUST behind their trust). A person counts toward the tier once they have trusted it for 7 days.')
   })
 })
 
@@ -97,9 +97,9 @@ describe('minTier — allow and deny at each rung (the thesis ladder, unchanged)
   })
 
   it('the allow reason names the tier and the minimum', () => {
-    expect(gate(people(3, 0.1), { minTier: 'trusted' }).reason).toBe('Verified: 3 people trust this agent, which meets your minimum of Established (`trusted`).')
+    expect(gate(people(3, 0.1), { minTier: 'trusted' }).reason).toBe('Verified: 3 people trust this agent, which meets your minimum of Established (`trusted`). A person counts toward the tier once they have trusted it for 7 days.')
     expect(gate(people(2, 0.05), { minTier: 'verified' }).reason)
-      .toBe('Established (`trusted`): 2 people trust this agent; your minimum is Verified (at least 3 people and 0.1 tTRUST behind their trust).')
+      .toBe('Established (`trusted`): 2 people trust this agent; your minimum is Verified (at least 3 people and 0.1 tTRUST behind their trust). A person counts toward the tier once they have trusted it for 7 days.')
   })
 })
 
@@ -151,7 +151,13 @@ describe('fail closed', () => {
   it('a failed attestation read → unknown under every policy, nothing claimed', () => {
     for (const p of [DEFAULT_GATE_POLICY, { minTier: 'verified' }, { minPeople: 1 }, { minPeople: 1, area: 'Social' }] as GatePolicy[]) {
       const d = gate({ status: 'found', attested: null }, p)
-      expect(d).toEqual({ decision: 'unknown', reason: GATE_VOUCHES_UNREAD, tier: null, peopleVouching: null, peoplePending: null, areas: null, policy: p, meta: META })
+      expect(d).toEqual({
+        decision: 'unknown', reason: GATE_VOUCHES_UNREAD, tier: null, peopleVouching: null, peoplePending: null, areas: null,
+        policy: { ...p, minAgeDays: 7 }, meta: META,
+        // Etap 13: nobody is named, and nothing about people is claimed.
+        signal: 'unknown', summary: 'Couldn’t read what people have said about this right now. This is not a yes and not a no.',
+        people: [], peopleMore: 0, sayUrl: null, peopleYouTrust: null, subject: null,
+      })
     }
   })
   it('a failed lookup → unknown (never "not found", never allow)', () => {

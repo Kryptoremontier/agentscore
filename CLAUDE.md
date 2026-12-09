@@ -146,8 +146,9 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `/api/v1/agents/page`. The resolver, the gate, the landing and the stats tiers keep `getAgentsPageData()`:
   a failed items read must never make their answers incomplete.
 - **Stats** (additions only): `items` = listed agents + item tiles that are not already agents; `itemsWithPeople` =
-  those with a person counted or pending past the dust floor; `parts.items`. `agentsEstablished` / `agentsVerified`
-  still count listed agents only (the gate takes an address in Etap 13).
+  those with a person counted or pending past the dust floor; `itemsEstablished` / `itemsVerified` (Etap 13) =
+  of `items`, by the agents' tier rule; `parts.items`. `agentsEstablished` / `agentsVerified` still count listed
+  agents only, and the North Star is still their sum.
 - **The badge** takes an address too (`/badge/github.com%2Fowner%2Frepo.svg`). Nobody behind it, atom or not, agent
   or item, is the invitation "Used it? Say so", never "0 people".
 - The trust dialog never grows taller than the screen (it scrolls inside itself), and its cost line prints
@@ -187,6 +188,20 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 - Unit tests: `npm test` (vitest)
 - Type check only (no full build): `npm run type-check` — use this when dev server is running
 - NEVER run `npm run build` while dev server is running — destroys .next cache
+- Screenshot harness: `npm run shots` (Playwright, `tests/e2e/`; not part of `npm test` or CI). What a clean run
+  needs (Etap 13, each found by measuring):
+  - **The indexer allows 75 requests a minute per IP**, and in the harness the dev server and both browsers are one
+    IP. Every indexer request of the run takes a ticket from one queue (`tests/e2e/indexer-pacer.cjs`); the pages'
+    identical reads share one answer for the run (real answers only, never a failure). The run ends with what it
+    asked of the indexer. While a run is going, send nothing else to the indexer from the same machine.
+  - **`next dev` skips its data cache for a request that carries `Cache-Control: no-cache`**, and Playwright makes
+    Chromium send it as soon as a page has a route. The harness server takes the header off
+    (`tests/e2e/indexer-pace-server.cjs`, a `--require` preload). A server you start yourself: `npm run shots:server`.
+  - **`next dev` drops compiled routes after 60 s** (`SHOTS_KEEP_ROUTES=1` in `next.config.js` keeps them) and
+    **evaluates a module again per compiled route**: module-level state is per instance there. Reads in flight are
+    therefore one list per process (`processInflight` in `server-cache.ts`, on `globalThis`).
+  - A shot acts only after `<html data-hydrated>` (`HydrationMarker`); every wait has a cap and a cap that runs out
+    leaves a PNG and names the requests still open. No retries.
 
 ## Don'ts
 
@@ -222,12 +237,40 @@ Tools: `search_agents`, `get_agent_trust`, `get_domain_ranking`, `list_domains`,
 `trust_query`, `get_evaluator`, `top_evaluators`, `compare_agents`,
 `register_agent`, `platform_stats`, `get_agent_timeline`, `should_i_trust`
 
-`should_i_trust` = the trust gate (`src/lib/trust-gate.ts`, REST `GET /api/v1/agents/:id/gate`):
-allow / deny / unknown under the caller's policy. No new scoring; fails closed (`unknown` = do not pay).
-Any id (Etap 9, `src/lib/gate-any-id.ts`): a term id, an ERC-8004 id, the registering wallet or an exact
-name, through the `/check` resolver; an id that fits several agents is `unknown` with `candidates`.
+`should_i_trust` = the trust gate (`src/lib/trust-gate.ts`): allow / deny / unknown under the caller's
+policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 
-## REST API (14 endpoints at `/api/v1`)
+## The gate: the agent asks first (Etap 13)
+
+- **Two routes, one answer**: `GET /api/v1/gate?q=<address-or-id>` and the older
+  `GET /api/v1/agents/:id/gate` both end in `gateResponse` (`src/lib/gate-route.ts`) → `trustGateFor`
+  (`src/lib/gate-any-id.ts`). MCP `should_i_trust` takes `agentId` or its other name `address`.
+- **Anything `/check` takes**: a GitHub repository, an npm or PyPI package, an MCP server URL, a website, a term
+  id, an ERC-8004 id, the registering wallet, an exact name. The address is never fetched (the SSRF rule above).
+  No atom → `deny`, `signal: "none"`, `GATE_NOBODY` ("Nobody has said anything about this yet."): not an error,
+  not a warning. A registry that could not be asked → `unknown`. An id that fits several agents → `unknown`
+  with `candidates`.
+- **The answer has people in it** (additions only; no older field, param or enum value changes): `summary`,
+  `signal` (`trusted` | `none` | `unknown`; `disputed` and `mixed` are reserved for Etap 11, `GATE_SIGNALS_RESERVED`),
+  `people[]` (up to `GATE_PEOPLE_MAX` = 10: name with ENS when there is one, wallet, side, context, since, counts,
+  countsFrom), `peopleMore`, `sayUrl`, `peopleYouTrust`, `subject`. Key order is `laidOut`'s: old fields first.
+- **Policy is the caller's** (`parseGatePolicy`): `minTier` | `minPeople` (+ `area`) | `minPeopleITrust` with
+  `trustedWallets` (≤ 200, compared lowercase; a bad address is a 400 / MCP error, never a silent deny).
+  `minAgeDays` (default 7, min 0) only with the two people policies; `minTier` always uses the tier's own 7 days.
+  Every answer states the age rule it applied (`policy.minAgeDays`, the reason). The default tally must equal
+  `countedAttesters(summarizeAttesters(...))` (a test pins it).
+- **People, never money**: no price and no position value in any gate answer (a test reads the keys). Nothing
+  about a decision is for sale. ARP's machine reports (Run B) get their own `usage` block and never enter the
+  people count, the tier or the decision.
+- **The gate has its own words**: `trust-gate.ts`, `gate-any-id.ts`, `gate-route.ts` and `gate-docs.ts` never
+  import `people-copy.ts` (a test checks). What a builder pastes (the MCP add command, the standing rule for a
+  `CLAUDE.md`) lives in `src/lib/gate-docs.ts`, one source for `/llms.txt`, `SKILL.md` and `/docs`. A command
+  goes in only after it was read on the tool's own documentation; one that could not be read is not printed.
+- **Examples are captured, never typed**: `scripts/capture-gate-example.ts` (against a running server) writes
+  `src/lib/gate-example.ts`; `scripts/write-skill-gate.ts` writes them into `SKILL.md`. Re-run both after a
+  change to the answer. `npm run demo:install` asks the live gate about three seed MCP servers.
+
+## REST API (15 endpoints at `/api/v1`)
 
 Index: `GET /api/v1` — lists all routes with descriptions.
 

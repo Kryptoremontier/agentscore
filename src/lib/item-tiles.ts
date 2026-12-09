@@ -9,7 +9,7 @@ import type { AttestedEntry } from './attestation-reader'
 import type { ItemKind } from './item-address'
 import type { SeedGroup } from './seed-items'
 import { summarizeAttesters } from './agent-profile'
-import { calculateAgentTier } from './agent-tier'
+import { calculateAgentTier, type AgentTier } from './agent-tier'
 
 /** One item as the list knows it. */
 export interface ListedItem {
@@ -42,6 +42,8 @@ export interface ItemTile extends ListedItem {
   pending: number
   /** The trust contexts people named, in read order. */
   contexts: string[]
+  /** The tier, by the rule every agent has (lib/agent-tier.ts): the people who count, nothing else. */
+  tier: AgentTier
 }
 
 export function itemTilesOf(read: ItemsRead, now: number = Date.now()): ItemTile[] {
@@ -49,7 +51,7 @@ export function itemTilesOf(read: ItemsRead, now: number = Date.now()): ItemTile
     const entries = read.attestations[item.id] ?? read.attestations[item.id.toLowerCase()] ?? []
     const summary = summarizeAttesters(entries, now)
     const tier = calculateAgentTier(summary)
-    return { ...item, people: summary.length, counted: tier.attesters, pending: tier.attestersPending, contexts: entries.map((e) => e.domain.label) }
+    return { ...item, people: summary.length, counted: tier.attesters, pending: tier.attestersPending, contexts: entries.map((e) => e.domain.label), tier: tier.tier }
   })
 }
 
@@ -80,6 +82,11 @@ export function listItemSections(
 }
 
 /** /stats: the items we list besides the agents, and how many of them have a person who counts or will. */
-export function itemCountsOf(tiles: readonly ItemTile[]): { items: number; itemsWithPeople: number } {
-  return { items: tiles.length, itemsWithPeople: tiles.filter((t) => t.counted + t.pending > 0).length }
+export function itemCountsOf(tiles: readonly ItemTile[]): { items: number; itemsWithPeople: number; itemsEstablished: number; itemsVerified: number } {
+  return {
+    items: tiles.length,
+    itemsWithPeople: tiles.filter((t) => t.counted + t.pending > 0).length,
+    itemsEstablished: tiles.filter((t) => t.tier === 'trusted').length,
+    itemsVerified: tiles.filter((t) => t.tier === 'verified').length,
+  }
 }

@@ -80,6 +80,10 @@ export interface ItemCounts {
   items: number
   /** How many of them have at least one person who counts, or will once their position is 7 days old. */
   itemsWithPeople: number
+  /** Etap 13 — how many of them are exactly Established (`trusted`): agents and tools, one rule. */
+  itemsEstablished: number
+  /** How many of them are Verified. What passes the default gate = itemsEstablished + itemsVerified. */
+  itemsVerified: number
 }
 
 /**
@@ -93,8 +97,13 @@ export function itemCountsWithAgents(payload: AgentsPagePayload | null, items: I
   if (!agents || !items) return null
   const tools = itemTilesOf(items, now).filter((t) => !agents.has(t.id))
   const ofTools = itemCountsOf(tools)
-  const agentsWithPeople = [...agents.values()].filter((t) => t.attesters + t.attestersPending > 0).length
-  return { items: agents.size + ofTools.items, itemsWithPeople: agentsWithPeople + ofTools.itemsWithPeople }
+  const ofAgents = [...agents.values()]
+  return {
+    items: agents.size + ofTools.items,
+    itemsWithPeople: ofAgents.filter((t) => t.attesters + t.attestersPending > 0).length + ofTools.itemsWithPeople,
+    itemsEstablished: ofAgents.filter((t) => t.tier === 'trusted').length + ofTools.itemsEstablished,
+    itemsVerified: ofAgents.filter((t) => t.tier === 'verified').length + ofTools.itemsVerified,
+  }
 }
 
 export type GateCallsPartStatus = StatsPartStatus | 'unavailable'
@@ -131,6 +140,14 @@ export async function getStatsWithNorthStar() {
     items: itemCounts ? itemCounts.items : null,
     /** Of those, the ones with at least one person who counts or will after 7 days. null = unread. */
     itemsWithPeople: itemCounts ? itemCounts.itemsWithPeople : null,
+    /**
+     * Etap 13 — of `items` (agents and tools alike, one tier rule), how many are exactly
+     * Established (`trusted`) and how many Verified: what the default gate lets through, now that
+     * it takes an address. The tools alone = these minus `agentsEstablished` / `agentsVerified`,
+     * which still count listed agents only. null = unread.
+     */
+    itemsEstablished: itemCounts ? itemCounts.itemsEstablished : null,
+    itemsVerified: itemCounts ? itemCounts.itemsVerified : null,
     parts: {
       ...stats.parts,
       tiers: status(tiers !== null),

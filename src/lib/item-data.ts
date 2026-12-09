@@ -53,7 +53,7 @@ export async function readItemAtoms(item: Pick<ItemAddress, 'address' | 'atomId'
 }
 
 /** The tool atom with this id; null = no such atom, or an atom that is not a tool atom. Throws when the read fails. */
-async function readItemAtomById(id: string): Promise<ItemAddress | null> {
+export async function readItemAtomById(id: string): Promise<ItemAddress | null> {
   const data = await gqlRequest<{ atoms: ItemAtomRow[] }>(
     `query ItemAtomById($id: String!) { atoms(where: { term_id: { _eq: $id } }, limit: 1) { ${ATOM_COLUMNS} } }`,
     { id },

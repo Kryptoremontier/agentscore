@@ -1,0 +1,59 @@
+/**
+ * Etap 13 — the words an agent's builder pastes: how to add AgentScore's MCP server and the
+ * standing rule that makes the agent ask first. One source for /llms.txt, SKILL.md
+ * (scripts/write-skill-gate.ts) and /docs, so the three never drift. Machine surface: no screen
+ * copy is imported here.
+ *
+ * Every command below was read on the tool's own documentation, on the date beside it. A tool
+ * whose documentation could not be read gets no command here (CURSOR_NOT_VERIFIED says so).
+ */
+// No import, so plain node can load this file (scripts/write-skill-gate.ts). A test holds it to lib/site.ts SITE_URL.
+const SITE = 'https://agentscore-gilt.vercel.app'
+
+/** The MCP endpoint (Streamable HTTP; mcp-handler under /api/mcp). */
+export const MCP_SERVER_URL = `${SITE}/api/mcp/mcp`
+
+/** Claude Code — https://code.claude.com/docs/en/mcp, read 2026-12-08: `claude mcp add --transport http <name> <url>`. */
+export const CLAUDE_CODE_MCP_DOCS = 'https://code.claude.com/docs/en/mcp'
+export const CLAUDE_CODE_ADD = `claude mcp add --transport http agentscore ${MCP_SERVER_URL}`
+/** The same server for everyone who opens the repository: `.mcp.json` at its root (project scope, same page). */
+export const CLAUDE_CODE_PROJECT_FILE = '.mcp.json'
+export const CLAUDE_CODE_PROJECT_JSON = JSON.stringify({ mcpServers: { agentscore: { type: 'http', url: MCP_SERVER_URL } } }, null, 2)
+export const CLAUDE_CODE_CHECK = 'claude mcp get agentscore'
+
+/**
+ * Cursor's documentation (cursor.com, docs.cursor.com) could not be reached from where this was
+ * written, so no Cursor command is printed: a command typed from memory is not a verified one.
+ */
+export const CURSOR_NOT_VERIFIED =
+  'Cursor: add a remote MCP server with the URL above, the way Cursor\'s own MCP documentation describes. ' +
+  'No Cursor command is printed here because its documentation could not be read when this was written.'
+
+/**
+ * The standing rule, for the builder's own CLAUDE.md, AGENTS.md or rules file. It names the tool,
+ * the moment, what each answer means and what to hand the human afterwards.
+ */
+export const ASK_FIRST_RULE = [
+  '## Ask AgentScore first',
+  '',
+  'Before you add an MCP server, a skill or a plugin, and before you call or pay a tool or an agent',
+  'you have not used in this project, call `should_i_trust` with its address',
+  '(for example `github.com/owner/repo`, `npmjs.com/package/name` or the MCP server\'s URL).',
+  '',
+  '- `allow`: go on.',
+  '- `deny`: stop and tell me the `summary`. `signal: "none"` means nobody has said anything about it',
+  '  yet. That is not a warning; ask me whether to go on.',
+  '- `unknown`: the answer could not be read. Do not go on because of it; ask again or ask me.',
+  '',
+  'After a session in which you used the tool, give me its `sayUrl`, so I can say that it worked',
+  'for me under my own name.',
+].join('\n')
+
+/** What `signal` says, apart from the caller's policy. The last two are reserved for Etap 11 and never returned today. */
+export const GATE_SIGNAL_MEANINGS: ReadonlyArray<{ signal: string; meaning: string; reserved?: true }> = [
+  { signal: 'trusted', meaning: 'at least one person trusts it (whether that is enough is your policy\'s call: read `decision`)' },
+  { signal: 'none', meaning: 'nobody has said anything about it yet. Not a warning: most tools are simply new here' },
+  { signal: 'unknown', meaning: 'it could not be read right now. Do not proceed on this answer' },
+  { signal: 'disputed', meaning: 'reserved: people have said it did not work', reserved: true },
+  { signal: 'mixed', meaning: 'reserved: people have said both', reserved: true },
+]

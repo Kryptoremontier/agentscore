@@ -19,6 +19,7 @@
  * position are answered through the harness wallet's `callAnswers`.
  */
 import type { Page, Route } from '@playwright/test'
+import { indexerTicket } from './indexer-pace'
 import { encodeFunctionData, encodeFunctionResult, parseAbi } from 'viem'
 
 const GRAPHQL = 'https://testnet.intuition.sh/v1/graphql'
@@ -76,7 +77,10 @@ export async function installEarlyTrustStandIn(page: Page, wallet: string) {
     const op = /query\s+(\w+)/.exec(query)?.[1] ?? ''
     const touches = (op.startsWith('VaultPositions') || op.startsWith('VaultDeposits')) ? about(body.variables?.vaultIds)
       : op === 'YourTrustPositions' ? about(body.variables?.vaults) : false
-    if (!touches) return route.continue()
+    // What the stand-in does not touch goes on to the page's own handler: paced and shared there (indexer-pace.ts).
+    if (!touches) return route.fallback()
+    // This handler answers from the network itself, so it takes the request's turn itself.
+    await indexerTicket()
     const real = await route.fetch()
     const json = await real.json() as { data?: Record<string, unknown> }
     const data = json.data
