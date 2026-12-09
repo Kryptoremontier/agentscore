@@ -111,12 +111,17 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     const byTier = parseGatePolicy({ minTier: 'trusted' })
     if (!byPeople.ok || !byTier.ok) throw new Error('policy')
     const a = decideTrustGate({ status: 'found', attested }, byPeople.policy, meta)
-    expect(Object.keys(a).sort()).toEqual(['areas', 'decision', 'meta', 'peoplePending', 'peopleVouching', 'policy', 'reason', 'tier']) // peoplePending: additive, Etap 10a
+    // peoplePending: additive, Etap 10a. Etap 13 adds the people: summary, signal, people, peopleMore, sayUrl, peopleYouTrust, subject.
+    const before13 = ['areas', 'decision', 'meta', 'peoplePending', 'peopleVouching', 'policy', 'reason', 'tier']
+    expect(Object.keys(a).sort()).toEqual([...before13, 'people', 'peopleMore', 'peopleYouTrust', 'sayUrl', 'signal', 'subject', 'summary'].sort())
+    for (const k of before13) expect(a).toHaveProperty(k)
     expect(Object.keys(a.areas![0]).sort()).toEqual(['area', 'people', 'tTrust'])
     expect(a).toMatchObject({ decision: 'allow', tier: 'unverified', peopleVouching: 1, policy: { minPeople: 1, area: 'Crypto / Onchain' } })
     expect(byTier.policy).toEqual({ minTier: 'trusted' })
     expect(decideTrustGate({ status: 'found', attested }, byTier.policy, meta)).toMatchObject({ decision: 'deny', tier: 'unverified', policy: { minTier: 'trusted' } })
-    expect(parseGatePolicy({})).toEqual({ ok: true, policy: { minTier: 'trusted' } }) // the default
+    // No amount of money, no price and no position value is a field of any answer.
+    expect(JSON.stringify(a)).not.toMatch(/price|value|pnl|worth|shares/i)
+    expect(parseGatePolicy({})).toEqual({ ok: true, policy: { minTier: 'trusted' }, trustedWallets: null }) // the default; no circle named
     expect(parseGatePolicy({ minTier: 'established' }).ok).toBe(false) // the label is never an API value
   })
 
@@ -139,12 +144,22 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     expect(gate).toMatch(/minTier: z\.enum\(\['trusted', 'verified'\]\)\.optional\(\)/)
     expect(gate).toMatch(/minPeople: z\.number\(\)\.int\(\)\.min\(1\)\.optional\(\)/)
     expect(gate).toMatch(/area: z\.enum\(GATE_AREAS as \[string, \.\.\.string\[\]\]\)\.optional\(\)/)
-    expect(gate).toMatch(/async \(\{ agentId, minTier, minPeople, area \}, extra\)/) // the four inputs; `extra` is the request (Etap 9: is the call ours?)
+    // Etap 13 — additions only: the four inputs keep their names and types; the new ones stand beside them.
+    expect(gate).toMatch(/async \(\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays \}, extra\)/) // `extra` is the request (Etap 9: is the call ours?)
+    expect(gate).toMatch(/address: z\.string\(\)\.optional\(\)/)
+    expect(gate).toMatch(/minPeopleITrust: z\.number\(\)\.int\(\)\.min\(1\)\.optional\(\)/)
+    expect(gate).toMatch(/trustedWallets: z\.array\(z\.string\(\)\)\.optional\(\)/)
+    expect(gate).toMatch(/minAgeDays: z\.number\(\)\.int\(\)\.min\(0\)\.optional\(\)/)
   })
 
   it('REST: the gate reads minTier, minPeople and area; the agent fields keep trustTier / tierBasis; stats keep attesters', () => {
-    expect(readFileSync(path.join(SRC, 'app/api/v1/agents/[id]/gate/route.ts'), 'utf8'))
-      .toMatch(/parseGatePolicy\(\{ minTier: q\.get\('minTier'\), minPeople: q\.get\('minPeople'\), area: q\.get\('area'\) \}\)/)
+    // Both gate routes answer through one handler (Etap 13); the three parameters keep their names.
+    for (const route of ['app/api/v1/agents/[id]/gate/route.ts', 'app/api/v1/gate/route.ts']) {
+      expect(readFileSync(path.join(SRC, route), 'utf8')).toMatch(/gateResponse\(request, /)
+    }
+    const gateRoute = readFileSync(path.join(SRC, 'lib/gate-route.ts'), 'utf8')
+    for (const param of ['minTier', 'minPeople', 'area', 'minPeopleITrust', 'minAgeDays']) expect(gateRoute).toContain(`${param}: q.get('${param}')`)
+    expect(gateRoute).toContain("trustedWallets: q.getAll('trustedWallets')")
     const api = readFileSync(path.join(SRC, 'lib/api-data.ts'), 'utf8')
     expect(api).toMatch(/\btrustTier: AgentTier \| null/)
     expect(api).toMatch(/\btierBasis: AgentTierBasis/)

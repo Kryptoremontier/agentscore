@@ -1,13 +1,15 @@
-// AgentScore trust gate: ask before you pay or delegate to another agent. No dependencies.
-// Your policy decides; "unknown" (or AgentScore unreachable) is a no.
-type Policy = { minTier: 'trusted' | 'verified' } | { minPeople: number; area?: string }
-type Gate = { decision: 'allow' | 'deny' | 'unknown'; reason: string; peopleVouching: number | null; meta?: { dataAgeSeconds: number } }
+// AgentScore trust gate: ask before you add a tool, or pay or delegate to another agent. No dependencies.
+// `what` is an address (github.com/owner/repo, npmjs.com/package/name, an MCP server URL) or an agent id.
+// Your policy decides; "unknown" (or AgentScore unreachable) is a no. signal "none" = nobody has spoken yet.
+type Policy = { minTier: 'trusted' | 'verified' } | { minPeople: number; area?: string; minAgeDays?: number }
+type Gate = { decision: 'allow' | 'deny' | 'unknown'; reason: string; peopleVouching: number | null; summary?: string
+  signal?: 'trusted' | 'none' | 'unknown'; sayUrl?: string | null; meta?: { dataAgeSeconds: number } }
 
-export async function trustGate(agentId: string, policy: Policy = { minTier: 'trusted' },
+export async function trustGate(what: string, policy: Policy = { minTier: 'trusted' },
   base = 'https://agentscore-gilt.vercel.app'): Promise<Gate> {
-  const query = new URLSearchParams(Object.entries(policy).map(([k, v]) => [k, String(v)]))
+  const query = new URLSearchParams([['q', what], ...Object.entries(policy).map(([k, v]) => [k, String(v)])])
   try {
-    const res = await fetch(`${base}/api/v1/agents/${encodeURIComponent(agentId)}/gate?${query}`)
+    const res = await fetch(`${base}/api/v1/gate?${query}`)
     const body = await res.json()
     if (res.ok && body?.data?.decision) return body.data
     return { decision: 'unknown', reason: body?.error ?? `AgentScore answered HTTP ${res.status}`, peopleVouching: null }
@@ -16,5 +18,5 @@ export async function trustGate(agentId: string, policy: Policy = { minTier: 'tr
   }
 }
 
-// const ok = await trustGate(agentId, { minPeople: 1, area: 'Crypto / Onchain' })
-// if (ok.decision !== 'allow') return refuse(ok.reason)
+// const ok = await trustGate('github.com/owner/repo', { minPeople: 1 })
+// if (ok.decision !== 'allow') return refuse(ok.reason)   // afterwards, hand your human ok.sayUrl

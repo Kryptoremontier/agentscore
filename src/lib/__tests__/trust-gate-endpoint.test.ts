@@ -5,6 +5,9 @@ import { GATE_LOOKUP_UNREAD, GATE_NOT_FOUND, GATE_VOUCHES_UNREAD, type GateDecis
 import { fakeNextCache } from './fake-next-cache'
 import { installFakeHasura, type FakeTable } from './fake-hasura'
 import { trustGate as pastedTrustGate } from '../../../examples/trust-gate'
+import { itemOfAddress } from '../item-address'
+import { clearPersonNamesCache } from '../person-names-server'
+import type { ItemExistence } from '../item-existence'
 
 /**
  * Etap 7 — the trust gate on its machine surfaces: REST GET /api/v1/agents/:id/gate and MCP
@@ -14,6 +17,12 @@ import { trustGate as pastedTrustGate } from '../../../examples/trust-gate'
  */
 
 vi.mock('../on-chain-pricing', () => ({ getOnChainSharePrice: vi.fn(async () => null) }))
+// Etap 13 — whether an address exists is asked of GitHub / npm / PyPI only; here the answer is the fixture's.
+const existence = vi.hoisted(() => ({ answer: { status: 'exists', canonical: null } as { status: string; canonical?: string | null }, asked: [] as unknown[] }))
+vi.mock('../item-existence', async (orig) => ({
+  ...(await orig<typeof import('../item-existence')>()),
+  checkItemExists: async (ref: unknown) => { existence.asked.push(ref); return existence.answer as ItemExistence },
+}))
 vi.mock('../evaluator-data', async (orig) => ({
   ...(await orig<typeof import('../evaluator-data')>()),
   fetchEvaluatorLeaderboard: async () => [],
@@ -57,12 +66,37 @@ const POSITIONS = [
   ...ATTESTATIONS.map((a) => position(a.id, a.wallet, a.shares)),
 ]
 
+// Etap 13 — tools named by their address. ARP's repository has its atom and two people behind it
+// (one for 40 days, one for 2); the other addresses have no atom.
+const ARP = itemOfAddress('github.com/intuition-box/ARP')
+const ARP_ATOM = { term_id: ARP.atomId, label: ARP.address, type: 'Thing', data: ARP.atomUri, created_at: '2026-11-01T00:00:00+00:00' }
+const ADA = '0x00000000000000000000000000000000000000Ad'
+const BOB = '0x00000000000000000000000000000000000000B0'
+const ITEM_TRIPLE = '0xb1'
+const ITEM_POSITIONS = [
+  { ...({ id: `${ITEM_TRIPLE}-2-${ADA}`, term_id: ITEM_TRIPLE, account_id: ADA, shares: '40000000000000000', curve_id: '2' }), created_at: '2026-09-08T14:00:00Z', updated_at: '2026-09-08T14:00:00Z', account: { label: 'ada.eth' } },
+  { ...({ id: `${ITEM_TRIPLE}-2-${BOB}`, term_id: ITEM_TRIPLE, account_id: BOB, shares: '40000000000000000', curve_id: '2' }), created_at: '2026-10-16T14:00:00Z', updated_at: '2026-10-16T14:00:00Z', account: { label: 'x' } },
+]
+const itemDeposit = (wallet: string, at: string, i: number) => ({
+  id: `0xitem${i}-0`, term_id: ITEM_TRIPLE, curve_id: '2', receiver_id: wallet, shares: '40000000000000000', created_at: at, block_number: String(5000 + i), log_index: '0',
+})
+const ITEM_DEPOSITS = [itemDeposit(ADA, '2026-09-08T14:00:00+00:00', 1), itemDeposit(BOB, '2026-10-16T14:00:00+00:00', 2)]
+
 const indexer = { down: false, attestationsDown: false }
+/** The indexer's account labels (ENS names); `down` = that one read fails. */
+const names: { rows: Array<{ id: string; label: string | null }>; down: boolean } = { rows: [], down: false }
 function tables(): FakeTable[] {
   return [
     { match: (q) => q.includes('ApiAgents'), field: 'atoms', rows: CORPUS },
     { match: (q) => q.includes('ApiAgent') && !q.includes('ApiAgents'), field: 'atoms', rows: [] },
     { match: (q) => q.includes('FindTrustTriple'), field: 'triples', rows: [] },
+    {
+      match: (q, v) => q.includes('GetAttestationTriple') && ((v.subjects as string[] | undefined) ?? [v.subjectId]).includes(ARP.atomId), field: 'triples',
+      rows: [{ term_id: ITEM_TRIPLE, counter_term_id: null, subject: { term_id: ARP.atomId, label: ARP.address }, object: { term_id: AI } }],
+    },
+    { match: (q, v) => q.includes('VaultPositions') && !!(v.vaultIds as string[] | undefined)?.includes(ITEM_TRIPLE), field: 'positions', rows: ITEM_POSITIONS },
+    { match: (q, v) => q.includes('VaultDeposits') && !!(v.vaultIds as string[] | undefined)?.includes(ITEM_TRIPLE), field: 'deposits', rows: ITEM_DEPOSITS },
+    { match: (q, v) => q.includes('VaultRedemptions') && !!(v.vaultIds as string[] | undefined)?.includes(ITEM_TRIPLE), field: 'redemptions', rows: [] },
     {
       match: (q) => q.includes('GetAttestationTriple'), field: 'triples',
       rows: (_q, v) => ATTESTATIONS
@@ -74,6 +108,11 @@ function tables(): FakeTable[] {
     { match: (q) => q.includes('GetErc8004CohortCount'), field: 'triples', rows: SAME_AS },
     { match: (q) => q.includes('GetErc8004CohortAgent'), field: 'triples', rows: (_q, v) => SAME_AS.filter((r) => r.subject.term_id === v.id) },
     { match: (q) => q.includes('GetCohortClassification'), field: 'triples', rows: [] },
+    // Etap 13: a term id that is no agent may be a tool's atom.
+    {
+      match: (q) => q.includes('ItemAtomById') || q.includes('ItemAtoms'), field: 'atoms',
+      rows: (_q, v) => (v.id === ARP.atomId || String(v.label ?? '').toLowerCase().includes('intuition-box/arp') ? [ARP_ATOM] : []),
+    },
   ]
 }
 
@@ -87,9 +126,15 @@ beforeEach(() => {
   setDefaultCacheImplForTests(cache.impl)
   indexer.down = false
   indexer.attestationsDown = false
+  names.rows = []
+  names.down = false
+  existence.answer = { status: 'exists', canonical: null }
+  existence.asked.length = 0
+  clearPersonNamesCache()
   installFakeHasura({
     tables: tables(),
-    fail: (q) => (indexer.down || (indexer.attestationsDown && q.includes('GetAttestationTriple')) ? 'throw' : undefined),
+    other: (q) => (q.includes('PersonNames') ? { accounts: names.rows } : undefined),
+    fail: (q) => (indexer.down || (indexer.attestationsDown && q.includes('GetAttestationTriple')) || (names.down && q.includes('PersonNames')) ? 'throw' : undefined),
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -139,7 +184,7 @@ describe('REST GET /api/v1/agents/:id/gate', () => {
   it('minPeople=1 in Crypto / Onchain: Captain Dackie allow; Luda and OPEN CLAW deny (backing is not a vouch)', async () => {
     expect((await rest(DACKIE, AREA_Q)).body.data).toMatchObject({
       decision: 'allow', peopleVouching: 1, policy: { minPeople: 1, area: 'Crypto / Onchain' },
-      reason: '1 person trusts this agent for Crypto / Onchain; your policy needs at least 1.',
+      reason: '1 person trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.',
     })
     expect((await rest(LUDA, AREA_Q)).body.data).toMatchObject({ decision: 'deny', peopleVouching: 0 })
     expect((await rest(OPEN_CLAW, AREA_Q)).body.data).toMatchObject({ decision: 'deny', peopleVouching: 0 })
@@ -238,8 +283,10 @@ describe('MCP should_i_trust — same inputs, same answer', () => {
     const { readFileSync } = await import('node:fs')
     const src = readFileSync('src/app/api/mcp/[transport]/route.ts', 'utf8')
     const block = src.slice(src.indexOf("'should_i_trust'"))
-    expect(block).toMatch(/BEFORE you pay or delegate/)
-    expect(block).toMatch(/"unknown" means the data could not be read right now: treat it as NO — do not pay or delegate/)
+    expect(block).toMatch(/BEFORE you add an MCP server, a skill or a plugin, and BEFORE you call, pay or delegate to a tool or an agent you do not know/)
+    expect(block).toMatch(/"none" = nobody has said anything about it yet — that is not a warning/)
+    expect(block).toMatch(/hand the human sayUrl/)
+    expect(block).toMatch(/"unknown" means the data could not be read right now: treat it as NO — do not pay or delegate, do not proceed on this answer/)
   })
 })
 
@@ -252,9 +299,10 @@ describe('the snippet to paste (examples/trust-gate.ts), against the REST route'
       const u = new URL(String(url))
       if (u.origin !== BASE) return indexerFetch(url as string, init)
       if (opts.unreachable) throw new TypeError('fetch failed')
-      const id = decodeURIComponent(u.pathname.split('/')[4])
-      const { GET } = await import('@/app/api/v1/agents/[id]/gate/route')
-      return GET(new NextRequest(u.toString()), { params: Promise.resolve({ id }) })
+      // Etap 13: the snippet asks the route that takes any address or id.
+      expect(u.pathname).toBe('/api/v1/gate')
+      const { GET } = await import('@/app/api/v1/gate/route')
+      return GET(new NextRequest(u.toString()))
     }))
   }
 
@@ -263,7 +311,7 @@ describe('the snippet to paste (examples/trust-gate.ts), against the REST route'
     const ok = await pastedTrustGate(DACKIE, { minPeople: 1, area: 'Crypto / Onchain' }, BASE)
     expect(ok).toMatchObject({ decision: 'allow', peopleVouching: 1 })
     const no = await pastedTrustGate(OPEN_CLAW, { minPeople: 1, area: 'Crypto / Onchain' }, BASE)
-    expect(no).toMatchObject({ decision: 'deny', reason: 'No one trusts this agent for Crypto / Onchain; your policy needs at least 1.' })
+    expect(no).toMatchObject({ decision: 'deny', reason: 'No one trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.' })
     expect(await pastedTrustGate(LUDA, undefined, BASE)).toMatchObject({ decision: 'deny', policy: { minTier: 'trusted' } })
   })
 
@@ -291,7 +339,11 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
   it('a term id answers exactly as before, and says which agent the answer is about (agentId)', async () => {
     const r = await rest(DACKIE, AREA_Q)
     expect(r.body.data).toMatchObject({ decision: 'allow', peopleVouching: 1, agentId: DACKIE })
-    expect(Object.keys(r.body.data)).toEqual(['decision', 'reason', 'tier', 'peopleVouching', 'peoplePending', 'areas', 'policy', 'meta', 'agentId'])
+    // The fields from before Etap 13 come first and in their order; what was added follows, and `agentId` is last.
+    expect(Object.keys(r.body.data)).toEqual([
+      'decision', 'reason', 'tier', 'peopleVouching', 'peoplePending', 'areas', 'policy', 'meta',
+      'summary', 'signal', 'people', 'peopleMore', 'sayUrl', 'peopleYouTrust', 'subject', 'agentId',
+    ])
     expect((await rest(NOBODY)).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND, agentId: null })
   })
 
@@ -355,5 +407,160 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
     expect(byName).toMatchObject({ decision: 'allow', peopleVouching: 1, agentId: DACKIE })
     expect(((await mcp({ agentId: '8453:1380', minPeople: 1 })).answer as Answer)).toMatchObject({ decision: 'allow', agentId: DACKIE })
     expect(((await mcp({ agentId: 'nobody by this name' })).answer as Answer)).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND, agentId: null })
+  })
+})
+
+describe('Etap 13 — any address: a tool is asked about like an agent', () => {
+  const NO_ATOM = 'github.com/modelcontextprotocol/servers' // on the seed list: known to exist, no host asked
+  async function gateQ(q: string, query = '') {
+    const { GET } = await import('@/app/api/v1/gate/route')
+    const res = await GET(new NextRequest(`http://localhost/api/v1/gate?q=${encodeURIComponent(q)}${query ? `&${query}` : ''}`))
+    return { status: res.status, cacheControl: res.headers.get('cache-control'), body: await res.json() }
+  }
+
+  it('GET /api/v1/gate?q= and the old route give the same answer, for an agent and for an address', async () => {
+    for (const [q, query] of [[LUDA, ''], ['Captain Dackie', AREA_Q], [ARP.address, 'minPeople=1'], [NO_ATOM, '']] as const) {
+      const byQ = await gateQ(q, query)
+      const byPath = await rest(encodeURIComponent(q), query)
+      expect(byQ.status, q).toBe(200)
+      expect(byQ.body.data, q).toEqual(byPath.body.data)
+      expect(byQ.cacheControl).toBe(byPath.cacheControl)
+    }
+    expect((await gateQ('')).status).toBe(400)
+    expect((await gateQ('x'.repeat(2049))).status).toBe(400)
+  })
+
+  it('an address with an atom: the people behind it, the tier by the agents\' rule, where to say it', async () => {
+    names.rows = [{ id: ADA, label: 'ada.eth' }, { id: BOB, label: '0x0000…00B0' }]
+    const { body } = await gateQ(ARP.address, 'minPeople=1&area=AI%20%2F%20Coding')
+    expect(body.data).toMatchObject({
+      decision: 'allow', tier: 'unverified', peopleVouching: 1, peoplePending: 1, signal: 'trusted', agentId: ARP.atomId,
+      reason: '1 person trusts it for AI / Coding; your policy needs at least 1. A person counts once they have trusted it for 7 days.',
+      summary: '1 person trusts it for AI / Coding; 1 more counts from Oct 23.',
+      policy: { minPeople: 1, area: 'AI / Coding', minAgeDays: 7 },
+      subject: { kind: 'item', name: ARP.address, address: ARP.address, atom: true },
+      sayUrl: 'https://agentscore-gilt.vercel.app/check?q=github.com/intuition-box/ARP&for=ai-coding',
+      peopleYouTrust: null,
+    })
+    expect(body.data.people).toEqual([
+      { name: 'ada.eth', wallet: ADA, side: 'trust', context: 'AI / Coding', since: '2026-09-08T14:00:00.000Z', counts: true, countsFrom: null },
+      { name: null, wallet: BOB, side: 'trust', context: 'AI / Coding', since: '2026-10-16T14:00:00.000Z', counts: false, countsFrom: '2026-10-23T14:00:00.000Z' },
+    ])
+    // The same atom by its id, by a URL, in another letter case: one item, one answer.
+    for (const q of [ARP.atomId, `https://${ARP.address}`, ARP.address.toLowerCase()]) {
+      expect((await gateQ(q, 'minPeople=1&area=AI%20%2F%20Coding')).body.data, q).toEqual(body.data)
+    }
+    // Under the default policy one counted person is not Established: a plain deny, people still named.
+    expect((await gateQ(ARP.address)).body.data).toMatchObject({ decision: 'deny', tier: 'unverified', signal: 'trusted', peopleVouching: 1 })
+    expect(existence.asked).toEqual([]) // an atom that exists is never asked about
+  })
+
+  it('an address nobody has said anything about → deny, signal none — not an error, not a warning, and it is cacheable', async () => {
+    for (const q of [NO_ATOM, 'https://mcp.example.com/sse', 'example.com']) {
+      const r = await gateQ(q)
+      expect(r.status, q).toBe(200)
+      expect(r.cacheControl).toBe('public, s-maxage=15, stale-while-revalidate=30')
+      expect(r.body.data, q).toMatchObject({
+        decision: 'deny', signal: 'none', reason: 'Nobody has said anything about this yet.', summary: 'Nobody has said anything about this yet.',
+        tier: 'unverified', peopleVouching: 0, peoplePending: 0, areas: [], people: [], agentId: null,
+        subject: { kind: 'item', atom: false },
+      })
+      expect(r.body.data.sayUrl).toMatch(/^https:\/\/agentscore-gilt\.vercel\.app\/check\?q=/)
+    }
+    // A website and an MCP server URL are never requested: no host was asked about them.
+    expect(existence.asked).toEqual([])
+  })
+
+  it('the host says there is no such package → deny, in plain words; the host could not be asked → unknown', async () => {
+    existence.answer = { status: 'missing' }
+    const typo = await gateQ('npmjs.com/package/this-package-does-not-exist-xyz-123')
+    expect(typo.body.data).toMatchObject({ decision: 'deny', signal: 'none', reason: 'npm has nothing at npmjs.com/package/this-package-does-not-exist-xyz-123. Check the spelling.', subject: null, sayUrl: null })
+    existence.answer = { status: 'unchecked' }
+    const unasked = await gateQ('github.com/some-owner/some-repo')
+    expect(unasked.body.data).toMatchObject({ decision: 'unknown', signal: 'unknown', agentId: null })
+    expect(unasked.body.data.reason).toMatch(/^Couldn’t ask GitHub about github\.com\/some-owner\/some-repo right now, so this is not a yes/)
+    expect(unasked.cacheControl).toBe('no-store')
+  })
+
+  it('an address we cannot use is a deny that says why; a local or private host is no address at all — nothing is requested', async () => {
+    expect((await gateQ('https://example.com:8080/mcp')).body.data).toMatchObject({
+      decision: 'deny', signal: 'none', reason: 'AgentScore cannot use this address: an address with a port is not accepted.', subject: null,
+    })
+    expect((await gateQ('github.com/onlyowner')).body.data.reason).toBe('AgentScore cannot use this address: a GitHub address needs an owner and a repository (github.com/owner/repo).')
+    for (const q of ['http://localhost:3000/mcp', 'http://127.0.0.1/mcp', 'https://192.168.1.5/mcp']) {
+      expect((await gateQ(q)).body.data, q).toMatchObject({ decision: 'deny', signal: 'none', reason: GATE_NOT_FOUND })
+    }
+    expect(existence.asked).toEqual([])
+  })
+
+  it('fail closed: the atom read or the people read fails → unknown, never allow, never cached', async () => {
+    indexer.attestationsDown = true
+    const people = await gateQ(ARP.address, 'minPeople=1')
+    expect(people.body.data).toMatchObject({ decision: 'unknown', signal: 'unknown', reason: GATE_VOUCHES_UNREAD, people: [], peopleVouching: null })
+    expect(people.cacheControl).toBe('no-store')
+    indexer.attestationsDown = false
+    indexer.down = true
+    for (const q of [NO_ATOM, 'github.com/some-owner/other-repo', 'https://mcp.example.com/sse']) {
+      const r = await gateQ(q, 'minPeople=1')
+      expect(r.body.data, q).toMatchObject({ decision: 'unknown', signal: 'unknown', reason: GATE_LOOKUP_UNREAD })
+      expect(r.cacheControl).toBe('no-store')
+    }
+  })
+
+  it('a name read that fails leaves the wallet: the decision and the people are unchanged', async () => {
+    names.down = true
+    const { body } = await gateQ(ARP.address, 'minPeople=1')
+    expect(body.data).toMatchObject({ decision: 'allow', peopleVouching: 1 })
+    expect(body.data.people.map((p: { name: string | null; wallet: string }) => [p.name, p.wallet])).toEqual([[null, ADA], [null, BOB]])
+  })
+
+  it('the people I trust: counted among the caller\'s wallets, whatever their letter case', async () => {
+    const circle = `trustedWallets=${ADA.toLowerCase()},${KRYPTO}`
+    const yes = await gateQ(ARP.address, `minPeopleITrust=1&${circle}`)
+    expect(yes.body.data).toMatchObject({
+      decision: 'allow', peopleYouTrust: { count: 1 }, policy: { minPeopleITrust: 1, minAgeDays: 7, trustedWallets: 2 },
+      reason: '1 of the people you trust says it worked; your policy needs at least 1. A person counts once they have trusted it for 7 days.',
+    })
+    expect(yes.body.data.peopleYouTrust.people.map((p: { wallet: string }) => p.wallet)).toEqual([ADA])
+    // The parameter repeated is the same list.
+    expect((await gateQ(ARP.address, `minPeopleITrust=1&trustedWallets=${ADA}&trustedWallets=${KRYPTO}`)).body.data).toEqual(yes.body.data)
+    // Bob is too young to count under the default age…
+    expect((await gateQ(ARP.address, `minPeopleITrust=1&trustedWallets=${BOB}`)).body.data).toMatchObject({ decision: 'deny', peopleYouTrust: { count: 0 } })
+    // …and counts when the caller says age does not matter. The answer says so.
+    const young = await gateQ(ARP.address, `minPeopleITrust=1&trustedWallets=${BOB}&minAgeDays=0`)
+    expect(young.body.data).toMatchObject({ decision: 'allow', peopleYouTrust: { count: 1 }, policy: { minAgeDays: 0 } })
+    expect(young.body.data.reason).toMatch(/Everyone counts from their first minute \(minAgeDays 0\), including 1 who has trusted it for less than 7 days\.$/)
+    // An agent is asked about the same way.
+    expect((await rest(DACKIE, `minPeopleITrust=1&trustedWallets=${KRYPTO.toLowerCase()}`)).body.data).toMatchObject({ decision: 'allow', peopleYouTrust: { count: 1 } })
+  })
+
+  it('an invalid address in trustedWallets is refused input: 400 on REST, an error on MCP — never a silent deny', async () => {
+    for (const bad of ['0x123', 'vitalik.eth', `${ADA},oops`]) {
+      const r = await gateQ(ARP.address, `minPeopleITrust=1&trustedWallets=${bad}`)
+      expect(r.status, bad).toBe(400)
+      expect(r.body.error).toMatch(/is not a wallet address/)
+    }
+    expect((await gateQ(ARP.address, 'minPeopleITrust=1')).status).toBe(400)
+    expect((await gateQ(ARP.address, 'minTier=trusted&minAgeDays=0')).status).toBe(400)
+    const viaMcp = await mcp({ address: ARP.address, minPeopleITrust: 1, trustedWallets: [ADA, 'not-a-wallet'] })
+    expect(viaMcp.isError).toBe(true)
+    expect(viaMcp.text).toMatch(/"not-a-wallet" is not a wallet address/)
+  })
+
+  it('MCP should_i_trust takes an address (as `address` or `agentId`) and gives the REST answer', async () => {
+    const viaRest = (await gateQ(ARP.address, `minPeople=1&trustedWallets=${ADA}`)).body.data
+    const strip = ({ meta: _m, ...rest }: Record<string, unknown>) => rest
+    expect(strip((await mcp({ address: ARP.address, minPeople: 1, trustedWallets: [ADA] })).answer as never)).toEqual(strip(viaRest))
+    expect(strip((await mcp({ agentId: ARP.address, minPeople: 1, trustedWallets: [ADA] })).answer as never)).toEqual(strip(viaRest))
+    expect(((await mcp({ address: NO_ATOM })).answer as unknown as { signal: string; decision: string })).toMatchObject({ decision: 'deny', signal: 'none' })
+    expect((await mcp({})).isError).toBe(true)
+    expect((await mcp({ agentId: LUDA, address: ARP.address })).isError).toBe(true)
+  })
+
+  it('no answer says anything about a price or what a position is worth', async () => {
+    for (const q of [ARP.address, NO_ATOM, LUDA]) {
+      const text = JSON.stringify((await gateQ(q, `minPeople=1&trustedWallets=${ADA}`)).body.data)
+      expect(text, q).not.toMatch(/price|worth|pnl|"shares"|redeem|profit|market/i)
+    }
   })
 })

@@ -691,39 +691,60 @@ const handler = createMcpHandler(
     server.registerTool(
       'should_i_trust',
       {
-        title: 'Should I Trust This Agent? (trust gate)',
+        title: 'Ask first: should I trust this tool or agent? (trust gate)',
         description:
-          'Call this BEFORE you pay or delegate a task to another AI agent. ' +
-          'Returns decision "allow" | "deny" | "unknown" under YOUR policy, a one-sentence reason, ' +
-          'who trusts the agent and for what (peopleVouching = distinct people who trust it and count; areas = per trust context: people and tTRUST; ' +
-          'peoplePending = people who trust it and do not count yet: a person counts once they have trusted it for 7 days), ' +
-          'the agent tier, and how old the data is (meta.dataAgeSeconds). ' +
-          'Policy: minTier "trusted" (the default; Established on screen — at least 2 distinct people and 0.05 tTRUST) or "verified" ' +
-          '(at least 3 and 0.1); or minPeople N — at least N distinct people who trust it, optionally for one trust context (area). ' +
-          '"unknown" means the data could not be read right now: treat it as NO — do not pay or delegate; ask again later. ' +
-          '"deny" with "Not found in AgentScore or the ERC-8004 registry" means the id is not a known agent. ' +
+          'Call this BEFORE you add an MCP server, a skill or a plugin, and BEFORE you call, pay or delegate to a tool or an agent you do not know. ' +
+          'Give its address (a GitHub repository, an npm or PyPI package, an MCP server URL, a website) or an agent id. ' +
+          'Returns decision "allow" | "deny" | "unknown" under YOUR policy with a one-sentence reason, and the people behind it: ' +
+          'summary (one plain sentence), people (up to 10: name, wallet, trust context, since when, whether they count yet), ' +
+          'peopleVouching (distinct people who count), peoplePending (people who do not count yet), areas (per trust context), the tier, ' +
+          'and how old the data is (meta.dataAgeSeconds). ' +
+          'signal says what people have said, apart from your policy: "trusted" = at least one person trusts it; ' +
+          '"none" = nobody has said anything about it yet — that is not a warning, most tools are simply new here; ' +
+          '"unknown" = it could not be read. ("disputed" and "mixed" are reserved and never returned today.) ' +
+          '"unknown" means the data could not be read right now: treat it as NO — do not pay or delegate, do not proceed on this answer; ask again later. ' +
+          'Policy (one of): minTier "trusted" (the default; Established on screen — at least 2 distinct people and 0.05 tTRUST) or "verified" ' +
+          '(at least 3 and 0.1); minPeople N — at least N distinct people, optionally for one trust context (area); ' +
+          'minPeopleITrust N with trustedWallets — at least N of the people YOU trust (their wallet addresses). ' +
+          'trustedWallets may go with any policy: peopleYouTrust then says which of them trust it. ' +
+          'minAgeDays (with minPeople / minPeopleITrust; default 7, 0 = everyone counts from their first minute) is how long a person must have trusted it to count; ' +
+          'the tier always uses its own 7 days. The answer states the age rule it applied (policy.minAgeDays and the reason). ' +
+          'After a session in which you used the tool, hand the human sayUrl: there they can say, under their own name, that it worked for them. ' +
+          '"deny" with "Not found in AgentScore or the ERC-8004 registry" means the id is not a known agent; ' +
+          '"deny" with "Nobody has said anything about this yet." means the address is fine and nobody has spoken. ' +
           '`agentId` in the answer is the term ID the decision is about; an id that fits more than one agent gets "unknown" and `candidates` (ask again with one term ID). ' +
-          'Trusting an agent for a trust context = the triple <agent> — is skilled in — <context> with a deposit from a wallet; ' +
-          'only distinct wallets with live shares count. Money staked on the agent itself never counts, and no parameter or ' +
-          'payment can change a decision.',
+          'The address is never fetched by AgentScore. People are counted, never money: an amount past 0.01 tTRUST decides nothing, ' +
+          'no price or position value is in any answer, and no parameter or payment can change a decision.',
         inputSchema: {
-          agentId: z.string().describe(
-            "The agent: its term ID (from search_agents), an ERC-8004 id ('8453:1380' or the CAIP form), " +
-            'the wallet that registered it, or its exact name. If more than one agent fits, the answer is "unknown" with `candidates`.'),
+          agentId: z.string().optional().describe(
+            'What you are asking about. An address: github.com/owner/repo, npmjs.com/package/name, pypi.org/project/name, an MCP server URL, a website. ' +
+            "Or an agent: its term ID (from search_agents), an ERC-8004 id ('8453:1380' or the CAIP form), the wallet that registered it, or its exact name. " +
+            'If more than one agent fits, the answer is "unknown" with `candidates`.'),
+          address: z.string().optional().describe('The same as agentId, under the name that fits a tool. Give one of the two.'),
           minTier: z.enum(['trusted', 'verified']).optional()
-            .describe('Minimum tier. Default "trusted" (Established on screen). Use either minTier or minPeople, not both.'),
+            .describe('Minimum tier. Default "trusted" (Established on screen). Give one of minTier, minPeople, minPeopleITrust.'),
           minPeople: z.number().int().min(1).optional()
-            .describe('Minimum distinct people who trust the agent (for `area` when given).'),
+            .describe('Minimum distinct people who trust it (for `area` when given).'),
+          minPeopleITrust: z.number().int().min(1).optional()
+            .describe('Minimum distinct people among `trustedWallets` who trust it (for `area` when given). Needs trustedWallets.'),
+          trustedWallets: z.array(z.string()).optional()
+            .describe('The wallet addresses of the people you trust (at most 200). An entry that is not a wallet address is refused, never ignored.'),
           area: z.enum(GATE_AREAS as [string, ...string[]]).optional()
-            .describe('`area` = the trust context: only count people who trust the agent for it (needs minPeople).'),
+            .describe('`area` = the trust context: only count people who trust it for this (needs minPeople or minPeopleITrust).'),
+          minAgeDays: z.number().int().min(0).optional()
+            .describe('How many days a person must have trusted it to count (default 7; 0 = from their first minute). With minPeople or minPeopleITrust only.'),
         },
       },
-      async ({ agentId, minTier, minPeople, area }, extra) => {
-        const parsed = parseGatePolicy({ minTier, minPeople, area })
-        if (!parsed.ok) return { isError: true, content: [{ type: 'text' as const, text: parsed.error }] }
+      async ({ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays }, extra) => {
+        const refuse = (text: string) => ({ isError: true, content: [{ type: 'text' as const, text }] })
+        const asked = [agentId, address].map((v) => (v ?? '').trim()).filter(Boolean)
+        if (asked.length === 0) return refuse('Give agentId or address: the address of a tool (github.com/owner/repo) or an agent id.')
+        if (asked.length === 2 && asked[0] !== asked[1]) return refuse('Give agentId or address, not both.')
+        const parsed = parseGatePolicy({ minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays })
+        if (!parsed.ok) return refuse(parsed.error)
         // Counted for stats `gateCalls7d` (lib/gate-calls.ts) unless the request says it is our own (X-AgentScore-Internal).
         const [decision] = await Promise.all([
-          trustGateFor(agentId, parsed.policy),
+          trustGateFor(asked[0], parsed.policy, { trustedWallets: parsed.trustedWallets }),
           recordGateCall(headersOfRecord(extra?.requestInfo?.headers)),
         ])
         return { content: [{ type: 'text' as const, text: JSON.stringify(decision, null, 2) }] }

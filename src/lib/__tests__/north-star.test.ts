@@ -286,8 +286,10 @@ describe('gateCalls7d — outside calls to the gate', () => {
     const landing = lib('landing-data.ts')
     expect(landing).toContain('trustGate(chosen.id, policy)')
     expect(landing).not.toMatch(/gate-calls|recordGateCall|\/gate\b/)
-    const route = readFileSync(path.join(__dirname, '..', '..', 'app/api/v1/agents/[id]/gate/route.ts'), 'utf8')
-    expect(route).toMatch(/Promise\.all\(\[trustGateFor\(id, parsed\.policy\), recordGateCall\(request\.headers\)\]\)/)
+    // Both REST routes answer through one handler (Etap 13): the call is counted beside the read, once.
+    const route = lib('gate-route.ts')
+    expect(route).toMatch(/Promise\.all\(\[\s*trustGateFor\(id, parsed\.policy, \{ trustedWallets: parsed\.trustedWallets \}\),\s*recordGateCall\(request\.headers\),\s*\]\)/)
+    expect(route.match(/recordGateCall\(/g)).toHaveLength(1)
   })
 })
 
@@ -309,6 +311,8 @@ describe('only additions', () => {
       'parts', 'agentsEstablished', 'agentsVerified', 'trustEvents7d', 'gateCalls7d',
       // Etap 10b — after everything that was there.
       'items', 'itemsWithPeople',
+      // Etap 13 — after those.
+      'itemsEstablished', 'itemsVerified',
     ])
     expect(Object.keys(data.parts)).toEqual(['corpus', 'skills', 'attesters', 'claims', 'evaluators', 'domains', 'tiers', 'trustEvents', 'gateCalls', 'items'])
   })
