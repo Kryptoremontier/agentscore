@@ -130,7 +130,7 @@ const SHOTS: Shot[] = [
   // on chain; testnet has no Against position on anything we read). The card with both sides, its
   // "on both sides" wallet, the Disputed card, and the gate's page about each.
   { name: 'standin-card-both-sides', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, check: standInBothSides },
-  { name: 'standin-both-sides-wallet', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, target: async (page) => page.getByTestId('who-said-what'), check: standInBothSidesWallet },
+  { name: 'standin-both-sides-wallet', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, target: async (page) => withoutFixedChrome(page.getByTestId('who-said-what')), check: standInBothSidesWallet },
   { name: 'standin-card-disputed', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed), prepare: standInCardReady, check: standInDisputed },
   { name: 'standin-gate-disputed', url: GATE_SHOTS.standInDisputed, prepare: standInGateReady, check: standInGateDisputed },
   { name: 'standin-gate-max-against', url: GATE_SHOTS.standInMaxAgainst, prepare: standInGateReady, check: standInGateMaxAgainst },
