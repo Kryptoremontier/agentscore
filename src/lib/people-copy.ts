@@ -509,6 +509,18 @@ export const ITEM_PIN_UNAVAILABLE = 'We couldn’t publish this item’s record 
 export const ITEM_PIN_MISMATCH = 'The record that got published is not the one this item’s id comes from. Nothing was signed.'
 export const ITEM_PIN_REFUSED = 'We can’t put this address on the list. Nothing was signed.'
 // The builder's door on an item: anyone can copy the link, and it names nobody as the maker.
+// What agents report (Etap 13, lib/arp-usage.ts): ARP's signal, in ARP's words (`worked`, `failed`, its reasons).
+// A separate line on the item's card: it is never added to the people, and never changes the chip.
+export const ARP_REPORT_LABEL = 'Agents report (ARP)'
+export const ARP_REPORT_NOTHING = 'nothing yet'
+export const ARP_REPORT_UNREAD = 'couldn’t read right now'
+export const ARP_REPORT_NOTE = 'A separate signal from agents’ own reports. It does not count as people.'
+/** "5 worked · 2 failed · most common reason: missing-key" — the words after the label. */
+export const arpReportLine = (u: { worked: number; failed: number; topReason: string | null }) =>
+  u.worked === 0 && u.failed === 0
+    ? ARP_REPORT_NOTHING
+    : `${u.worked} worked · ${u.failed} failed${u.topReason ? ` · most common reason: ${u.topReason}` : ''}`
+
 export const ITEM_BUILDER_HEADING = 'Built it? Get its trust link'
 export const ITEM_BUILDER_SEND_NOTE = 'Anyone can copy this link. It does not say who built it.'
 /** The post for an item nobody has said anything about; the link follows it. */

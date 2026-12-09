@@ -10,6 +10,10 @@
  * comes from the address, and the fixed not-affiliated line is on every one. Name and address
  * only: no logo, no brand asset. An item's own vault decides nothing, so there is no backing score.
  * With no atom yet the card says "Nobody has said anything about this yet" — not a yes, not a no.
+ *
+ * Etap 13 — an item with an atom also carries "Agents report (ARP)": what agents' software reported
+ * through ARP, on its own line with a link to ARP. A separate signal: it is not in the people line,
+ * the seals or the chip.
  */
 
 import { useRouter } from 'next/navigation'
@@ -19,7 +23,9 @@ import type { CheckCard } from '@/lib/check-agent'
 import {
   originLabel, WHO_VOUCHES_UNREAD, DETAILS_HEADING, builderAsk,
   ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA, ITEM_TRUST_MEANS,
+  ARP_REPORT_LABEL, ARP_REPORT_NOTE, ARP_REPORT_UNREAD, arpReportLine,
 } from '@/lib/people-copy'
+import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { SealRow } from '@/components/agents/SealRow'
 import { AgentTierChip } from '@/components/agents/AgentTierChip'
@@ -27,9 +33,15 @@ import { BackingScore } from '@/components/agents/BackingScore'
 import { Explainer } from '@/components/shared/Explainer'
 import { AttestButton } from '@/components/attest/AttestButton'
 
-export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = true }: {
+export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = true, usage }: {
   encoded: unknown
   footer?: React.ReactNode
+  /**
+   * Etap 13 — what agents report through ARP about this item (lib/arp-usage.ts): its own line under
+   * the people, never part of them. null = it couldn't be read (the line says so, never 0);
+   * undefined = no line (an agent's card, or an item with no atom yet).
+   */
+  usage?: ArpUsage | null
   /** Etap 9 — opened from a trust link (`?for=<slug>`): the dialog starts on that trust context. */
   askSlug?: string | null
   /** Etap 10b — false: an address of a kind we never look up (a website, an MCP server URL), with no atom yet. */
@@ -96,6 +108,22 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
 
       {item && !item.atom && !lookedUp && (
         <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="item-not-looked-up">{ITEM_NOT_LOOKED_UP}</p>
+      )}
+
+      {item && usage !== undefined && (
+        <p
+          className="mt-4 text-sm text-[#B5BDC6]"
+          data-testid="arp-report"
+          data-state={usage === null ? 'unread' : usage.worked + usage.failed === 0 ? 'nothing' : 'some'}
+          title={usage ? `${ARP_REPORT_NOTE} ${usage.readAt}` : ARP_REPORT_NOTE}
+        >
+          <a href={ARP_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-white" data-testid="arp-link">
+            {ARP_REPORT_LABEL}
+          </a>
+          {': '}
+          <span data-testid="arp-report-line">{usage ? arpReportLine(usage) : ARP_REPORT_UNREAD}</span>
+          <span className="block mt-0.5 text-xs text-[#7A838D]">{ARP_REPORT_NOTE}</span>
+        </p>
       )}
 
       <p className="mt-4 text-xs text-[#7A838D]" data-testid="check-age" title={card.dataReadAt}>

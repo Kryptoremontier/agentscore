@@ -12,6 +12,7 @@ import { contextBySlug } from '@/lib/trust-contexts'
 import { encodeForCache } from '@/lib/json-codec'
 import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_BROWSE, CHECK_IMAGE_ALT, TIER_UNREAD, OVER_TIME_NOBODY, STORY_SECTIONS } from '@/lib/people-copy'
 import { getTrustStory } from '@/lib/trust-story-data'
+import { getArpUsage } from '@/lib/arp-usage'
 import { TrustOverTimeCard, TrustOverTimeUnread } from '@/components/trust/TrustOverTimeCard'
 
 /**
@@ -40,7 +41,11 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 
 export default async function CheckCardPage({ params, searchParams }: { params: { id: string }; searchParams?: { for?: string | string[] } }) {
   const card = await checkCard(params.id)
-  const [story, best] = typeof card !== 'string' ? await Promise.all([getTrustStory(card.id), builderContext(card)]) : [null, null]
+  // What agents report through ARP (Etap 13): items only, beside the card's own reads. A failed read is null → the line says so.
+  const isItem = typeof card !== 'string' && card.origin === 'item'
+  const [story, best, usage] = typeof card !== 'string'
+    ? await Promise.all([getTrustStory(card.id), builderContext(card), isItem ? getArpUsage(card.id) : undefined])
+    : [null, null, undefined]
   // A trust link names its context (`?for=<slug>`); an unknown slug names none.
   const forParam = Array.isArray(searchParams?.for) ? searchParams?.for[0] : searchParams?.for
   const ask = contextBySlug(forParam)
@@ -54,6 +59,7 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
             <CheckResultCard
               encoded={encodeForCache(card)}
               askSlug={ask?.slug ?? null}
+              usage={usage}
               footer={<CheckShare id={card.id} name={card.name} people={card.attesters ? card.attesters.length : null} />}
             />
           ) : card === 'not-found' ? (
