@@ -2326,7 +2326,13 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                   atomId={selectedAgent.term_id}
                   counterId={agentTriple.loading || agentTriple.failed ? undefined : agentTriple.counterTermId}
                   counterFailed={agentTriple.failed === true}
-                  positions={positionsLoadedFor === selectedAgent.term_id ? allPositions : null}
+                  // Rows read with their amounts: the live read after the wallet's own transaction, else the modal's
+                  // cached vault part. The list's snapshot (no amounts) is never used here: until a read with amounts
+                  // answers the line is loading, and a failed read says so.
+                  positions={positionsLive && positionsLoadedFor === selectedAgent.term_id ? allPositions
+                    : modalVault?.status === 'ok' ? modalVault.value.positions
+                    : modalVault?.status === 'failed' ? null
+                    : undefined}
                   onRedeem={(h) => {
                     setPendingVote({
                       type: h.side === 'for' ? 'redeem_trust' : 'redeem_distrust',

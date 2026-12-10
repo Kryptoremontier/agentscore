@@ -30,8 +30,8 @@ interface BackingLinesProps {
   counterId: string | null | undefined
   /** The counter-vault lookup failed: the wallet's backing can't be read in full, so it is not read. */
   counterFailed?: boolean
-  /** The vault's position rows (read with amounts); null = not read: the line says so, never 0. */
-  positions: readonly VaultPosition[] | null
+  /** The vault's position rows (read with amounts); undefined = not answered yet; null = the read failed: the line says so, never 0. */
+  positions: readonly VaultPosition[] | null | undefined
   onRedeem: (holding: BackingHolding) => void
   className?: string
 }
@@ -65,7 +65,9 @@ export function BackingLines({ atomId, counterId, counterFailed, positions, onRe
 
   return (
     <div className={`bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-4 ${className ?? ''}`} data-testid="backing-lines">
-      <p className="text-sm text-white" data-testid="backing-line">{first}</p>
+      {positions === undefined
+        ? <div className="h-7 w-56 rounded bg-white/[0.06] animate-pulse" aria-hidden data-testid="backing-line-loading" />
+        : <p className="text-sm text-white" data-testid="backing-line">{first}</p>}
       <p className="text-[11px] text-[#7A838D] mt-1">{BACKING_EXPLAINER}</p>
       {(holdings === null || (counterFailed && isConnected)) && (
         <p className="text-xs text-[#B5BDC6] mt-3" data-testid="your-backing-unread">{YOUR_BACKING_UNREAD}</p>
