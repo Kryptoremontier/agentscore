@@ -25,7 +25,10 @@ const http = require('http')
 const fs = require('fs')
 
 const PORT = Number(process.env.SHOTS_PACER_PORT || 3199)
-const PER_MINUTE = Number(process.env.SHOTS_INDEXER_PER_MINUTE || 68)
+// 54, not the indexer's 75 (Etap 12b): a run that sits at the indexer's own limit has no room for
+// anything else on the same IP, and one stray request then costs a shot. The run needs far less
+// since the server's identical reads share one answer too (indexer-pace-server.cjs, point 4).
+const PER_MINUTE = Number(process.env.SHOTS_INDEXER_PER_MINUTE || 54)
 const WINDOW_MS = 60_000
 const MEMO_MS = Number(process.env.SHOTS_INDEXER_MEMO_MS || 20 * 60_000)
 // How long others wait for the one caller that went to read an answer before they read it themselves.
@@ -35,7 +38,7 @@ const LOG = process.env.SHOTS_PACER_LOG
 
 const sent = []      // when each ticket was given, last minute only
 const waiting = []   // { res, since, who }
-const stats = { tickets: 0, waited: 0, maxWaitMs: 0, byWho: {}, perMinute: {}, byRead: {}, refunded: 0, memoHits: 0, memoMisses: 0 }
+const stats = { tickets: 0, waited: 0, maxWaitMs: 0, byWho: {}, perMinute: {}, byRead: {}, refunded: 0, memoHits: 0, memoMisses: 0, serverMemoHits: 0, serverMemoMisses: 0, sharedByRead: {} }
 let timer = null
 const memo = new Map()     // key → { at, body }
 const reading = new Map()  // key → { waiters: [res], timer }: one caller is reading this answer now
@@ -76,20 +79,25 @@ http.createServer((req, res) => {
   }
   if (url.pathname === '/memo' && req.method === 'GET') {
     const key = url.searchParams.get('key')
+    // Counted per asker: the pages' reads and the server's (indexer-pace-server.cjs), with the server's by name.
+    const server = url.searchParams.get('who') === 'server'
+    const op = url.searchParams.get('op')
+    const hit = () => { if (server) { stats.serverMemoHits++; if (op) stats.sharedByRead[op] = (stats.sharedByRead[op] || 0) + 1 } else stats.memoHits++ }
+    const miss = () => { if (server) stats.serverMemoMisses++; else stats.memoMisses++ }
     const kept = memo.get(key)
     if (kept && Date.now() - kept.at < MEMO_MS) {
-      stats.memoHits++
+      hit()
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(kept.body)
       return
     }
     const pending = reading.get(key)
-    if (pending) { pending.waiters.push(res); return }
+    if (pending) { pending.waiters.push({ res, hit, miss }); return }
     // This caller reads it. If no answer comes back, the others stop waiting and read it themselves.
     const entry = { waiters: [] }
-    entry.timer = setTimeout(() => { reading.delete(key); for (const w of entry.waiters) { stats.memoMisses++; w.writeHead(204); w.end() } }, MEMO_PENDING_MS)
+    entry.timer = setTimeout(() => { reading.delete(key); for (const w of entry.waiters) { w.miss(); w.res.writeHead(204); w.res.end() } }, MEMO_PENDING_MS)
     reading.set(key, entry)
-    stats.memoMisses++
+    miss()
     res.writeHead(204)
     res.end()
     return
@@ -105,7 +113,7 @@ http.createServer((req, res) => {
       if (pending) {
         clearTimeout(pending.timer)
         reading.delete(key)
-        for (const w of pending.waiters) { stats.memoHits++; w.writeHead(200, { 'content-type': 'application/json' }); w.end(body) }
+        for (const w of pending.waiters) { w.hit(); w.res.writeHead(200, { 'content-type': 'application/json' }); w.res.end(body) }
       }
       // Nothing older than the memo's own age is kept.
       for (const [k, v] of memo) if (Date.now() - v.at >= MEMO_MS) memo.delete(k)

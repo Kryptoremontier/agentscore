@@ -144,6 +144,12 @@ Detail calls warm it; list calls read it. Automatic invalidation on new stake.
 - All `writeContract` calls MUST include explicit `gas: <number>n` —
   Intuition Testnet `eth_estimateGas` is unreliable. See `src/lib/intuition.ts`
   for the standard gas budgets per operation.
+- **The phone's bottom nav** (`components/layout/MobileNav.tsx`, Etap 12b): a tab prints its `shortLabel`
+  (Check · Trust · Developers · More, one line each); the full name is its `aria-label`, and the side menu keeps
+  the full names. The nav's height is `--bottom-nav-height` (`globals.css`: its row, its border and the safe-area
+  inset), and the footer keeps that much free under its last line, so the nav never hides the end of a page.
+  No button floats over a page (the old "back to top" button is gone): the harness's `phoneEndOfPage` fails on a
+  fixed element that is not one of the two bars, and on a button, link or tab standing under one.
 - All `useEffect` hooks doing async work MUST use a `cancelled` flag pattern
   to prevent React #310 errors on unmount. See `ForgeStakeButtons.tsx`.
 - Server components fetch data directly via `getAgent*` functions in `api-data.ts`.
@@ -268,9 +274,12 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 - Screenshot harness: `npm run shots` (Playwright, `tests/e2e/`; not part of `npm test` or CI). What a clean run
   needs (Etap 13, each found by measuring):
   - **The indexer allows 75 requests a minute per IP**, and in the harness the dev server and both browsers are one
-    IP. Every indexer request of the run takes a ticket from one queue (`tests/e2e/indexer-pacer.cjs`); the pages'
-    identical reads share one answer for the run (real answers only, never a failure). The run ends with what it
-    asked of the indexer. While a run is going, send nothing else to the indexer from the same machine.
+    IP. Every indexer request of the run takes a ticket from one queue (`tests/e2e/indexer-pacer.cjs`), at most 54
+    a minute (Etap 12b); identical reads share one answer for the run, the pages' and the server's
+    (`indexer-pace-server.cjs`; real answers only, never a failure; the app's own caches and TTLs are untouched).
+    The run ends with what it asked of the indexer, minute by minute. While a run is going, send nothing else to
+    the indexer from the same machine. A new check goes on an existing shot when one can carry it: a new live-read
+    shot is the last resort.
   - **`next dev` skips its data cache for a request that carries `Cache-Control: no-cache`**, and Playwright makes
     Chromium send it as soon as a page has a route. The harness server takes the header off
     (`tests/e2e/indexer-pace-server.cjs`, a `--require` preload). A server you start yourself: `npm run shots:server`.

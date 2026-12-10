@@ -60,7 +60,7 @@ export async function paceIndexer(page: Page): Promise<void> {
   })
 }
 
-export interface PacerStats { perMinuteLimit: number; queued?: number; tickets: number; waited: number; maxWaitMs: number; byWho: Record<string, number>; perMinute: Record<string, number>; byRead?: Record<string, number>; refunded?: number; memoHits?: number; memoMisses?: number }
+export interface PacerStats { perMinuteLimit: number; queued?: number; tickets: number; waited: number; maxWaitMs: number; byWho: Record<string, number>; perMinute: Record<string, number>; byRead?: Record<string, number>; refunded?: number; memoHits?: number; memoMisses?: number; serverMemoHits?: number; serverMemoMisses?: number; sharedByRead?: Record<string, number> }
 
 export async function pacerStats(): Promise<PacerStats | null> {
   try {

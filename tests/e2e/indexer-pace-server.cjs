@@ -15,7 +15,19 @@
 // 3. With SHOTS_STAND_IN=1 (Etap 11), reads about two items that do not exist on chain are
 //    answered here with stand-in rows (against-standin.cjs says what, and why), without asking the
 //    indexer. Only reads that are about one of those two items; every other read goes out untouched.
+//
+// 4. The server's identical reads share one answer for the run, as the pages' do (Etap 12b). The
+//    app's caches are shorter than a run (about a quarter of an hour), so the server asked the
+//    indexer the same questions again and again: 495 of a run's 573 indexer requests were the
+//    server's (main, 2026-12-10), and the busiest minute was the queue's whole limit, 68 of 68.
+//    Nothing the harness shows changes within a run (it sends
+//    no transaction), so each distinct read goes to the indexer once and its real answer is kept
+//    by the pacer (indexer-pacer.cjs, the same memo, SHOTS_INDEXER_MEMO_MS). Only complete answers
+//    are kept (HTTP 200, no GraphQL `errors`): a failure is never shared and is asked again. The
+//    app's own caches and TTLs are untouched; to the app the indexer just answers the same.
+//    SHOTS_SERVER_MEMO=0 turns it off.
 const http = require('http')
+const { createHash } = require('crypto')
 
 const emit = http.Server.prototype.emit
 http.Server.prototype.emit = function emitAsAVisitorAsks(event, req, ...rest) {
@@ -51,17 +63,64 @@ function ticket(op) {
   })
 }
 
+const SERVER_MEMO = process.env.SHOTS_SERVER_MEMO !== '0'
+
+// The pacer's memo, from the server's side. GET: the kept answer, or null (this caller reads it;
+// others asking meanwhile wait for that read, indexer-pacer.cjs). No pacer answering → null.
+function memoGet(key, op) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port: PORT, path: `/memo?key=${key}&who=server&op=${encodeURIComponent(op)}`, timeout: 20_000 }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return resolve(null) }
+      const chunks = []
+      res.on('data', (c) => chunks.push(c))
+      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+      res.on('error', () => resolve(null))
+    })
+    req.on('timeout', () => { req.destroy(); resolve(null) })
+    req.on('error', () => resolve(null))
+  })
+}
+
+function memoPut(key, body) {
+  const req = http.request({ host: '127.0.0.1', port: PORT, path: `/memo?key=${key}`, method: 'POST', timeout: 5_000 }, (res) => res.resume())
+  req.on('timeout', () => req.destroy())
+  req.on('error', () => {})
+  req.end(body)
+}
+
+// A read's key: where it goes and exactly what it asks. Anything that is not a plain query has none.
+function memoKeyOf(url, init) {
+  if (!SERVER_MEMO || !init || typeof init.body !== 'string') return null
+  if (String(init.method || 'GET').toUpperCase() !== 'POST') return null
+  if (/\bmutation\b|\bsubscription\b/.test(init.body)) return null
+  return createHash('sha1').update(url).update('\n').update(init.body).digest('hex')
+}
+
+const complete = (status, body) => status === 200 && !/^\s*\{\s*"errors"/.test(body) && !/"errors"\s*:\s*\[/.test(body.slice(-400))
+
 globalThis.fetch = async function fetchPaced(input, init) {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url
-  if (standIn && url && url.includes('/v1/graphql')) {
+  if (!url || !url.includes('/v1/graphql')) return realFetch(input, init)
+  if (standIn) {
     const body = bodyOf(init)
     const json = body ? standIn.answer(body) : null
     if (json) return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } })
   }
-  if (url && url.includes('/v1/graphql')) {
-    await ticket(nameOf(init))
-    // The caller's own timeout ran out in the queue: the request will not be sent, so its turn goes back.
-    if (init && init.signal && init.signal.aborted) http.get({ host: '127.0.0.1', port: PORT, path: '/refund' }, (res) => res.resume()).on('error', () => {})
+  const op = nameOf(init)
+  const key = memoKeyOf(url, init)
+  if (key) {
+    const kept = await memoGet(key, op)
+    // The caller gave up while it waited for another's read: its own fetch says so, as it would have.
+    if (init.signal && init.signal.aborted) return realFetch(input, init)
+    if (kept !== null) return new Response(kept, { status: 200, headers: { 'content-type': 'application/json' } })
   }
-  return realFetch(input, init)
+  await ticket(op)
+  // The caller's own timeout ran out in the queue: the request will not be sent, so its turn goes back.
+  if (init && init.signal && init.signal.aborted) http.get({ host: '127.0.0.1', port: PORT, path: '/refund' }, (res) => res.resume()).on('error', () => {})
+  const response = await realFetch(input, init)
+  if (key) {
+    // Read from a copy: the caller gets the indexer's response as it came.
+    response.clone().text().then((body) => { if (complete(response.status, body)) memoPut(key, body) }, () => {})
+  }
+  return response
 }
