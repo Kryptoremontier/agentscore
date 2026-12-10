@@ -1004,6 +1004,13 @@ export const WARNINGS_NOTE = 'For your information. These never change how many 
 export const NAV_CHECK = 'Check before you use'
 export const NAV_TRUST = 'Trust what you use'
 export const NAV_DEVELOPERS = 'For developers'
+/**
+ * The same three on the phone's bottom tabs (Etap 12b): one word each, so every tab is one line.
+ * The full name stays the tab's accessible name; the side menu keeps the full names.
+ */
+export const NAV_CHECK_SHORT = 'Check'
+export const NAV_TRUST_SHORT = 'Trust'
+export const NAV_DEVELOPERS_SHORT = 'Developers'
 /** The one footer link to every frozen section. */
 export const ARCHIVE_TITLE = 'Archive'
 export const ARCHIVE_INTRO =

@@ -116,7 +116,7 @@ const SHOTS: Shot[] = [
   { name: 'gate-age-rule', url: GATE_SHOTS.ageRule, prepare: gateReady, check: gateAgeRule },
   { name: 'gate-unknown', url: GATE_SHOTS.allow, prepare: gateReadFails, check: gateUnknown },
   { name: 'gate-refused', url: GATE_SHOTS.refused, prepare: async (page) => { await page.getByTestId('gate-refused').waitFor({ timeout: WAIT_CAP }) }, check: gateRefused },
-  { name: 'gate-empty', url: GATE_SHOTS.empty, prepare: async (page) => { await page.getByTestId('gate-form').waitFor({ timeout: WAIT_CAP }) }, check: pageFitsViewport },
+  { name: 'gate-empty', url: GATE_SHOTS.empty, prepare: async (page) => { await page.getByTestId('gate-form').waitFor({ timeout: WAIT_CAP }) }, check: async (page) => { await pageFitsViewport(page); await phoneEndOfPage(page, page.getByTestId('gate-form').getByRole('button')) } },
   // Etap 13, run B: what agents report through ARP, on a real item's card: its own line, beside the people.
   { name: 'item-arp-report', url: ARP_ITEM_CARD, prepare: itemCardReady, check: arpReportChecks },
   // Etap 11 — Against ("it didn't work for me"). The dialog's shots are live reads with the harness wallet (no
@@ -145,7 +145,8 @@ const SHOTS: Shot[] = [
   // Etap 9c: "More" opened — the sidebar's list (remembered across a reload), the phone's sheet.
   { name: 'nav-more-open', url: ROUTES.landing, prepare: async (page) => { await navReady(page); await openMore(page) }, target: navMoreTarget, firstScreen: true, check: navMoreOpen },
   // Etap 9: everything that left the nav — the footer group, on every page.
-  { name: 'footer-more', url: ROUTES.check, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, target: footerTarget },
+  // Etap 12b: on the phone its last line is whole above the bottom nav, and nothing floats over it.
+  { name: 'footer-more', url: ROUTES.check, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, target: footerTarget, check: (page) => phoneEndOfPage(page) },
   { name: 'agents-list', url: ROUTES.agents, prepare: agentsListReady, check: async (page) => { await mostVouchedFirst(page); await twoSections(page) } },
   // Etap 9: the second section opened — every agent is still one click away.
   { name: 'agents-list-untrusted-open', url: ROUTES.agents, prepare: async (page) => { await agentsListReady(page); await openUntrusted(page) }, check: untrustedOpened },
@@ -378,6 +379,7 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   // under a tier policy it states the tier's rule, its threshold included.)
   for (const id of ['gate-people', 'gate-policy']) await expect(page.getByTestId(id), id).not.toContainText(/tTRUST|\$\d/)
   await pageFitsViewport(page)
+  await phoneEndOfPage(page, page.getByTestId('gate-form').getByRole('button'))
 }
 
 /** Nobody has spoken: a plain DENY with the gate's own sentence, the invitation to say so, and no warning. */
@@ -392,6 +394,7 @@ async function gateNobody(page: Page) {
   await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against')
   await expect(page.getByTestId('not-affiliated')).toBeVisible()
   await pageFitsViewport(page)
+  await phoneEndOfPage(page, page.getByTestId('gate-form').getByRole('button'))
 }
 
 /** A policy with its own age rule: the rule is on the page, in words. */
@@ -469,12 +472,19 @@ async function navTarget(page: Page): Promise<Locator> {
  */
 // Etap 12, one product: the footer group keeps How it works, Trust contexts and one "Archive" link; More is Trust contexts.
 const FOOTER_MORE_LINKS = ['How it works', 'Trust contexts', 'Archive']
+const NAV_FULL = ['Check before you use', 'Trust what you use', 'For developers']
+const NAV_SHORT = ['Check', 'Trust', 'Developers']
 const MORE_LINKS = ['Trust contexts']
 async function navWords(page: Page, project: string) {
   const nav = project === 'mobile' ? page.locator('nav.fixed.bottom-0') : page.locator('aside').first()
   const links = (await nav.locator('a').allInnerTexts()).map((t) => t.trim()).filter((t) => !/^0x/.test(t))
-  expect(links, 'the nav: three places, in order').toEqual(['Check before you use', 'Trust what you use', 'For developers'])
+  // Etap 12b: the phone's tabs print one word each; the full names are their accessible names (and the side menu's words).
+  expect(links, 'the nav: three places, in order').toEqual(project === 'mobile' ? NAV_SHORT : NAV_FULL)
   for (const label of links) await expect(nav.getByText(label, { exact: true }).first(), label).toBeVisible()
+  if (project === 'mobile') {
+    expect(await nav.locator('a').evaluateAll((tabs) => tabs.map((t) => t.getAttribute('aria-label'))), 'each tab is named in full').toEqual(NAV_FULL)
+    await phoneEndOfPage(page)
+  }
   const moreButton = project === 'mobile' ? page.getByTestId('bottom-nav-more') : page.getByTestId('nav-more')
   await expect(moreButton, 'the "More" control').toBeVisible()
   await expect(moreButton).toHaveText('More')
@@ -1190,6 +1200,109 @@ async function toolsSectionChecks(page: Page) {
   // The seed whose atom exists links by that atom wherever it is listed; the one without, by its address.
   await expect(page.locator(`[data-testid="item-tile"][data-address="${ITEMS.withAtom}"]`)).toHaveAttribute('href', /^\/check\/0x[0-9a-f]{64}$/)
   await expect(page.locator(`[data-testid="item-tile"][data-address="${ITEMS.noAtom}"]`)).toHaveAttribute('href', `/check?q=${ITEMS.noAtom}`)
+}
+
+/**
+ * Etap 12b, the phone only (no read of its own: it looks at the page the shot already has).
+ *
+ *  - The bottom tabs print one line each: Check · Trust · Developers · More.
+ *  - Nothing floats over the page: no fixed element besides the top bar and the bottom nav, and no
+ *    button, link or tab in view stands under one. Looked at twice: with `above` (a control of the
+ *    page, e.g. "Ask the gate") scrolled to just above the nav, where a button floating over the nav
+ *    used to cover it, and at the end of the page.
+ *  - At the end of the page the footer's last line, and every footer link in view, is whole above
+ *    the nav.
+ */
+async function phoneEndOfPage(page: Page, above?: Locator) {
+  if ((page.viewportSize()?.width ?? 0) >= 768) return
+  const look = (control: string | null) => page.evaluate(({ control, tabs }) => {
+    const problems: string[] = []
+    const nav = document.querySelector<HTMLElement>('[data-testid="bottom-nav"]')
+    if (!nav) return ['no bottom nav']
+    const navTop = nav.getBoundingClientRect().top
+    const say = (el: Element) => `<${el.tagName.toLowerCase()}> "${(el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)}"`
+    const fixedOver = (el: Element | null): HTMLElement | null => {
+      for (let n = el as HTMLElement | null; n && n !== document.body; n = n.parentElement) {
+        const pos = getComputedStyle(n).position
+        if (pos === 'fixed' || pos === 'sticky') return n
+      }
+      return null
+    }
+    const shown = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect()
+      const cs = getComputedStyle(el)
+      return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05
+    }
+    // The fixed things on screen: the top bar and the bottom nav, nothing else (the page's background layers fill the screen and take no tap).
+    let headerBottom = 0
+    for (const el of document.body.querySelectorAll<HTMLElement>('*')) {
+      if (getComputedStyle(el).position !== 'fixed' || !shown(el)) continue
+      if (el.parentElement && fixedOver(el.parentElement)) continue
+      const r = el.getBoundingClientRect()
+      if (el === nav) continue
+      if (r.height >= window.innerHeight - 1 && getComputedStyle(el).pointerEvents === 'none') continue
+      if (r.top <= 0 && r.width >= window.innerWidth - 1 && r.bottom < window.innerHeight / 2) { headerBottom = Math.max(headerBottom, r.bottom); continue }
+      problems.push(`floats over the page: ${say(el)} at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`)
+    }
+    // The tabs: one word, one line, all on the same line.
+    const labels = [...nav.querySelectorAll<HTMLElement>('a, button')].map((tab) => tab.querySelector<HTMLElement>('span'))
+    const words = labels.map((l) => (l?.textContent ?? '').trim())
+    if (words.join('|') !== tabs.join('|')) problems.push(`the tabs read ${words.join(' · ')}`)
+    const lines = labels.map((l) => (l ? Math.round(l.getBoundingClientRect().height / parseFloat(getComputedStyle(l).lineHeight)) : 0))
+    if (lines.some((n) => n !== 1)) problems.push(`a tab's label is not one line: ${words.map((w, i) => `${w} ${lines[i]}`).join(', ')}`)
+    const tops = new Set(labels.map((l) => (l ? Math.round(l.getBoundingClientRect().top) : -1)))
+    if (tops.size !== 1) problems.push(`the tabs' labels are not level: ${[...tops].join(', ')}`)
+    // No button, link or tab in view stands under something fixed that is not its own bar.
+    for (const el of document.querySelectorAll<HTMLElement>('a, button')) {
+      if (!shown(el)) continue
+      const r = el.getBoundingClientRect()
+      const own = fixedOver(el)
+      // A control of the page counts while it is whole between the two bars; a bar's own control, wherever the bar is.
+      if (!own && (r.top < headerBottom || r.bottom > navTop)) continue
+      if (own && (r.bottom <= 0 || r.top >= window.innerHeight)) continue
+      const y = r.top + r.height / 2
+      for (const x of [r.left + Math.min(8, r.width / 2), r.left + r.width / 2, r.right - Math.min(8, r.width / 2)]) {
+        if (x < 0 || x >= window.innerWidth) continue
+        const top = document.elementFromPoint(x, y)
+        if (!top || el.contains(top) || top.contains(el)) continue
+        const over = fixedOver(top)
+        if (over && over !== own) { problems.push(`${say(el)} is under ${say(over)}`); break }
+      }
+    }
+    if (control === 'end') {
+      const last = document.querySelector<HTMLElement>('[data-testid="footer-last-line"]')
+      if (!last) problems.push('no last line in the footer')
+      else {
+        const r = last.getBoundingClientRect()
+        if (r.bottom > navTop || r.top < headerBottom) problems.push(`the footer's last line (${Math.round(r.top)}–${Math.round(r.bottom)}) is not whole above the nav (${Math.round(navTop)})`)
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        if (!top || !(last.contains(top) || top.contains(last))) problems.push('the footer\'s last line is covered')
+      }
+      for (const link of document.querySelectorAll<HTMLElement>('[data-testid="site-footer"] a, [data-testid="site-footer"] button')) {
+        const r = link.getBoundingClientRect()
+        if (r.top < window.innerHeight && r.bottom > navTop) problems.push(`${say(link)} in the footer is under the nav`)
+      }
+    }
+    return problems
+  }, { control, tabs: [...NAV_SHORT, 'More'] })
+
+  if (above) {
+    // The control's lower edge 8 px above the nav: where a button floating over the nav stood.
+    await above.evaluate((el: HTMLElement) => {
+      const navTop = document.querySelector('[data-testid="bottom-nav"]')!.getBoundingClientRect().top
+      window.scrollBy(0, el.getBoundingClientRect().bottom - (navTop - 8))
+    })
+    await page.waitForTimeout(400)
+    expect((await look(null)).join(' | '), 'the phone, a control just above the nav').toBe('')
+    // It took the scroll: the control is in view, whole, above the nav (or the page is too short to scroll that far).
+    const box = await above.boundingBox()
+    const navTop = (await page.getByTestId('bottom-nav').boundingBox())?.y ?? 0
+    expect(box && box.y + box.height <= navTop + 1, 'the control is whole above the nav').toBe(true)
+  }
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await page.waitForTimeout(400)
+  // One line, so the shot's report names every fault it found.
+  expect((await look('end')).join(' | '), 'the phone, the end of the page').toBe('')
 }
 
 /** Nothing on the page reaches past the viewport (no sideways scroll). */

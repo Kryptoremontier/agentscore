@@ -157,7 +157,7 @@ describe('the surfaces render it', () => {
   })
   it('phone: the three tabs plus "More", a sheet with the same list (Admin only for the admin wallet)', () => {
     const mobile = code('components/layout/MobileNav.tsx')
-    expect(mobile).toMatch(/grid grid-cols-4 h-16/)
+    expect(mobile).toMatch(/grid grid-cols-4 h-\[var\(--bottom-nav-row\)\]/)
     expect(mobile).toMatch(/\{PRIMARY_NAV\.map\(tab => \{/)
     expect(mobile).toMatch(/data-testid="bottom-nav-more"/)
     expect(mobile).toMatch(/\{ label: MORE_LABEL, items: MORE_NAV \}/)
@@ -178,5 +178,53 @@ describe('the surfaces render it', () => {
     // The two older groups are still there.
     expect(html).toMatch(/>Build<\/h4>[\s\S]*>Connect<\/h4>/)
     expect(code('app/layout.tsx')).toMatch(/<Footer \/>/)
+  })
+})
+
+/**
+ * Etap 12b, the phone: one word per bottom tab, the end of every page above the nav, and no button
+ * floating over the page.
+ */
+describe('the phone (Etap 12b)', () => {
+  const mobile = code('components/layout/MobileNav.tsx')
+  const css = readFileSync(path.join(SRC, 'app', 'globals.css'), 'utf8')
+
+  it('the bottom tabs print one word each: Check · Trust · Developers · More', () => {
+    expect(PRIMARY_NAV.map((i) => i.shortLabel)).toEqual(['Check', 'Trust', 'Developers'])
+    expect(MORE_LABEL).toBe('More')
+    for (const w of [...PRIMARY_NAV.map((i) => i.shortLabel ?? ''), MORE_LABEL]) expect(w, w).toMatch(/^\S+$/)
+    expect(mobile).toMatch(/\{tab\.shortLabel \?\? tab\.label\}/)
+    expect(mobile).toMatch(/whitespace-nowrap/)
+  })
+
+  it('the full name stays the tab\'s accessible name, and contains the word on screen', () => {
+    expect(mobile).toMatch(/aria-label=\{tab\.label\}/)
+    for (const i of PRIMARY_NAV) expect(i.label.toLowerCase(), i.label).toContain((i.shortLabel ?? '').toLowerCase())
+  })
+
+  it('the side menu keeps the full names', () => {
+    const side = code('components/layout/Sidebar.tsx')
+    expect(side).not.toMatch(/shortLabel/)
+    expect(PRIMARY_NAV.map((i) => i.label)).toEqual(['Check before you use', 'Trust what you use', 'For developers'])
+  })
+
+  it('the footer keeps the nav\'s whole height free under its last line, on the phone only', () => {
+    expect(css).toMatch(/--bottom-nav-row: 4rem;/)
+    expect(css).toMatch(/--bottom-nav-height: calc\(var\(--bottom-nav-row\) \+ 1px \+ env\(safe-area-inset-bottom, 0px\)\);/)
+    // The nav is the row, a 1px top border and the safe-area inset: what the footer's padding adds up to.
+    expect(mobile).toMatch(/borderTop: '1px solid/)
+    expect(mobile).toMatch(/paddingBottom: 'env\(safe-area-inset-bottom\)'/)
+    expect(mobile).toMatch(/className="fixed bottom-0 left-0 right-0 md:hidden z-40"/)
+    const html = renderToStaticMarkup(createElement(Footer))
+    expect(html).toMatch(/class="[^"]*pb-\[var\(--bottom-nav-height\)\] md:pb-0[^"]*"/)
+    // The last line is inside the padded block, after everything else in the footer.
+    const last = html.indexOf('data-testid="footer-last-line"')
+    expect(last).toBeGreaterThan(html.indexOf('pb-[var(--bottom-nav-height)]'))
+    expect(html.slice(last)).not.toMatch(/<a /)
+  })
+
+  it('no button floats over the page: the "back to top" button is gone', () => {
+    expect(existsSync(path.join(SRC, 'components', 'shared', 'ScrollToTop.tsx'))).toBe(false)
+    expect(readFileSync(path.join(SRC, 'app', 'layout.tsx'), 'utf8')).not.toMatch(/ScrollToTop/)
   })
 })

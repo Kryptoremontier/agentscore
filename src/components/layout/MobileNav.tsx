@@ -14,6 +14,11 @@ import { PRIMARY_NAV, MORE_NAV, ADMIN_NAV, MORE_LABEL, ADMIN_LABEL, ACCENT, isNa
  * The phone's bottom nav (Etap 9c): the three jobs — Check an agent · Trust an agent · For
  * developers — as tabs, plus "More", a sheet with the same list as the sidebar's More (and Admin
  * for the admin wallet). The wallet and My Profile are in the top bar (components/wallet/WalletButton).
+ *
+ * Etap 12b: a tab prints one word (Check · Trust · Developers · More), so all four are one line;
+ * the tab's accessible name is the full one, as in the side menu. The row's height is
+ * `--bottom-nav-row` (globals.css); the footer keeps `--bottom-nav-height` free under its last
+ * line, so the nav never hides the end of a page.
  */
 export function MobileBottomNav() {
   const pathname = usePathname()
@@ -42,7 +47,7 @@ export function MobileBottomNav() {
         }}
         data-testid="bottom-nav"
       >
-        <div className="grid grid-cols-4 h-16">
+        <div className="grid grid-cols-4 h-[var(--bottom-nav-row)]">
           {PRIMARY_NAV.map(tab => {
             const active = isNavActive(tab.href, pathname)
             return (
@@ -50,6 +55,8 @@ export function MobileBottomNav() {
                 key={tab.href}
                 href={tab.href}
                 aria-current={active ? 'page' : undefined}
+                aria-label={tab.label}
+                data-testid="bottom-nav-tab"
                 className="flex flex-col items-center justify-center gap-1 transition-colors"
               >
                 <tab.icon
@@ -57,10 +64,10 @@ export function MobileBottomNav() {
                   style={{ color: active ? ACCENT : 'rgba(255,255,255,0.3)' }}
                 />
                 <span
-                  className="text-[10px] font-medium transition-colors text-center leading-tight"
+                  className="text-[10px] font-medium transition-colors text-center leading-tight whitespace-nowrap"
                   style={{ color: active ? ACCENT : 'rgba(255,255,255,0.3)' }}
                 >
-                  {tab.label}
+                  {tab.shortLabel ?? tab.label}
                 </span>
               </Link>
             )
@@ -74,7 +81,7 @@ export function MobileBottomNav() {
             className="flex flex-col items-center justify-center gap-1 transition-colors"
           >
             <Menu className="w-5 h-5" style={{ color: moreActive ? ACCENT : 'rgba(255,255,255,0.3)' }} />
-            <span className="text-[10px] font-medium" style={{ color: moreActive ? ACCENT : 'rgba(255,255,255,0.3)' }}>
+            <span className="text-[10px] font-medium leading-tight whitespace-nowrap" style={{ color: moreActive ? ACCENT : 'rgba(255,255,255,0.3)' }}>
               {MORE_LABEL}
             </span>
           </button>
