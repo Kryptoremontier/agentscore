@@ -1,8 +1,9 @@
 /**
- * The nav. Etap 9c: the left menu is back, with the three jobs on top — "Start": Check an agent ·
- * Trust an agent · For developers; "More" (collapsible, remembered per viewer): every other page;
- * "Admin" for the admin wallet. The phone: the three as bottom tabs, plus a "More" sheet with the
- * same list. The footer group "More from AgentScore" stays on every page. No route is removed.
+ * The nav. Etap 12, one product (plan §8): "Start": Check before you use · Trust what you use ·
+ * For developers; "More": Trust contexts; "Admin" for the admin wallet. The phone: the three as
+ * bottom tabs, plus a "More" sheet with the same list. The footer group keeps How it works, Trust
+ * contexts and one "Archive" link to every frozen section. No route returns 404: /skills, /register
+ * and /leaderboard redirect, the other frozen routes still work.
  */
 import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
@@ -11,26 +12,27 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   PRIMARY_NAV, MORE_NAV, ADMIN_NAV, START_LABEL, MORE_LABEL, MORE_OPEN_KEY, FOOTER_MORE, FOOTER_MORE_HEADING, HOW_IT_WORKS_HREF,
-  isNavActive, isUnderMore, readMoreOpen, writeMoreOpen,
+  ARCHIVE_HREF, isNavActive, isUnderMore, readMoreOpen, writeMoreOpen,
 } from '../../components/layout/nav-items'
+import { ARCHIVE_SECTIONS, ARCHIVE_TITLE, WORDS_NOT_ON_AGENT_SCREENS } from '../people-copy'
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const nextConfig = require('../../../next.config.js') as { redirects: () => Promise<Array<{ source: string; destination: string; permanent: boolean; missing?: Array<{ type: string; key: string }> }>> }
 import { Footer } from '../../components/layout/Footer'
 
 const SRC = path.join(__dirname, '..', '..')
 const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
 describe('the nav model', () => {
-  it('"Start": three places, in order: Check an agent · Trust an agent · For developers', () => {
+  it('"Start": three places, in order: Check before you use · Trust what you use · For developers', () => {
     expect(START_LABEL).toBe('Start')
     expect(PRIMARY_NAV.map((i) => [i.label, i.href])).toEqual([
-      ['Check an agent', '/check'], ['Trust an agent', '/agents'], ['For developers', '/docs'],
+      ['Check before you use', '/check'], ['Trust what you use', '/agents'], ['For developers', '/docs'],
     ])
   })
 
-  it('"More": the other pages, in the asked order; none is one of the three', () => {
+  it('"More": Trust contexts only (People joins it in Etap 14); none is one of the three', () => {
     expect(MORE_LABEL).toBe('More')
-    expect(MORE_NAV.map((i) => i.label)).toEqual([
-      'Trust contexts', 'Skills', 'Claims', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent', 'Register a skill', 'Create claim',
-    ])
+    expect(MORE_NAV.map((i) => i.label)).toEqual(['Trust contexts'])
     expect(MORE_NAV.find((i) => i.label === 'Trust contexts')?.href).toBe('/domains')
     expect(new Set(MORE_NAV.map((i) => i.href)).size).toBe(MORE_NAV.length)
     expect(MORE_NAV.filter((i) => PRIMARY_NAV.some((p) => p.href === i.href))).toEqual([])
@@ -44,9 +46,10 @@ describe('the nav model', () => {
     expect(ADMIN_NAV.filter((i) => !existsSync(pageOf(i.href)))).toEqual([])
   })
 
-  it('More opens on its own pages (so the page is visible), not on the three or the landing', () => {
-    expect(isUnderMore('/skills')).toBe(true)
-    expect(isUnderMore('/explore/intuforge/abc')).toBe(true)
+  it('More opens on its own pages (so the page is visible), not on the three, the landing or a frozen page', () => {
+    expect(isUnderMore('/domains')).toBe(true)
+    expect(isUnderMore('/explore/intuforge/abc')).toBe(false)
+    expect(isUnderMore('/claims')).toBe(false)
     expect(isUnderMore('/agents')).toBe(false)
     expect(isUnderMore('/')).toBe(false)
   })
@@ -66,27 +69,57 @@ describe('the nav model', () => {
     expect(readMoreOpen(null)).toBeNull()
   })
 
-  it('"More from AgentScore": the seven that left the nav, and the three that sat beside them', () => {
+  it('"More from AgentScore": How it works, Trust contexts and one "Archive" link; no frozen section', () => {
     expect(FOOTER_MORE_HEADING).toBe('More from AgentScore')
-    const labels = FOOTER_MORE.map((i) => i.label)
-    expect(labels).toEqual(expect.arrayContaining(['Skills', 'Claims', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register a skill', 'Create claim']))
-    expect(labels).toEqual(expect.arrayContaining(['How it works', 'Trust contexts', 'Register an agent']))
-    expect(FOOTER_MORE.find((i) => i.label === 'Trust contexts')?.href).toBe('/domains')
-    expect(new Set(FOOTER_MORE.map((i) => i.href)).size).toBe(FOOTER_MORE.length)
-    // None of them is one of the three places.
-    expect(FOOTER_MORE.filter((i) => PRIMARY_NAV.some((p) => p.href === i.href))).toEqual([])
+    expect(FOOTER_MORE.map((i) => [i.label, i.href])).toEqual([
+      ['How it works', HOW_IT_WORKS_HREF], ['Trust contexts', '/domains'], [ARCHIVE_TITLE, ARCHIVE_HREF],
+    ])
+    expect(ARCHIVE_HREF).toBe('/archive')
   })
 
-  it('no route removed: every page the old nav linked is still linked (the nav, the footer group, or the profile link)', () => {
+  const FROZEN = ['/skills', '/claims', '/explore/intuforge', '/evaluators', '/leaderboard', '/register', '/register?tab=skill', '/claims?create=true']
+
+  it('the frozen sections left the menu and the footer group', () => {
     const linked = new Set([...PRIMARY_NAV, ...MORE_NAV, ...FOOTER_MORE].map((i) => i.href))
+    expect(FROZEN.filter((h) => linked.has(h))).toEqual([])
+  })
+
+  it('no route returns 404: every page the old menu linked is still linked, or listed on /archive, or redirected', async () => {
+    const redirects = await nextConfig.redirects()
+    const redirected = new Map(redirects.map((r) => [r.source, r]))
+    const linked = new Set([...PRIMARY_NAV, ...MORE_NAV, ...FOOTER_MORE, ...ARCHIVE_SECTIONS].map((i) => i.href))
     const OLD = ['/agents', HOW_IT_WORKS_HREF, '/skills', '/domains', '/claims', '/explore/intuforge', '/evaluators', '/leaderboard', '/docs', '/register', '/register?tab=skill', '/claims?create=true', '/check']
-    expect(OLD.filter((h) => !linked.has(h))).toEqual([])
+    expect(OLD.filter((h) => !linked.has(h) && !redirected.has(h.split('?')[0]))).toEqual([])
+    // The three redirects the brief names, temporary (the owner may keep today's menu).
+    expect(redirects.map((r) => [r.source, r.destination, r.permanent])).toEqual([
+      ['/skills', '/agents?kind=tool', false], ['/register', '/check', false], ['/leaderboard', '/agents', false],
+    ])
+    // A skill position opens at /skills?open=<id> (My Profile): that one is not redirected, so it stays redeemable.
+    expect(redirected.get('/skills')?.missing).toEqual([{ type: 'query', key: 'open' }])
+    expect(code('components/profile/PnLTab.tsx')).toMatch(/\/skills\?open=\$\{encodeURIComponent\(pos\.vaultTermId\)\}/)
+    // Every redirect lands on a page that exists; every route that is not redirected still has its page.
+    const pageOf = (h: string) => path.join(SRC, 'app', h === '/' ? '' : h, 'page.tsx')
+    for (const r of redirects) expect(existsSync(pageOf(r.destination.split('?')[0])), r.destination).toBe(true)
+    for (const h of ['/claims', '/evaluators', '/explore/intuforge', '/skills']) expect(existsSync(pageOf(h)), h).toBe(true)
     expect(code('components/layout/Sidebar.tsx')).toMatch(/href="\/profile"/)
     expect(code('components/wallet/WalletButton.tsx')).toMatch(/href="\/profile"/) // the phone's way to My Profile: the top bar
   })
 
+  it('the Archive page lists every frozen section, one line and one link each', () => {
+    const names = ARCHIVE_SECTIONS.map((s) => s.name)
+    expect(names).toEqual(['Skills', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent or a skill'])
+    for (const s of ARCHIVE_SECTIONS) {
+      expect(s.line.length, s.name).toBeGreaterThan(0)
+      expect(s.href.startsWith('/'), s.name).toBe(true)
+      for (const w of WORDS_NOT_ON_AGENT_SCREENS) expect(`${s.line} ${s.link}`.toLowerCase(), `${s.name}: ${w}`).not.toContain(w.toLowerCase())
+    }
+    const page = code('app/archive/page.tsx')
+    expect(page).toMatch(/ARCHIVE_SECTIONS\.map/)
+    expect(page).toMatch(/data-testid="archive-section"/)
+  })
+
   it('every link points at a page that exists', () => {
-    const hrefs = [...PRIMARY_NAV, ...MORE_NAV, ...FOOTER_MORE].map((i) => i.href.split(/[?#]/)[0] || '/')
+    const hrefs = [...PRIMARY_NAV, ...MORE_NAV, ...FOOTER_MORE, ...ARCHIVE_SECTIONS].map((i) => i.href.split(/[?#]/)[0] || '/')
     const pageOf = (h: string) => path.join(SRC, 'app', h === '/' ? '' : h, 'page.tsx')
     expect(hrefs.filter((h) => !existsSync(pageOf(h)))).toEqual([])
     expect(code('components/landing/HowItWorks.tsx')).toMatch(/id="how-it-works"/)
@@ -137,7 +170,8 @@ describe('the surfaces render it', () => {
     expect(html).toContain(`>${FOOTER_MORE_HEADING}</h4>`)
     const group = html.slice(html.indexOf('data-testid="footer-more"'))
     for (const item of FOOTER_MORE) expect(group, item.label).toContain(`href="${item.href.replace(/&/g, '&amp;')}"`)
-    for (const label of ['Skills', 'Claims', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register a skill', 'Create claim']) expect(group).toContain(`>${label}</a>`)
+    for (const label of ['Skills', 'Claims', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register a skill', 'Create claim']) expect(group).not.toContain(`>${label}</a>`)
+    expect(group).toContain(`href="/archive">${ARCHIVE_TITLE}</a>`)
     expect(group).toContain('data-testid="report-bug"')
     // Its own stacking context under the page's: an open agent modal is never under the footer.
     expect(html).toMatch(/<footer class="relative z-0 overflow-hidden"/)

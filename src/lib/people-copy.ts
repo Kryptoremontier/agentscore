@@ -439,7 +439,8 @@ export const LANDING_CTA_CHECK = 'Check an agent'
 /** The landing's second door (Etap 9): for someone who built an agent — to /check in builder mode. */
 export const LANDING_DOOR_BUILDER = 'Built an agent? Get your trust link'
 export const CHECK_BUILDER_NOTE = 'Find your agent. Its card has the trust link and a badge for your README.'
-export const CHECK_BUILDER_REGISTER = 'Not listed yet? Register it'
+/** Etap 12: /register sends to /check, so a builder adds a missing agent or tool by its address right here. */
+export const CHECK_BUILDER_REGISTER = 'Not listed yet? Type its address above: a GitHub repository, an npm or PyPI package.'
 
 // ── Check an agent (Etap 7 Run B, app/check) ──
 export const CHECK_TITLE = 'Check an agent'
@@ -920,14 +921,14 @@ const gateAgeWords = (days: number) =>
 /** The caller’s policy in plain words. Always on the page, the age rule included. */
 export function gatePolicyWords(policy: {
   minTier?: 'trusted' | 'verified'; minPeople?: number; minPeopleITrust?: number; area?: string; minAgeDays: number; trustedWallets?: number
-  /** Etap 11: the most people against it the caller accepts. Left out = no limit, and the words say nothing about it. */
+  /** Etap 11: the most people against it the caller accepts. Left out = no limit on the number, but never Disputed (Etap 12). */
   maxPeopleAgainst?: number
 }): string {
   // A Disputed one is never Established or Verified: the tier policy already refuses it, and says so.
   if (policy.minTier) return policy.minTier === 'verified' ? `${TIER_LABEL.verified}. Never ${DISPUTED_LABEL}.` : `${TIER_LABEL.trusted} or above. Never ${DISPUTED_LABEL}.`
   const context = policy.area ? ` for ${policy.area}` : ''
   const max = policy.maxPeopleAgainst
-  const against = max === undefined ? '' : max === 0 ? ' Nobody who counts is against it.' : ` No more than ${people(max)} against it.`
+  const against = max === undefined ? ` Never ${DISPUTED_LABEL}.` : max === 0 ? ' Nobody who counts is against it.' : ` No more than ${people(max)} against it.`
   if (policy.minPeopleITrust !== undefined) {
     const n = policy.minPeopleITrust
     const k = policy.trustedWallets ?? 0
@@ -985,3 +986,62 @@ export const contextStats = (agents: number, people: number) => `${agentsCount(a
 export const CONTEXT_ALL = 'All trust contexts'
 export const CONTEXT_UNKNOWN = (slug: string) => `There is no trust context called “${slug}”. Here are all of them.`
 export const CONTEXT_RANK_NOTE = 'Ranked by distinct people first, then tTRUST behind them.'
+
+// ─── Two honest warnings (Etap 12, plan §9 Etap 11 point 6) ──────────────────
+
+/** The price of a side on curve 2 is below the highest it has been: somebody earlier has left. */
+export const belowPeakLine = (percent: number) => `The share price is ${percent}% below its peak: early holders have redeemed.`
+/** One wallet holds more than half of what was put in on a side (with at least two people there). */
+export const oneWalletLine = (percent: number) => `One wallet holds ${percent}% of this side.`
+/** Where a warning is about, on the card (the dialog shows only the side and context being signed). */
+export const warningWhere = (side: 'trust' | 'against', area: string) => `${side === 'against' ? WORDS.against : WORDS.trust} · ${area}`
+/** What the warnings are, under them: information, never part of the count. */
+export const WARNINGS_NOTE = 'For your information. These never change how many people count.'
+
+// ─── One product (Etap 12, plan §8): the menu and the Archive ─────────────────
+
+/** The menu's three places under "Start" (plan §8: "Menu po zmianie"). */
+export const NAV_CHECK = 'Check before you use'
+export const NAV_TRUST = 'Trust what you use'
+export const NAV_DEVELOPERS = 'For developers'
+/** The one footer link to every frozen section. */
+export const ARCHIVE_TITLE = 'Archive'
+export const ARCHIVE_INTRO =
+  'These parts of AgentScore are frozen: they are off the menu and still work. Nothing put in them is locked: every position can still be redeemed.'
+/** One line and one link per frozen section (plan §8 "Powierzchnie"). */
+export const ARCHIVE_SECTIONS: ReadonlyArray<{ name: string; line: string; href: string; link: string }> = [
+  {
+    name: 'Skills',
+    line: 'Free-text skills, not tools. Tools are now on Trust what you use. A skill position opens from My Profile, where you can redeem it.',
+    href: '/agents?kind=tool',
+    link: 'Tools people use',
+  },
+  { name: 'Claims', line: 'Statements without a context of use. Still open, every position redeemable.', href: '/claims', link: 'Open Claims' },
+  { name: 'Create claim', line: 'Part of Claims. Still open.', href: '/claims?create=true', link: 'Create a claim' },
+  { name: 'Evaluators', line: 'Evaluator records. They become each person\'s own record in a later step.', href: '/evaluators', link: 'Open Evaluators' },
+  { name: 'Leaderboard', line: 'Retired: a ranking of people invites farming. Agents are on Trust what you use.', href: '/agents', link: 'Trust what you use' },
+  { name: 'IntuForge', line: 'The project launchpad. Still open, not developed further.', href: '/explore/intuforge', link: 'Open IntuForge' },
+  {
+    name: 'Register an agent or a skill',
+    line: 'Replaced by adding a tool or an agent by its address on Check before you use.',
+    href: '/check',
+    link: 'Check before you use',
+  },
+]
+
+// ─── Backing in two plain lines (Etap 12, plan §8 "Panel rynku") ─────────────
+
+/** The first line: capital on the agent's own vault, the people rule's amount (put in minus taken out). */
+export const backingLine = (amount: string, wallets: number) => `${BACKING_LABEL}: ${amount} tTRUST by ${count(wallets, 'wallet', 'wallets')}`
+export const BACKING_NONE_LINE = `${BACKING_LABEL}: none yet.`
+export const BACKING_UNREAD_LINE = `${BACKING_LABEL}: couldn’t read right now.`
+/** The second line, for a wallet with a backing position: what the contract pays for it now. */
+export const yourBackingLine = (amount: string, side: 'for' | 'against') =>
+  side === 'against' ? `Your backing against it: ${amount} tTRUST` : `Your backing: ${amount} tTRUST`
+export const REDEEM_BACKING = 'Redeem backing'
+export const REDEEM_BACKING_PREVIEW = 'What the contract pays if you redeem now, after its fees. Read live.'
+export const REDEEM_BACKING_UNREAD = 'Couldn’t read what the contract would pay right now, so Redeem backing is off. Try again in a moment.'
+export const YOUR_BACKING_UNREAD = 'Couldn’t read your backing right now. This is not an empty record.'
+/** The profile's link to the modal's backing lines. */
+export const SEE_BACKING = 'See backing'
+export const SEE_BACKING_NOTE = 'Opens this agent with its backing line, and Redeem backing if you hold some.'

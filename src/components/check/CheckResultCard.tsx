@@ -33,9 +33,16 @@ import { AgentTierChip } from '@/components/agents/AgentTierChip'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { Explainer } from '@/components/shared/Explainer'
 import { AttestButton } from '@/components/attest/AttestButton'
+import { HonestWarningLines } from '@/components/items/HonestWarningLines'
+import type { HonestWarnings } from '@/lib/honest-warnings'
 
-export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = true, usage }: {
+export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = true, usage, warnings }: {
   encoded: unknown
+  /**
+   * Etap 12 — the two honest warnings (lib/honest-warnings.ts). Each line only when true; null (a
+   * failed read) or undefined (not read) draws nothing. Never part of the people, the seals or the chip.
+   */
+  warnings?: HonestWarnings | null
   footer?: React.ReactNode
   /**
    * Etap 13 — what agents report through ARP about this item (lib/arp-usage.ts): its own line under
@@ -113,6 +120,9 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
 
       {/* Etap 11 — the people, with the side next to each name and the day: Trust, then Against. */}
       {card.sides && spoken && <WhoSaidWhat sides={card.sides} className="mt-4" />}
+
+      {/* Etap 12 — two honest warnings, each only when true; a failed read shows no line. */}
+      {spoken && <HonestWarningLines warnings={warnings?.warnings} showWhere className="mt-4" />}
 
       {item && !item.atom && !lookedUp && (
         <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="item-not-looked-up">{ITEM_NOT_LOOKED_UP}</p>

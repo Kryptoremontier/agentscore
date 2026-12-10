@@ -36,14 +36,15 @@ describe('the first 48 rows, then "Show N more"', () => {
 })
 
 describe('the modal\'s heavy parts load with a modal, not with the list', () => {
-  it('no static import of recharts, the timeline charts, the attest flow or the Back/Sell panel', () => {
+  it('no static import of recharts, the timeline charts, the attest flow or the backing lines', () => {
     expect(client).not.toMatch(/from 'recharts'/)
-    for (const m of ['agents/TrustTimeline', 'attest/AttestStickyBar', 'profile/AttestedDomains', 'profile/BackThisAgentSection', 'agents/BondingCurveChart']) {
+    // Etap 12: the Buy/Sell panel and the curve chart are gone; the backing lines read the contract, so they load with a modal.
+    expect(client).not.toMatch(/BondingCurveChart|BackThisAgentSection/)
+    for (const m of ['agents/TrustTimeline', 'attest/AttestStickyBar', 'profile/AttestedDomains', 'agents/BackingLines']) {
       expect(client, m).not.toMatch(new RegExp(`^import [^\\n]*'@/components/${m}'`, 'm'))
       expect(client, m).toMatch(new RegExp(`import\\('@/components/${m}'\\)`))
     }
     expect(client.match(/= dynamic\(/g)?.length).toBeGreaterThanOrEqual(6)
-    expect(code('components/agents/BondingCurveChart.tsx')).toMatch(/from 'recharts'/)
   })
 
   it('loaded on intent: a card pointed at or focused, and any modal that opens (a deep link too)', () => {

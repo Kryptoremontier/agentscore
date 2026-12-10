@@ -68,6 +68,8 @@ import { readWalletSides } from '@/lib/statement-sides'
 import { attestStep, balanceReadOf, type AttestStep } from '@/lib/attest-gate'
 import { AttestCostLine, FeeUnread, costAmount, backAmount } from './AttestCost'
 import { EarlyTrustLines, canSignTrust, nthPerson, type EarlyState } from './EarlyTrust'
+import { HonestWarningLines } from '@/components/items/HonestWarningLines'
+import { warningsFor, type HonestWarning } from '@/lib/honest-warnings'
 import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { requestRefresh } from '@/lib/refresh-client'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
@@ -170,6 +172,8 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
   const [earlyRetry, setEarlyRetry] = useState(0)
   // Who trusts it now, for "You’d be the 4th person". null = not read (the line is then left out).
   const [entries, setEntries] = useState<AttestedEntry[] | null>(null)
+  // The two honest warnings (Etap 12): read when the dialog opens. null = not read or failed → no line.
+  const [warnings, setWarnings] = useState<HonestWarning[] | null>(null)
   const [result, setResult] = useState<(Pick<AttestResult, 'transactionHash'> & { side: Side; domain: CanonicalDomainDef; amount: string; countsFrom: number | null }) | null>(null)
   // "I've used this myself." — required, and never ticked for the person.
   const [usedIt, setUsedIt] = useState(false)
@@ -283,6 +287,20 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
     fetchAgentAttestations(agentId)
       .then(e => { if (!cancelled) setEntries(e) })
       .catch(() => { if (!cancelled) setEntries(null) })
+    return () => { cancelled = true }
+  }, [open, agentId])
+
+  // The two honest warnings about this item (Etap 12), before signing. A failed read shows no line, never a zero.
+  useEffect(() => {
+    let cancelled = false
+    if (!open) return
+    setWarnings(null)
+    fetch(`/api/items/warnings?id=${encodeURIComponent(agentId)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((body: { data?: { warnings?: HonestWarning[] } } | null) => {
+        if (!cancelled) setWarnings(Array.isArray(body?.data?.warnings) ? body!.data!.warnings! : null)
+      })
+      .catch(() => { if (!cancelled) setWarnings(null) })
     return () => { cancelled = true }
   }, [open, agentId])
 
@@ -686,6 +704,8 @@ export function AttestButton({ agentId, agentName, className, variant = 'card', 
                       {domain && preview && !blocked && (
                         <EarlyTrustLines early={early} nth={nth} side={side} onRetry={() => setEarlyRetry(n => n + 1)} />
                       )}
+                      {/* Two honest warnings (Etap 12), for this side and trust context: each only when true. */}
+                      {domain && !blocked && warnings && <HonestWarningLines warnings={warningsFor(warnings, domain.label, side)} />}
                       {domain && !preview && !blocked && !sideUnread && !errorMsg && !errorCode && (
                         <p className="text-[10px] flex items-center gap-1.5" style={{ color: 'rgba(255,255,255,0.3)' }}>
                           <Loader2 className="w-3 h-3 animate-spin" /> Reading on-chain state…

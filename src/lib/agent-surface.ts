@@ -68,6 +68,8 @@ export const EXAMPLE_TRUST_BREAKDOWN: AgentTrustBreakdown = {
     tier: 'good',
     softGateActive: false,
     computedAt: '2026-08-31T17:53:59.563Z',
+    // Etap 12: a constant on every envelope (what these numbers are), not a captured value.
+    kind: 'backing',
   },
   agentScore: 62,
   trustScore: { raw: 100, confidence: 0.39, anchored: 69.7, momentum: 0 },
@@ -77,4 +79,7 @@ export const EXAMPLE_TRUST_BREAKDOWN: AgentTrustBreakdown = {
   // Tier from attestations only (thesis §6): Talaria has no attestation, so it is Unverified and
   // the next rung (Trusted) needs 2 distinct attesters and 0.05 tTRUST attested.
   tier: { current: 'unverified', basis: 'attestations', nextTier: 'trusted', requirements: { attesters: '0/2', tTrustAttested: '0.0000/0.05 tTRUST' }, attestersPending: 0, pending: null, disputed: false, attestersAgainst: 0, attestersAgainstPending: 0, disputedFrom: null },
+  // Etap 12: the same counts as `tier` above (0 who count, 0 pending, on both sides), as the headline fields.
+  people: { for: 0, against: 0 },
+  peoplePending: { for: 0, against: 0 },
 }

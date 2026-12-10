@@ -319,6 +319,8 @@ describe('only additions', () => {
       'itemsEstablished', 'itemsVerified',
       // Etap 11 — after those.
       'itemsDisputed', 'peopleAgainst',
+      // Etap 12 — after those (topAgent stays where it was, with `basis: "backing"`).
+      'mostTrusted',
     ])
     expect(Object.keys(data.parts)).toEqual(['corpus', 'skills', 'attesters', 'claims', 'evaluators', 'domains', 'tiers', 'trustEvents', 'gateCalls', 'items'])
   })

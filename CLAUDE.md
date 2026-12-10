@@ -29,9 +29,81 @@ Three apps live in this repo:
 - Hasura GraphQL for indexed Intuition data
 - mcp-handler for MCP server
 
-## Scoring vocabulary
+## The headline: people per side, per context (Etap 12, thesis §6 P4)
 
-Three orthogonal dimensions combine into one envelope returned by all API endpoints:
+**The score is people: how many trust it, how many are against it, and for what.** Wherever AgentScore
+shows or returns one number about an item, it is people. Capital on an item's own vault is *backing*
+(next section): API only, never the headline, never the default ranking, never an input to the tier or the gate.
+
+- **On every agent and item object (REST, MCP)**: `people: { for, against }` (distinct people who count)
+  and `peoplePending: { for, against }` (there, not counting yet), from the tier rule's own result
+  (`peopleFieldsOf` in `src/lib/people-headline.ts`); null when the attestation read failed, never 0.
+  Per trust context: the gate's `areas` / `areasAgainst`, the card's "who said what".
+- **Order**: `/api/v1/agents`, MCP `search_agents` and `compare_agents` rank by people for (most first), then
+  people against (fewest first), then the people still waiting (`compareByPeople`). `?sort=backing` (or the
+  old `?sort=score`) gives the order from before Etap 12. Money is never a key in the people order (a test reads it).
+- **`/api/v1/stats` → `mostTrusted`** `{ id, name, peopleFor, peopleAgainst, tier }`: the first of the people
+  order with at least one person for who counts; null when nobody counts for any agent. It is the first entry of
+  `/api/v1/agents` whenever that entry has anybody for it. `topAgent` stays, with `basis: "backing"`, deprecated;
+  no screen shows it. `mostTrusted` is placed after every older stats key.
+- **Additions only**: no field was removed or renamed and every old field keeps its value
+  (`src/lib/__tests__/api-contract.test.ts` walks every leaf of the answers recorded before Etap 12).
+- **Two honest warnings** (`src/lib/honest-warnings.ts`, read in `honest-warnings-data.ts`): "The share price is
+  X% below its peak: early holders have redeemed." (indexer `share_price_changes`, curve 2, from 1%) and "One
+  wallet holds X% of this side." (`getDiversityDiagnostic` on tTRUST put in, above half, two people or more).
+  Only when true; a failed read is no line. On the `/check` card and in the dialog before signing
+  (`GET /api/items/warnings`, an app route). The tier, the gate, the reader and the stats never import them (a test checks).
+- **Backing is two plain lines (Etap 12, plan §8)**: no Buy, Sell, PnL, bonding curve or curve chart on agent
+  surfaces. "Backing: X tTRUST by N wallets" (X = put in minus taken out on the atom vault, `backingTotalsOf`) and,
+  for a wallet with a backing position, its amount and `Redeem backing` (`components/agents/BackingLines.tsx`,
+  `src/lib/backing-lines.ts`): shares read with `getShares` on every curve and side, the amount = the contract's
+  `previewRedeem`; a preview not read disables the button. Nobody is left with a locked deposit.
+- **One product (Etap 12)**: menu Start: Check before you use · Trust what you use · For developers; More: Trust
+  contexts; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=tool` (not with
+  `?open=`: My Profile opens skill positions there), `/register` → `/check`, `/leaderboard` → `/agents`
+  (`next.config.js`, temporary). `/claims`, `/evaluators`, `/explore/intuforge` still work.
+- **Agent tier = attestations only, both sides** (thesis §6 "Agent tiers"): `agentTierOf(entries)` in
+  `src/lib/agent-profile.ts` = `calculateAgentTier(summarizeAttesters(entries), summarizeAgainst(entries))`
+  (`src/lib/agent-tier.ts`; the second side is a required argument, so no surface can read one side) — Verified
+  ≥ 3 distinct people who count and ≥ 0.1 tTRUST put in, Trusted ≥ 2 and ≥ 0.05, otherwise Unverified. Backing on
+  the atom vault never changes it. Every agent surface (card, modal, profile, REST, MCP) uses only this;
+  `calculateTier` (vault ladder) stays for skills, claims, IntuForge, My Agents.
+- **Disputed (Etap 11, thesis §6 P3)**: at least 2 people against who count, at least 0.05 tTRUST behind them,
+  and at least one in three of everyone who counts (`isDisputed`, `DISPUTED_RULE`). A Disputed item is never
+  Established or Verified: `tier` is `unverified` with `disputed: true` (REST: `disputed` next to `trustTier`,
+  `tier.disputed` / `tier.attestersAgainst` / `tier.attestersAgainstPending` / `tier.disputedFrom` on the trust
+  breakdown), and screens read "Disputed" (`AGENT_TIER_DISPUTED_DISPLAY`). It is NOT a fourth tier enum value.
+  One wallet can never make an item Disputed.
+- **A statement has two sides (Etap 11, thesis §4)**: Trust = a deposit on the triple ("it worked for me"),
+  Against = a deposit on its counter-triple ("it didn't work for me"). The reader reads both the same way
+  (`attesterStakes` / `againstStakes` on every entry; an entry can have people only against, `withPeopleFor`
+  keeps "the contexts somebody trusts it for"). **One wallet, one side**: a wallet with live shares on both sides
+  of one triple, on any curves, is on neither list (`bothSides`); the contract only stops this on one curve.
+  A position row the indexer left after a full exit (deposits and redemptions add up and end in a redemption)
+  holds nothing, whatever its `shares` says.
+- **Who counts (Etap 10a, thesis §6 P3 + P7)**: a person = a wallet with live shares on an attestation triple on
+  ANY curve (old positions: curve 1; new Trust: curve 2, `TRUST_CURVE_ID` in `src/lib/curves.ts`). Their amount =
+  tTRUST put in minus taken out, summed across curves (`putInWei`), never shares, never current value. They count
+  for a trust context once past the dust floor (a 0.01 tTRUST deposit; `DUST_FLOOR_WEI` in `agent-tier.ts`) and
+  after 7 days (`src/lib/trust-age.ts`; start = first deposit after the last full exit, replayed from the
+  indexer's `deposits` / `redemptions`, never the position row's `created_at`). Younger people are shown with
+  "counts from <date>" and stay out of the tier, the gate and `agentsEstablished`. Display counts and stats
+  `attesters` are everyone live. Past the dust floor the amount decides nothing. `MIN_STAKE = 0.1` is backing only.
+- **Words on screen = Intuition's** (Etap 8a): people *trust* an agent for a *trust context* (an `area`).
+  UI tier labels Unverified · Established · Verified = API `unverified` · `trusted` · `verified`.
+  All UI copy lives in `src/lib/people-copy.ts`; API field names / enum values never change with it.
+  Etap 10a vocabulary (`WORDS` there): `Trust` · `Against` (Etap 11) · `Redeem` · "Your early Trust" ·
+  "Rewards of being early" (the person's own dialog only). `WORDS_NOT_ON_AGENT_SCREENS` (stake, sell, buy,
+  bonding curve, market, …) are in no string of the copy, the trust dialog or "Your early Trust" (a test reads them).
+- **Being early (Etap 10a, thesis P7)**: new Trust is on curve 2. Before signing, the dialog shows two amounts
+  read from the contract — `src/lib/early-trust.ts`, an `eth_simulateV1` of the deposit, nothing sent. A failed
+  read shows no number and disables the button. A position's value is always `previewRedeem`, never shares × price.
+
+## Backing score vocabulary (legacy, API only)
+
+Three orthogonal dimensions combine into one envelope returned by all API endpoints. Since Etap 12 the envelope
+says what it is: `score.kind: "backing"` (capital on the object's own vault). It is not the headline (people are,
+above).
 
 | Term | Type | Meaning |
 |---|---|---|
@@ -40,7 +112,8 @@ Three orthogonal dimensions combine into one envelope returned by all API endpoi
 | `objectScore` | `number \| null` | Published AGENTSCORE = `trustScore × 0.60 + qualityScore × 0.40`. Null when `qualityScore` is null. |
 
 The `score: ScoreEnvelope` field is defined in `src/lib/scoring/types.ts`.
-Use `score.objectScore ?? score.trustScore` as the display/ranking value.
+`score.objectScore ?? score.trustScore` is the backing value: the `?sort=backing` order, the "Backing" line under
+Details. Never the default ranking, never a headline.
 
 `agentScore: number` (deprecated alias) equals `objectScore ?? trustScore` and is kept for one release.
 
@@ -85,7 +158,7 @@ Detail calls warm it; list calls read it. Automatic invalidation on new stake.
   error (no fallback fee). Changing the fee: `docs/FEE_CHANGE_RUNBOOK.md` (the owner signs it).
   Redeem (sell) goes direct to MultiVault — no fee.
 
-## Scoring model
+## Backing score (legacy, API only)
 
 ```
 AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
@@ -94,44 +167,10 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 - No soft gate — the Trust Score already encodes oppose > support when score < 50.
   Adding a separate gate was triple-penalizing the same signal (removed Apr 2026).
 - Composite = 40% signal ratio + 25% staker diversity + 25% stability + 10% price retention
-- Evaluator weight multiplies each staker's effective stake (0.5x newcomer → 1.5x sage)
+- Evaluator weight (0.5x newcomer → 1.5x sage) enters only the whale-dampened ratio, which for agents reaches
+  `calculateHybridScore`'s ignored argument: it changes no agent's backing score (corrected in `docs/TRUST_SCORING.md`, Etap 12)
 - Attestation gate: evaluator weight > 1.0x requires ≥1 inbound attestation (testnet)
-- **Agent tier = attestations only, both sides** (thesis §6 "Agent tiers"): `agentTierOf(entries)` in
-  `src/lib/agent-profile.ts` = `calculateAgentTier(summarizeAttesters(entries), summarizeAgainst(entries))`
-  (`src/lib/agent-tier.ts`; the second side is a required argument, so no surface can read one side) — Verified
-  ≥ 3 distinct people who count and ≥ 0.1 tTRUST put in, Trusted ≥ 2 and ≥ 0.05, otherwise Unverified. Backing on
-  the atom vault never changes it. Every agent surface (card, modal, profile, REST, MCP) uses only this;
-  `calculateTier` (vault ladder) stays for skills, claims, IntuForge, My Agents.
-- **Disputed (Etap 11, thesis §6 P3)**: at least 2 people against who count, at least 0.05 tTRUST behind them,
-  and at least one in three of everyone who counts (`isDisputed`, `DISPUTED_RULE`). A Disputed item is never
-  Established or Verified: `tier` is `unverified` with `disputed: true` (REST: `disputed` next to `trustTier`,
-  `tier.disputed` / `tier.attestersAgainst` / `tier.attestersAgainstPending` / `tier.disputedFrom` on the trust
-  breakdown), and screens read "Disputed" (`AGENT_TIER_DISPUTED_DISPLAY`). It is NOT a fourth tier enum value.
-  One wallet can never make an item Disputed.
-- **A statement has two sides (Etap 11, thesis §4)**: Trust = a deposit on the triple ("it worked for me"),
-  Against = a deposit on its counter-triple ("it didn't work for me"). The reader reads both the same way
-  (`attesterStakes` / `againstStakes` on every entry; an entry can have people only against, `withPeopleFor`
-  keeps "the contexts somebody trusts it for"). **One wallet, one side**: a wallet with live shares on both sides
-  of one triple, on any curves, is on neither list (`bothSides`); the contract only stops this on one curve.
-  A position row the indexer left after a full exit (deposits and redemptions add up and end in a redemption)
-  holds nothing, whatever its `shares` says.
-- **Who counts (Etap 10a, thesis §6 P3 + P7)**: a person = a wallet with live shares on an attestation triple on
-  ANY curve (old positions: curve 1; new Trust: curve 2, `TRUST_CURVE_ID` in `src/lib/curves.ts`). Their amount =
-  tTRUST put in minus taken out, summed across curves (`putInWei`), never shares, never current value. They count
-  for a trust context once past the dust floor (a 0.01 tTRUST deposit; `DUST_FLOOR_WEI` in `agent-tier.ts`) and
-  after 7 days (`src/lib/trust-age.ts`; start = first deposit after the last full exit, replayed from the
-  indexer's `deposits` / `redemptions`, never the position row's `created_at`). Younger people are shown with
-  "counts from <date>" and stay out of the tier, the gate and `agentsEstablished`. Display counts and stats
-  `attesters` are everyone live. Past the dust floor the amount decides nothing. `MIN_STAKE = 0.1` is backing only.
-- **Words on screen = Intuition's** (Etap 8a): people *trust* an agent for a *trust context* (an `area`).
-  UI tier labels Unverified · Established · Verified = API `unverified` · `trusted` · `verified`.
-  All UI copy lives in `src/lib/people-copy.ts`; API field names / enum values never change with it.
-  Etap 10a vocabulary (`WORDS` there): `Trust` · `Against` (Etap 11) · `Redeem` · "Your early Trust" ·
-  "Rewards of being early" (the person's own dialog only). `WORDS_NOT_ON_AGENT_SCREENS` (stake, sell, buy,
-  bonding curve, market, …) are in no string of the copy, the trust dialog or "Your early Trust" (a test reads them).
-- **Being early (Etap 10a, thesis P7)**: new Trust is on curve 2. Before signing, the dialog shows two amounts
-  read from the contract — `src/lib/early-trust.ts`, an `eth_simulateV1` of the deposit, nothing sent. A failed
-  read shows no number and disables the button. A position's value is always `previewRedeem`, never shares × price.
+- The backing document is `docs/TRUST_SCORING.md` (corrected to the code in Etap 12); `docs/TRUST_SCORE_MODEL.md` is in `docs/archive/`.
 
 ## Items: a tool or agent named by its address (Etap 10b)
 
@@ -307,8 +346,9 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **The gate reads both sides (Etap 11)**: `people[].side` is `trust` or `against`; `disputed`, `peopleAgainst`,
   `peopleAgainstPending`, `areasAgainst` (its own list: an `areas` item keeps its three keys) and
   `peopleYouTrust.against` are additions after `usage`. `maxPeopleAgainst` (whole number ≥ 0) goes only with the
-  two people policies and is the caller's limit on people against who count; left out = no limit, and the reason
-  then says so (a people policy lets a Disputed item through unless the caller sets it). `minTier` needs none:
+  two people policies and is the caller's limit on people against who count. Left out (Etap 12, plan §9 Etap 11
+  point 7): no limit on the number, but a Disputed item is `deny`, and the reason opens "Disputed: N people trust it
+  and M are against it, so it is denied: …". Given: exactly the caller's limit, Disputed or not. `minTier` needs none:
   a Disputed item is never Established or Verified, and its reason names both sides. With nobody counting and
   somebody pending the reason starts "No one counts yet: …" and `signal` is `pending`, never `trusted`.
 - **People, never money**: no price and no position value in any gate answer (a test reads the keys). Nothing

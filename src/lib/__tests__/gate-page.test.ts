@@ -189,23 +189,25 @@ describe('the policy in plain words', () => {
     // Etap 11: a Disputed one is never Established or Verified, and the policy's words say so.
     expect(words({ minTier: 'trusted', minAgeDays: 7 })).toBe('Established or above. Never Disputed.')
     expect(words({ minTier: 'verified', minAgeDays: 7 })).toBe('Verified. Never Disputed.')
-    // The other side under a people policy: said only when the caller set it.
+    // The other side under a people policy: the caller's limit when set; otherwise never Disputed (Etap 12).
     expect(words({ minPeople: 1, minAgeDays: 7 })).not.toMatch(/against/)
+    expect(words({ minPeople: 1, minAgeDays: 7 })).toMatch(/Never Disputed\.$/)
+    expect(words({ minPeople: 1, minAgeDays: 7, maxPeopleAgainst: 0 })).not.toMatch(/Disputed/)
     expect(words({ minPeople: 1, minAgeDays: 7, maxPeopleAgainst: 0 })).toMatch(/Nobody who counts is against it\.$/)
     expect(words({ minPeople: 2, minAgeDays: 7, maxPeopleAgainst: 1 })).toMatch(/No more than 1 person against it\.$/)
   })
   it('people, with the age rule every time', () => {
-    expect(words({ minPeople: 1, minAgeDays: 7 })).toBe('At least 1 person trusts it, each for 7 days or more.')
-    expect(words({ minPeople: 3, area: 'AI / Coding', minAgeDays: 7 })).toBe('At least 3 people trust it for AI / Coding, each for 7 days or more.')
-    expect(words({ minPeople: 2, minAgeDays: 1 })).toBe('At least 2 people trust it, each for 1 day or more.')
-    expect(words({ minPeople: 2, minAgeDays: 30 })).toBe('At least 2 people trust it, each for 30 days or more.')
-    expect(words({ minPeople: 1, minAgeDays: 0 })).toBe('At least 1 person trusts it, counted from their first minute.')
+    expect(words({ minPeople: 1, minAgeDays: 7 })).toBe('At least 1 person trusts it, each for 7 days or more. Never Disputed.')
+    expect(words({ minPeople: 3, area: 'AI / Coding', minAgeDays: 7 })).toBe('At least 3 people trust it for AI / Coding, each for 7 days or more. Never Disputed.')
+    expect(words({ minPeople: 2, minAgeDays: 1 })).toBe('At least 2 people trust it, each for 1 day or more. Never Disputed.')
+    expect(words({ minPeople: 2, minAgeDays: 30 })).toBe('At least 2 people trust it, each for 30 days or more. Never Disputed.')
+    expect(words({ minPeople: 1, minAgeDays: 0 })).toBe('At least 1 person trusts it, counted from their first minute. Never Disputed.')
   })
   it('the people this caller trusts', () => {
     expect(words({ minPeopleITrust: 1, trustedWallets: 1, minAgeDays: 0 }))
-      .toBe('At least 1 of the people this caller trusts (1 wallet) trusts it, counted from their first minute.')
+      .toBe('At least 1 of the people this caller trusts (1 wallet) trusts it, counted from their first minute. Never Disputed.')
     expect(words({ minPeopleITrust: 2, trustedWallets: 12, area: 'DeFi', minAgeDays: 7 }))
-      .toBe('At least 2 of the people this caller trusts (12 wallets) trust it for DeFi, each for 7 days or more.')
+      .toBe('At least 2 of the people this caller trusts (12 wallets) trust it for DeFi, each for 7 days or more. Never Disputed.')
   })
   it('every policy the gate can state has its words', () => {
     for (const input of [{}, { minTier: 'verified' }, { minPeople: '2' }, { minPeople: '2', minAgeDays: '0' }, { minPeopleITrust: '1', trustedWallets: ['0x2f76eF07Df7b3904c1350e24Ad192e507fd4ec41'] }]) {

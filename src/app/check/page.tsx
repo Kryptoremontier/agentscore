@@ -58,8 +58,7 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
         <CheckBox q={q} builder={builder} />
         {builder && (
           <p className="mt-4 text-sm text-[#B5BDC6]" data-testid="check-builder-note">
-            {CHECK_BUILDER_NOTE}{' '}
-            <Link href="/register" className="text-accent font-medium hover:text-[#ffc35a]">{CHECK_BUILDER_REGISTER}</Link>
+            {CHECK_BUILDER_NOTE} {CHECK_BUILDER_REGISTER}
           </p>
         )}
 

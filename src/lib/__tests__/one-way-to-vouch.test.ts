@@ -19,23 +19,24 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 })
 
 describe('backing is not called trust', () => {
-  it('the profile\'s fake "Trust Agent" (a 2 s timeout that never staked) is gone; backing is "Back with tTRUST" in the collapsed section', () => {
+  it('the profile\'s fake "Trust Agent" (a 2 s timeout that never staked) is gone; backing is "See backing" in its own block (Etap 12)', () => {
     expect(existsSync(path.join(SRC, 'components/trust/TrustButton.tsx'))).toBe(false)
     const profile = code('app/agents/[id]/page.tsx')
-    expect(profile).not.toMatch(/Trust Agent|TrustButton/)
+    expect(profile).not.toMatch(/Trust Agent|TrustButton|Buy \/ Sell/)
     expect(profile).toMatch(/<BackThisAgentSection>/)
     expect(profile).toMatch(/href=\{`\/agents\?open=\$\{agentId\}&back=1`\}/)
-    expect(profile).toContain('Back with tTRUST')
+    expect(profile).toMatch(/\{SEE_BACKING\}/)
   })
 
-  it('the modal and the profile share the section and its copy', () => {
+  it('the profile block says what backing is; the modal draws the backing lines (Etap 12)', () => {
     expect(BACKING_IS_NOT_VOUCHING).toBe('Put tTRUST behind this agent. Capital on the agent itself. It never changes the tier.')
-    expect(read('components/profile/BackThisAgentSection.tsx')).toMatch(/\{BACKING_IS_NOT_VOUCHING\}/)
+    expect(read('components/profile/BackThisAgentSection.tsx')).toMatch(/\{BACKING_EXPLAINER\}/)
     const modal = read('app/agents/agents-client.tsx')
-    expect(modal).toMatch(/<BackThisAgentSection open=\{backAccordionOpen\} onToggle=/)
+    expect(modal).toMatch(/<BackingLines\s/)
     expect(modal).not.toMatch(/Backing is not (attesting|vouching)/) // the copy lives in lib/people-copy.ts only
-    // The profile's link lands on the modal's Back section, expanded.
+    // The profile's link lands on the modal's backing lines.
     expect(modal).toMatch(/openBackOnSelect\.current = searchParams\.get\('back'\) === '1'/)
+    expect(modal).toMatch(/querySelector\('\[data-testid="backing-lines"\]'\)/)
   })
 
   it('no "Bonding Curve Economics" promise ("your shares increase in value") renders anywhere', () => {

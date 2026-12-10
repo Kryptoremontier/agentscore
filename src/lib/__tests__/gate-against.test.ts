@@ -1,7 +1,8 @@
 /**
  * Etap 11, commit 5: the caller can refuse disputed tools.
  *
- *   - `maxPeopleAgainst` (people policies; left out = no limit) refuses on the people against who count.
+ *   - `maxPeopleAgainst` (people policies) refuses on the people against who count. Left out (Etap 12):
+ *     no limit on the number, but a Disputed item is denied; given, exactly the caller's limit.
  *   - A `minTier` policy denies a Disputed item by the tier rule.
  *   - `signal`: `disputed` (the tier says so), `mixed` (people on both sides, not Disputed),
  *     `against` (only people against, not Disputed), `pending` (nobody counts yet).
@@ -126,14 +127,38 @@ describe('minTier: a Disputed item is denied by the tier rule', () => {
   })
 })
 
-describe('minPeople: no limit unless the caller sets one', () => {
-  it('default: the people against do not refuse, and the answer says so in words', () => {
+describe('people policies: a Disputed item is denied unless the caller sets a limit (Etap 12)', () => {
+  it('default: a Disputed item is denied, and the reason says it is Disputed and by how many people', () => {
     const d = gate(DISPUTED, { minPeople: 1 })
-    expect(d).toMatchObject({ decision: 'allow', disputed: true, signal: 'disputed', peopleVouching: 3, peopleAgainst: 2 })
+    expect(d).toMatchObject({ decision: 'deny', disputed: true, signal: 'disputed', peopleVouching: 3, peopleAgainst: 2 })
     expect(d.reason).toBe(
+      'Disputed: 3 people trust it and 2 are against it, so it is denied: your policy sets no limit of its own on people against it (maxPeopleAgainst). ' +
       '3 people trust it; your policy needs at least 1. 2 people are against it; your policy sets no limit on that (maxPeopleAgainst). ' +
-      'It is Disputed by the tier rule (`disputed: true`). A people policy refuses that only with maxPeopleAgainst. ' +
       'A person counts once they have trusted it for 7 days.')
+  })
+
+  it('default, the people this caller trusts: a Disputed item is denied too', () => {
+    const circle = [1, 2, 3].map((i) => W(i).toLowerCase())
+    const d = decideTrustGate(DISPUTED, { minPeopleITrust: 1 }, META, NOW, { about: ITEM, id: ID, trustedWallets: circle })
+    expect(d).toMatchObject({ decision: 'deny', disputed: true, peopleYouTrust: { count: 3 } })
+    expect(d.reason).toMatch(/^Disputed: 3 people trust it and 2 are against it, so it is denied/)
+  })
+
+  it('an explicit limit is exactly that limit, Disputed or not', () => {
+    // 2 people against who count: a limit of 2 lets it through, a limit of 1 does not.
+    const two = gate(DISPUTED, { minPeople: 1, maxPeopleAgainst: 2 })
+    expect(two).toMatchObject({ decision: 'allow', disputed: true, peopleAgainst: 2 })
+    expect(two.reason).toMatch(/2 people are against it; your policy allows at most 2\. It is Disputed by the tier rule \(`disputed: true`\); your limit decides\./)
+    expect(two.reason).not.toMatch(/so it is denied/)
+    expect(gate(DISPUTED, { minPeople: 1, maxPeopleAgainst: 1 }).decision).toBe('deny')
+    const circle = [1, 2, 3].map((i) => W(i).toLowerCase())
+    expect(decideTrustGate(DISPUTED, { minPeopleITrust: 1, maxPeopleAgainst: 5 }, META, NOW, { about: ITEM, id: ID, trustedWallets: circle }).decision).toBe('allow')
+  })
+
+  it('not Disputed: no limit means no limit (10 for, 2 against is a yes)', () => {
+    const d = gate(MIXED, { minPeople: 1 })
+    expect(d).toMatchObject({ decision: 'allow', disputed: false, peopleAgainst: 2 })
+    expect(d.reason).toMatch(/2 people are against it; your policy sets no limit on that \(maxPeopleAgainst\)\./)
   })
 
   it('maxPeopleAgainst 0: one person against who counts is a deny', () => {
@@ -225,7 +250,7 @@ describe('signal', () => {
     expect(GATE_SIGNAL_MEANINGS.map((m) => m.signal)).toEqual([...GATE_SIGNALS])
     expect(GATE_SIGNAL_MEANINGS.some((m) => m.reserved)).toBe(false)
     expect(GATE_SIGNAL_MEANINGS.find((m) => m.signal === 'pending')!.meaning).toMatch(/none of them counts yet/)
-    expect(GATE_MAX_AGAINST_MEANING).toMatch(/left out = no limit/)
+    expect(GATE_MAX_AGAINST_MEANING).toMatch(/Left out = no limit on the number, but a Disputed item is denied/)
     expect(ASK_FIRST_RULE).toMatch(/`"disputed"`, `"mixed"` or `"against"`/)
     const root = join(__dirname, '..', '..', '..')
     const skill = readFileSync(join(root, 'SKILL.md'), 'utf8')

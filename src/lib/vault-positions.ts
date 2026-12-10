@@ -147,6 +147,7 @@ export async function fetchVaultBackers(
   const raw = await fetchVaultPositions(counterTermId ? [termId, counterTermId] : [termId], {
     order: 'shares-desc',
     withMeta: true,
+    withAmounts: true, // Etap 12: the "Backing: X tTRUST by N wallets" line (lib/backing-lines.ts)
     request: options.request,
   })
   return {

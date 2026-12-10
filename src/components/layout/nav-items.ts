@@ -1,18 +1,19 @@
 /**
- * The app's navigation, in one place (REPO_MAP §7 rule 4). Etap 9c: the left menu is back, with the
- * three jobs on top —
- *   "Start": Check an agent · Trust an agent · For developers (PRIMARY_NAV);
- *   "More" (collapsible, remembered per viewer): every other page (MORE_NAV);
+ * The app's navigation, in one place (REPO_MAP §7 rule 4).
+ *
+ * Etap 12, one product (plan §8 "Menu po zmianie"):
+ *   "Start": Check before you use · Trust what you use · For developers (PRIMARY_NAV);
+ *   "More": Trust contexts (MORE_NAV; People joins it in Etap 14);
  *   "Admin" for the admin wallet (ADMIN_NAV), gated where it is rendered.
- * The phone: the same three as bottom tabs, plus a "More" sheet with the same list. The footer group
- * "More from AgentScore" (FOOTER_MORE; components/layout/Footer.tsx) stays on every page.
+ * Skills, Claims, Evaluators, Leaderboard, IntuForge, Register an agent, Register a skill and Create
+ * claim left the menu and the footer group. The footer has one "Archive" link to a page listing every
+ * frozen section (ARCHIVE_HREF, lib/people-copy.ts ARCHIVE_SECTIONS). No route is removed: /skills,
+ * /register and /leaderboard redirect (next.config.js FROZEN_REDIRECTS); the others still work.
+ * The phone: the same three as bottom tabs, plus a "More" sheet with the same list.
  */
 
-import {
-  SearchCheck, HandHeart, Code2, Trophy, Zap, MessageSquare, Target, Crown, Hammer, PenSquare, Plus,
-  ShieldAlert, Bug, Coins, type LucideIcon,
-} from 'lucide-react'
-import { CHECK_TITLE, DOMAINS_TITLE, LANDING_CTA_VOUCH } from '@/lib/people-copy'
+import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, type LucideIcon } from 'lucide-react'
+import { DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, ARCHIVE_TITLE } from '@/lib/people-copy'
 
 export interface NavItem {
   href: string
@@ -28,26 +29,18 @@ export const HOW_IT_WORKS_HREF = '/#how-it-works'
 export const ACCENT = 'rgb(var(--accent))'
 
 export const PRIMARY_NAV: readonly NavItem[] = [
-  { href: '/check', label: CHECK_TITLE, icon: SearchCheck, color: '#C8963C' },
-  { href: '/agents', label: LANDING_CTA_VOUCH, icon: HandHeart, color: '#2ECC71' },
-  { href: '/docs', label: 'For developers', icon: Code2, color: '#38B6FF' },
+  { href: '/check', label: NAV_CHECK, icon: SearchCheck, color: '#C8963C' },
+  { href: '/agents', label: NAV_TRUST, icon: HandHeart, color: '#2ECC71' },
+  { href: '/docs', label: NAV_DEVELOPERS, icon: Code2, color: '#38B6FF' },
 ]
 
 export const START_LABEL = 'Start'
 export const MORE_LABEL = 'More'
 export const ADMIN_LABEL = 'Admin'
 
-/** Under "More", in this order (Etap 9c). */
+/** Under "More" (Etap 12): Trust contexts. People joins it in Etap 14. */
 export const MORE_NAV: readonly NavItem[] = [
   { href: '/domains', label: DOMAINS_TITLE, icon: Trophy, color: '#8B5CF6' },
-  { href: '/skills', label: 'Skills', icon: Zap, color: '#2EE6D6' },
-  { href: '/claims', label: 'Claims', icon: MessageSquare, color: '#38B6FF' },
-  { href: '/evaluators', label: 'Evaluators', icon: Target, color: '#F59E0B' },
-  { href: '/leaderboard', label: 'Leaderboard', icon: Crown, color: '#C8963C' },
-  { href: '/explore/intuforge', label: 'IntuForge', icon: Hammer, color: '#C8963C' },
-  { href: '/register', label: 'Register an agent', icon: PenSquare, color: '#C8963C' },
-  { href: '/register?tab=skill', label: 'Register a skill', icon: Zap, color: '#2EE6D6' },
-  { href: '/claims?create=true', label: 'Create claim', icon: Plus, color: '#B5BDC6' },
 ]
 
 /** The admin wallet's pages (rendered only for it; the pages themselves sit behind AdminGuard). */
@@ -86,22 +79,18 @@ export function viewerStorage(): Storage | null {
 
 export const FOOTER_MORE_HEADING = 'More from AgentScore'
 
+/** The page that lists every frozen section, one line and one link each (Etap 12). */
+export const ARCHIVE_HREF = '/archive'
+
 /**
- * Every page the old "More" menu reached, as footer links (Etap 9): Skills, Claims, Evaluators,
- * Leaderboard, IntuForge, Register a skill and Create claim — and the three that were beside them
- * (How it works, Trust contexts, Register an agent), so nothing loses its link.
+ * The footer group (Etap 12): How it works, Trust contexts and the one "Archive" link. The frozen
+ * sections (Skills, Claims, Evaluators, Leaderboard, IntuForge, Register an agent, Register a skill,
+ * Create claim) are on the Archive page, not here.
  */
 export const FOOTER_MORE: ReadonlyArray<{ href: string; label: string }> = [
   { href: HOW_IT_WORKS_HREF, label: 'How it works' },
   { href: '/domains', label: DOMAINS_TITLE },
-  { href: '/skills', label: 'Skills' },
-  { href: '/claims', label: 'Claims' },
-  { href: '/evaluators', label: 'Evaluators' },
-  { href: '/leaderboard', label: 'Leaderboard' },
-  { href: '/explore/intuforge', label: 'IntuForge' },
-  { href: '/register', label: 'Register an agent' },
-  { href: '/register?tab=skill', label: 'Register a skill' },
-  { href: '/claims?create=true', label: 'Create claim' },
+  { href: ARCHIVE_HREF, label: ARCHIVE_TITLE },
 ]
 
 /**

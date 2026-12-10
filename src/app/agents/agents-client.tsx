@@ -5,20 +5,19 @@ import { useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { Layers, Globe, LayoutGrid, List, ExternalLink, ChevronDown } from 'lucide-react'
 import { useAccount, useWalletClient, usePublicClient } from 'wagmi'
-import { parseEther } from 'viem'
+import { parseEther, formatEther } from 'viem'
+import { DEFAULT_CURVE_ID } from '@/lib/curves'
+import { backAmount } from '@/components/attest/AttestCost'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { PageBackground } from '@/components/shared/PageBackground'
 import { AgentsPageSkeleton } from '@/components/agents/AgentsPageSkeleton'
 import { decodeFromCache } from '@/lib/json-codec'
 import { Button } from '@/components/ui/button'
-import { DecimalInput } from '@/components/ui/DecimalInput'
 // Categories unused — filter now uses trust levels directly
 import { calculateTrustScoreFromStakes, type TrustScoreResult } from '@/lib/trust-score-engine'
 import { calculateHybridScore } from '@/lib/hybrid-trust'
 import { calculateDiversityWeightedRatio } from '@/lib/diversity-weight'
-import { getCurrentPrice, calculateBuy, calculateSell, getSellProceeds, generateCurveData } from '@/lib/bonding-curve'
-import { useBuyPreview, useSellPreview } from '@/hooks/useOnChainPricing'
 import { AgentTierChip } from '@/components/agents/AgentTierChip'
 import type { AttestedEntry } from '@/lib/attestation-reader'
 import { calculateWeightedTrust } from '@/lib/reputation-decay'
@@ -52,7 +51,7 @@ import { CouldNotRead } from '@/components/shared/CouldNotRead'
 import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, summarizeAgainst, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
-import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, PEOPLE_TAB, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND } from '@/lib/people-copy'
+import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, PEOPLE_TAB, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { fetchVaultBackers, sortPositions, sumSharesByVault, type VaultPositionWithMeta } from '@/lib/vault-positions'
@@ -130,11 +129,10 @@ interface GraphQLAgent {
 const loadTimeline = () => import('@/components/agents/TrustTimeline')
 const loadModalParts = () => Promise.all([
   loadTimeline(),
-  import('@/components/agents/BondingCurveChart'),
   import('@/components/profile/AttestedDomains'),
   import('@/components/trust/AgentTrustOverTime'),
   import('@/components/attest/AttestStickyBar'),
-  import('@/components/profile/BackThisAgentSection'),
+  import('@/components/agents/BackingLines'),
 ])
 let modalPartsRequested = false
 /** Start loading the modal's parts (once): on a card's pointer-enter / focus, and when a modal opens. */
@@ -143,8 +141,9 @@ function preloadModal() {
   modalPartsRequested = true
   loadModalParts().catch(() => { modalPartsRequested = false })
 }
+/** The contract's preview of a Redeem backing (wei, as a string), rounded down to 6 decimals; '—' if unparsable. */
+const backAmountOf = (wei: string) => { try { return backAmount(BigInt(wei)) } catch { return '—' } }
 const FillWhileLoading = () => <div className="h-full w-full" aria-hidden />
-const BondingCurveChart = dynamic(() => import('@/components/agents/BondingCurveChart').then((m) => m.BondingCurveChart), { ssr: false, loading: FillWhileLoading })
 const ScoreTrajectoryChart = dynamic(() => loadTimeline().then((m) => m.ScoreTrajectoryChart), { ssr: false, loading: FillWhileLoading })
 const TrustTimeline = dynamic(() => loadTimeline().then((m) => m.TrustTimeline), {
   ssr: false,
@@ -160,10 +159,8 @@ const AgentTrustOverTime = dynamic(() => import('@/components/trust/AgentTrustOv
   ssr: false,
   loading: () => <div className="mb-3 h-40 rounded-2xl bg-white/[0.03] animate-pulse" aria-hidden />,
 })
-const BackThisAgentSection = dynamic(() => import('@/components/profile/BackThisAgentSection').then((m) => m.BackThisAgentSection), {
-  ssr: false,
-  loading: () => <div className="mb-3 h-14 rounded-xl bg-white/[0.03] animate-pulse" aria-hidden />,
-})
+// Etap 12: backing in two plain lines (reads the contract, so it loads with the modal, never with the list).
+const BackingLines = dynamic(() => import('@/components/agents/BackingLines').then((m) => m.BackingLines), { ssr: false, loading: FillWhileLoading })
 // Your trust (Etap 9c): wallet-only, hidden until this wallet's trust is read — no placeholder.
 const YourTrust = dynamic(() => import('@/components/trust/YourTrust').then((m) => m.YourTrust), { ssr: false })
 
@@ -249,8 +246,14 @@ function listStateOf(view: AgentsPageView) {
 
 /** "Tools people use": item tiles under one heading, with the fixed not-affiliated line (Etap 10b). */
 function ToolsSection({ tiles }: { tiles: ItemTile[] }) {
+  // Etap 12: /skills redirects to /agents?kind=tool, so the tools are what the visitor sees first.
+  const kind = useSearchParams().get('kind')
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (kind === 'tool') ref.current?.scrollIntoView({ block: 'start' })
+  }, [kind])
   return (
-    <section className="mt-8" data-testid="items-quiet" data-count={tiles.length} aria-labelledby="items-quiet-heading">
+    <section ref={ref} id="tools" className="mt-8 scroll-mt-24" data-testid="items-quiet" data-count={tiles.length} aria-labelledby="items-quiet-heading">
       <h2 id="items-quiet-heading" className="text-sm font-semibold text-white">{toolsHeading(tiles.length)}</h2>
       <p className="mt-1 mb-3 text-sm text-[#7A838D]">{TOOLS_NOTE}</p>
       <ItemTiles tiles={tiles} testId="items-quiet-tiles" />
@@ -346,6 +349,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     counterTermId?: string | null
     tripleTermId?: string | null
     knownShares?: string
+    /** Etap 12, Redeem backing: the position's own curve (default 1) and the contract's preview of what it pays. */
+    curveId?: string
+    previewWei?: string
   } | null>(null)
   const [userPosition, setUserPosition] = useState<{
     forShares: string | null
@@ -367,10 +373,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
   const { openConnectModal } = useConnectModal()
   const [agentTrust, setAgentTrust] = useState<TrustScoreResult | null>(null)
   const [signalSide, setSignalSide] = useState<'support' | 'oppose'>('support')
-  const [tradeAction, setTradeAction] = useState<'buy' | 'sell'>('buy')
-  const [voteAmount, setVoteAmount] = useState('0.05')
-  const [redeemShares, setRedeemShares] = useState('0')
-  const [tTrustBalance] = useState<string>('')
   const [showReportModal, setShowReportModal] = useState(false)
   const [reportCategory, setReportCategory] = useState<'scam' | 'spam' | 'prompt_injection' | 'impersonation'>('scam')
   const [reportReason, setReportReason] = useState('')
@@ -399,20 +401,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
   // and reports (reported for + stake). The profile's headline data.
   const [profileVector, setProfileVector] = useState<AgentProfileVector>({ attested: [], reports: [] })
   const [profileLoaded, setProfileLoaded] = useState(false)
-  // Etap 4b: "Back this agent" (Buy/Sell) is secondary to the attestation unit — collapsed by default.
-  const [backAccordionOpen, setBackAccordionOpen] = useState(false)
+  // A profile's "See backing" link (?back=1) opens the modal scrolled to the backing lines (Etap 12).
   const openBackOnSelect = useRef(false)
-
-  // On-chain buy/sell previews (replace fictional local bonding curve)
-  const activeVaultId = selectedAgent?.term_id || undefined
-  const buyPreviewOC = useBuyPreview(
-    tradeAction === 'buy' ? activeVaultId : undefined,
-    tradeAction === 'buy' ? (Number(voteAmount) || 0) : undefined,
-  )
-  const sellPreviewOC = useSellPreview(
-    tradeAction === 'sell' ? activeVaultId : undefined,
-    tradeAction === 'sell' ? (Number(redeemShares) || 0) : undefined,
-  )
 
   // ── The modal beyond the list: one cached answer per agent (Etap 4c) ─────────
   // Vault, signals, skill triples, reports and staker weights from /api/v1/agents/page/:id — no
@@ -699,14 +689,12 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
       : { termId: null, counterTermId: null, loading: false, failed: true })
   }, [selectedAgent?.term_id, modalVault])
 
-  // Collapse "Back this agent" whenever a different agent's modal opens — unless it was opened
-  // to back (?back=1), then expanded and scrolled to.
+  // Opened from a profile's "See backing" (?back=1): scrolled to the backing lines.
   useEffect(() => {
-    const expand = openBackOnSelect.current
+    const toBacking = openBackOnSelect.current
     openBackOnSelect.current = false
-    setBackAccordionOpen(expand)
-    if (!expand) return
-    const t = setTimeout(() => document.querySelector('[data-testid="back-this-agent"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 400)
+    if (!toBacking) return
+    const t = setTimeout(() => document.querySelector('[data-testid="backing-lines"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 400)
     return () => clearTimeout(t)
   }, [selectedAgent?.term_id])
 
@@ -902,11 +890,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     return () => { cancelled = true }
   }, [selectedAgent?.term_id, selectedAgent?.positions_aggregate?.aggregate?.sum?.shares, agentTriple.counterTermId, agentTriple.loading, agentTriple.failed, modalVault])
 
-  // Reset redeem input when switching signal side to avoid stale values
-  useEffect(() => {
-    setRedeemShares('0')
-  }, [signalSide])
-
   const executeVote = async () => {
     debugLog('executeVote called with type:', pendingVote?.type)
     debugLog('walletClient:', !!walletClient, 'publicClient:', !!publicClient)
@@ -1000,11 +983,15 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
           ? requestedShares
           : freshShares
 
+        // Redeem backing (Etap 12): on the position's own curve; straight to MultiVault, no gas override.
+        let redeemCurveId = DEFAULT_CURVE_ID
+        try { if (pendingVote.curveId) redeemCurveId = BigInt(pendingVote.curveId) } catch { redeemCurveId = DEFAULT_CURVE_ID }
         const tx = await redeemFromVault(
           cfg,
           redeemVaultId,
           sharesToRedeem,
-          address as `0x${string}`
+          address as `0x${string}`,
+          redeemCurveId,
         )
         debugLog('✅ Redeem TX:', tx)
 
@@ -1055,7 +1042,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
           } catch (redeemErr: any) {
             console.error('❌ Failed to clear atom vault:', redeemErr)
             throw new Error(
-              `MultiVault requires clearing all Support shares before Opposing. Sell failed: ${redeemErr?.message || 'unknown'}`
+              `MultiVault requires clearing all Support shares before Opposing. Redeem failed: ${redeemErr?.message || 'unknown'}`
             )
           }
         }
@@ -2330,406 +2317,38 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               )}
               <ReportsSection reports={profileVector.reports} loading={!profileLoaded} className="mb-3 px-1" />
 
-              {/* === ACTION SECTION: Back this agent (Buy/Sell) — collapsed by default.
-                  Secondary to the attestation unit above (thesis §4/§6): backing is a
-                  vault stake, not a competence claim, and never changes the tier. */}
-              <BackThisAgentSection open={backAccordionOpen} onToggle={() => setBackAccordionOpen(v => !v)} className="mb-3">
-                {isConnected ? (
-                  <>
-                    {/* Legacy Oppose position — show sell button if user has against shares */}
-                    {userPosition.againstShares && Number(userPosition.againstShares) > 0 && (
-                      <div className="mb-3 p-3 rounded-xl bg-[#8b3a3a15] border border-[#8b3a3a30]">
-                        <p className="text-[#c45454] text-xs font-semibold mb-1">Legacy Oppose Position</p>
-                        <p className="text-[#B5BDC6] text-[10px] mb-2">
-                          You have {(Number(userPosition.againstShares) / 1e18).toFixed(4)} AGAINST shares. Opposing agents is now handled per-Claim.
-                        </p>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setPendingVote({
-                              type: 'redeem_distrust',
-                              agent: selectedAgent,
-                              amount: (Number(userPosition.againstShares) / 1e18).toString(),
-                              claim: '',
-                              claimAtomId: null,
-                              counterTermId: agentTriple.counterTermId,
-                              knownShares: userPosition.againstShares ?? undefined,
-                            })
-                            setSelectedAgent(null)
-                            setShowConfirm(true)
-                          }}
-                          className="px-3 py-1.5 bg-[#8b3a3a] hover:bg-[#c45454] text-white text-xs font-semibold rounded-lg transition-colors"
-                        >
-                          Sell Oppose Shares →
-                        </button>
-                      </div>
-                    )}
-
-                    <>
-                    {/* Buy / Sell tabs */}
-                    <div className="flex rounded-xl overflow-hidden border border-[#C8963C]/12 mb-3">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setTradeAction('buy') }}
-                        className={`flex-1 py-2 text-xs font-bold transition-colors ${
-                          tradeAction === 'buy'
-                            ? 'bg-white text-black'
-                            : 'bg-transparent text-[#B5BDC6] hover:text-white'
-                        }`}
-                      >
-                        Buy
-                      </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); setTradeAction('sell') }}
-                        className={`flex-1 py-2 text-xs font-bold transition-colors ${
-                          tradeAction === 'sell'
-                            ? 'bg-white text-black'
-                            : 'bg-transparent text-[#B5BDC6] hover:text-white'
-                        }`}
-                      >
-                        Sell
-                      </button>
-                    </div>
-
-                    {/* Curve info */}
-                    <div className="flex items-center justify-between mb-3 px-1">
-                      <div>
-                        <p className="text-white text-xs font-semibold">
-                          Bonding Curve
-                          <span className="ml-1.5 text-[#C8963C] text-[10px] font-normal">
-                            {tradeAction === 'buy' ? '↑ price rises with each buy' : '↓ price drops with each sell'}
-                          </span>
-                        </p>
-                        <p className="text-[#B5BDC6] text-xs">
-                          Current: <span className="text-white font-mono font-semibold">{(onChainPrice ?? getCurrentPrice(supportSupply)).toFixed(4)}</span> tTRUST/share
-                          <span className="text-[#7A838D] ml-1.5">· supply: {supportSupply.toFixed(2)}</span>
-                        </p>
-                      </div>
-                      <span className="text-[10px] px-2 py-1 rounded-full border border-[#C8963C]/25 text-[#C8963C] bg-[#C8963C]/8">
-                        Live
-                      </span>
-                    </div>
-
-
-                    {/* Your shares info — visible in Sell mode */}
-                    {tradeAction === 'sell' && (() => {
-                      const ownedShares = userPosition.forShares ? Number(userPosition.forShares) / 1e18 : 0
-                      const currentSupply = supportSupply
-                      return ownedShares > 0 ? (
-                        <div className="mb-3 p-3 rounded-xl bg-[#171A1D] border border-[#C8963C]/12">
-                          <div className="flex justify-between items-center">
-                            <span className="text-[#B5BDC6] text-xs">Your shares</span>
-                            <span className="text-white text-sm font-bold font-mono">
-                              {ownedShares.toFixed(4)} shares
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center mt-1">
-                            <span className="text-[#7A838D] text-[10px]">Current value</span>
-                            <span className="text-[#7A838D] text-[10px] font-mono">
-                              {onChainPrice ? (ownedShares * onChainPrice).toFixed(6) : getSellProceeds(ownedShares, currentSupply).toFixed(6)} tTRUST
-                            </span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mb-3 p-3 rounded-xl bg-[#171A1D] border border-[#C8963C]/12 text-center">
-                          <p className="text-[#7A838D] text-xs">No stake shares to sell</p>
-                        </div>
-                      )
-                    })()}
-
-                    {/* Amount input */}
-                    <div className="bg-[#171A1D] border border-[#C8963C]/12 rounded-xl p-3 mb-3">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[#B5BDC6] text-xs">
-                          {tradeAction === 'buy' ? 'Amount in tTRUST' : 'Shares to sell'}
-                        </span>
-                        {tradeAction === 'buy' && (
-                          <span className="text-[#B5BDC6] text-xs">
-                            Balance: {tTrustBalance || '—'} tTRUST
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {tradeAction === 'buy' ? (
-                          <DecimalInput
-                            value={voteAmount}
-                            onChange={setVoteAmount}
-                            onClick={(e) => e.stopPropagation()}
-                            className="flex-1 bg-transparent text-white text-lg font-bold outline-none"
-                            placeholder="0.05"
-                          />
-                        ) : (
-                          <DecimalInput
-                            value={redeemShares}
-                            onChange={setRedeemShares}
-                            max={(userPosition.forShares ? Number(userPosition.forShares) / 1e18 : 0).toFixed(6)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="flex-1 bg-transparent text-white text-lg font-bold outline-none"
-                            placeholder="0.00"
-                          />
-                        )}
-                        <span className="text-[#B5BDC6] text-sm font-semibold">
-                          {tradeAction === 'buy' ? 'tTRUST' : 'shares'}
-                        </span>
-                        {tradeAction === 'sell' && (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              const maxRaw = userPosition.forShares
-                              if (maxRaw) {
-                                const maxShares = Number(maxRaw) / 1e18
-                                setRedeemShares(maxShares.toFixed(6))
-                              }
-                            }}
-                            className="text-[10px] px-1.5 py-0.5 rounded bg-[#C8963C]/12 text-[#C8963C] hover:bg-[rgba(200,150,60,0.20)] transition-colors font-bold"
-                          >
-                            MAX
-                          </button>
-                        )}
-                      </div>
-                      {/* Percentage slider — sell mode only */}
-                      {tradeAction === 'sell' && (() => {
-                        const maxShares = userPosition.forShares ? Number(userPosition.forShares) / 1e18 : 0
-                        if (maxShares <= 0) return null
-                        return (
-                          <div className="mt-2">
-                            <input
-                              type="range"
-                              min="0"
-                              max={maxShares}
-                              step={maxShares / 100 || 0.0001}
-                              value={parseFloat(redeemShares) || 0}
-                              onChange={(e) => setRedeemShares(e.target.value)}
-                              onClick={(e) => e.stopPropagation()}
-                              className="w-full h-1 bg-[#1E2229] rounded-full appearance-none cursor-pointer
-                                [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
-                                [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#C8963C]"
-                            />
-                            <div className="flex justify-between text-[10px] text-[#7A838D] mt-1">
-                              <span>0</span>
-                              <button onClick={(e) => { e.stopPropagation(); setRedeemShares((maxShares * 0.25).toFixed(4)) }} className="hover:text-white transition-colors">25%</button>
-                              <button onClick={(e) => { e.stopPropagation(); setRedeemShares((maxShares * 0.5).toFixed(4)) }} className="hover:text-white transition-colors">50%</button>
-                              <button onClick={(e) => { e.stopPropagation(); setRedeemShares((maxShares * 0.75).toFixed(4)) }} className="hover:text-white transition-colors">75%</button>
-                              <button onClick={(e) => { e.stopPropagation(); setRedeemShares(maxShares.toFixed(6)) }} className="hover:text-white transition-colors">MAX</button>
-                            </div>
-                          </div>
-                        )
-                      })()}
-                    </div>
-
-                    {/* Buy/Sell preview — on-chain */}
-                    {(() => {
-                      if (tradeAction === 'buy') {
-                        const inputAmt = Number(voteAmount) || 0
-                        const hasOC = buyPreviewOC.sharesFloat > 0 && !buyPreviewOC.loading
-                        const sharesDisplay = hasOC ? buyPreviewOC.sharesFloat : calculateBuy(inputAmt, supportSupply).sharesReceived
-                        const avgPrice = hasOC ? buyPreviewOC.avgPrice : (sharesDisplay > 0 ? inputAmt / sharesDisplay : 0)
-                        const feeDisplay = hasOC ? buyPreviewOC.fee : (inputAmt * 0.05)
-                        return (
-                          <div className="space-y-1 mb-3 px-1">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[#B5BDC6] text-xs">You receive</span>
-                              <span className="text-white text-xs font-semibold">
-                                {buyPreviewOC.loading ? '...' : inputAmt > 0 ? `${sharesDisplay.toFixed(4)} shares` : '—'}
-                              </span>
-                            </div>
-                            {inputAmt > 0 && !buyPreviewOC.loading && (
-                              <>
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[#7A838D] text-[10px]">Protocol fee</span>
-                                  <span className="text-[#7A838D] text-[10px]">{feeDisplay.toFixed(4)} tTRUST</span>
-                                </div>
-                                {platformFee && (
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[#7A838D] text-[10px]">Platform fee ({Number(platformFee.bps) / 100}% + {(Number(platformFee.fixedFee) / 1e18).toFixed(4)})</span>
-                                    <span className="text-[#7A838D] text-[10px]">{((inputAmt * Number(platformFee.bps) / 10000) + Number(platformFee.fixedFee) / 1e18).toFixed(4)} tTRUST</span>
-                                  </div>
-                                )}
-                                {sharesDisplay > 0 && (
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[#7A838D] text-[10px]">Avg price paid</span>
-                                    <span className="text-[#7A838D] text-[10px] font-mono">{avgPrice.toFixed(6)} tTRUST/share</span>
-                                  </div>
-                                )}
-                                {onChainPrice != null && sharesDisplay > 0 && (
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[#7A838D] text-[10px]">Price impact</span>
-                                    <span className="text-[#C8963C] text-[10px] font-mono">
-                                      {Math.abs(((avgPrice - onChainPrice) / Math.max(onChainPrice, 0.0001)) * 100) < 0.1
-                                        ? '< 0.1%'
-                                        : `${(((avgPrice - onChainPrice) / Math.max(onChainPrice, 0.0001)) * 100).toFixed(1)}%`
-                                      }
-                                    </span>
-                                  </div>
-                                )}
-                                {platformFee && (
-                                  <div className="flex items-center justify-between mt-1 pt-1 border-t border-[#1E2229]">
-                                    <span className="text-[#B5BDC6] text-[10px] font-medium">Total cost</span>
-                                    <span className="text-white text-[10px] font-semibold">{(inputAmt + inputAmt * Number(platformFee.bps) / 10000 + Number(platformFee.fixedFee) / 1e18).toFixed(4)} tTRUST</span>
-                                  </div>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        )
-                      } else {
-                        const inputShares = Number(redeemShares) || 0
-                        const maxOwned = userPosition.forShares ? Number(userPosition.forShares) / 1e18 : 0
-                        const validShares = inputShares > 0 && inputShares <= maxOwned
-                        const hasOC = sellPreviewOC.assetsFloat > 0 && !sellPreviewOC.loading
-                        const netProceeds = hasOC ? sellPreviewOC.assetsFloat : calculateSell(inputShares, supportSupply).netProceeds
-                        return (
-                          <div className="space-y-1 mb-3 px-1">
-                            {inputShares > maxOwned && maxOwned > 0 && (
-                              <p className="text-[#f85149] text-[10px] mb-1">Exceeds owned shares ({maxOwned.toFixed(4)})</p>
-                            )}
-                            <div className="flex items-center justify-between">
-                              <span className="text-[#B5BDC6] text-xs">You receive</span>
-                              <span className="text-white text-xs font-bold font-mono">
-                                {sellPreviewOC.loading ? '...' : validShares ? `${netProceeds.toFixed(6)} tTRUST` : '—'}
-                              </span>
-                            </div>
-                            {validShares && !sellPreviewOC.loading && (
-                              <>
-                                {inputShares > 0 && (
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[#7A838D] text-[10px]">Avg price/share</span>
-                                    <span className="text-[#7A838D] text-[10px] font-mono">{(netProceeds / inputShares).toFixed(6)} tTRUST</span>
-                                  </div>
-                                )}
-                                {onChainPrice != null && inputShares > 0 && (
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[#7A838D] text-[10px]">Price impact</span>
-                                    <span className="text-[#f85149] text-[10px] font-mono">
-                                      {Math.abs(((netProceeds / inputShares - onChainPrice) / Math.max(onChainPrice, 0.0001)) * 100) < 0.1
-                                        ? '< 0.1%'
-                                        : `${(((netProceeds / inputShares - onChainPrice) / Math.max(onChainPrice, 0.0001)) * 100).toFixed(1)}%`
-                                      }
-                                    </span>
-                                  </div>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        )
-                      }
-                    })()}
-
-                    {/* Action button */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (tradeAction === 'buy') {
-                          setPendingVote({
-                            type: 'trust',
-                            agent: selectedAgent,
-                            amount: voteAmount,
-                            claim: '',
-                            claimAtomId: null,
-                            counterTermId: null,
-                            tripleTermId: null,
-                          })
-                          setSelectedAgent(null)
-                          setShowConfirm(true)
-                        } else {
-                          setPendingVote({
-                            type: 'redeem_trust',
-                            agent: selectedAgent,
-                            amount: redeemShares,
-                            claim: '',
-                            claimAtomId: null,
-                            counterTermId: null,
-                            knownShares: userPosition.forShares ?? undefined,
-                          })
-                          setSelectedAgent(null)
-                          setShowConfirm(true)
-                        }
-                      }}
-                      disabled={
-                        (tradeAction === 'buy' && Number(voteAmount) <= 0) ||
-                        (tradeAction === 'sell' && (() => {
-                          const shares = Number(redeemShares) || 0
-                          const maxOwned = userPosition.forShares ? Number(userPosition.forShares) / 1e18 : 0
-                          return shares <= 0 || shares > maxOwned || maxOwned <= 0
-                        })())
-                      }
-                      className="btn-primary w-full"
-                    >
-                      {tradeAction === 'buy'
-                        ? `Buy Shares${Number(voteAmount) > 0 && buyPreviewOC.sharesFloat > 0 ? ` · get ~${buyPreviewOC.sharesFloat.toFixed(3)}` : ''}`
-                        : `Sell ${Number(redeemShares) > 0 ? Number(redeemShares).toFixed(4) : '0'} Shares`
-                      }
-                    </button>
-                    {tradeAction === 'sell' && (
-                      <p className="text-[10px] text-[#4A5260] text-center mt-2 leading-relaxed">
-                        Proceeds shown are UI estimates. Actual tTRUST received is determined by the Intuition MultiVault contract on-chain.
-                      </p>
-                    )}
-                    </>
-
-                  </>
-                ) : (
-                  // Leads somewhere (Etap 5a): the app's connect modal; this panel stays open behind it.
-                  <button
-                    type="button"
-                    onClick={() => openConnectModal({ reason: `Connect a wallet to back ${getAgentNameFromAtom(selectedAgent)}.` })}
-                    className="w-full p-4 bg-[#171A1D] border border-[#C8963C]/25 rounded-xl text-center hover:bg-[#C8963C]/10 transition-colors"
-                  >
-                    <p className="text-[#C8963C] font-semibold mb-1">Connect wallet to back</p>
-                    <p className="text-xs text-[#7A838D]">Intuition Testnet · Chain ID {intuitionTestnet.id}</p>
-                  </button>
-                )}
-              </BackThisAgentSection>
-
-              {/* === YOUR HOLDINGS === */}
-              {isConnected && (userPosition.forShares || userPosition.againstShares) && (() => {
-                const forSf = userPosition.forShares ? Number(userPosition.forShares) / 1e18 : 0
-                const agaSf = userPosition.againstShares ? Number(userPosition.againstShares) / 1e18 : 0
-                const forVal = forSf > 0 ? (onChainPrice ? forSf * onChainPrice : getSellProceeds(forSf, supportSupply)) : 0
-                const agaVal = agaSf > 0 ? getSellProceeds(agaSf, opposeSupply) : 0
-                const totalVal = forVal + agaVal
-                return (
-                  <div className="bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-4 mb-3">
-                    <div className="flex items-center justify-between mb-3">
-                      <p className="text-[#B5BDC6] text-xs font-semibold uppercase tracking-wider">Your Holdings</p>
-                      <span className="text-white text-xs font-bold">
-                        ≈ {totalVal.toFixed(4)} <span className="text-[#B5BDC6] font-normal">tTRUST</span>
-                      </span>
-                    </div>
-                    <div className="space-y-2">
-                      {forSf > 0 && (
-                        <div className="flex items-center justify-between bg-[#2d7a5f10] border border-[#2d7a5f30] rounded-xl px-3 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <div className="w-2 h-2 rounded-full bg-[#34a872] flex-shrink-0" />
-                            <div>
-                              <p className="text-[#34a872] text-xs font-semibold">Stake</p>
-                              <p className="text-[#7A838D] text-[10px]">Atom vault</p>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-white text-xs font-bold">{forSf.toFixed(4)} <span className="text-[#7A838D] font-normal text-[10px]">shares</span></p>
-                            <p className="text-[#34a872] text-[10px] font-semibold">≈ {forVal.toFixed(4)} tTRUST</p>
-                          </div>
-                        </div>
-                      )}
-                      {agaSf > 0 && (
-                        <div className="flex items-center justify-between bg-[#8b3a3a10] border border-[#8b3a3a30] rounded-xl px-3 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <div className="w-2 h-2 rounded-full bg-[#c45454] flex-shrink-0" />
-                            <div>
-                              <p className="text-[#c45454] text-xs font-semibold">Legacy Oppose</p>
-                              <p className="text-[#7A838D] text-[10px]">AGAINST vault (use Claims)</p>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-white text-xs font-bold">{agaSf.toFixed(4)} <span className="text-[#7A838D] font-normal text-[10px]">shares</span></p>
-                            <p className="text-[#c45454] text-[10px] font-semibold">≈ {agaVal.toFixed(4)} tTRUST</p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )
-              })()}
+              {/* === BACKING — two plain lines (Etap 12, plan §8): "Backing: X tTRUST by N wallets" and,
+                  for a wallet with a backing position, its amount and Redeem backing (the contract's
+                  previewRedeem, read live). No Buy, no Sell, no curve, no PnL. Backing is capital on the
+                  agent's own vault, never a competence claim, and never changes the tier. */}
+              <BackingLines
+                  className="mb-3"
+                  atomId={selectedAgent.term_id}
+                  counterId={agentTriple.loading || agentTriple.failed ? undefined : agentTriple.counterTermId}
+                  counterFailed={agentTriple.failed === true}
+                  // Rows read with their amounts: the live read after the wallet's own transaction, else the modal's
+                  // cached vault part. The list's snapshot (no amounts) is never used here: until a read with amounts
+                  // answers the line is loading, and a failed read says so.
+                  positions={positionsLive && positionsLoadedFor === selectedAgent.term_id ? allPositions
+                    : modalVault?.status === 'ok' ? modalVault.value.positions
+                    : modalVault?.status === 'failed' ? null
+                    : undefined}
+                  onRedeem={(h) => {
+                    setPendingVote({
+                      type: h.side === 'for' ? 'redeem_trust' : 'redeem_distrust',
+                      agent: selectedAgent,
+                      amount: formatEther(h.shares),
+                      claim: '',
+                      claimAtomId: null,
+                      counterTermId: agentTriple.counterTermId,
+                      knownShares: h.shares.toString(),
+                      curveId: h.curveId.toString(),
+                      previewWei: h.valueWei?.toString(),
+                    })
+                    setSelectedAgent(null)
+                    setShowConfirm(true)
+                  }}
+                />
 
               {/* === DETAILS — collapsed: the Atom ID, the ERC-8004 id and the backing score's parts
                   (Trust Score / Composite / Hybrid, the stake split, the time-weighted ratio and the
@@ -3046,50 +2665,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     {/* Declared domains moved to the modal header (ETAP 3 hierarchy:
                         directly under ATTESTED) — see <DeclaredDomains /> above the tabs. */}
 
-                    {/* Bonding Curve Charts */}
-                    <div className="bg-[#171A1D] border border-[#C8963C]/12 rounded-xl p-4">
-                      <p className="text-[#B5BDC6] text-xs font-semibold uppercase tracking-wider mb-3">Bonding Curves</p>
-                      <div className="grid grid-cols-2 gap-4">
-                        {/* Support curve */}
-                        {(() => {
-                          const localPrice = getCurrentPrice(supportSupply)
-                          const chartPrice = onChainPrice ?? localPrice
-                          return (
-                            <div>
-                              <p className="text-[#34a872] text-[10px] font-bold mb-2 uppercase">Support</p>
-                              <div className="h-32">
-                                <BondingCurveChart supply={supportSupply} price={localPrice} color="#34a872" gradientId="supportCurveGrad" onChainPrice={onChainPrice} />
-                              </div>
-                              <p className="text-[#7A838D] text-[10px] mt-1">Supply: {supportSupply.toFixed(2)} · Price: {chartPrice.toFixed(4)}{onChainPrice ? ' (on-chain)' : ''}</p>
-                            </div>
-                          )
-                        })()}
-                        {/* Oppose curve */}
-                        {(() => {
-                          if (opposeSupply <= 0) {
-                            return (
-                              <div>
-                                <p className="text-[#c45454] text-[10px] font-bold mb-2 uppercase">Oppose</p>
-                                <div className="h-32 flex items-center justify-center rounded-lg" style={{ background: 'rgba(196,84,84,0.04)', border: '1px solid rgba(196,84,84,0.12)' }}>
-                                  <p className="text-[#7A838D] text-[10px]">No oppose activity yet</p>
-                                </div>
-                                <p className="text-[#7A838D] text-[10px] mt-1">Supply: 0 · Price: —</p>
-                              </div>
-                            )
-                          }
-                          const opposePrice = getCurrentPrice(opposeSupply)
-                          return (
-                            <div>
-                              <p className="text-[#c45454] text-[10px] font-bold mb-2 uppercase">Oppose</p>
-                              <div className="h-32">
-                                <BondingCurveChart supply={opposeSupply} price={opposePrice} color="#c45454" gradientId="opposeCurveGrad" />
-                              </div>
-                              <p className="text-[#7A838D] text-[10px] mt-1">Supply: {opposeSupply.toFixed(2)} · Price: {opposePrice.toFixed(4)}</p>
-                            </div>
-                          )
-                        })()}
-                      </div>
-                    </div>
+                    {/* Etap 12: no curve charts on agent surfaces (plan §8); backing is two plain lines above. */}
 
                     {/* Score Trajectory Chart — real history only; no persisted
                         snapshots exist yet, so this normally shows the honest
@@ -3124,7 +2700,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                       return (
                         <div className="bg-[#171A1D] border border-[#C8963C]/12 rounded-xl p-4">
                           <p className="text-[#B5BDC6] text-xs font-semibold uppercase tracking-wider mb-3">
-                            Positions ({combinedStakerCount} staker{combinedStakerCount !== 1 ? 's' : ''})
+                            Backing positions ({combinedStakerCount} wallet{combinedStakerCount !== 1 ? 's' : ''})
                           </p>
                           <div className="max-h-64 overflow-y-auto">
                             <table className="w-full text-xs">
@@ -3133,7 +2709,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                                   <th className="text-left py-2 font-medium">Wallet</th>
                                   <th className="text-left py-2 font-medium">Side</th>
                                   <th className="text-right py-2 font-medium">Shares</th>
-                                  <th className="text-right py-2 font-medium">Value</th>
                                   <th className="text-right py-2 font-medium">% Supply</th>
                                 </tr>
                               </thead>
@@ -3173,12 +2748,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                                         {(Number(shares) / 1e18).toFixed(4)}
                                       </td>
                                       <td className="py-2 text-right text-[#B5BDC6]">
-                                        {(!isOppose && onChainPrice)
-                                          ? ((Number(shares) / 1e18) * onChainPrice).toFixed(4)
-                                          : getSellProceeds(Number(shares) / 1e18, isOppose ? opposeSupply : supportSupply).toFixed(4)
-                                        }
-                                      </td>
-                                      <td className="py-2 text-right text-[#B5BDC6]">
                                         {pct.toFixed(1)}%
                                       </td>
                                     </tr>
@@ -3191,81 +2760,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                       )
                     })()}
 
-                    {/* Your Position */}
-                    {isConnected && (
-                      <div className="bg-[#171A1D] border border-[#C8963C]/12 rounded-xl p-4">
-                        <div className="flex items-center justify-between mb-3">
-                          <p className="text-[#B5BDC6] text-xs font-semibold uppercase tracking-wider">Your Position</p>
-                          {(() => {
-                            const stakedSince = userPosition.rawPositions[0]?.updated_at || null
-                            if (!stakedSince) return null
-                            const loyalty = getLoyaltyMultiplier(stakedSince)
-                            return (
-                              <span style={{
-                                fontSize:'10px', padding:'2px 7px', borderRadius:'4px',
-                                background: `${loyalty.color}15`,
-                                color: loyalty.color,
-                                border: `1px solid ${loyalty.color}30`,
-                                fontWeight: 600,
-                              }}>
-                                {loyalty.label} · {loyalty.daysStaked}d
-                              </span>
-                            )
-                          })()}
-                        </div>
-                        {(userPosition.forShares || userPosition.againstShares) ? (
-                          <div className="space-y-2">
-                            {userPosition.forShares && Number(userPosition.forShares) > 0 && (() => {
-                              const sharesFloat = Number(userPosition.forShares) / 1e18
-                              const value = onChainPrice ? sharesFloat * onChainPrice : getSellProceeds(sharesFloat, supportSupply)
-                              return (
-                              <div className="bg-[#2d7a5f15] border border-[#2d7a5f30] rounded-lg px-3 py-2">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-2">
-                                    <div className="w-2 h-2 rounded-full bg-[#34a872]" />
-                                    <span className="text-[#34a872] text-xs font-medium">Support</span>
-                                  </div>
-                                  <span className="text-white text-xs font-bold">
-                                    {sharesFloat.toFixed(4)} shares
-                                  </span>
-                                </div>
-                                <div className="flex items-center justify-between mt-1">
-                                  <span className="text-[#7A838D] text-[10px]">Current Value</span>
-                                  <span className="text-[#34a872] text-[10px] font-semibold">{value.toFixed(4)} tTRUST</span>
-                                </div>
-                              </div>
-                              )
-                            })()}
-                            {userPosition.againstShares && Number(userPosition.againstShares) > 0 && (() => {
-                              const sharesFloat = Number(userPosition.againstShares) / 1e18
-                              const value = getSellProceeds(sharesFloat, opposeSupply) // oppose vault — no on-chain price yet
-                              return (
-                              <div className="bg-[#8b3a3a15] border border-[#8b3a3a30] rounded-lg px-3 py-2">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-2">
-                                    <div className="w-2 h-2 rounded-full bg-[#c45454]" />
-                                    <span className="text-[#c45454] text-xs font-medium">Oppose</span>
-                                  </div>
-                                  <span className="text-white text-xs font-bold">
-                                    {sharesFloat.toFixed(4)} shares
-                                  </span>
-                                </div>
-                                <div className="flex items-center justify-between mt-1">
-                                  <span className="text-[#7A838D] text-[10px]">Current Value</span>
-                                  <span className="text-[#c45454] text-[10px] font-semibold">{value.toFixed(4)} tTRUST</span>
-                                </div>
-                              </div>
-                              )
-                            })()}
-                          </div>
-                        ) : (
-                          <div className="text-center py-3 bg-[#0F1113] rounded-lg">
-                            <p className="text-[#7A838D] text-xs">You haven't staked on this agent yet</p>
-                            <p className="text-[#B5BDC6] text-[10px] mt-0.5">Use the Bonding Curve Market above to take a position</p>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    {/* Etap 12: "Your Position" (shares × price) is gone: a wallet's backing and Redeem backing are
+                        the backing lines above, valued by the contract's previewRedeem. */}
 
                     {/* Reports moved to the modal header (<ReportsSection />, collapsed,
                         with an honest "No reports on-chain" line) — ETAP 3. */}
@@ -3505,8 +3001,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                           const isLast = i === agentSignals.length - 1
 
                           const actionLabel = !isDeposit
-                            ? (isAgainst ? 'Sell Oppose' : 'Sell Support')
-                            : (isAgainst ? 'Buy Oppose' : 'Buy Support')
+                            ? (isAgainst ? 'Redeemed (against)' : 'Redeemed')
+                            : (isAgainst ? 'Backed (against)' : 'Backed')
                           const dotColor = !isDeposit
                             ? (isAgainst ? '#34a872' : '#c45454')
                             : (isAgainst ? '#c45454' : '#34a872')
@@ -3906,8 +3402,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             <h2 className="text-xl font-bold text-white text-center mb-1">
               {pendingVote.type === 'trust' ? 'Confirm Trust (FOR)'
                 : pendingVote.type === 'distrust' ? 'Confirm Untrust (AGAINST)'
-                : pendingVote.type === 'redeem_trust' ? 'Redeem FOR Shares'
-                : 'Redeem AGAINST Shares'}
+                : pendingVote.type === 'redeem_trust' ? REDEEM_BACKING
+                : `${REDEEM_BACKING} (against)`}
             </h2>
             <p className="text-[#B5BDC6] text-sm text-center mb-6">
               Review your signal before confirming
@@ -3955,6 +3451,12 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                   </span>
                 </div>
               )}
+              {(pendingVote.type === 'redeem_trust' || pendingVote.type === 'redeem_distrust') && pendingVote.previewWei && (
+                <div className="flex justify-between items-center px-4 py-3 border-b border-[#C8963C]/12" data-testid="redeem-backing-preview">
+                  <span className="text-[#B5BDC6] text-sm">The contract pays now</span>
+                  <span className="font-bold text-sm text-white">{backAmountOf(pendingVote.previewWei)} tTRUST</span>
+                </div>
+              )}
 
               <div className="flex justify-between items-center px-4 py-3">
                 <span className="text-[#B5BDC6] text-sm">Network</span>
@@ -3986,7 +3488,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                   <path d="M12 8v4m0 4h.01" stroke="#C8963C" strokeWidth="2" strokeLinecap="round"/>
                 </svg>
                 <p className="text-[#C8963C] text-xs leading-relaxed">
-                  First Oppose Buy needs <strong>2 wallet confirmations</strong>: clear activation deposit, then Oppose deposit. Later buys require only 1.
+                  The first Oppose deposit needs <strong>2 wallet confirmations</strong>: clear activation deposit, then Oppose deposit. Later deposits need only 1.
                 </p>
               </div>
             )}
@@ -4010,8 +3512,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               >
                 {pendingVote.type === 'trust' ? 'Confirm Trust'
                   : pendingVote.type === 'distrust' ? 'Confirm Untrust'
-                  : pendingVote.type === 'redeem_trust' ? 'Confirm Redeem FOR'
-                  : 'Confirm Redeem AGAINST'}
+                  : pendingVote.type === 'redeem_trust' ? `Confirm: ${REDEEM_BACKING}`
+                  : `Confirm: ${REDEEM_BACKING} (against)`}
               </button>
             </div>
 

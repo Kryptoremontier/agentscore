@@ -30,7 +30,7 @@ import { AgentDetails } from '@/components/profile/AgentDetails'
 import { ScoreParts, type ScorePartsView } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { NO_STAKE_TOOLTIP } from '@/lib/score-basis'
-import { ERC8004_ABOUT, NOT_SCORED_TIP } from '@/lib/people-copy'
+import { ERC8004_ABOUT, NOT_SCORED_TIP, SEE_BACKING, SEE_BACKING_NOTE } from '@/lib/people-copy'
 import { fetchAgentModalData } from '@/lib/agents-page-client'
 import { MODAL_HEADER_PARTS, type AgentModalPayload } from '@/lib/agents-page-types'
 import { AttestStickyBar } from '@/components/attest/AttestStickyBar'
@@ -411,8 +411,8 @@ export default function AgentDetailPage() {
 }
 
 /**
- * The profile's "Back this agent": the modal's collapsed section and copy, with one secondary
- * action — the /agents modal's Buy/Sell panel (the one backing flow; `back=1` opens it expanded).
+ * The profile's backing (Etap 12): the modal's backing lines, one link away (`back=1` scrolls to
+ * them). No Buy, no Sell: a wallet with a backing position finds its amount and Redeem backing there.
  */
 function BackWithTTrust({ agentId }: { agentId: string }) {
   return (
@@ -422,9 +422,9 @@ function BackWithTTrust({ agentId }: { agentId: string }) {
         className="inline-flex items-center justify-center w-full sm:w-auto px-4 py-2 rounded-xl text-sm font-medium transition-colors bg-[#171A1D] border border-[#C8963C]/25 text-[#C8963C] hover:bg-[#C8963C]/10"
         data-testid="back-with-ttrust"
       >
-        Back with tTRUST
+        {SEE_BACKING}
       </Link>
-      <p className="text-[#7A838D] text-[11px] mt-2">Opens this agent&apos;s Buy / Sell panel.</p>
+      <p className="text-[#7A838D] text-[11px] mt-2">{SEE_BACKING_NOTE}</p>
     </BackThisAgentSection>
   )
 }

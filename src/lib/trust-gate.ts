@@ -24,7 +24,8 @@
  * - **Both sides (Etap 11).** A statement has people who trust it and people against it; the gate
  *   reads both by the same rule (past the dust floor, on any curve, the same days). A caller may
  *   refuse on the other side with `maxPeopleAgainst`; a `minTier` policy refuses a Disputed item
- *   because a Disputed item is never Established or Verified.
+ *   because a Disputed item is never Established or Verified. A people policy without
+ *   `maxPeopleAgainst` refuses a Disputed item too (Etap 12); with it, the caller's limit decides.
  */
 
 import { CANONICAL_DOMAINS_REGISTRY } from './canonical-domains'
@@ -41,8 +42,9 @@ import type { AttestedEntry } from './attestation-reader'
  * A policy as a caller gives it. `minAgeDays` (people policies only): how many full days a person
  * must have trusted it to be counted; left out = 7, the tier's own rule.
  * `maxPeopleAgainst` (Etap 11, people policies only): the most people against it (who count, in
- * `area` when one is named) the caller accepts; left out = no limit. `minTier` needs none: a
- * Disputed item is never Established or Verified, so the tier rule already refuses it.
+ * `area` when one is named) the caller accepts. Left out, people against are not limited by number, but a
+ * Disputed item is denied (plan §9, Etap 11, point 7); given, it is exactly the caller's limit, Disputed or not.
+ * `minTier` needs none: a Disputed item is never Established or Verified, so the tier rule already refuses it.
  */
 export type GatePolicy =
   | { minTier: 'trusted' | 'verified' }
@@ -718,26 +720,33 @@ export function decideTrustGate(
     (max !== undefined ? ` ${peopleAgainstIt(against.counted.size)}${scopeWords}; your policy allows at most ${max}.`
       : against.counted.size > 0 ? ` ${peopleAgainstIt(against.counted.size)}${scopeWords}; your policy sets no limit on that (maxPeopleAgainst).` : '')
     + againstWaiting
-    + (disputed ? ` It is Disputed by the tier rule (\`disputed: true\`).${max === undefined ? ' A people policy refuses that only with maxPeopleAgainst.' : ''}` : '')
+    + (disputed && max !== undefined ? ' It is Disputed by the tier rule (`disputed: true`); your limit decides.' : '')
+  // A Disputed item under a people policy with no limit of the caller's own is a deny (plan §9, Etap 11, point 7):
+  // a caller who wants it through says so with maxPeopleAgainst, and then gets exactly that limit.
+  const disputedDeny = disputed === true && max === undefined
+  const disputedLead = disputedDeny
+    ? `Disputed: ${peopleTrust(tierResult.attesters)} it and ${tierResult.against} ${tierResult.against === 1 ? 'is' : 'are'} against it, ` +
+      'so it is denied: your policy sets no limit of its own on people against it (maxPeopleAgainst). '
+    : ''
 
   if ('minPeopleITrust' in policy) {
     const mine = circleTally ?? { counted: new Set<string>(), pending: new Set<string>() }
     const n = mine.counted.size
-    const allow = n >= policy.minPeopleITrust && !tooMany
+    const allow = n >= policy.minPeopleITrust && !tooMany && !disputedDeny
     const said = n === 0
       ? `None of the people you trust has said it worked${area ? ` for ${area}` : ''}`
       : `${n} of the people you trust ${n === 1 ? 'says' : 'say'} it worked${area ? ` for ${area}` : ''}`
     const waiting = mine.pending.size > 0 ? ` ${mine.pending.size} more of them ${mine.pending.size === 1 ? 'does' : 'do'} not count yet.` : ''
     const mineAgainst = circleAgainst?.counted.size ?? 0
     const didnt = mineAgainst > 0 ? ` ${mineAgainst} of the people you trust ${mineAgainst === 1 ? 'says' : 'say'} it didn’t work.` : ''
-    const reason = `${said}; your policy needs at least ${policy.minPeopleITrust}.${n >= policy.minPeopleITrust ? '' : waiting}${didnt}${otherSide} ${peopleAgeRule(days, youngOf(inCircle?.trust ?? []))}`
+    const reason = `${disputedLead}${said}; your policy needs at least ${policy.minPeopleITrust}.${n >= policy.minPeopleITrust ? '' : waiting}${didnt}${otherSide} ${peopleAgeRule(days, youngOf(inCircle?.trust ?? []))}`
     return laidOut({ ...shared, decision: allow ? 'allow' : 'deny', reason })
   }
 
   const enough = counted.size >= policy.minPeople
-  const allow = enough && !tooMany
-  const reason = counted.size === 0 && pending.size > 0
+  const allow = enough && !tooMany && !disputedDeny
+  const reason = disputedLead + (counted.size === 0 && pending.size > 0
     ? `${noOneCountsYet(scoped.trust, pending, area, days)} Your policy needs at least ${policy.minPeople}.${otherSide} ${peopleAgeRule(days, youngOf(scoped.trust))}`
-    : `${trustPhrase(counted.size, noun, area)}; your policy needs at least ${policy.minPeople}.${enough ? '' : notYet(pending.size)}${otherSide} ${peopleAgeRule(days, youngOf(scoped.trust))}`
+    : `${trustPhrase(counted.size, noun, area)}; your policy needs at least ${policy.minPeople}.${enough ? '' : notYet(pending.size)}${otherSide} ${peopleAgeRule(days, youngOf(scoped.trust))}`)
   return laidOut({ ...shared, decision: allow ? 'allow' : 'deny', reason })
 }

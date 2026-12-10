@@ -25,12 +25,12 @@ export function EmptyState({ type, onClearFilters }: EmptyStateProps) {
     'no-agents': {
       icon: UserPlus,
       title: 'No agents yet',
-      description: 'Be the first to register an AI agent on AgentScore',
+      description: 'Add an agent or a tool by its address on AgentScore',
       action: (
-        <Link href="/register">
+        <Link href="/check">
           <Button>
             <UserPlus className="w-4 h-4 mr-2" />
-            Register First Agent
+            Add one by its address
           </Button>
         </Link>
       ),

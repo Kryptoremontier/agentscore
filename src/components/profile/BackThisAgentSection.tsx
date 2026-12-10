@@ -1,41 +1,25 @@
-'use client'
-
 /**
- * "Back this agent" — backing (a tTRUST stake on the agent's atom vault) as a secondary, collapsed
- * section under the people who vouch (thesis §4/§6). One component, two surfaces: the /agents
- * modal puts its Buy/Sell panel inside; the /agents/[id] profile links to that panel ("Back with
- * tTRUST"). Backing is not vouching — it never changes the tier, and it is never called "trust"
- * (the profile's old gold "Trust Agent" button was a stake that never happened: a 2 s timeout).
+ * The profile's backing block (Etap 12, plan §8): backing is capital on the agent's own atom vault,
+ * shown as plain lines, never a market. Buy / Sell, the curve and PnL are gone from agent surfaces;
+ * the /agents modal draws "Backing: X tTRUST by N wallets" and, for a wallet with a backing
+ * position, Redeem backing (components/agents/BackingLines.tsx). The profile links there ("See
+ * backing", `?back=1`). Backing is not vouching: it never changes the tier and is never called trust.
  */
 
-import { useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronUp } from 'lucide-react'
-import { BACKING_IS_NOT_VOUCHING } from '@/lib/people-copy'
+import type { ReactNode } from 'react'
+import { BACKING_LABEL, BACKING_EXPLAINER } from '@/lib/people-copy'
 
 interface BackThisAgentSectionProps {
-  /** Controlled (the modal collapses it per agent); uncontrolled when omitted. */
-  open?: boolean
-  onToggle?: () => void
   children: ReactNode
   className?: string
 }
 
-export function BackThisAgentSection({ open, onToggle, children, className }: BackThisAgentSectionProps) {
-  const [ownOpen, setOwnOpen] = useState(false)
-  const isOpen = open ?? ownOpen
-  const toggle = onToggle ?? (() => setOwnOpen((v) => !v))
+export function BackThisAgentSection({ children, className }: BackThisAgentSectionProps) {
   return (
     <div className={`bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-5 ${className ?? ''}`} data-testid="back-this-agent">
-      <button type="button" onClick={toggle} className="w-full flex items-center justify-between gap-2 text-left" aria-expanded={isOpen}>
-        <span className="text-[#B5BDC6] text-xs font-semibold">Back this agent</span>
-        {isOpen ? <ChevronUp className="w-4 h-4 text-[#7A838D]" /> : <ChevronDown className="w-4 h-4 text-[#7A838D]" />}
-      </button>
-      {isOpen && (
-        <>
-          <p className="text-[#7A838D] text-xs mt-2 mb-3">{BACKING_IS_NOT_VOUCHING}</p>
-          {children}
-        </>
-      )}
+      <p className="text-[#B5BDC6] text-xs font-semibold">{BACKING_LABEL}</p>
+      <p className="text-[#7A838D] text-xs mt-2 mb-3">{BACKING_EXPLAINER}</p>
+      {children}
     </div>
   )
 }

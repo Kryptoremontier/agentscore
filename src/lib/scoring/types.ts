@@ -49,4 +49,9 @@ export interface ScoreEnvelope {
   softGateActive: boolean
   /** ISO-8601 timestamp when this envelope was computed. */
   computedAt: string
+  /**
+   * Etap 12 (thesis §6 P4): what these numbers are. Always `"backing"`: capital on the object's own
+   * vault. Never the headline (people are), never the default ranking, never an input to the tier or the gate.
+   */
+  kind: 'backing'
 }

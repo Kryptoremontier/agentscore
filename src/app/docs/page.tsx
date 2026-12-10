@@ -16,6 +16,7 @@ import { ASK_FIRST_ANCHOR, ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, C
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE } from '@/lib/people-copy'
 import { WHO_COUNTS_MAPPING, DISPUTED_MAPPING } from '@/lib/trust-gate'
+import { SCORE_IS_PEOPLE } from '@/lib/people-headline'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -503,16 +504,13 @@ function TabOverview() {
       <DocCard>
         <SectionTitle icon={Users} color="#2ECC71" label="Getting started" />
         <p className="text-[#9BA5B0] text-sm mb-6">
-          Connect a wallet, get testnet tTRUST from <a href={INTUITION_HUB_URL} target="_blank" rel="noopener noreferrer" className="font-medium hover:opacity-80 transition-opacity" style={{ color: '#C8963C' }}>Intuition Hub</a>, then explore or register.
+          Connect a wallet, get testnet tTRUST from <a href={INTUITION_HUB_URL} target="_blank" rel="noopener noreferrer" className="font-medium hover:opacity-80 transition-opacity" style={{ color: '#C8963C' }}>Intuition Hub</a>, then check a tool or an agent before you use it.
         </p>
         <div className="grid sm:grid-cols-3 gap-3">
           {[
-            { label: 'Browse Agents',  href: '/agents',             rgb: '200,150,60',  hex: '#C8963C' },
-            { label: 'Browse Skills',  href: '/skills',             rgb: '46,230,214',  hex: '#2EE6D6' },
-            { label: 'Browse Claims',  href: '/claims',             rgb: '56,182,255',  hex: '#38B6FF' },
-            { label: 'Register Agent', href: '/register',           rgb: '200,150,60',  hex: '#C8963C' },
-            { label: 'Register Skill', href: '/register?tab=skill', rgb: '46,230,214',  hex: '#2EE6D6' },
-            { label: 'Create Claim',   href: '/claims?create=true', rgb: '56,182,255',  hex: '#38B6FF' },
+            { label: 'Check before you use', href: '/check',    rgb: '200,150,60',  hex: '#C8963C' },
+            { label: 'Trust what you use',   href: '/agents',   rgb: '46,204,113',  hex: '#2ECC71' },
+            { label: 'Archive',              href: '/archive',  rgb: '56,182,255',  hex: '#38B6FF' },
           ].map(btn => (
             <Link key={btn.label} href={btn.href}
               className="flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5"
@@ -537,7 +535,14 @@ function TabScoring() {
 
       {/* AGENTSCORE formula */}
       <DocCard>
-        <SectionTitle icon={TrendingUp} color="#2ECC71" label="AGENTSCORE Formula" />
+        <SectionTitle icon={TrendingUp} color="#2ECC71" label="Backing score (legacy, API only)" />
+        <p className="text-[#9BA5B0] text-sm leading-relaxed mb-4" data-testid="docs-backing-legacy">
+          {SCORE_IS_PEOPLE} Every agent object carries <code>people</code> {'{ for, against }'} and <code>peoplePending</code>;
+          lists rank by people. The formula below is the <strong className="text-white">backing score</strong>: capital on an
+          agent&apos;s own vault, still in the API under its old names (<code>score.trustScore</code>, <code>score.objectScore</code>,
+          <code> agentScore</code>) with <code>score.kind: &quot;backing&quot;</code>. It is never the headline, never the default ranking
+          (<code>?sort=backing</code> asks for it) and never an input to the tier or the gate.
+        </p>
 
         <Formula label="AGENTSCORE formula">
           <div>AGENTSCORE = <span className="text-[#C8963C]">Trust Score × 0.60</span>{' '}
@@ -1213,31 +1218,33 @@ function TabFees() {
 
 function TabApiMcp() {
   const restEndpoints = [
-    { method: 'GET', path: '/api/v1/agents',                  desc: 'List agents (sort, minTrust, limit, offset)' },
+    { method: 'GET', path: '/api/v1/agents',                  desc: 'List agents, by people (people for, then people against fewest first); ?sort=backing for the old order' },
     { method: 'GET', path: '/api/v1/agents/:id',              desc: 'Agent detail by termId' },
     { method: 'GET', path: '/api/v1/agents/:id/trust',        desc: 'Deep trust breakdown with evaluator weights' },
     { method: 'GET', path: '/api/v1/gate?q=',                 desc: 'Trust gate for any address or id, with the people named' },
     { method: 'GET', path: '/api/v1/agents/:id/gate',         desc: 'Trust gate: allow / deny / unknown under your policy' },
-    { method: 'GET', path: '/api/v1/skills',                  desc: 'List all registered skills' },
-    { method: 'GET', path: '/api/v1/skills/:id',              desc: 'Skill detail with agent count' },
+    { method: 'GET', path: '/api/v1/skills',                  desc: 'Deprecated (Skills is frozen): list all registered skills' },
+    { method: 'GET', path: '/api/v1/skills/:id',              desc: 'Deprecated (Skills is frozen): skill detail with agent count' },
     { method: 'GET', path: '/api/v1/domains',                 desc: 'List skill domains with top agents' },
     { method: 'GET', path: '/api/v1/domains/:id/agents',      desc: 'Domain leaderboard (agents by domain score)' },
-    { method: 'GET', path: '/api/v1/evaluators',              desc: 'Evaluator leaderboard (accuracy-ranked)' },
-    { method: 'GET', path: '/api/v1/evaluators/:address',     desc: 'Evaluator profile with track record' },
+    { method: 'GET', path: '/api/v1/evaluators',              desc: 'Deprecated (Evaluators is frozen): evaluator leaderboard (accuracy-ranked)' },
+    { method: 'GET', path: '/api/v1/evaluators/:address',     desc: 'Deprecated (Evaluators is frozen): evaluator profile with track record' },
     { method: 'GET', path: '/api/v1/trust/query',             desc: 'Lens query: filter by skill, minTrust, minStakers' },
-    { method: 'GET', path: '/api/v1/stats',                   desc: 'Platform stats (agents, domains, total staked)' },
+    { method: 'GET', path: '/api/v1/stats',                   desc: 'Platform stats: mostTrusted (by people), the North Star, items; topAgent (backing) is deprecated' },
+    { method: 'GET', path: '/api/v1/leaderboard',             desc: 'Deprecated (Leaderboard is retired): agents by the backing score; use /api/v1/agents' },
+    { method: 'GET', path: '/api/v1/forge/projects',          desc: 'Deprecated (IntuForge is frozen): IntuForge projects' },
     { method: 'GET', path: '/api/v1',                         desc: 'API index — endpoint directory' },
   ]
   const mcpTools = [
     { name: 'should_i_trust',     desc: 'Ask first, before you add a tool or pay an agent: allow / deny / unknown, with the people named' },
-    { name: 'search_agents',      desc: 'Search agents by score, stakers, or newest' },
+    { name: 'search_agents',      desc: 'Search agents, ranked by people (sort backing for the old order)' },
     { name: 'get_agent_trust',    desc: 'Full trust breakdown for a specific agent' },
     { name: 'get_domain_ranking', desc: 'Top agents in a skill domain' },
     { name: 'list_domains',       desc: 'All domains with stats and top agents' },
     { name: 'trust_query',        desc: 'Main lens — filter by skill, trust, stakers' },
     { name: 'get_evaluator',      desc: 'Evaluator accuracy profile and track record' },
     { name: 'top_evaluators',     desc: 'Evaluator leaderboard by accuracy' },
-    { name: 'compare_agents',     desc: 'Side-by-side comparison of 2–5 agents' },
+    { name: 'compare_agents',     desc: 'Side-by-side comparison of 2–5 agents, ranked by people' },
     { name: 'platform_stats',     desc: 'Ecosystem overview (agents, stake, top agent)' },
   ]
   return (
@@ -1624,6 +1631,8 @@ export default function DocsPage() {
               A decentralized trust and reputation layer for AI agents and skills,
               built on top of the Intuition Protocol on Ethereum.
             </p>
+            {/* Etap 12 (thesis §6 P4): the one headline, word for word. */}
+            <p className="mt-4 text-white text-lg max-w-2xl leading-relaxed font-medium" data-testid="docs-score-is-people">{SCORE_IS_PEOPLE}</p>
           </div>
 
           {/* Tab navigation — 2 rows × 4 cols, no scroll */}

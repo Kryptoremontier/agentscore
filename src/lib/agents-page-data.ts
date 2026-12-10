@@ -144,7 +144,7 @@ const loadAgentVault = completeReadCache(
   async (termId: string) => {
     const trustTriple = await readTrustTriple(termId, serverRequest)
     const ids = trustTriple?.counterTermId ? [termId, trustTriple.counterTermId] : [termId]
-    const positions = await fetchVaultPositions(ids, { withMeta: true, order: 'shares-desc', request: serverRequest })
+    const positions = await fetchVaultPositions(ids, { withMeta: true, withAmounts: true, order: 'shares-desc', request: serverRequest })
     return { value: { trustTriple, positions }, complete: true }
   },
   { revalidate: SERVER_CACHE_TTL.agentDetail, tags: (termId) => [`agent:${termId}`] },

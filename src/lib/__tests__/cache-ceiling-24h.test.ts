@@ -193,6 +193,8 @@ describe('/api/v1/stats — part by part, never a whole-route 500', () => {
       items: null, itemsWithPeople: null,
       // Etap 13 — the list per tier: unread is null.
       itemsEstablished: null, itemsVerified: null, itemsDisputed: null, peopleAgainst: null,
+      // Etap 12 — the most trusted agent: unread is null.
+      mostTrusted: null,
       parts: {
         corpus: 'failed', skills: 'failed', attesters: 'failed', claims: 'failed', evaluators: 'failed', domains: 'failed',
         tiers: 'failed', trustEvents: 'failed', gateCalls: 'unavailable', items: 'failed',

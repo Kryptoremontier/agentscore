@@ -13,7 +13,20 @@ if (process.env.NODE_ENV === 'development') {
 // behind it) while a shot's 10 s wait was running. With it set, what was compiled stays compiled.
 const keepCompiledRoutes = process.env.SHOTS_KEEP_ROUTES === '1'
 
+// Etap 12, one product (plan §8): routes that left the menu redirect, and no route returns 404.
+// Temporary (307): the owner may keep today's menu. `/skills?open=<id>` is NOT redirected: it is
+// where My Profile opens a skill position, and every position must stay redeemable from the UI.
+// /claims, /evaluators and /explore/intuforge still work as they are (linked from /archive).
+const FROZEN_REDIRECTS = [
+  { source: '/skills', missing: [{ type: 'query', key: 'open' }], destination: '/agents?kind=tool', permanent: false },
+  { source: '/register', destination: '/check', permanent: false },
+  { source: '/leaderboard', destination: '/agents', permanent: false },
+]
+
 const nextConfig = {
+  async redirects() {
+    return FROZEN_REDIRECTS
+  },
   reactStrictMode: true,
   ...(keepCompiledRoutes ? { onDemandEntries: { maxInactiveAge: 2 * 60 * 60 * 1000, pagesBufferLength: 500 } } : {}),
   swcMinify: true,

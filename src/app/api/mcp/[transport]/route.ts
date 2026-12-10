@@ -22,6 +22,7 @@ import { fetchTimelineDataCached as fetchTimelineData } from '@/lib/timeline-dat
 import { buildAgentTimeline } from '@/lib/trust-timeline'
 import { publishedAgentScore } from '@/lib/score-basis'
 import { comparedBySkill, comparedOverall, rankComparison } from '@/lib/agent-compare'
+import { sortByPeople } from '@/lib/people-headline'
 import { withFreshnessOnEveryTool } from '@/lib/mcp-freshness'
 import {
   calculateProfileCompleteness,
@@ -63,17 +64,22 @@ const handler = createMcpHandler(
         title: 'Search AI Agents',
         description:
           'Search and list AI agents registered on AgentScore. ' +
-          'Returns agents with a score envelope (trustScore, qualityScore, objectScore) ' +
+          'The score is people: how many trust it, how many are against it, and for what. ' +
+          'Each agent has people: { for, against } (distinct people who count: past 0.01 tTRUST, there for 7 days) and ' +
+          'peoplePending: { for, against } (there, not counting yet); null = could not be read. ' +
+          'Default order (sort "people"): people for, most first, then people against, fewest first. ' +
+          'It also returns the backing score envelope (score.kind "backing": capital on the agent\'s own vault; trustScore, qualityScore, objectScore; ' +
+          'never the headline, never an input to the tier or the gate; sort "backing" gives the old order by it) ' +
           'plus the agent tier from the people who trust it (tier + tierBasis: "attestations" — "verified": >= 3 distinct people and >= 0.1 tTRUST; ' +
           '"trusted" (Established on screen): >= 2 and >= 0.05; otherwise "unverified"; null = unknown), ' +
           'momentum direction, live staker count, and skill count. ' +
           'In list context qualityScore is null — use get_agent_trust for the full composite. ' +
-          'Sort by score, stakers, or newest. Filter by minimum trust score. ' +
+          'Sort by people (default), backing (score is its older name), stakers, or newest. Filter by minimum backing score (minTrust). ' +
           'Test fixtures and duplicate re-registrations are filtered out by default — ' +
           'set includeJunk to audit them (each tagged junkReason).',
         inputSchema: {
-          sort: z.enum(['score', 'stakers', 'newest']).optional()
-            .describe('Sort order: score (default), stakers, newest'),
+          sort: z.enum(['people', 'backing', 'score', 'stakers', 'newest']).optional()
+            .describe('Sort order: people (default: people for, then people against fewest first), backing (the backing score; score = the same), stakers, newest'),
           minTrust: z.number().min(0).max(100).optional()
             .describe('Minimum AGENTSCORE to include (0-100)'),
           limit: z.number().min(1).max(50).optional()
@@ -85,7 +91,7 @@ const handler = createMcpHandler(
       async ({ sort, minTrust, limit, includeJunk }) => {
         try {
           const { agents, total, junkFiltered, truncated } = await getAgentsWithScores({
-            sort: sort || 'score',
+            sort: sort || 'people',
             limit: limit || 20,
             offset: 0,
             minTrust: minTrust || 0,
@@ -108,6 +114,8 @@ const handler = createMcpHandler(
                   stakers: a.stakerCount,
                   skills: a.skillCount,
                   ...(a.junkReason ? { junkReason: a.junkReason } : {}),
+                  people: a.people,
+                  peoplePending: a.peoplePending,
                 })),
                 // Corpus total after filters — was agents.length, i.e. the page size.
                 total,
@@ -132,6 +140,8 @@ const handler = createMcpHandler(
         title: 'Get Agent Trust Breakdown',
         description:
           'Get detailed trust analysis for a specific AI agent. ' +
+          'The headline is people: agent.people { for, against } (distinct people who count) and agent.peoplePending { for, against }; ' +
+          'the score envelope below is the backing score (score.kind "backing"), never the headline. ' +
           'Returns a full score envelope (trustScore, qualityScore from 4-pillar composite, objectScore = AGENTSCORE), ' +
           'per-skill breakdown (contextual trust), ' +
           'trust score components (economic confidence, composite quality), ' +
@@ -169,6 +179,8 @@ const handler = createMcpHandler(
                   tier: detail.trustTier,
                   tierBasis: detail.tierBasis,
                   disputed: detail.disputed,
+                  people: detail.people,
+                  peoplePending: detail.peoplePending,
                 },
                 skillBreakdown: detail.skillBreakdown,
                 trustAnalysis: trust,
@@ -402,7 +414,12 @@ const handler = createMcpHandler(
         title: 'Compare Agents',
         description:
           'Side-by-side comparison of 2-5 agents. ' +
-          'Returns score envelope (objectScore = AGENTSCORE), skill breakdown, tier, momentum for each. ' +
+          'The score is people: how many trust it, how many are against it, and for what. ' +
+          'Default order (sort "people"): people for (who count), most first, then people against, fewest first; ' +
+          'recommendation = the first with at least one person for who counts (null when none has). ' +
+          'Each row has people { for, against } and peoplePending { for, against }. ' +
+          'sort "backing" gives the order from before Etap 12, by the backing score (the rest of this description): ' +
+          'Returns score envelope (score.kind "backing"; objectScore = the backing score), skill breakdown, tier, momentum for each. ' +
           'qualityScore in the envelope reflects the full 4-pillar composite for each agent. ' +
           'Optionally filter comparison to a specific skill domain. ' +
           'Rows come in rank order. Only measured scores compete: comparedScore is null and ' +
@@ -416,9 +433,11 @@ const handler = createMcpHandler(
             .describe('Array of agent term IDs to compare'),
           skill: z.string().optional()
             .describe('Optional: compare within a specific skill domain'),
+          sort: z.enum(['people', 'backing']).optional()
+            .describe('people (default): people for, then people against fewest first. backing: by the backing score, as before Etap 12.'),
         },
       },
-      async ({ agentIds, skill }) => {
+      async ({ agentIds, skill, sort }) => {
         try {
           const comparisons = await Promise.all(
             agentIds.map(async (id) => {
@@ -446,13 +465,22 @@ const handler = createMcpHandler(
                 domainName: bySkill ? bySkill.skillName : null,
                 totalSkills: detail.skillBreakdown?.length || 0,
                 stakerCount: detail.stakerCount,
+                people: detail.people,
+                peoplePending: detail.peoplePending,
               }
             })
           )
 
           const found = comparisons.filter((c): c is Exclude<typeof c, { error: 'not found' }> => !('error' in c))
-          const { ranked, recommendation } = rankComparison(found, (c) => ({ score: c.comparedScore, basis: c.comparedBasis }))
           const notFound = comparisons.filter((c) => 'error' in c)
+          // Etap 12 (thesis §6 P4): people decide the order and the recommendation; backing only on request.
+          const byBacking = sort === 'backing'
+          const backing = rankComparison(found, (c) => ({ score: c.comparedScore, basis: c.comparedBasis }))
+          const ranked = byBacking ? backing.ranked : sortByPeople(found).map((row, i) => ({ ...row, rank: i + 1 }))
+          const recommendation = byBacking ? backing.recommendation : (ranked.find((r) => (r.people?.for ?? 0) > 0) ?? null)
+          const note = byBacking
+            ? 'No compared agent has a measured score — nothing to recommend on.'
+            : 'Nobody who counts trusts any of these agents yet — nothing to recommend on.'
 
           return {
             content: [{
@@ -461,7 +489,8 @@ const handler = createMcpHandler(
                 comparison: [...ranked, ...notFound],
                 skill: skill || 'overall',
                 recommendation: recommendation?.name ?? null,
-                ...(recommendation ? {} : { recommendationNote: 'No compared agent has a measured score — nothing to recommend on.' }),
+                ...(recommendation ? {} : { recommendationNote: note }),
+                sort: byBacking ? 'backing' : 'people',
               }, null, 2),
             }],
           }
@@ -572,7 +601,11 @@ const handler = createMcpHandler(
         description:
           'Get current AgentScore platform statistics: ' +
           'total agents, skills, domains, evaluators, total staked, ' +
-          'top domain, and top agent. ' +
+          'top domain, and the most trusted agent. ' +
+          'The score is people: how many trust it, how many are against it, and for what. ' +
+          'mostTrusted = { id, name, peopleFor, peopleAgainst, tier }: the agent the most people trust (who count), ' +
+          'then the fewest against: the first of search_agents\' default order with anybody for it; null when nobody counts for any agent yet. ' +
+          'topAgent is deprecated: the agent with the most backing (basis "backing", capital on its own vault), kept as it was; ' +
           'topAgent.trustScore is trustScore-based (list context — no quality ' +
           'composite computed in aggregate; use get_agent_trust for the full envelope). ' +
           'attesters = the people who trust agents here: distinct wallets with a live position on any attestation triple ' +
@@ -719,7 +752,8 @@ const handler = createMcpHandler(
           '(at least 3 and 0.1); minPeople N — at least N distinct people, optionally for one trust context (area); ' +
           'minPeopleITrust N with trustedWallets — at least N of the people YOU trust (their wallet addresses). ' +
           'trustedWallets may go with any policy: peopleYouTrust then says which of them trust it (count) and which are against it (against). ' +
-          'maxPeopleAgainst N (with minPeople / minPeopleITrust; left out = no limit) refuses when more than N people who count are against it; 0 = nobody may be. ' +
+          'maxPeopleAgainst N (with minPeople / minPeopleITrust) refuses when more than N people who count are against it; 0 = nobody may be. ' +
+          'Left out, a people policy denies a Disputed item; pass maxPeopleAgainst to let one through under exactly your limit. ' +
           'minTier needs none: a Disputed item is never Established or Verified, so minTier always denies it. ' +
           'minAgeDays (with minPeople / minPeopleITrust; default 7, 0 = everyone counts from their first minute) is how long a person must have trusted it to count; ' +
           'the tier always uses its own 7 days. The answer states the age rule it applied (policy.minAgeDays and the reason). ' +
@@ -749,7 +783,7 @@ const handler = createMcpHandler(
           minAgeDays: z.number().int().min(0).optional()
             .describe('How many days a person must have trusted it to count (default 7; 0 = from their first minute). With minPeople or minPeopleITrust only.'),
           maxPeopleAgainst: z.number().int().min(0).optional()
-            .describe('The most people against it (who count) you accept; 0 = nobody. Left out = no limit. With minPeople or minPeopleITrust only.'),
+            .describe('The most people against it (who count) you accept; 0 = nobody. Left out = no limit on the number, but a Disputed item is denied. With minPeople or minPeopleITrust only.'),
         },
       },
       async ({ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst }, extra) => {
