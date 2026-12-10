@@ -134,6 +134,10 @@ const SHOTS: Shot[] = [
   { name: 'standin-card-disputed', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed), prepare: standInCardReady, check: standInDisputed },
   { name: 'standin-gate-disputed', url: GATE_SHOTS.standInDisputed, prepare: standInGateReady, check: standInGateDisputed },
   { name: 'standin-gate-max-against', url: GATE_SHOTS.standInMaxAgainst, prepare: standInGateReady, check: standInGateMaxAgainst },
+  // Etap 12, the two honest warnings, with STAND-IN data (the Disputed stand-in also carries both: testnet has no
+  // real case on 2026-12-09). On the card, and in the dialog before signing.
+  { name: 'standin-warnings-card', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed), prepare: standInWarningsCardReady, target: async (page) => withoutFixedChrome(page.getByTestId('check-result')), check: standInWarningsCard },
+  { name: 'standin-warnings-dialog', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed, 'ai-coding'), prepare: openStandInTrustDialog, target: standInTrustDialog, check: standInWarningsDialog },
   // Etap 10b: the list's second section on its own — the seeds nobody has spoken about.
   { name: 'agents-list-tools', url: ROUTES.agents, prepare: agentsListReady, target: async (page) => withoutFixedChrome(page.getByTestId('items-quiet')), check: toolsSectionChecks },
   // Etap 9c: the nav — Start (the three jobs) and a closed "More"; the phone's bottom nav (first screen).
@@ -192,8 +196,16 @@ const SHOTS: Shot[] = [
     check: async (page, project) => {
       await oneAttestCta(page)
       await modalFitsPhone(page, project)
+      if (key === 'openclaw') { await backingReady(page); await backingLineChecks(page) }
     },
   })),
+  // Etap 12, backing in two plain lines (the line a visitor sees is checked on agent-modal-openclaw, just before):
+  // a wallet with a real backing position (the admin wallet backs OPEN CLAW on curve 1, presented read-only: it
+  // signs nothing) with Redeem backing and its live preview, the preview read failed (button off), and the confirm
+  // dialog it opens. Right after the OPEN CLAW modal, so its reads are the same cached answers.
+  { name: 'backing-redeem', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: (page) => showBacking(page), target: backingTarget, check: backingRedeemChecks },
+  { name: 'backing-redeem-preview-failed', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: (page) => showBacking(page, { failSelectors: [PREVIEW_REDEEM] }), target: backingTarget, check: backingPreviewFailedChecks },
+  { name: 'backing-redeem-confirm', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: async (page) => { await showBacking(page); await openRedeemConfirm(page) }, firstScreen: true, check: redeemConfirmChecks },
   {
     // Etap 9: the list is short now (the second section is collapsed), so the footer is near. A card
     // opened with the page scrolled to its end: the modal covers the footer, never the other way round.
@@ -238,11 +250,15 @@ const SHOTS: Shot[] = [
   // Etap 8b Run B: the overview (the landing's contexts grid, then what was there) and one context's ranked list.
   { name: 'domains', url: ROUTES.domains, prepare: domainsGridReady, check: domainsGridChecks },
   { name: 'domains-context-crypto-onchain', url: `${ROUTES.domains}?context=crypto-onchain`, prepare: contextRankingReady, check: contextRankingChecks },
+  // Etap 12: the frozen sections still work (no link in the menu or the footer, listed on /archive)...
   { name: 'evaluators', url: ROUTES.evaluators },
-  { name: 'leaderboard', url: ROUTES.leaderboard },
   { name: 'claims', url: ROUTES.claims },
-  { name: 'skills', url: ROUTES.skills },
   { name: 'intuforge', url: ROUTES.intuforge },
+  // ...and the three that moved redirect: no route returns 404.
+  { name: 'redirect-skills', url: ROUTES.skills, prepare: agentsListReady, check: (page) => redirectedTo(page, /\/agents\?kind=tool$/, 'items-quiet') },
+  { name: 'redirect-leaderboard', url: ROUTES.leaderboard, prepare: agentsListReady, firstScreen: true, check: (page) => redirectedTo(page, /\/agents$/) },
+  { name: 'redirect-register', url: ROUTES.register, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, firstScreen: true, check: (page) => redirectedTo(page, /\/check$/) },
+  { name: 'archive', url: ROUTES.archive, prepare: async (page) => { await page.getByTestId('archive-page').waitFor({ timeout: WAIT_CAP }) }, check: archiveChecks },
 ]
 
 for (const shot of SHOTS) {
@@ -382,7 +398,7 @@ async function gateNobody(page: Page) {
 async function gateAgeRule(page: Page) {
   const words = page.getByTestId('gate-policy-words')
   await expect(words).toHaveAttribute('data-min-age-days', '0')
-  await expect(words).toHaveText('At least 1 person trusts it, counted from their first minute.')
+  await expect(words).toHaveText('At least 1 person trusts it, counted from their first minute. Never Disputed.')
   await expect(page.getByTestId('gate-reason')).toContainText('minAgeDays 0')
   await pageFitsViewport(page)
 }
@@ -410,7 +426,7 @@ async function gateUnknown(page: Page) {
   await expect(page.getByTestId('gate-error-detail')).toContainText('The harness failed this read.')
   for (const id of ['gate-reason', 'gate-summary', 'gate-people', 'gate-person', 'gate-usage', 'gate-trust']) await expect(page.getByTestId(id), id).toHaveCount(0)
   // The policy is still on the page.
-  await expect(page.getByTestId('gate-policy-words')).toHaveText('At least 1 person trusts it, each for 7 days or more.')
+  await expect(page.getByTestId('gate-policy-words')).toHaveText('At least 1 person trusts it, each for 7 days or more. Never Disputed.')
   await pageFitsViewport(page)
 }
 
@@ -451,14 +467,13 @@ async function navTarget(page: Page): Promise<Locator> {
  * "More" (the sidebar) or a "More" tab (the phone). The footer group "More from AgentScore" stays,
  * and its links all go somewhere.
  */
-const FOOTER_MORE_LINKS = [
-  'How it works', 'Trust contexts', 'Skills', 'Claims', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent', 'Register a skill', 'Create claim',
-]
-const MORE_LINKS = ['Trust contexts', 'Skills', 'Claims', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent', 'Register a skill', 'Create claim']
+// Etap 12, one product: the footer group keeps How it works, Trust contexts and one "Archive" link; More is Trust contexts.
+const FOOTER_MORE_LINKS = ['How it works', 'Trust contexts', 'Archive']
+const MORE_LINKS = ['Trust contexts']
 async function navWords(page: Page, project: string) {
   const nav = project === 'mobile' ? page.locator('nav.fixed.bottom-0') : page.locator('aside').first()
   const links = (await nav.locator('a').allInnerTexts()).map((t) => t.trim()).filter((t) => !/^0x/.test(t))
-  expect(links, 'the nav: three places, in order').toEqual(['Check an agent', 'Trust an agent', 'For developers'])
+  expect(links, 'the nav: three places, in order').toEqual(['Check before you use', 'Trust what you use', 'For developers'])
   for (const label of links) await expect(nav.getByText(label, { exact: true }).first(), label).toBeVisible()
   const moreButton = project === 'mobile' ? page.getByTestId('bottom-nav-more') : page.getByTestId('nav-more')
   await expect(moreButton, 'the "More" control').toBeVisible()
@@ -1896,4 +1911,122 @@ async function qualityDropdownListsEveryBucket(page: Page, _project: string) {
     expect(Number.isInteger(n), `"${o.text}" shows its count`).toBe(true)
     expect(o.disabled, `"${o.text}" disabled exactly when empty`).toBe(o.value !== 'all' && n === 0)
   }
+}
+
+
+// ─── Etap 12: one product, two honest warnings, backing in two plain lines ──────────────────────────
+
+/** A route that left the menu: answered by a redirect to where it lives now (never a 404). */
+async function redirectedTo(page: Page, url: RegExp, scrolledTo?: string) {
+  await expect(page).toHaveURL(url)
+  if (scrolledTo) {
+    const box = await page.getByTestId(scrolledTo).boundingBox()
+    console.log(`redirect ${page.url()}: "${scrolledTo}" at y=${box?.y}`)
+    expect(box, `${scrolledTo} is on the page`).not.toBeNull()
+  }
+}
+
+/** /archive: every frozen section, one line and one link each; the footer's one "Archive" link opens it. */
+async function archiveChecks(page: Page) {
+  const rows = page.getByTestId('archive-section')
+  await expect(rows).toHaveCount(7)
+  const names = await rows.locator('p.font-semibold').allInnerTexts()
+  expect(names).toEqual(['Skills', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent or a skill'])
+  for (let i = 0; i < 7; i++) await expect(rows.nth(i).locator('a')).toHaveCount(1)
+  await expect(page.getByTestId('footer-more').getByRole('link', { name: 'Archive', exact: true })).toHaveAttribute('href', '/archive')
+  await pageFitsViewport(page)
+}
+
+async function standInWarningsCardReady(page: Page) {
+  await standInCardReady(page)
+  await page.getByTestId('honest-warnings').waitFor({ timeout: WAIT_CAP })
+}
+/** STAND-IN. Both warnings on the card, each only because it is true; the people count is untouched. */
+async function standInWarningsCard(page: Page) {
+  const lines = page.getByTestId('check-result').getByTestId('honest-warning')
+  await expect(lines).toHaveCount(2)
+  const text = (await lines.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
+  expect(text.some((t) => /The share price is 12% below its peak: early holders have redeemed\./.test(t)), text.join(' | ')).toBe(true)
+  expect(text.some((t) => /One wallet holds 72% of this side\./.test(t)), text.join(' | ')).toBe(true)
+  await expect(page.getByTestId('check-people')).toHaveText('3 people trust it for AI / Coding · 2 people are against it')
+  console.log(`STAND-IN, warnings on the card: ${text.join(' | ')}`)
+}
+
+async function openStandInTrustDialog(page: Page) {
+  await installMockWallet(page)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await itemCardReady(page)
+  const modal = page.getByTestId('connect-wallet-modal')
+  await clickUntil(page.getByTestId('attest-cta').first(), () => expect(modal).toBeVisible({ timeout: 2_000 }))
+  await modal.getByRole('button', { name: /Browser Wallet/ }).first().click()
+  const dialog = await standInTrustDialog(page)
+  await dialog.waitFor({ timeout: WAIT_CAP })
+  await dialog.getByTestId('honest-warnings').waitFor({ timeout: WAIT_CAP * 2 })
+  await markStandIn(dialog)
+  // The dialog scrolls inside itself on a phone: the warnings are what this shot is of.
+  await dialog.getByTestId('honest-warnings').scrollIntoViewIfNeeded()
+}
+async function standInTrustDialog(page: Page): Promise<Locator> {
+  return page.locator('.glass-card').filter({ hasText: `Trust ${STAND_IN_ITEMS.disputed}` }).first()
+}
+/** STAND-IN. The dialog before signing: the warnings of the side and context being signed, nothing more. */
+async function standInWarningsDialog(page: Page) {
+  const dialog = await standInTrustDialog(page)
+  const lines = dialog.getByTestId('honest-warning')
+  await expect(lines).toHaveCount(2)
+  await expect(lines.nth(0)).toContainText(/below its peak|One wallet holds/)
+  const text = (await dialog.getByTestId('honest-warnings').innerText()).replace(/\s+/g, ' ')
+  expect(text, 'no market words in the warnings').not.toMatch(/\bstak|\bsell|\bbuy|bonding curve|\bprofit|\byield/i)
+  console.log(`STAND-IN, warnings in the dialog: ${text}`)
+}
+
+async function backingReady(page: Page) {
+  await modalReady(page)
+  await expect(page.getByTestId('backing-line')).toHaveText(BACKING_LINE, { timeout: WAIT_CAP })
+}
+async function backingTarget(page: Page): Promise<Locator> {
+  const el = page.getByTestId('backing-lines')
+  await el.scrollIntoViewIfNeeded()
+  return el
+}
+const BACKING_LINE = /^Backing: (\d+(\.\d+)? tTRUST by \d+ wallets?|none yet\.)$/
+/** A visitor: one plain line, no Buy, no Sell, no curve, no PnL anywhere in the modal. */
+async function backingLineChecks(page: Page) {
+  await expect(page.getByTestId('backing-line')).toHaveText(BACKING_LINE)
+  await expect(page.getByTestId('your-backing')).toHaveCount(0)
+  const modal = modalLocator(page)
+  const text = await modal.innerText()
+  expect(text, 'no market panel in the modal').not.toMatch(/\bBuy\b|\bSell\b|Bonding Curve|\bPnL\b|Your Position|Your Holdings/)
+  console.log(`backing, OPEN CLAW: ${await page.getByTestId('backing-line').innerText()}`)
+}
+async function showBacking(page: Page, opts: Omit<MockWalletOptions, 'account'> = {}) {
+  await installMockWallet(page, { account: ADMIN_WALLET, ...opts })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await backingReady(page)
+  await connectFromTopBar(page)
+  await page.getByTestId('your-backing').first().waitFor({ timeout: 20_000 })
+}
+/** A wallet with a backing position: its amount (the contract's previewRedeem) and Redeem backing, on. */
+async function backingRedeemChecks(page: Page) {
+  const row = page.getByTestId('your-backing').first()
+  await expect(row).toContainText(/Your backing: \d+(\.\d+)? tTRUST/)
+  await expect(row.getByTestId('redeem-backing')).toBeEnabled()
+  await expect(row).toContainText('What the contract pays if you redeem now, after its fees. Read live.')
+  console.log(`backing, admin wallet on OPEN CLAW: ${(await row.innerText()).replace(/\s+/g, ' ')}`)
+}
+/** The preview read failed: no amount, and Redeem backing is off. */
+async function backingPreviewFailedChecks(page: Page) {
+  const row = page.getByTestId('your-backing').first()
+  await expect(row).toContainText('Your backing: — tTRUST')
+  await expect(row.getByTestId('redeem-backing')).toBeDisabled()
+  await expect(row).toContainText('Couldn’t read what the contract would pay right now, so Redeem backing is off.')
+}
+async function openRedeemConfirm(page: Page) {
+  await clickUntil(page.getByTestId('redeem-backing').first(), () => expect(page.getByTestId('redeem-backing-preview')).toBeVisible({ timeout: 2_000 }))
+}
+/** Redeem backing opens the confirm step: the shares, what the contract pays now, and a button that asks the wallet (nothing is signed here). */
+async function redeemConfirmChecks(page: Page) {
+  await expect(page.getByTestId('redeem-backing-preview')).toContainText(/The contract pays now\s*\d+(\.\d+)? tTRUST/)
+  await expect(page.getByRole('button', { name: 'Confirm: Redeem backing' })).toBeEnabled()
+  console.log(`redeem backing, confirm: ${(await page.getByTestId('redeem-backing-preview').innerText()).replace(/\s+/g, ' ')}`)
 }

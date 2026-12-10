@@ -48,6 +48,9 @@ export default defineConfig({
     locale: 'en-US',
     timezoneId: 'UTC',
     deviceScaleFactor: 1,
+    // A machine whose Chromium is not the one this Playwright version downloads (a sandbox's
+    // preinstalled browser): PW_EXECUTABLE_PATH points at it. Unset = Playwright's own.
+    launchOptions: process.env.PW_EXECUTABLE_PATH ? { executablePath: process.env.PW_EXECUTABLE_PATH } : {},
   },
   projects: [
     {

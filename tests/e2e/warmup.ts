@@ -18,7 +18,7 @@ const DWELL_MS = 4_000
 export default async function warmup(config: FullConfig) {
   const baseURL = config.projects[0]?.use?.baseURL
   if (!baseURL) return
-  const browser = await chromium.launch()
+  const browser = await chromium.launch(process.env.PW_EXECUTABLE_PATH ? { executablePath: process.env.PW_EXECUTABLE_PATH } : {})
   const page = await browser.newPage()
   await paceIndexer(page)
   try {

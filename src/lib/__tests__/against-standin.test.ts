@@ -13,6 +13,9 @@ import { fetchAttestations } from '../attestation-reader'
 import { agentTierOf, summarizeAttesters, summarizeAgainst, bothSidesOf } from '../agent-profile'
 import { decideTrustGate, parseGatePolicy } from '../trust-gate'
 import { CANONICAL_DOMAINS_REGISTRY } from '../canonical-domains'
+import { belowPeakWarnings, oneWalletWarnings } from '../honest-warnings'
+import { readPriceHistory } from '../honest-warnings-data'
+import { gqlRequest } from '../gql-pager'
 
 interface StandInItem { key: string; address: string; atomId: string; atomUri: string; triple: string; counter: string }
 interface Body { query: string; variables: Record<string, unknown> }
@@ -116,5 +119,17 @@ describe('where it is loaded', () => {
     expect(read('tests/e2e/indexer-pace-server.cjs')).toMatch(/process\.env\.SHOTS_STAND_IN === '1' \? require\('\.\/against-standin\.cjs'\) : null/)
     expect(read('tests/e2e/playwright.config.ts')).toMatch(/SHOTS_STAND_IN: '1'/)
     expect(read('next.config.js')).not.toMatch(/STAND_IN|standin/i)
+  })
+
+  it('Etap 12, the two honest warnings: the Disputed stand-in carries both on its Trust side; "both sides" carries none', async () => {
+    harnessServerFetch()
+    const disputed = await fetchAttestations({ subjectId: item('disputed').atomId })
+    expect(oneWalletWarnings(disputed)).toEqual([{ kind: 'one-wallet', area: 'AI / Coding', side: 'trust', percent: 72 }])
+    expect(belowPeakWarnings(await readPriceHistory(item('disputed').atomId, gqlRequest))).toEqual([{ kind: 'below-peak', area: 'AI / Coding', side: 'trust', percent: 12 }])
+    // The people rule is untouched by the amount: still 3 for, 2 against, Disputed.
+    expect(agentTierOf(disputed, NOW)).toMatchObject({ disputed: true, attesters: 3, against: 2 })
+    const both = await fetchAttestations({ subjectId: item('bothSides').atomId })
+    expect(oneWalletWarnings(both)).toEqual([])
+    expect(belowPeakWarnings(await readPriceHistory(item('bothSides').atomId, gqlRequest))).toEqual([])
   })
 })

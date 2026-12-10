@@ -42,8 +42,20 @@ const P = (n) => `0x00000000000000000000000000000000A11cE1${String(n).padStart(2
 const Q = (n) => `0x00000000000000000000000000000000A6A1257${n}`
 const BOTH = '0x00000000000000000000000000000000B07051de'
 
-/** side: 'trust' = the statement's vault, 'against' = its counter-statement's. `days` = how long ago they came. */
-const person = (wallet, side, curve, days) => ({ wallet, side, curve, days })
+/**
+ * side: 'trust' = the statement's vault, 'against' = its counter-statement's. `days` = how long ago they came.
+ * `putIn` (Etap 12): tTRUST put in, wei; default one 0.04 deposit (0.0396 kept).
+ */
+const person = (wallet, side, curve, days, putIn = PUT_IN_WEI) => ({ wallet, side, curve, days, putIn })
+
+/**
+ * Etap 12, the two honest warnings (lib/honest-warnings.ts). Testnet has no real case on 2026-12-09:
+ * no side of any statement AgentScore reads has two people, and no curve-2 price we read is below its
+ * peak. So the Disputed stand-in also carries both: one wallet put in 0.2 tTRUST on the Trust side
+ * (72% of it, with two others), and that side's curve-2 share price is 12% below its peak.
+ */
+const ONE_WALLET_PUT_IN = '200000000000000000'
+const PRICE = { flat: { peak: '1000000000000000000', last: '1000000000000000000' }, belowPeak: { peak: '1100000000000000000', last: '968000000000000000' } }
 
 const ITEMS = [
   {
@@ -67,9 +79,10 @@ const ITEMS = [
     triple: '0x0bce4b3c0f632b29713f6f1c3da4a4f1acf1b7a87bb90c2f948482d1490ca7d5',
     counter: '0x6d991cf65852df491127bd8f6fea8060e15d80062846469c2a5c5a421437bde4',
     people: [
-      person(P(1), 'trust', 1, 40), person(P(2), 'trust', 2, 12), person(P(4), 'trust', 2, 10),
+      person(P(1), 'trust', 1, 40, ONE_WALLET_PUT_IN), person(P(2), 'trust', 2, 12), person(P(4), 'trust', 2, 10),
       person(Q(1), 'against', 2, 9), person(Q(2), 'against', 2, 8),
     ],
+    price: { trust: PRICE.belowPeak, against: PRICE.flat },
   },
 ]
 
@@ -86,7 +99,7 @@ function rowsOf(item, now) {
     return {
       position: {
         id: `${vault}-${p.curve}-${p.wallet.toLowerCase()}-stand-in`, term_id: vault, account_id: p.wallet, shares,
-        curve_id: String(p.curve), total_deposit_assets_after_total_fees: PUT_IN_WEI, total_redeem_assets_for_receiver: '0',
+        curve_id: String(p.curve), total_deposit_assets_after_total_fees: p.putIn, total_redeem_assets_for_receiver: '0',
         created_at: at, updated_at: at, account: { label: p.wallet },
       },
       deposit: {
@@ -100,6 +113,13 @@ function rowsOf(item, now) {
 const atomRow = (item, now) => ({ term_id: item.atomId, label: item.address, type: 'Thing', data: item.atomUri, created_at: new Date(now - 41 * DAY).toISOString() })
 const tripleRow = (item) => ({ term_id: item.triple, counter_term_id: item.counter, subject: { term_id: item.atomId, label: item.address }, object: { term_id: AI_CODING } })
 
+/** Etap 12: the item's statement with each side's curve-2 price history (lib/honest-warnings-data.ts StatementPriceHistory). */
+const priceSide = (p) => ({ peak: { aggregate: { max: { share_price: p.peak } } }, last: [{ share_price: p.last }] })
+const priceRow = (item) => {
+  const price = item.price || { trust: PRICE.flat, against: PRICE.flat }
+  return { term_id: item.triple, counter_term_id: item.counter, object_id: AI_CODING, term: priceSide(price.trust), counter_term: priceSide(price.against) }
+}
+
 function opOf(body) {
   return /^\s*query\s+(\w+)/.exec(String((body && body.query) || ''))?.[1] ?? ''
 }
@@ -112,6 +132,7 @@ function named(body) {
   const op = opOf(body)
   const v = (body && body.variables) || {}
   if (op === 'ItemAtoms' || op === 'ItemAtomById') return ITEMS.filter((it) => same(v.id, it.atomId))
+  if (op === 'StatementPriceHistory') return ITEMS.filter((it) => same(v.subject, it.atomId))
   // One subject only: the card's and the gate's own read.
   if (op === 'GetAttestationTriples' || op === 'GetAttestationTripleCount') {
     return Array.isArray(v.subjects) && v.subjects.length === 1 ? ITEMS.filter((it) => same(v.subjects[0], it.atomId)) : []
@@ -157,6 +178,7 @@ function answer(body, now = Date.now()) {
   const data = nothing(String(body.query))
   for (const item of items) {
     if (op === 'ItemAtoms' || op === 'ItemAtomById') add(data, 'atoms', [atomRow(item, now)], true)
+    else if (op === 'StatementPriceHistory') data.triples = [priceRow(item)]
     else if (op.startsWith('GetAttestationTriple')) add(data, 'triples', [tripleRow(item)], firstPage)
     else if (op.startsWith('VaultRedemptions')) continue // nobody has left: no rows
     else {

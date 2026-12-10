@@ -49,6 +49,9 @@ export const ROUTES = {
   skills: '/skills',
   intuforge: '/explore/intuforge',
   check: '/check',
+  /** Etap 12: every frozen section, one line and one link each. */
+  archive: '/archive',
+  register: '/register',
   checkCard: (id: string) => `/check/${id}`,
   checkBuilder: '/check?builder=1',
   /** The card by address: redirects to the permalink when the atom exists, else draws it here. */
@@ -97,6 +100,9 @@ export const WARMUP_PATHS: string[] = [
   ROUTES.agentProfile(AGENTS.luda),
   ROUTES.adminFees,
   ROUTES.checkAddress(ITEMS.noAtom),
+  // Etap 12: the Archive page and where the redirects land.
+  ROUTES.archive,
+  '/agents?kind=tool',
   // Every agent and item a shot opens: its own server reads (the profile's header parts, the card's
   // attestations) are then in the cache before the first shot, so a cap measures a warm read.
   ROUTES.agentProfile(AGENTS.openclaw),
