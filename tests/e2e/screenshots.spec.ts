@@ -1293,7 +1293,7 @@ async function phoneEndOfPage(page: Page, above?: Locator) {
       window.scrollBy(0, el.getBoundingClientRect().bottom - (navTop - 8))
     })
     await page.waitForTimeout(400)
-    expect(await look(null), 'the phone, a control just above the nav').toEqual([])
+    expect((await look(null)).join(' | '), 'the phone, a control just above the nav').toBe('')
     // It took the scroll: the control is in view, whole, above the nav (or the page is too short to scroll that far).
     const box = await above.boundingBox()
     const navTop = (await page.getByTestId('bottom-nav').boundingBox())?.y ?? 0
@@ -1301,7 +1301,8 @@ async function phoneEndOfPage(page: Page, above?: Locator) {
   }
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   await page.waitForTimeout(400)
-  expect(await look('end'), 'the phone, the end of the page').toEqual([])
+  // One line, so the shot's report names every fault it found.
+  expect((await look('end')).join(' | '), 'the phone, the end of the page').toBe('')
 }
 
 /** Nothing on the page reaches past the viewport (no sideways scroll). */
