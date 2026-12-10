@@ -50,7 +50,9 @@ export function Footer() {
       <div className="h-px w-full bg-gradient-to-r from-transparent via-accent/50 to-transparent" />
       <div className="absolute inset-0 bg-[#0C0E11]" />
 
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* Etap 12b: on the phone the fixed bottom nav sits over the end of every page; the footer keeps
+          the nav's whole height (safe-area inset included) free under its last line. */}
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-[var(--bottom-nav-height)] md:pb-0">
         <div className="py-14 grid grid-cols-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)] gap-10">
           <div className="col-span-2 md:col-span-1 flex flex-col gap-4">
             <Link href="/" className="inline-flex items-center gap-2.5 w-fit">
@@ -106,7 +108,7 @@ export function Footer() {
               <a href="https://testnet.explorer.intuition.systems/address/0x2Ece8D4dEdcB9918A398528f3fa4688b1d2CAB91" target="_blank" rel="noopener noreferrer" className="hover:text-[#7A838D] transition-colors">MultiVault ↗</a>
             </span>
           </div>
-          <span>Testnet. Not financial advice.</span>
+          <span data-testid="footer-last-line">Testnet. Not financial advice.</span>
         </div>
       </div>
     </footer>

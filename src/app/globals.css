@@ -31,6 +31,11 @@
   --tracking-display: -0.03em;
   --leading-display: 0.95;
   --tracking-eyebrow: 0.16em;
+  /* The phone's bottom nav (Etap 12b, components/layout/MobileNav.tsx): its row, and all of it
+     (row + its 1px top border + the screen's safe-area inset). The footer keeps the second free
+     under its last line (components/layout/Footer.tsx), so the nav never hides the end of a page. */
+  --bottom-nav-row: 4rem;
+  --bottom-nav-height: calc(var(--bottom-nav-row) + 1px + env(safe-area-inset-bottom, 0px));
 }
 
 /* ============================================

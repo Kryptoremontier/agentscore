@@ -6,7 +6,6 @@ import { Sidebar } from '@/components/layout/Sidebar'
 import { Footer } from '@/components/layout/Footer'
 import { MobileBottomNav } from '@/components/layout/MobileNav'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
-import { ScrollToTop } from '@/components/shared/ScrollToTop'
 import { HydrationMarker } from '@/components/shared/HydrationMarker'
 import './globals.css'
 import { SITE_DESCRIPTION } from '@/lib/people-copy'
@@ -114,7 +113,6 @@ export default function RootLayout({
               <Footer />
             </div>
             <MobileBottomNav />
-            <ScrollToTop />
             {/* The page is interactive from here on (the harness waits for it before any click). */}
             <HydrationMarker />
           </div>

@@ -9,15 +9,20 @@
  * claim left the menu and the footer group. The footer has one "Archive" link to a page listing every
  * frozen section (ARCHIVE_HREF, lib/people-copy.ts ARCHIVE_SECTIONS). No route is removed: /skills,
  * /register and /leaderboard redirect (next.config.js FROZEN_REDIRECTS); the others still work.
- * The phone: the same three as bottom tabs, plus a "More" sheet with the same list.
+ * The phone: the same three as bottom tabs, plus a "More" sheet with the same list. A tab prints
+ * one word (Etap 12b: Check · Trust · Developers · More), its full name is its accessible name.
  */
 
 import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, type LucideIcon } from 'lucide-react'
-import { DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, ARCHIVE_TITLE } from '@/lib/people-copy'
+import {
+  DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, NAV_CHECK_SHORT, NAV_TRUST_SHORT, NAV_DEVELOPERS_SHORT, ARCHIVE_TITLE,
+} from '@/lib/people-copy'
 
 export interface NavItem {
   href: string
   label: string
+  /** What the phone's bottom tab prints (Etap 12b); `label` stays the tab's accessible name. */
+  shortLabel?: string
   icon: LucideIcon
   color: string
   badge?: string
@@ -29,9 +34,9 @@ export const HOW_IT_WORKS_HREF = '/#how-it-works'
 export const ACCENT = 'rgb(var(--accent))'
 
 export const PRIMARY_NAV: readonly NavItem[] = [
-  { href: '/check', label: NAV_CHECK, icon: SearchCheck, color: '#C8963C' },
-  { href: '/agents', label: NAV_TRUST, icon: HandHeart, color: '#2ECC71' },
-  { href: '/docs', label: NAV_DEVELOPERS, icon: Code2, color: '#38B6FF' },
+  { href: '/check', label: NAV_CHECK, shortLabel: NAV_CHECK_SHORT, icon: SearchCheck, color: '#C8963C' },
+  { href: '/agents', label: NAV_TRUST, shortLabel: NAV_TRUST_SHORT, icon: HandHeart, color: '#2ECC71' },
+  { href: '/docs', label: NAV_DEVELOPERS, shortLabel: NAV_DEVELOPERS_SHORT, icon: Code2, color: '#38B6FF' },
 ]
 
 export const START_LABEL = 'Start'
