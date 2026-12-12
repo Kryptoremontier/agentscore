@@ -14,6 +14,7 @@ in the words of the merged pull request titles. Dates are merge dates.
 ### Etap 12: one number (2026-12-10)
 - Etap 12: one number (people are the score, backing in two lines, one product) (#49)
 - Etap 12b: phone polish (no floating button, footer above the nav, one-word tabs) (#50)
+- Etap 12c: loose ends (license field, the Cursor sentence, the owner's setup page, the backlog) (#52, 2026-12-12)
 
 ### Etap 13: the agent asks first (2026-12-09)
 - Etap 13A: the agent asks first (the gate for any address, with people in the answer) (#46)

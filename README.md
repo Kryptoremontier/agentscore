@@ -98,9 +98,7 @@ Or give the same server to everyone who opens your repository, with a `.mcp.json
 }
 ```
 
-Cursor: add a remote MCP server with the URL above, the way Cursor's own MCP documentation
-describes. No Cursor command is printed here because its documentation could not be read when
-this was written.
+Cursor: add a remote MCP server with the URL above, as Cursor's MCP documentation describes.
 
 Then paste this standing rule into your own `CLAUDE.md`, `AGENTS.md` or rules file:
 

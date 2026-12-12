@@ -1,0 +1,132 @@
+'use client'
+
+/**
+ * /admin/setup (Etap 12c): what is configured on this deployment, read when the page opens. The
+ * page asks GET /api/admin/setup and prints states and variable NAMES; no value of any variable is
+ * in that answer (lib/admin-setup-data.ts). An answer that did not arrive makes every line
+ * "couldn't check", never "ok". "Test pinning" sends no transaction and creates no atom.
+ */
+
+import { useEffect, useState } from 'react'
+import { Loader2, RefreshCw, Check, AlertTriangle, HelpCircle } from 'lucide-react'
+import {
+  SETUP_COPY, PINGER_URLS, PINGER_INTERVAL,
+  pingerLine, upstashLine, pinningLine, walletConnectLine, pinTestLine, setupAnswerOf,
+  type PinTestAnswer, type SetupAnswer, type SetupLine, type SetupTone,
+} from '@/lib/admin-setup'
+
+type Read = { status: 'reading' } | { status: 'done'; answer: SetupAnswer | null }
+
+const TONE: Record<SetupTone, { color: string; Icon: typeof Check }> = {
+  ok: { color: '#2ECC71', Icon: Check },
+  warn: { color: '#F59E0B', Icon: AlertTriangle },
+  unknown: { color: '#B5BDC6', Icon: HelpCircle },
+}
+
+function State({ line, reading, testId }: { line: SetupLine; reading: boolean; testId: string }) {
+  if (reading) return <p className="mt-2 text-sm text-[#7A838D] flex items-center gap-2" data-testid={testId} data-tone="reading"><Loader2 className="w-4 h-4 animate-spin" /> {SETUP_COPY.checking}</p>
+  const { color, Icon } = TONE[line.tone]
+  return (
+    <div className="mt-2" data-testid={testId} data-tone={line.tone}>
+      <p className="text-sm font-semibold flex items-start gap-2 break-words" style={{ color }}><Icon className="w-4 h-4 mt-0.5 shrink-0" /> <span className="min-w-0">{line.state}</span></p>
+      {line.detail && <p className="mt-1 text-xs text-[#B5BDC6] break-words">{line.detail}</p>}
+    </div>
+  )
+}
+
+const Card = ({ title, testId, children }: { title: string; testId: string; children: React.ReactNode }) => (
+  <section className="rounded-2xl border border-white/[0.08] bg-[#111318]/90 p-5" data-testid={testId}>
+    <p className="eyebrow text-[#7A838D]">{title}</p>
+    {children}
+  </section>
+)
+
+export function SetupAdminClient() {
+  const [read, setRead] = useState<Read>({ status: 'reading' })
+  const [nonce, setNonce] = useState(0)
+  const [pinTest, setPinTest] = useState<PinTestAnswer | null>(null)
+  const [testing, setTesting] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setRead({ status: 'reading' })
+    fetch('/api/admin/setup', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((body) => { if (!cancelled) setRead({ status: 'done', answer: setupAnswerOf(body) }) })
+      .catch(() => { if (!cancelled) setRead({ status: 'done', answer: null }) })
+    return () => { cancelled = true }
+  }, [nonce])
+
+  async function testPin() {
+    if (testing) return
+    setTesting(true)
+    setPinTest(null)
+    let answer: PinTestAnswer = { status: 'error', error: 'request-failed' }
+    try {
+      const res = await fetch('/api/admin/setup/test-pin', { method: 'POST', cache: 'no-store' })
+      const body = await res.json() as { data?: PinTestAnswer }
+      if (body?.data && typeof body.data.status === 'string') answer = body.data
+    } catch {
+      // the request-failed answer above
+    }
+    setPinTest(answer)
+    setTesting(false)
+  }
+
+  const reading = read.status === 'reading'
+  const answer = read.status === 'done' ? read.answer : null
+  const pinger = pingerLine(answer)
+  const upstash = upstashLine(answer)
+  const pinning = pinningLine(answer)
+  const walletConnect = walletConnectLine(answer)
+  const tested = pinTest ? pinTestLine(pinTest) : null
+
+  return (
+    <div className="space-y-4" data-testid="setup-admin" data-read={read.status}>
+      <Card title={SETUP_COPY.pingerTitle} testId="setup-pinger">
+        <State line={pinger} reading={reading} testId="setup-pinger-state" />
+        {!reading && pinger.showPingerSetup && (
+          <div className="mt-3 text-xs text-[#B5BDC6] space-y-1.5" data-testid="setup-pinger-how">
+            <p>{SETUP_COPY.pingerHow}</p>
+            <ul className="space-y-1">
+              {PINGER_URLS.map((url) => <li key={url} className="font-mono break-all text-white/80">GET {url}</li>)}
+            </ul>
+            <p>{PINGER_INTERVAL}.</p>
+          </div>
+        )}
+      </Card>
+
+      <Card title={SETUP_COPY.upstashTitle} testId="setup-upstash">
+        <State line={upstash} reading={reading} testId="setup-upstash-state" />
+        {!reading && upstash.showSteps && (
+          <ol className="mt-3 text-xs text-[#B5BDC6] space-y-1 list-decimal list-inside break-words" data-testid="setup-upstash-steps">
+            {SETUP_COPY.upstashSteps.map((step) => <li key={step}>{step}</li>)}
+          </ol>
+        )}
+      </Card>
+
+      <Card title={SETUP_COPY.pinningTitle} testId="setup-pinning">
+        <State line={pinning} reading={reading} testId="setup-pinning-state" />
+        {!reading && pinning.tone === 'warn' && <p className="mt-1 text-xs text-[#7A838D] break-words">{SETUP_COPY.pinningHow}</p>}
+        <div className="mt-4 pt-4 border-t border-white/[0.07]">
+          <button type="button" className="btn-secondary" onClick={testPin} disabled={testing} data-testid="setup-test-pin">
+            {testing ? <><Loader2 className="w-4 h-4 animate-spin" /> {SETUP_COPY.testing}</> : SETUP_COPY.testPinning}
+          </button>
+          <p className="mt-2 text-xs text-[#7A838D]">{SETUP_COPY.testPinningNote}</p>
+          {tested && <State line={tested} reading={false} testId="setup-test-pin-result" />}
+        </div>
+      </Card>
+
+      <Card title={SETUP_COPY.walletConnectTitle} testId="setup-walletconnect">
+        <State line={walletConnect} reading={reading} testId="setup-walletconnect-state" />
+      </Card>
+
+      <div className="flex items-center justify-between gap-3 text-xs text-[#7A838D]">
+        <span data-testid="setup-checked-at">{answer ? `Checked ${answer.checkedAt}` : reading ? '' : SETUP_COPY.couldNotCheck}</span>
+        <button type="button" className="inline-flex items-center gap-1.5 underline hover:text-white min-h-[44px]" onClick={() => setNonce((n) => n + 1)} disabled={reading} data-testid="setup-refresh">
+          <RefreshCw className="w-3.5 h-3.5" /> {SETUP_COPY.refresh}
+        </button>
+      </div>
+    </div>
+  )
+}

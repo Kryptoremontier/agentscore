@@ -54,7 +54,7 @@ async function readSpokenToolAtoms(request: GqlRequest): Promise<ItemAtomRow[]> 
 }
 
 /** The seeds whose atom exists (their derived ids, lowercased). Throws when the read fails. */
-async function readSeedAtomIds(request: GqlRequest): Promise<Set<string>> {
+export async function readSeedAtomIds(request: GqlRequest = serverRequest): Promise<Set<string>> {
   const ids = SEED_ENTRIES.map((s) => s.item.atomId)
   const data = await request<{ atoms: Array<{ term_id: string }> }>(
     `query SeedItemAtoms($ids: [String!]!) { atoms(where: { term_id: { _in: $ids } }, limit: ${SERVER_ROW_CAP.atoms}) { term_id } }`,

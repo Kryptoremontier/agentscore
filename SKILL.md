@@ -279,7 +279,7 @@ Or, for everyone who opens the repository, `.mcp.json` at its root:
 
 Check it with `claude mcp get agentscore`.
 
-Cursor: add a remote MCP server with the URL above, the way Cursor's own MCP documentation describes. No Cursor command is printed here because its documentation could not be read when this was written.
+Cursor: add a remote MCP server with the URL above, as Cursor's MCP documentation describes.
 
 The standing rule, to paste into your own `CLAUDE.md`, `AGENTS.md` or rules file:
 
