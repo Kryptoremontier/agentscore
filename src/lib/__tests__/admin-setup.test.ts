@@ -1,0 +1,296 @@
+/**
+ * Etap 12c — /admin/setup: what is configured on this deployment, read live. Each state of each
+ * line; a check that failed is "couldn't check", never "ok"; no secret value reaches the client.
+ */
+import { describe, it, expect, vi } from 'vitest'
+import { readFileSync, existsSync } from 'node:fs'
+import path from 'node:path'
+import {
+  PINGER_URLS, PINGER_INTERVAL, PINGER_STALE_SECONDS, PIN_VARIABLES, SETUP_COPY,
+  ageWords, pingerLine, upstashLine, pinningLine, walletConnectLine, pinTestLine, setupAnswerOf,
+  type PinTestError, type SetupAnswer,
+} from '../admin-setup'
+import { readSetup, testPinning } from '../admin-setup-data'
+import { pinItemDocument } from '../item-pin'
+import { SEED_ENTRIES } from '../seed-items'
+
+const ROOT = path.join(__dirname, '..', '..', '..')
+const SRC = path.join(ROOT, 'src')
+const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8')
+
+const answer = (over: Partial<SetupAnswer> = {}): SetupAnswer => ({
+  pinger: { status: 'read', ageSeconds: 240, readAt: '2026-12-12T20:00:00.000Z' },
+  upstash: { status: 'connected' },
+  pinning: { set: ['PINATA_JWT'] },
+  walletConnect: { set: true },
+  checkedAt: '2026-12-12T20:04:00.000Z',
+  ...over,
+})
+const fresh = (ageSeconds: number) => async () => ({ dataAgeSeconds: ageSeconds, dataReadAt: '2026-12-12T20:00:00.000Z', complete: true })
+const pong = () => async () => 'PONG'
+
+/** Marked values: none of them may be in anything that goes to the browser. */
+const SECRETS = {
+  ITEM_PIN_SPONSOR_URL: 'https://sponsor.SECRET-SPONSOR.example/base',
+  INTUITION_PIN_API_KEY: 'SECRET-INTUITION-KEY',
+  INTUITION_PIN_API_URL: 'https://pin.SECRET-URL.example/graphql',
+  INTUITION_PIN_API_KEY_HEADER: 'x-SECRET-HEADER',
+  PINATA_JWT: 'SECRET-PINATA-JWT',
+  KV_REST_API_URL: 'https://SECRET-KV.upstash.io',
+  KV_REST_API_TOKEN: 'SECRET-KV-TOKEN',
+  UPSTASH_REDIS_REST_URL: 'https://SECRET-UPSTASH.upstash.io',
+  UPSTASH_REDIS_REST_TOKEN: 'SECRET-UPSTASH-TOKEN',
+  GITHUB_TOKEN: 'SECRET-GITHUB-TOKEN',
+  NEXT_PUBLIC_WC_PROJECT_ID: 'SECRET-WC-PROJECT-ID',
+}
+const noSecretIn = (value: unknown) => {
+  const text = JSON.stringify(value)
+  expect(text).not.toMatch(/SECRET/)
+  for (const v of Object.values(SECRETS)) expect(text).not.toContain(v)
+}
+
+describe('the outside pinger', () => {
+  it('prints the age of the /api/v1/stats data', () => {
+    const line = pingerLine(answer())
+    expect(line).toMatchObject({ tone: 'ok', showPingerSetup: false })
+    expect(line.detail).toBe('The /api/v1/stats data is 4 minutes old (read 2026-12-12T20:00:00.000Z).')
+  })
+  it('over 15 minutes: "No pinger seems to be running", with the two URLs and the interval', () => {
+    expect(PINGER_STALE_SECONDS).toBe(900)
+    expect(pingerLine(answer({ pinger: { status: 'read', ageSeconds: 900, readAt: 'x' } })).tone).toBe('ok')
+    const stale = pingerLine(answer({ pinger: { status: 'read', ageSeconds: 901, readAt: 'x' } }))
+    expect(stale).toMatchObject({ tone: 'warn', state: 'No pinger seems to be running', showPingerSetup: true })
+    expect(pingerLine(answer({ pinger: { status: 'read', ageSeconds: 28_881, readAt: 'x' } })).detail).toContain('8 hours 1 minute old')
+  })
+  it('the URLs and the interval are the ones in docs/OPS.md', () => {
+    const ops = readFileSync(path.join(ROOT, 'docs', 'OPS.md'), 'utf8')
+    expect(PINGER_URLS).toHaveLength(2)
+    for (const url of PINGER_URLS) expect(ops).toContain(`\`${url}\` | ${PINGER_INTERVAL} | GET`)
+    const client = code('components/admin/SetupAdminClient.tsx')
+    expect(client).toMatch(/PINGER_URLS\.map/)
+    expect(client).toMatch(/\{PINGER_INTERVAL\}/)
+  })
+  it('an age that could not be read is "couldn\'t check", never fresh', () => {
+    for (const a of [answer({ pinger: { status: 'unread' } }), null, answer({ pinger: { status: 'read', ageSeconds: Number.NaN, readAt: 'x' } })]) {
+      expect(pingerLine(a)).toMatchObject({ tone: 'unknown', state: "couldn't check", showPingerSetup: false })
+    }
+  })
+  it('ageWords', () => {
+    expect([0, 59, 60, 119, 3600, 3660, 7320].map(ageWords)).toEqual(['under a minute', 'under a minute', '1 minute', '1 minute', '1 hour', '1 hour 1 minute', '2 hours 2 minutes'])
+  })
+})
+
+describe('Upstash', () => {
+  it('connected', () => {
+    expect(upstashLine(answer())).toMatchObject({ tone: 'ok', state: 'connected', showSteps: false })
+  })
+  it('not connected: the snapshot is off, gateCalls7d is null, and the steps of .env.example', () => {
+    const line = upstashLine(answer({ upstash: { status: 'not-connected' } }))
+    expect(line).toMatchObject({ tone: 'warn', state: 'not connected', detail: 'The snapshot is off and gateCalls7d is null.', showSteps: true })
+    const env = readFileSync(path.join(ROOT, '.env.example'), 'utf8')
+    const steps = SETUP_COPY.upstashSteps.join(' ')
+    for (const word of ['Vercel Marketplace', 'Storage → Upstash → Redis', 'free plan', 'KV_REST_API_URL', 'KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN']) {
+      expect(env, word).toContain(word)
+      expect(steps, word).toContain(word)
+    }
+  })
+  it('configured and not answering is "couldn\'t check", never connected and never "not connected"', () => {
+    expect(upstashLine(answer({ upstash: { status: 'unread' } }))).toMatchObject({ tone: 'unknown', state: "couldn't check", showSteps: false })
+    expect(upstashLine(null)).toMatchObject({ tone: 'unknown', state: "couldn't check", showSteps: false })
+  })
+})
+
+describe('pinning', () => {
+  it('names the variable that is set, and only its name', () => {
+    for (const name of PIN_VARIABLES) expect(pinningLine(answer({ pinning: { set: [name] } }))).toMatchObject({ tone: 'ok', state: `set: ${name}` })
+    expect(pinningLine(answer({ pinning: { set: ['ITEM_PIN_SPONSOR_URL', 'PINATA_JWT'] } })).state).toBe('set: ITEM_PIN_SPONSOR_URL, PINATA_JWT')
+    // anything that is not one of the three names is not printed
+    expect(pinningLine(answer({ pinning: { set: ['SECRET-VALUE' as never] } })).state).toBe('none set')
+  })
+  it('none: "New items cannot be created. Items with an atom work."', () => {
+    expect(pinningLine(answer({ pinning: { set: [] } }))).toEqual({ tone: 'warn', state: 'none set', detail: 'New items cannot be created. Items with an atom work.' })
+  })
+  it('unread is "couldn\'t check"', () => {
+    expect(pinningLine(null)).toMatchObject({ tone: 'unknown', state: "couldn't check" })
+  })
+})
+
+describe('WalletConnect project id', () => {
+  it('set, not set, unread', () => {
+    expect(walletConnectLine(answer())).toMatchObject({ tone: 'ok', state: 'set' })
+    expect(walletConnectLine(answer({ walletConnect: { set: false } }))).toMatchObject({ tone: 'warn', state: 'not set' })
+    expect(walletConnectLine(null)).toMatchObject({ tone: 'unknown', state: "couldn't check" })
+  })
+})
+
+describe('the answer as the browser reads it', () => {
+  it('anything but our own complete answer is null: every line is then "couldn\'t check"', () => {
+    expect(setupAnswerOf({ success: true, data: answer() })).toEqual(answer())
+    for (const body of [null, 'x', {}, { success: false, error: 'could_not_check' }, { success: true }, { success: true, data: { pinger: { status: 'read' } } }, { success: false, data: answer() }]) {
+      expect(setupAnswerOf(body)).toBeNull()
+    }
+    const client = code('components/admin/SetupAdminClient.tsx')
+    expect(client).toMatch(/\.catch\(\(\) => \{ if \(!cancelled\) setRead\(\{ status: 'done', answer: null \}\) \}\)/)
+    const lines = [pingerLine(null), upstashLine(null), pinningLine(null), walletConnectLine(null)]
+    expect(lines.map((l) => l.state)).toEqual(Array(4).fill("couldn't check"))
+    expect(lines.some((l) => l.tone === 'ok')).toBe(false)
+  })
+})
+
+describe('readSetup (server)', () => {
+  it('everything configured', async () => {
+    const got = await readSetup({ env: SECRETS, statsFreshness: fresh(240), upstash: pong, now: () => Date.parse('2026-12-12T20:04:00Z') })
+    expect(got).toEqual({
+      pinger: { status: 'read', ageSeconds: 240, readAt: '2026-12-12T20:00:00.000Z' },
+      upstash: { status: 'connected' },
+      pinning: { set: ['ITEM_PIN_SPONSOR_URL', 'INTUITION_PIN_API_KEY', 'PINATA_JWT'] },
+      walletConnect: { set: true },
+      checkedAt: '2026-12-12T20:04:00.000Z',
+    })
+  })
+  it('nothing configured', async () => {
+    const got = await readSetup({ env: {}, statsFreshness: fresh(5000), upstash: () => null })
+    expect(got).toMatchObject({ pinger: { status: 'read', ageSeconds: 5000 }, upstash: { status: 'not-connected' }, pinning: { set: [] }, walletConnect: { set: false } })
+  })
+  it('the placeholder of .env.example is not a project id', async () => {
+    for (const id of ['your_walletconnect_project_id', 'demo_project_id', '']) {
+      expect((await readSetup({ env: { NEXT_PUBLIC_WC_PROJECT_ID: id }, statsFreshness: fresh(1), upstash: () => null })).walletConnect.set).toBe(false)
+    }
+    expect(code('lib/wagmi.ts')).toMatch(/PLACEHOLDER_IDS = \['your_walletconnect_project_id', 'demo_project_id'\]/)
+  })
+  it('a stats read that fails is unread; the other lines still answer', async () => {
+    const got = await readSetup({ env: {}, statsFreshness: async () => { throw new Error('indexer') }, upstash: pong })
+    expect(got.pinger).toEqual({ status: 'unread' })
+    expect(got.upstash).toEqual({ status: 'connected' })
+  })
+  it('a store that throws, or answers anything but PONG, is unread: never connected', async () => {
+    const throws = await readSetup({ env: {}, statsFreshness: fresh(1), upstash: () => async () => { throw new Error('HTTP 401') } })
+    expect(throws.upstash).toEqual({ status: 'unread' })
+    const odd = await readSetup({ env: {}, statsFreshness: fresh(1), upstash: () => async () => null })
+    expect(odd.upstash).toEqual({ status: 'unread' })
+  })
+  it('asks the store one PING and writes nothing', async () => {
+    const command = vi.fn(async () => 'PONG')
+    await readSetup({ env: {}, statsFreshness: fresh(1), upstash: () => command })
+    expect(command.mock.calls).toEqual([[['PING']]])
+  })
+})
+
+describe('"Test pinning"', () => {
+  const [first, second] = SEED_ENTRIES
+  const env = { PINATA_JWT: SECRETS.PINATA_JWT }
+  const noAtoms = async () => new Set<string>()
+
+  it('match: the service answered with the derived URI', async () => {
+    const pin = vi.fn(async () => ({ status: 'pinned' as const, uri: first.item.atomUri, via: 'pinata' as const }))
+    const got = await testPinning({ env, seedAtomIds: noAtoms, pin })
+    expect(got).toEqual({ status: 'match', address: first.item.address, uri: first.item.atomUri, via: 'PINATA_JWT' })
+    expect(pinTestLine(got)).toMatchObject({ tone: 'ok', state: 'match' })
+    expect(pin).toHaveBeenCalledTimes(1)
+    expect(pin).toHaveBeenCalledWith({ url: first.item.url, address: first.item.address, atomUri: first.item.atomUri }, env)
+  })
+  it('pins a seed item that has no atom: one with an atom is skipped', async () => {
+    const pin = vi.fn(async () => ({ status: 'pinned' as const, uri: second.item.atomUri, via: 'pinata' as const }))
+    const got = await testPinning({ env, seedAtomIds: async () => new Set([first.item.atomId.toLowerCase()]), pin })
+    expect(got).toMatchObject({ status: 'match', address: second.item.address })
+    expect(pin).toHaveBeenCalledWith(expect.objectContaining({ atomUri: second.item.atomUri }), env)
+  })
+  it('mismatch: another URI came back', async () => {
+    const pin = vi.fn(async () => ({ status: 'mismatch' as const, uri: 'ipfs://other', expected: first.item.atomUri, via: 'sponsor' as const }))
+    const got = await testPinning({ env, seedAtomIds: noAtoms, pin })
+    expect(got).toEqual({ status: 'mismatch', address: first.item.address, uri: 'ipfs://other', expected: first.item.atomUri, via: 'ITEM_PIN_SPONSOR_URL' })
+    expect(pinTestLine(got)).toMatchObject({ tone: 'warn', state: 'mismatch' })
+  })
+  it('the errors: nothing configured (nothing read, nothing pinned), atoms unread (nothing pinned), no seed left, the service failed', async () => {
+    const pin = vi.fn()
+    const seedAtomIds = vi.fn(noAtoms)
+    expect(await testPinning({ env: {}, seedAtomIds, pin })).toEqual({ status: 'error', error: 'not-configured' })
+    expect(seedAtomIds).not.toHaveBeenCalled()
+    expect(await testPinning({ env, seedAtomIds: async () => { throw new Error('indexer') }, pin })).toEqual({ status: 'error', error: 'atoms-unread' })
+    expect(await testPinning({ env, seedAtomIds: async () => new Set(SEED_ENTRIES.map((s) => s.item.atomId.toLowerCase())), pin })).toEqual({ status: 'error', error: 'no-seed-without-atom' })
+    expect(pin).not.toHaveBeenCalled()
+    const failed = await testPinning({ env, seedAtomIds: noAtoms, pin: async () => ({ status: 'unavailable', why: 'failed' }) })
+    expect(failed).toEqual({ status: 'error', error: 'pin-failed', address: first.item.address })
+  })
+  it('every error has its own sentence, and none of them reads as a match', () => {
+    const errors: PinTestError[] = ['not-configured', 'pin-failed', 'atoms-unread', 'no-seed-without-atom', 'rate-limited', 'request-failed']
+    const lines = errors.map((error) => pinTestLine({ status: 'error', error }))
+    expect(new Set(lines.map((l) => l.detail)).size).toBe(errors.length)
+    for (const l of lines) expect(l).toMatchObject({ state: 'error' })
+    expect(lines.some((l) => l.tone === 'ok')).toBe(false)
+    expect(pinTestLine({ status: 'error', error: 'request-failed' }).detail).toMatch(/^Couldn't check/)
+    expect(pinTestLine({ status: 'error', error: 'something-new' as never }).state).toBe('error')
+  })
+  it('sends no transaction and creates no atom: no write rail, no wallet and no chain client is in its code', () => {
+    for (const f of ['lib/admin-setup-data.ts', 'lib/admin-setup.ts', 'app/api/admin/setup/test-pin/route.ts', 'app/api/admin/setup/route.ts', 'components/admin/SetupAdminClient.tsx', 'app/admin/setup/page.tsx']) {
+      expect(code(f), f).not.toMatch(/writeContract|sendTransaction|createAtom|createTriple|from '@\/lib\/intuition'|from '\.\/intuition'|wagmi|viem|privateKey/)
+    }
+    expect(code('lib/item-pin.ts')).not.toMatch(/writeContract|sendTransaction|viem|wagmi/)
+  })
+})
+
+describe('no secret value reaches the client', () => {
+  it('readSetup: marked values in, none out', async () => {
+    noSecretIn(await readSetup({ env: SECRETS, statsFreshness: fresh(240), upstash: pong }))
+    noSecretIn(await readSetup({ env: SECRETS, statsFreshness: async () => { throw new Error(`failed with ${SECRETS.KV_REST_API_TOKEN}`) }, upstash: () => async () => { throw new Error(SECRETS.KV_REST_API_TOKEN) } }))
+  })
+  it('the pin test, through the real pinItemDocument with each service answering, failing and answering another URI', async () => {
+    const seed = SEED_ENTRIES[0].item
+    const seen: string[] = []
+    const respond = (body: unknown, ok = true) => async (url: string) => { seen.push(url); return { ok, json: async () => body } as Response }
+    const cid = seed.atomUri.replace('ipfs://', '')
+    const cases: Array<[Record<string, string>, ReturnType<typeof respond>, string]> = [
+      [{ ITEM_PIN_SPONSOR_URL: SECRETS.ITEM_PIN_SPONSOR_URL }, respond({ uri: seed.atomUri }), 'match'],
+      [{ ITEM_PIN_SPONSOR_URL: SECRETS.ITEM_PIN_SPONSOR_URL }, respond({ uri: 'ipfs://other' }), 'mismatch'],
+      [{ INTUITION_PIN_API_KEY: SECRETS.INTUITION_PIN_API_KEY, INTUITION_PIN_API_URL: SECRETS.INTUITION_PIN_API_URL, INTUITION_PIN_API_KEY_HEADER: SECRETS.INTUITION_PIN_API_KEY_HEADER }, respond({ data: { pinThing: { uri: seed.atomUri } } }), 'match'],
+      [{ PINATA_JWT: SECRETS.PINATA_JWT }, respond({ IpfsHash: cid }), 'match'],
+      [{ PINATA_JWT: SECRETS.PINATA_JWT }, respond({ error: `bad token ${SECRETS.PINATA_JWT}` }, false), 'error'],
+      [SECRETS, respond({ error: SECRETS.INTUITION_PIN_API_KEY }, false), 'error'],
+    ]
+    for (const [env, fetchImpl, status] of cases) {
+      const got = await testPinning({ env, seedAtomIds: async () => new Set<string>(), pin: (item, e) => pinItemDocument(item, e, fetchImpl) })
+      expect(got.status).toBe(status)
+      noSecretIn(got)
+      noSecretIn(pinTestLine(got))
+    }
+    expect(seen.length).toBeGreaterThan(0) // the services were really asked, with the marked values
+    expect(seen.some((u) => u.includes('SECRET-SPONSOR'))).toBe(true)
+  })
+  it('the page and its component read no environment and import nothing that does', () => {
+    for (const f of ['components/admin/SetupAdminClient.tsx', 'app/admin/setup/page.tsx', 'lib/admin-setup.ts']) {
+      const text = code(f)
+      expect(text, f).not.toMatch(/process\.env/)
+      expect(text, f).not.toMatch(/from '[^']*(admin-setup-data|item-pin|snapshot-store|gate-calls|server-cache)'/)
+    }
+    expect(code('lib/admin-setup.ts')).not.toMatch(/^import /m)
+  })
+  it('the routes send only what readSetup and testPinning return, uncached; an exception is logged, not sent', () => {
+    const get = code('app/api/admin/setup/route.ts')
+    expect(get).toMatch(/json\(\{ success: true, data: await readSetup\(\) \}, 200\)/)
+    const post = code('app/api/admin/setup/test-pin/route.ts')
+    expect(post).toMatch(/json\(\{ success: true, data: await testPinning\(\) \}, 200\)/)
+    for (const route of [get, post]) {
+      expect(route).toMatch(/'Cache-Control': 'no-store'/)
+      expect(route).toMatch(/limiter\.take\(clientIp\(request\.headers\)\)/)
+      expect(route).not.toMatch(/process\.env|request\.json|searchParams/)
+      expect(route).not.toMatch(/error: error|message \}|String\(error\)/)
+    }
+    // the data layer names variables and never returns one
+    const data = code('lib/admin-setup-data.ts')
+    expect(data.match(/env\.[A-Z_]+/g)).toEqual(['env.NEXT_PUBLIC_WC_PROJECT_ID'])
+    expect(data).toMatch(/walletConnect: \{ set: Boolean\(wc\) && !WC_PLACEHOLDERS\.includes\(wc!\) \}/)
+  })
+})
+
+describe('the page', () => {
+  it('lives under /admin (behind AdminGuard) and is in the Admin nav', () => {
+    expect(existsSync(path.join(SRC, 'app', 'admin', 'setup', 'page.tsx'))).toBe(true)
+    expect(code('app/admin/layout.tsx')).toMatch(/<AdminGuard>\{children\}<\/AdminGuard>/)
+    expect(code('components/layout/nav-items.ts')).toMatch(/href: '\/admin\/setup'/)
+  })
+  it('the async work stops with the component (the cancelled flag)', () => {
+    const client = code('components/admin/SetupAdminClient.tsx')
+    expect(client).toMatch(/let cancelled = false/)
+    expect(client).toMatch(/return \(\) => \{ cancelled = true \}/)
+  })
+})

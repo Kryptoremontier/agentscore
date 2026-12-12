@@ -5,7 +5,7 @@
  * copy is imported here.
  *
  * Every command below was read on the tool's own documentation, on the date beside it. A tool
- * whose documentation could not be read gets no command here (CURSOR_NOT_VERIFIED says so).
+ * whose command was not read there gets no command here (Cursor: CURSOR_NOT_VERIFIED, one sentence).
  */
 // No import, so plain node can load this file (scripts/write-skill-gate.ts). A test holds it to lib/site.ts SITE_URL.
 const SITE = 'https://agentscore-gilt.vercel.app'
@@ -22,12 +22,11 @@ export const CLAUDE_CODE_PROJECT_JSON = JSON.stringify({ mcpServers: { agentscor
 export const CLAUDE_CODE_CHECK = 'claude mcp get agentscore'
 
 /**
- * Cursor's documentation (cursor.com, docs.cursor.com) could not be reached from where this was
- * written, so no Cursor command is printed: a command typed from memory is not a verified one.
+ * Cursor: one sentence and no command. A Cursor command goes in only after it was read on Cursor's
+ * own documentation (docs/BACKLOG.md): a command typed from memory is not a verified one.
  */
 export const CURSOR_NOT_VERIFIED =
-  'Cursor: add a remote MCP server with the URL above, the way Cursor\'s own MCP documentation describes. ' +
-  'No Cursor command is printed here because its documentation could not be read when this was written.'
+  'Cursor: add a remote MCP server with the URL above, as Cursor\'s MCP documentation describes.'
 
 
 /**

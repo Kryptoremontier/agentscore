@@ -13,7 +13,7 @@
  * one word (Etap 12b: Check · Trust · Developers · More), its full name is its accessible name.
  */
 
-import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, type LucideIcon } from 'lucide-react'
+import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, Settings, type LucideIcon } from 'lucide-react'
 import {
   DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, NAV_CHECK_SHORT, NAV_TRUST_SHORT, NAV_DEVELOPERS_SHORT, ARCHIVE_TITLE,
 } from '@/lib/people-copy'
@@ -53,6 +53,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: '/admin/predicates', label: 'Predicates', icon: ShieldAlert, color: '#C8963C' },
   { href: '/admin/feedback', label: 'Bug Reports', icon: Bug, color: '#EF4444' },
   { href: '/admin/fees', label: 'Fees', icon: Coins, color: '#C8963C' },
+  { href: '/admin/setup', label: 'Setup', icon: Settings, color: '#C8963C' },
 ]
 
 /** Is the current page one of More's? Then the sidebar opens More, so the page's item is visible. */

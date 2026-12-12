@@ -390,6 +390,24 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 
 Index: `GET /api/v1` — lists all routes with descriptions.
 
+## The owner's setup page (Etap 12c)
+
+- **`/admin/setup`** (behind `AdminGuard`, in the Admin nav): what is configured on this deployment, read when
+  the page opens. The age of the `/api/v1/stats` data (over 15 minutes: "No pinger seems to be running", with
+  the two URLs and the interval of `docs/OPS.md`), Upstash (one `PING`), which pin variable is set (its name),
+  the WalletConnect project id. Words and rules: `src/lib/admin-setup.ts` (pure); reads: `admin-setup-data.ts`;
+  routes: `GET /api/admin/setup`, `POST /api/admin/setup/test-pin` (app routes, not `/api/v1`).
+- **No secret value in an answer, ever**: a state, and for pinning the variable's name. `AdminGuard` is a
+  wallet check in the browser, so the routes answer anyone (a test puts marked values in and looks for them).
+- **A failed check is "couldn't check"**, never "ok" and never "not set".
+- **"Test pinning"** pins the document of the first seed item that has no atom and compares the URI with the
+  derived one: match, mismatch or the error. No transaction, no atom.
+
+## Backlog
+
+What is known and not built: `docs/BACKLOG.md`, one line each with its source. Read it before proposing a new
+surface; delete a line in the pull request that builds it.
+
 ## When in doubt
 
 1. Search the codebase for similar patterns before inventing new ones

@@ -58,6 +58,8 @@ export const ROUTES = {
   checkAddress: (address: string, slug?: string) => `/check?q=${address}${slug ? `&for=${slug}` : ''}`,
   badge: (id: string) => `/badge/${id}.svg`,
   adminFees: '/admin/fees',
+  /** Etap 12c: what is configured on this deployment, for the owner. */
+  adminSetup: '/admin/setup',
   /** Etap 13, run B: the gate's decision live — the thing asked about, and the caller's policy as query parameters. */
   gate: (q?: string, policy = '') => (q ? `/gate?q=${inQuery(q)}${policy ? `&${policy}` : ''}` : '/gate'),
   gateOg: (q: string, policy = '') => `/gate/og?q=${inQuery(q)}${policy ? `&${policy}` : ''}`,
@@ -99,6 +101,7 @@ export const WARMUP_PATHS: string[] = [
   ROUTES.checkCard(AGENTS.luda),
   ROUTES.agentProfile(AGENTS.luda),
   ROUTES.adminFees,
+  ROUTES.adminSetup,
   ROUTES.checkAddress(ITEMS.noAtom),
   // Etap 12: the Archive page and where the redirects land.
   ROUTES.archive,

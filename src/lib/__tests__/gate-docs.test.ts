@@ -27,10 +27,15 @@ describe('the MCP server a builder adds', () => {
     expect(CLAUDE_CODE_MCP_DOCS).toBe('https://code.claude.com/docs/en/mcp')
   })
 
-  it('Cursor: no command, no config file and no deeplink is printed, because its documentation was not read', () => {
-    expect(CURSOR_NOT_VERIFIED).toMatch(/No Cursor command is printed here/)
+  it('Cursor: one sentence, the same on every surface; no command, no config file and no deeplink (none was read on its documentation)', () => {
+    expect(CURSOR_NOT_VERIFIED).toBe("Cursor: add a remote MCP server with the URL above, as Cursor's MCP documentation describes.")
     expect(CURSOR_NOT_VERIFIED).not.toMatch(/mcp\.json|cursor:\/\/|npx|\.cursor/)
-    const everywhere = [readFileSync('SKILL.md', 'utf8'), readFileSync('src/app/docs/page.tsx', 'utf8'), readFileSync('src/app/llms.txt/route.ts', 'utf8'), readFileSync('src/lib/gate-docs.ts', 'utf8')]
+    for (const file of ['README.md', 'SKILL.md']) {
+      const text = readFileSync(file, 'utf8')
+      expect(text).toContain(CURSOR_NOT_VERIFIED)
+      expect(text).not.toMatch(/could not be read when/)
+    }
+    const everywhere = [readFileSync('SKILL.md', 'utf8'), readFileSync('README.md', 'utf8'), readFileSync('src/app/docs/page.tsx', 'utf8'), readFileSync('src/app/llms.txt/route.ts', 'utf8'), readFileSync('src/lib/gate-docs.ts', 'utf8')]
     for (const text of everywhere) expect(text).not.toMatch(/\.cursor\/|cursor:\/\//)
   })
 })

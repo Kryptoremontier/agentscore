@@ -1,0 +1,56 @@
+# Backlog
+
+What is known and not built, so nothing is forgotten. One line each, with where it comes from.
+Nothing here is scheduled: an item starts only if it raises the North Star (`CLAUDE.md`, top).
+When an item is built, delete its line in the same pull request.
+
+## Product
+
+- `/api/v1/agents` and MCP `search_agents` list only the 8 native agents; tools and ERC-8004 agents
+  are not searchable by name. (Etap 12c brief, the owner's report)
+- "People you trust" is a list the caller passes (`trustedWallets`); deriving it from the caller's
+  own Intuition graph, as the recon found possible. (PR #46, "Later it could be filled from the
+  caller's own follows, if the owner wants that")
+- Etap 14, the person's profile: `/profile/[address]` with what they said, how it held up, `Known:`,
+  "This is a record, not a rank." (`docs/NEW_CORE_PLAN.md` §9 Etap 14)
+- Etap 15: sybil v1, tier thresholds at scale, the curve-2 exit dynamics, the mainnet decision.
+  (`docs/NEW_CORE_PLAN.md` §9 Etap 15)
+- The North Star counts listed agents only (`agentsEstablished + agentsVerified`); the tools' counts
+  are beside it as `itemsEstablished` / `itemsVerified`. Whether the North Star itself takes tools in
+  is the owner's call. (PR #44, PR #47)
+- A PWA manifest check, if people ask for an installable app. (Etap 12c brief)
+- Frozen backing screens (skill positions, claims) still say stake / buy / sell and value a position
+  as shares × price. (PR #43, "outside this etap"; the sections are on `/archive` since PR #49)
+- `/skills`, `/register` and `/leaderboard` are temporary redirects (307). Make them permanent or
+  remove the old routes once nothing links to them. (PR #49, `next.config.js`)
+
+## Docs for builders
+
+- The Cursor command, once verified. Today the docs print one sentence and no command
+  (`src/lib/gate-docs.ts`). On 2026-12-12 `cursor.com/docs/context/mcp` and `docs.cursor.com`
+  redirected to `docs.grok.com`, a page that describes "Grok Build" and never names Cursor, so
+  nothing was taken from it. (PR #46, PR #47, PR #52)
+
+## For the owner, outside the repository
+
+- Whatever `/admin/setup` shows as not set on production: the outside pinger (`docs/OPS.md`),
+  Upstash, one pin variable, the WalletConnect project id. (PR #44: "Needs the owner before a new
+  item can be created on production"; PR #52)
+- `GITHUB_TOKEN` in Vercel, for the GitHub existence check's rate limit. That check has never run
+  live from the build sandbox; it is unit-tested. (PR #44)
+- The first live Against, signed by the owner. The owner's wallet cannot make it where it already
+  trusts (Luda, the ARP repository, Captain Dackie). (PR #48)
+- Delete the 52 merged remote branches. The list is in PR #51; the Etap 12c session re-checked that
+  each is fully merged into `main` and was not allowed to delete branches. Keep `main`,
+  `cursor/development-environment-setup-ccd1`, `probe/region-fra1`, `probe/region-iad1`. (PR #51, PR #52)
+- A lawyer reads the "Your early Trust" screen and the P7 wording before mainnet.
+  (`docs/NEW_CORE_PLAN.md` §9 Etap 15 point 5)
+
+## Repository
+
+- `npm run lint` fails on `main` and is non-blocking in CI ("tighten once the warning backlog is
+  cleared"). (PR #43, `.github/workflows/ci.yml`)
+- `docs/REPO_MAP.md` still says "Next.js 14.2.0"; `package.json` has 14.2.35. (PR #51)
+- `/admin/setup`'s two routes answer anyone who calls them, because `AdminGuard` is a wallet check in
+  the browser. They carry no secret value. If a setup answer ever needs one, it needs a signed
+  request first. (PR #52)

@@ -92,6 +92,9 @@ const SHOTS: Shot[] = [
   { name: 'admin-fees-unread', url: ROUTES.adminFees, prepare: (page) => showAdminFees(page, { feeReadFails: true }), check: adminFeesUnread },
   // Etap 9d: after a change 0.02 → 0 (simulated in this browser: nothing signed, nothing sent), undo says 0.02.
   { name: 'admin-fees-after-change', url: ROUTES.adminFees, prepare: changeFeeToZero, target: async (page) => page.getByTestId('fees-form'), check: undoAfterChange },
+  // Etap 12c: /admin/setup, the admin wallet presented read-only (it signs nothing): what this deployment has
+  // configured, read live. Next to the other admin shots (the same wallet, the same connect).
+  { name: 'admin-setup', url: ROUTES.adminSetup, prepare: showAdminSetup, check: adminSetupChecks },
   // Etap 9: the builder's door — /check in builder mode, Luda's card opened from a trust link, and the README badge.
   { name: 'check-builder', url: ROUTES.checkBuilder, prepare: async (page) => { await page.getByTestId('check-builder-note').waitFor({ timeout: WAIT_CAP }) }, check: pageFitsViewport },
   { name: 'check-luda-builder', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social#builder`, prepare: checkCardReady, check: builderDoorChecks },
@@ -1604,6 +1607,58 @@ async function undoAfterChange(page: Page) {
   await expect(page.getByTestId('fee-undo')).toHaveCount(0)
   await expect(page.getByTestId('fee-sign')).toBeDisabled()
   await page.getByTestId('fee-input').fill('')
+}
+
+/** /admin/setup with the admin wallet: every line has answered (a state, never the spinner). */
+async function showAdminSetup(page: Page) {
+  await installMockWallet(page, { account: ADMIN_WALLET })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await connectFromTopBar(page)
+  await page.locator('[data-testid="setup-admin"][data-read="done"]').waitFor({ timeout: 30_000 })
+  // With no pin service configured here the test pins nothing and asks nobody: its error line is part of the shot.
+  if ((await page.getByTestId('setup-pinning-state').innerText()).startsWith('none set')) {
+    await page.getByTestId('setup-test-pin').click()
+    await page.getByTestId('setup-test-pin-result').waitFor({ timeout: 20_000 })
+  }
+}
+async function adminSetupChecks(page: Page) {
+  const lines: string[] = []
+  for (const name of ['pinger', 'upstash', 'pinning', 'walletconnect']) {
+    const state = page.getByTestId(`setup-${name}-state`)
+    const tone = await state.getAttribute('data-tone')
+    expect(tone, `${name}: a state, not the spinner`).toMatch(/^(ok|warn|unknown)$/)
+    const text = (await state.innerText()).replace(/\s+/g, ' ').trim()
+    // A check that could not be made says so and is never green.
+    if (tone === 'unknown') expect(text, name).toContain("couldn't check")
+    if (text.includes("couldn't check")) expect(tone, name).toBe('unknown')
+    lines.push(`${name}: ${text}`)
+  }
+  const pinger = page.getByTestId('setup-pinger-state')
+  if ((await pinger.getAttribute('data-tone')) === 'warn') {
+    await expect(pinger).toContainText('No pinger seems to be running')
+    await expect(page.getByTestId('setup-pinger-how')).toContainText('GET https://agentscore-gilt.vercel.app/api/v1/stats')
+    await expect(page.getByTestId('setup-pinger-how')).toContainText('GET https://agentscore-gilt.vercel.app/api/v1/agents/page')
+    await expect(page.getByTestId('setup-pinger-how')).toContainText('Every 10 minutes.')
+  } else {
+    await expect(page.getByTestId('setup-pinger-how')).toHaveCount(0)
+  }
+  if ((await page.getByTestId('setup-upstash-state').innerText()).startsWith('not connected')) {
+    await expect(page.getByTestId('setup-upstash-state')).toContainText('The snapshot is off and gateCalls7d is null.')
+    await expect(page.getByTestId('setup-upstash-steps').locator('li')).toHaveCount(3)
+  }
+  if ((await page.getByTestId('setup-pinning-state').innerText()).startsWith('none set')) {
+    await expect(page.getByTestId('setup-pinning-state')).toContainText('New items cannot be created. Items with an atom work.')
+    await expect(page.getByTestId('setup-test-pin-result')).toContainText('No pin service is configured, so nothing was pinned.')
+    await expect(page.getByTestId('setup-test-pin-result')).not.toContainText('match')
+  }
+  await expect(page.getByTestId('setup-test-pin')).toBeEnabled()
+  await expect(page.getByTestId('setup-checked-at')).toHaveText(/^Checked \d{4}-\d\d-\d\dT/)
+  // Names and states only: nothing on the page looks like a token or a key.
+  const all = await page.getByTestId('setup-admin').innerText()
+  expect(all, 'no value of a variable on the page').not.toMatch(/eyJ[A-Za-z0-9_-]{10,}|Bearer |upstash\.io|[A-Za-z0-9_-]{32,}/)
+  console.log(`admin setup: ${lines.join(' | ')}`)
+  await pageFitsViewport(page)
+  await phoneEndOfPage(page, page.getByTestId('setup-refresh'))
 }
 
 async function adminFeesUnread(page: Page) {
