@@ -22,7 +22,7 @@ Three apps live in this repo:
 
 ## Stack
 
-- Next.js 15 (App Router, RSC + Client Components)
+- Next.js 14.2.35 (App Router, RSC + Client Components; the version is `next` in `package.json`)
 - TypeScript (strict)
 - Tailwind CSS
 - viem + wagmi v2 for blockchain
