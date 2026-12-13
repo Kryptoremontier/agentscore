@@ -13,15 +13,13 @@
  *   ITEM_PIN_SPONSOR_URL     an ARP-compatible sponsoring service: POST <url>/pin-tool { url } → { uri }
  *   INTUITION_PIN_API_KEY    Intuition's pin API (`pinThing`), a partner key
  *                            (INTUITION_PIN_API_URL, INTUITION_PIN_API_KEY_HEADER optional)
- *   PINATA_JWT               Pinata (Etap 12d, below): a CAR file holding the one raw block, then,
- *                            only if that did not pin it, a plain file with `cid_version` v1
+ *   PINATA_JWT               Pinata (Etap 12d, below): a plain file with `cid_version` v1
  *
  * None configured, or none answering → `unavailable`: the dialog says so, and nothing is signed.
  * These are fixed hosts from our own configuration — never an address a person typed.
  */
 
-import { thingUriOfDigest, toolThing, toolThingDocument, type ItemAddress } from './item-address'
-import { rawBlockCar } from './item-car'
+import { thingUri, toolThing, toolThingDocument, type ItemAddress } from './item-address'
 
 export type PinAnswer =
   | { status: 'pinned'; uri: string; via: PinBackend; method: PinMethod }
@@ -30,8 +28,8 @@ export type PinAnswer =
   | { status: 'unavailable'; why: 'not-configured' | 'failed'; tried?: PinAttempt[] }
 
 export type PinBackend = 'sponsor' | 'intuition' | 'pinata'
-/** How a backend was asked to pin. Pinata has two ways, tried in this order. */
-export type PinMethod = 'pin-tool' | 'pinThing' | 'car' | 'file-v1'
+/** How a backend was asked to pin. */
+export type PinMethod = 'pin-tool' | 'pinThing' | 'file-v1'
 /** One request that pinned nothing: the HTTP status it answered with (0 = no answer), never its body. */
 export interface PinAttempt { via: PinBackend; method: PinMethod; http: number }
 
@@ -46,16 +44,15 @@ const INTUITION_PIN_URL = 'https://pin.intuition.systems/v1/graphql'
  * `api.pinata.cloud/pinning/pinFileToIPFS` wrapped this document in a UnixFS node even with
  * `cidVersion: 1` (production, 2026-12-13: `bafybei…` for a derived `bafkrei…`), so it is not used.
  *
- *   car       "Upload by CAR File": `car=true`, `network=public`, the file a CAR with a single root.
- *             The block arrives with its CID, so nothing is re-hashed. Pinata's requirements: a paid
- *             plan, the public network, one root CID.
  *   file-v1   "CID Version": `cid_version=v1` imports with raw leaves, "matching
  *             `ipfs add --cid-version=1`", where a file of one chunk is one raw block.
  *
- * Whichever answers, its CID is compared with the derived one; no method is trusted to be right.
+ * Its CID is compared with the derived one; the upload is never trusted to be right. Etap 12d also
+ * sent a CAR file first (`car=true`); Pinata takes CAR uploads on a paid plan only, and on the
+ * owner's plan it pinned nothing (production, 2026-12-13: the match came from `file-v1`), so
+ * Etap 12f removed it.
  */
 const PINATA_URL = 'https://uploads.pinata.cloud/v3/files'
-const PINATA_METHODS = ['car', 'file-v1'] as const
 const PIN_THING = `mutation pinThing($name: String!, $description: String, $image: String, $url: String) {
   pinThing(thing: { name: $name, description: $description, image: $image, url: $url }) { uri }
 }`
@@ -82,16 +79,12 @@ async function post(fetchImpl: FetchLike, url: string, init: Omit<RequestInit, '
 interface Pinned { uri: string | null; method: PinMethod; http: number }
 
 /** One upload to Pinata. The answer's CID as a URI, or null with the HTTP status (0 = no answer). */
-async function pinataUpload(method: (typeof PINATA_METHODS)[number], document: string, name: string, jwt: string, fetchImpl: FetchLike): Promise<Pinned> {
+async function pinataUpload(document: string, name: string, jwt: string, fetchImpl: FetchLike): Promise<Pinned> {
+  const method = 'file-v1'
   const bytes = new TextEncoder().encode(document)
   const form = new FormData()
-  if (method === 'car') {
-    form.append('file', new Blob([rawBlockCar(bytes).car as BlobPart], { type: 'application/vnd.ipld.car' }), 'thing.car')
-    form.append('car', 'true')
-  } else {
-    form.append('file', new Blob([bytes as BlobPart], { type: 'application/json' }), 'thing.json')
-    form.append('cid_version', 'v1')
-  }
+  form.append('file', new Blob([bytes as BlobPart], { type: 'application/json' }), 'thing.json')
+  form.append('cid_version', 'v1')
   form.append('network', 'public')
   form.append('name', name)
   try {
@@ -124,17 +117,10 @@ async function pinVia(backend: PinBackend, item: Pick<ItemAddress, 'url' | 'addr
     const uri = body?.data?.pinThing?.uri
     return [{ uri: typeof uri === 'string' ? uri : null, method: 'pinThing', http: 0 }]
   }
-  // Pinata. The CAR's root is computed here from the bytes; were it ever not the derived URI, the
+  // Pinata. The document's URI is computed here from its bytes; were it ever not the item's URI, the
   // bytes are not the recipe's and nothing is uploaded at all.
-  const document = toolThingDocument(item.url)
-  if (thingUriOfDigest(rawBlockCar(new TextEncoder().encode(document)).digest) !== item.atomUri) return []
-  const answers: Pinned[] = []
-  for (const method of PINATA_METHODS) {
-    const answer = await pinataUpload(method, document, item.address.slice(0, 200), env.PINATA_JWT!, fetchImpl)
-    answers.push(answer)
-    if (answer.uri === item.atomUri) break
-  }
-  return answers
+  if (thingUri(toolThing(item.url)) !== item.atomUri) return []
+  return [await pinataUpload(toolThingDocument(item.url), item.address.slice(0, 200), env.PINATA_JWT!, fetchImpl)]
 }
 
 /** Pin the item's document. `pinned` only when a service answered with the derived URI. */

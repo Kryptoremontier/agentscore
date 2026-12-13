@@ -182,10 +182,10 @@ describe('"Test pinning"', () => {
   const noAtoms = async () => new Set<string>()
 
   it('match: the service answered with the derived URI', async () => {
-    const pin = vi.fn(async () => ({ status: 'pinned' as const, uri: first.item.atomUri, via: 'pinata' as const, method: 'car' as const }))
+    const pin = vi.fn(async () => ({ status: 'pinned' as const, uri: first.item.atomUri, via: 'pinata' as const, method: 'file-v1' as const }))
     const got = await testPinning({ env, seedAtomIds: noAtoms, pin })
-    expect(got).toEqual({ status: 'match', address: first.item.address, uri: first.item.atomUri, via: 'PINATA_JWT', method: 'car' })
-    expect(pinTestLine(got).detail).toBe(`${first.item.address}: PINATA_JWT pinned ${first.item.atomUri}, the derived URI. Method: a CAR file holding the one raw block (POST /v3/files, car=true).`)
+    expect(got).toEqual({ status: 'match', address: first.item.address, uri: first.item.atomUri, via: 'PINATA_JWT', method: 'file-v1' })
+    expect(pinTestLine(got).detail).toBe(`${first.item.address}: PINATA_JWT pinned ${first.item.atomUri}, the derived URI. Method: a plain file upload with cid_version v1 (POST /v3/files).`)
     expect(pinTestLine(got)).toMatchObject({ tone: 'ok', state: 'match' })
     expect(pin).toHaveBeenCalledTimes(1)
     expect(pin).toHaveBeenCalledWith({ url: first.item.url, address: first.item.address, atomUri: first.item.atomUri }, env)
