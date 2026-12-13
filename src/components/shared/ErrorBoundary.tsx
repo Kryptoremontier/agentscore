@@ -1,85 +1,87 @@
 'use client'
 
 import React, { Component, ReactNode } from 'react'
-import { AlertTriangle, RefreshCw, Home } from 'lucide-react'
-import Link from 'next/link'
-import { Button } from '@/components/ui/button'
-import { GlassCard } from '@/components/shared/GlassCard'
+import { usePathname } from 'next/navigation'
+import { crashReportOf } from '@/lib/crash-report'
+import { CrashScreen } from '@/components/shared/CrashScreen'
+import { Tripwire } from '@/components/shared/BlockBoundary'
 
 interface Props {
   children: ReactNode
   fallback?: ReactNode
 }
 
-interface State {
-  hasError: boolean
-  error: Error | null
+interface BoundaryProps extends Props {
+  pathname: string | null
 }
 
-export class ErrorBoundary extends Component<Props, State> {
-  constructor(props: Props) {
-    super(props)
-    this.state = { hasError: false, error: null }
+interface State {
+  caught: boolean
+  error: unknown
+  componentStack: string | null
+  at: Date | null
+  /** The page the error was caught on: a crash on one page is not shown on the next. */
+  path: string | null
+}
+
+const CLEAR: State = { caught: false, error: null, componentStack: null, at: null, path: null }
+
+/** Next's own control-flow throws (redirect, notFound, bail-outs): not crashes, and not ours to draw. */
+function isNextSignal(error: unknown): boolean {
+  const digest = error !== null && typeof error === 'object' ? (error as { digest?: unknown }).digest : undefined
+  return typeof digest === 'string' && (digest.startsWith('NEXT_') || digest === 'BAILOUT_TO_CLIENT_SIDE_RENDERING' || digest === 'DYNAMIC_SERVER_USAGE')
+}
+
+/**
+ * The app's one error boundary, around every page (app/layout.tsx). Etap 12e: there is no
+ * app/error.tsx any more. Next's own boundary gives an error page the error but not React's
+ * component stack; a class boundary gets both. So this one catches, logs the message, the stack and
+ * the component stack with `console.error` (kept in production: next.config.js), and draws the
+ * friendly screen with the same facts small under its buttons (components/shared/CrashScreen.tsx).
+ * Going to another page clears it, as Next's boundary did.
+ */
+class Boundary extends Component<BoundaryProps, State> {
+  override state: State = CLEAR
+
+  static getDerivedStateFromError(error: unknown): Partial<State> {
+    return { caught: true, error, at: new Date() }
   }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error }
+  static getDerivedStateFromProps(props: BoundaryProps, state: State): Partial<State> | null {
+    if (!state.caught) return null
+    if (state.path === null) return { path: props.pathname ?? '' }
+    return (props.pathname ?? '') === state.path ? null : CLEAR
   }
 
-  override componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('Error boundary caught:', error, errorInfo)
-    // TODO: Send to error reporting service
+  override componentDidCatch(error: unknown, errorInfo: React.ErrorInfo) {
+    const componentStack = errorInfo?.componentStack ?? null
+    this.setState({ componentStack })
+    if (isNextSignal(error)) return
+    // Text first: a console that prints an Error object as "{}" (a phone's remote log) still shows it.
+    console.error(crashReportOf({ error, componentStack, path: this.props.pathname, at: this.state.at, build: process.env.NEXT_PUBLIC_BUILD_SHA }).logText)
+    console.error(error)
   }
 
   handleReset = () => {
-    this.setState({ hasError: false, error: null })
+    this.setState(CLEAR)
   }
 
   override render() {
-    if (this.state.hasError) {
-      if (this.props.fallback) {
-        return this.props.fallback
-      }
-
-      return (
-        <div className="min-h-[400px] flex items-center justify-center p-8">
-          <GlassCard className="max-w-md w-full text-center">
-            <div className="w-16 h-16 rounded-full bg-trust-critical/10 flex items-center justify-center mx-auto mb-6">
-              <AlertTriangle className="w-8 h-8 text-trust-critical" />
-            </div>
-
-            <h2 className="text-2xl mb-2 font-extrabold tracking-display leading-display">Something went wrong</h2>
-            <p className="text-text-secondary mb-6">
-              An unexpected error occurred. Please try refreshing the page or contact support if the problem persists.
-            </p>
-
-            {this.state.error && process.env.NODE_ENV === 'development' && (
-              <div className="mb-6 text-left w-full">
-                <div className="p-3 bg-red-950/40 border border-red-800/50 rounded text-xs font-mono text-red-300 overflow-auto max-h-48 whitespace-pre-wrap break-all">
-                  <strong className="text-red-400">{this.state.error.message}</strong>
-                  {'\n\n'}
-                  {this.state.error.stack}
-                </div>
-              </div>
-            )}
-
-            <div className="flex gap-3 justify-center">
-              <Button onClick={this.handleReset} variant="outline">
-                <RefreshCw className="w-4 h-4 mr-2" />
-                Try Again
-              </Button>
-              <Link href="/">
-                <Button>
-                  <Home className="w-4 h-4 mr-2" />
-                  Go Home
-                </Button>
-              </Link>
-            </div>
-          </GlassCard>
-        </div>
-      )
-    }
-
-    return this.props.children
+    if (!this.state.caught) return <><Tripwire name="page" />{this.props.children}</>
+    if (isNextSignal(this.state.error)) throw this.state.error
+    if (this.props.fallback) return this.props.fallback
+    const report = crashReportOf({
+      error: this.state.error,
+      componentStack: this.state.componentStack,
+      path: this.state.path ?? this.props.pathname,
+      at: this.state.at,
+      build: process.env.NEXT_PUBLIC_BUILD_SHA,
+    })
+    return <CrashScreen report={report} onReset={this.handleReset} />
   }
+}
+
+export function ErrorBoundary({ children, fallback }: Props) {
+  const pathname = usePathname()
+  return <Boundary pathname={pathname} fallback={fallback}>{children}</Boundary>
 }

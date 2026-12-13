@@ -28,7 +28,8 @@ function sharesOf(p: PositionLike): bigint {
 
 /** Rows that hold shares right now — for lists that show positions (the modal's positions table). */
 export function livePositions<P extends PositionLike>(positions: readonly P[]): P[] {
-  return positions.filter((p) => !!p?.account_id && isLivePosition({ shares: sharesOf(p) }))
+  // A row that names no vault or no wallet is nobody's position (Etap 12e): callers read both without checking.
+  return positions.filter((p) => !!p?.account_id && !!p.term_id && isLivePosition({ shares: sharesOf(p) }))
 }
 
 /**

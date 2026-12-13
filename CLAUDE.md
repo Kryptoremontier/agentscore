@@ -407,6 +407,31 @@ Index: `GET /api/v1` — lists all routes with descriptions.
   derived one: match, mismatch or the error. No transaction, no atom. The line names the method that pinned it
   (`PIN_METHOD_WORDS`); a failure lists each request's HTTP status, never its body.
 
+## A render error stays where it happened (Etap 12e)
+
+- **The pages' one error boundary is `components/shared/ErrorBoundary.tsx`** (in `app/layout.tsx`). There is no
+  `app/error.tsx`: Next's own boundary would catch first and it gets no component stack. The class boundary logs
+  the message, the stack and the component stack with `console.error` (kept in production builds), and draws
+  `CrashScreen`: the friendly text and the two buttons, and under them, small, what was caught
+  (`src/lib/crash-report.ts`: message, page path without its query, time, build, components, script positions,
+  `ref`). In production too: a screenshot of the screen is enough to find the cause. Going to another page clears it.
+  `NEXT_PUBLIC_BUILD_SHA` (`next.config.js`, from Vercel's `VERCEL_GIT_COMMIT_SHA`) is the build on that screen.
+- **A block has its own boundary** (`components/shared/BlockBoundary.tsx`): `YourTrust`, `BackingLines`,
+  `AttestButton` (each export is the boundary around its `…Block`), and the `/agents` modal. A block that throws
+  while it draws is replaced by "Couldn't read … right now." with "Try again" and the `ref`; the rest of the page
+  is drawn. Never an empty record, never a number in its place. The modal's fallback has Close: the list under it
+  is never left locked.
+- **JSX written inline is the parent's render.** A boundary placed in a component's own `return` does not catch
+  an error in that JSX's expressions. `<DrawInside>{() => <…/>}</DrawInside>` draws it under the boundary (the
+  `/agents` modal does this). No hook inside the function.
+- **`Tripwire`** (same file) throws inside a named boundary when the harness asks
+  (`window.__agentscoreTripwire` + the `agentscore:tripwire` event). Development builds only; in a production build
+  it is a component that draws nothing. Trip it on a page that is already interactive: an error while React
+  attaches to the server's HTML at the root can leave React stopped with no boundary drawn (`next dev`:
+  "Unknown root exit status").
+- **`livePositions` drops a row with no `term_id`** as well as one with no `account_id`: callers read both.
+- The crash that started this (iPhone Safari, WalletConnect, 2026-12-13) was not reproduced: `docs/BACKLOG.md`.
+
 ## Backlog
 
 What is known and not built: `docs/BACKLOG.md`, one line each with its source. Read it before proposing a new

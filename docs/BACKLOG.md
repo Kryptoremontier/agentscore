@@ -24,6 +24,16 @@ When an item is built, delete its line in the same pull request.
 - `/skills`, `/register` and `/leaderboard` are temporary redirects (307). Make them permanent or
   remove the old routes once nothing links to them. (PR #49, `next.config.js`)
 
+- The crash of 2026-12-13 (production, iPhone Safari, wallet 0xd04D…96a1 through WalletConnect, the "Trust" tab:
+  the error screen) has no known cause. Not reproduced with that wallet or the owner's, presented read-only, on
+  `/agents`, `/check` and the agent modal: Chromium on `next dev` and on the production deployment, WebKitGTK 2.52
+  on the production deployment, and 64 cases of a failed or odd answer (16 kinds, from the RPC, the indexer and the app's API, on 4 pages). Not
+  tried, because the sandbox has neither: Safari on iOS, and a real WalletConnect session. The next crash prints
+  its message, components and script positions on the error screen and in the console: send that screenshot.
+  (Etap 12e)
+- The harness has no WebKit project and no WalletConnect connector: every wallet shot is Chromium with an injected
+  wallet. (Etap 12e)
+
 ## Docs for builders
 
 - The Cursor command, once verified. Today the docs print one sentence and no command

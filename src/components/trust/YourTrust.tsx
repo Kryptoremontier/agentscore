@@ -36,6 +36,8 @@ import { isPastDustFloor } from '@/lib/agent-tier'
 import { countsAt, countsFromOf } from '@/lib/trust-age'
 import { requestRefresh } from '@/lib/refresh-client'
 import { ContextIcon } from './ContextIcon'
+import { BlockBoundary } from '@/components/shared/BlockBoundary'
+import { YOUR_TRUST_BLOCK_UNREAD } from '@/lib/people-copy'
 
 export type PreviewState = { status: 'reading' } | { status: 'ok'; wei: bigint } | { status: 'failed' }
 
@@ -213,7 +215,16 @@ function isUserRejection(err: unknown): boolean {
 const PREVIEW_REFRESH_MS = 15_000
 
 /** The block with the wallet: reads, previews, signs. `onChanged` lets the page re-read itself after a withdrawal. */
-export function YourTrust({ agentId, onChanged, className }: { agentId: string; onChanged?: () => void; className?: string }) {
+export function YourTrust(props: { agentId: string; onChanged?: () => void; className?: string }) {
+  // Etap 12e: an error while this block draws stays in this block (the page around it renders).
+  return (
+    <BlockBoundary name="your-trust" line={YOUR_TRUST_BLOCK_UNREAD} resetKey={props.agentId} className={props.className}>
+      <YourTrustBlock {...props} />
+    </BlockBoundary>
+  )
+}
+
+function YourTrustBlock({ agentId, onChanged, className }: { agentId: string; onChanged?: () => void; className?: string }) {
   const { address, isConnected, chainId } = useAccount()
   const publicClient = usePublicClient()
   const { data: walletClient } = useWalletClient()
