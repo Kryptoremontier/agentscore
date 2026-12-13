@@ -182,23 +182,24 @@ describe('"Test pinning"', () => {
   const noAtoms = async () => new Set<string>()
 
   it('match: the service answered with the derived URI', async () => {
-    const pin = vi.fn(async () => ({ status: 'pinned' as const, uri: first.item.atomUri, via: 'pinata' as const }))
+    const pin = vi.fn(async () => ({ status: 'pinned' as const, uri: first.item.atomUri, via: 'pinata' as const, method: 'car' as const }))
     const got = await testPinning({ env, seedAtomIds: noAtoms, pin })
-    expect(got).toEqual({ status: 'match', address: first.item.address, uri: first.item.atomUri, via: 'PINATA_JWT' })
+    expect(got).toEqual({ status: 'match', address: first.item.address, uri: first.item.atomUri, via: 'PINATA_JWT', method: 'car' })
+    expect(pinTestLine(got).detail).toBe(`${first.item.address}: PINATA_JWT pinned ${first.item.atomUri}, the derived URI. Method: a CAR file holding the one raw block (POST /v3/files, car=true).`)
     expect(pinTestLine(got)).toMatchObject({ tone: 'ok', state: 'match' })
     expect(pin).toHaveBeenCalledTimes(1)
     expect(pin).toHaveBeenCalledWith({ url: first.item.url, address: first.item.address, atomUri: first.item.atomUri }, env)
   })
   it('pins a seed item that has no atom: one with an atom is skipped', async () => {
-    const pin = vi.fn(async () => ({ status: 'pinned' as const, uri: second.item.atomUri, via: 'pinata' as const }))
+    const pin = vi.fn(async () => ({ status: 'pinned' as const, uri: second.item.atomUri, via: 'pinata' as const, method: 'file-v1' as const }))
     const got = await testPinning({ env, seedAtomIds: async () => new Set([first.item.atomId.toLowerCase()]), pin })
     expect(got).toMatchObject({ status: 'match', address: second.item.address })
     expect(pin).toHaveBeenCalledWith(expect.objectContaining({ atomUri: second.item.atomUri }), env)
   })
   it('mismatch: another URI came back', async () => {
-    const pin = vi.fn(async () => ({ status: 'mismatch' as const, uri: 'ipfs://other', expected: first.item.atomUri, via: 'sponsor' as const }))
+    const pin = vi.fn(async () => ({ status: 'mismatch' as const, uri: 'ipfs://other', expected: first.item.atomUri, via: 'sponsor' as const, method: 'pin-tool' as const }))
     const got = await testPinning({ env, seedAtomIds: noAtoms, pin })
-    expect(got).toEqual({ status: 'mismatch', address: first.item.address, uri: 'ipfs://other', expected: first.item.atomUri, via: 'ITEM_PIN_SPONSOR_URL' })
+    expect(got).toEqual({ status: 'mismatch', address: first.item.address, uri: 'ipfs://other', expected: first.item.atomUri, via: 'ITEM_PIN_SPONSOR_URL', method: 'pin-tool' })
     expect(pinTestLine(got)).toMatchObject({ tone: 'warn', state: 'mismatch' })
   })
   it('the errors: nothing configured (nothing read, nothing pinned), atoms unread (nothing pinned), no seed left, the service failed', async () => {
@@ -243,7 +244,7 @@ describe('no secret value reaches the client', () => {
       [{ ITEM_PIN_SPONSOR_URL: SECRETS.ITEM_PIN_SPONSOR_URL }, respond({ uri: seed.atomUri }), 'match'],
       [{ ITEM_PIN_SPONSOR_URL: SECRETS.ITEM_PIN_SPONSOR_URL }, respond({ uri: 'ipfs://other' }), 'mismatch'],
       [{ INTUITION_PIN_API_KEY: SECRETS.INTUITION_PIN_API_KEY, INTUITION_PIN_API_URL: SECRETS.INTUITION_PIN_API_URL, INTUITION_PIN_API_KEY_HEADER: SECRETS.INTUITION_PIN_API_KEY_HEADER }, respond({ data: { pinThing: { uri: seed.atomUri } } }), 'match'],
-      [{ PINATA_JWT: SECRETS.PINATA_JWT }, respond({ IpfsHash: cid }), 'match'],
+      [{ PINATA_JWT: SECRETS.PINATA_JWT }, respond({ data: { cid } }), 'match'],
       [{ PINATA_JWT: SECRETS.PINATA_JWT }, respond({ error: `bad token ${SECRETS.PINATA_JWT}` }, false), 'error'],
       [SECRETS, respond({ error: SECRETS.INTUITION_PIN_API_KEY }, false), 'error'],
     ]

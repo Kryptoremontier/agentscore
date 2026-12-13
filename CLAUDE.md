@@ -321,7 +321,10 @@ npm run dev:fresh    # kill ports 3000-3002 + clear .next + start (nuclear optio
 - `NEXT_PUBLIC_WC_PROJECT_ID` — WalletConnect project ID
 - Server only, optional: `ITEM_PIN_SPONSOR_URL` / `INTUITION_PIN_API_KEY` / `PINATA_JWT` — where a new item's
   record is pinned (`src/lib/item-pin.ts`, tried in that order; none → new items cannot be created, existing
-  atoms still work); `GITHUB_TOKEN` — a higher rate limit for the GitHub existence check. See `.env.example`.
+  atoms still work). Pinata (Etap 12d) is sent a CAR file holding the one raw block
+  (`src/lib/item-car.ts`, `POST uploads.pinata.cloud/v3/files` with `car=true`; a paid plan), then, only if that
+  pinned nothing, the plain file with `cid_version=v1`; `pinFileToIPFS` wraps the bytes and is not used. The
+  answered CID must still be the derived one, and "Test pinning" names the method that pinned it; `GITHUB_TOKEN` — a higher rate limit for the GitHub existence check. See `.env.example`.
 
 ## MCP Server (12 tools at `/api/mcp`)
 
@@ -401,7 +404,8 @@ Index: `GET /api/v1` — lists all routes with descriptions.
   wallet check in the browser, so the routes answer anyone (a test puts marked values in and looks for them).
 - **A failed check is "couldn't check"**, never "ok" and never "not set".
 - **"Test pinning"** pins the document of the first seed item that has no atom and compares the URI with the
-  derived one: match, mismatch or the error. No transaction, no atom.
+  derived one: match, mismatch or the error. No transaction, no atom. The line names the method that pinned it
+  (`PIN_METHOD_WORDS`); a failure lists each request's HTTP status, never its body.
 
 ## Backlog
 
