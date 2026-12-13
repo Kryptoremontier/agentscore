@@ -15,6 +15,7 @@ import {
   BACKERS_HEADING, BACKERS_NOTE, BACKERS_UNREAD, BACKERS_EMPTY,
 } from '@/lib/people-copy'
 import { PersonName } from '@/components/shared/PersonName'
+import { BACKING_SHADE, BACKING_INK } from '@/lib/backing-colors'
 
 const fmt = (wei: bigint) => (Number(wei) / 1e18).toFixed(4)
 
@@ -42,8 +43,8 @@ export function BackersList({ backers, loading, className }: { backers: Backer[]
             >
               <p className="font-mono text-sm text-white"><PersonName wallet={b.wallet} label={b.label} /></p>
               <div className="flex items-center gap-2 text-xs font-mono flex-shrink-0">
-                {b.supportShares > 0n && <span style={{ color: '#34a872' }}>↑ {fmt(b.supportShares)}</span>}
-                {b.opposeShares > 0n && <span style={{ color: '#c45454' }}>↓ {fmt(b.opposeShares)}</span>}
+                {b.supportShares > 0n && <span style={{ color: BACKING_SHADE.support }}>↑ {fmt(b.supportShares)}</span>}
+                {b.opposeShares > 0n && <span style={{ color: BACKING_INK }}>↓ {fmt(b.opposeShares)}</span>}
               </div>
             </Link>
           ))}

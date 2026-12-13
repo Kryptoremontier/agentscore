@@ -516,7 +516,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-white/10" style={{ background: 'rgba(200,150,60,0.08)' }}>
                   <h2 className="text-base font-semibold text-white flex items-center gap-2">
-                    {side === 'against' ? <ThumbsDown className="w-4 h-4" style={{ color: SIDE_COLOR.against }} /> : <Award className="w-4 h-4" style={{ color: '#C8963C' }} />}
+                    {side === 'against' ? <ThumbsDown className="w-4 h-4" style={{ color: SIDE_COLOR.against }} data-side-word /> : <Award className="w-4 h-4" style={{ color: '#C8963C' }} />}
                     <span data-testid="trust-dialog-title">{side === 'against' ? againstTitle(agentName) : vouchFor(agentName)}</span>
                   </h2>
                   <button onClick={close} disabled={status === 'pending'} className="p-1 hover:bg-white/10 rounded-lg transition-colors disabled:opacity-30">
@@ -587,6 +587,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                               onClick={() => pickSide(value)}
                               aria-pressed={side === value}
                               data-testid={`side-${value}`}
+                              data-side-word
                               className="px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-all"
                               style={side === value
                                 ? { background: `${color}20`, border: `1px solid ${color}60`, color }

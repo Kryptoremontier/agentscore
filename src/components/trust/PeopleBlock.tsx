@@ -159,7 +159,7 @@ function Person({ person: p }: { person: PeopleGroupPerson }) {
         <PersonName wallet={p.wallet} />
       </Link>
       {' · '}
-      <span className="font-medium" style={{ color: SIDE_COLOR[p.side] }} data-testid="side-label">{SIDE_LABEL[p.side]}</span>
+      <span className="font-medium" style={{ color: SIDE_COLOR[p.side] }} data-testid="side-label" data-side-word>{SIDE_LABEL[p.side]}</span>
       {' · '}
       <span data-testid="side-since">{sinceLine(p.place, p.since)}</span>
       {p.countsFrom !== undefined && <>{' · '}<span className="text-[#7A838D]" data-testid="counts-from">{countsFromLine(p.countsFrom)}</span></>}

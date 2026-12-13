@@ -67,9 +67,12 @@ const FILTER_OPTIONS: { id: string; label: string; types?: TimelineEventType[] }
 
 // ─── Severity colors ──────────────────────────────────────────────────────────
 
+// Etap 12g: green and red mean only Trust and Against. These events are backing (deposits and
+// redemptions on the agent's own vault) and milestones, so "positive" and "negative" are neutral glass
+// with the amber hairline, told apart by their icon and their words.
 const SEVERITY_STYLES = {
-  positive:  { bg: 'rgba(46,204,113,0.12)',  border: 'rgba(46,204,113,0.35)',  text: '#2ECC71' },
-  negative:  { bg: 'rgba(239,68,68,0.12)',   border: 'rgba(239,68,68,0.35)',   text: '#EF4444' },
+  positive:  { bg: 'rgba(255,255,255,0.04)', border: 'rgba(200,150,60,0.25)',  text: '#B5BDC6' },
+  negative:  { bg: 'rgba(255,255,255,0.04)', border: 'rgba(200,150,60,0.25)',  text: '#B5BDC6' },
   neutral:   { bg: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.12)', text: 'rgba(255,255,255,0.45)' },
   milestone: { bg: 'rgba(200,150,60,0.12)',  border: 'rgba(200,150,60,0.35)',  text: '#C8963C' },
 }
@@ -82,19 +85,19 @@ function getEventIcon(event: TimelineEvent): { Icon: LucideIcon; color: string }
 
   switch (event.type) {
     case 'registered':       return { Icon: Bot,          color: '#C8963C' }
-    case 'staker_joined':    return { Icon: TrendingUp,   color: '#2ECC71' }
-    case 'staker_opposed':   return { Icon: TrendingDown, color: '#EF4444' }
+    case 'staker_joined':    return { Icon: TrendingUp,   color: '#B5BDC6' }
+    case 'staker_opposed':   return { Icon: TrendingDown, color: '#B5BDC6' }
     case 'staker_left':      return { Icon: LogOut,       color: '#7A838D' }
     case 'skill_added':      return { Icon: Zap,          color: '#C8963C' }
-    case 'domain_attested':  return { Icon: ShieldCheck,  color: '#2ECC71' }
+    case 'domain_attested':  return { Icon: ShieldCheck,  color: '#C8963C' }
     case 'a2a_ready':        return { Icon: Wifi,         color: '#C8963C' }
     case 'evaluator_staked':
       return tier === 'Sage'
-        ? { Icon: Crown,    color: '#2ECC71' }
+        ? { Icon: Crown,    color: '#C8963C' }
         : { Icon: Sparkles, color: '#C8963C' }
     case 'tier_upgrade':
       if (metaTier === 'Verified') return { Icon: Star,         color: '#C8963C' }
-      if (metaTier === 'Trusted')  return { Icon: ShieldCheck,  color: '#2ECC71' }
+      if (metaTier === 'Trusted')  return { Icon: ShieldCheck,  color: '#C8963C' }
       return { Icon: Shield, color: '#7A838D' }
     default:
       return { Icon: Bot, color: '#7A838D' }
@@ -178,11 +181,8 @@ export function ScoreTrajectoryChart({
   const yMin = Math.max(0,   Math.floor(minScore - Math.max(5, (maxScore - minScore) * 0.3)))
   const yMax = Math.min(100, Math.ceil(maxScore  + Math.max(5, (maxScore - minScore) * 0.3)))
 
-  const scoreColor = currentScore >= 80 ? '#10b981'
-    : currentScore >= 60 ? '#34d399'
-    : currentScore >= 40 ? '#f59e0b'
-    : currentScore >= 20 ? '#f97316'
-    : '#ef4444'
+  // A backing score is not a rating (Etap 12g): one muted colour, whatever its value.
+  const scoreColor = '#B5BDC6'
 
   // Only show threshold lines when they fall inside the visible Y range
   const show50 = yMin < 50 && yMax > 50
@@ -357,7 +357,7 @@ export function TrustTimeline({
               Active <span className="text-white font-semibold">{summary.daysActive}</span> days
             </span>
           )}
-          <span style={{ color: summary.currentStreak.includes('positive') || summary.currentStreak.includes('momentum') ? '#10b981' : summary.currentStreak.includes('pressure') || summary.currentStreak.includes('opposition') ? '#ef4444' : 'rgba(255,255,255,0.4)' }}>
+          <span style={{ color: 'rgba(255,255,255,0.4)' }}>
             {summary.currentStreak}
           </span>
         </div>

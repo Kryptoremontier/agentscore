@@ -38,23 +38,13 @@ import {
 
 const GRAPHQL_URL = APP_CONFIG.GRAPHQL_URL
 
-// ─── Tier color helpers ───────────────────────────────────────────────────────
+// ─── Colour helpers ───────────────────────────────────────────────────────────
 
-function levelColor(level: string): string {
-  if (level === 'excellent') return '#10b981'
-  if (level === 'good') return '#34d399'
-  if (level === 'moderate') return '#f59e0b'
-  if (level === 'low') return '#f97316'
-  return '#ef4444'
-}
-
-function scoreColor(score: number): string {
-  if (score >= 80) return '#10b981'
-  if (score >= 60) return '#34d399'
-  if (score >= 40) return '#f59e0b'
-  if (score >= 20) return '#f97316'
-  return '#ef4444'
-}
+/**
+ * A backing score is not a rating (Etap 12g, the owner's decision): one plain muted number, never
+ * coloured from green to red, no bar under it. Green and red mean only Trust and Against.
+ */
+const BACKING_NUMBER = '#7A838D'
 
 function rankColor(rank: number): string {
   if (rank === 1) return '#C8963C'
@@ -174,7 +164,7 @@ function AttestedEntryRow({ entry }: { entry: AttestedEntry }) {
       style={{ background: 'rgba(255,255,255,0.03)' }}
     >
       <div className="flex items-center gap-3">
-        <BadgeCheck className="w-4 h-4 flex-shrink-0" style={{ color: '#2ECC71' }} />
+        <BadgeCheck className="w-4 h-4 flex-shrink-0" style={{ color: '#C8963C' }} />
         <Link
           href={`/agents?open=${entry.agentId}`}
           className="text-sm font-semibold text-white break-words min-w-0 hover:underline"
@@ -210,7 +200,7 @@ function AttestedEntryRow({ entry }: { entry: AttestedEntry }) {
             </span>
           ))}
           {entry.opposeStake > 0n && (
-            <span className="text-xs px-2 py-0.5 rounded-md" style={{ color: '#ef4444', background: 'rgba(239,68,68,0.10)' }}>
+            <span className="text-xs px-2 py-0.5 rounded-md" style={{ color: '#B5BDC6', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(200,150,60,0.20)' }}>
               {formatStake(entry.opposeStake)} tTRUST opposed
             </span>
           )}
@@ -314,8 +304,6 @@ function DomainCard({
   selected: boolean
   onClick: () => void
 }) {
-  const barPct = Math.min(domain.topAgentScore, 100)
-  const color = scoreColor(domain.topAgentScore)
 
   return (
     <button
@@ -335,8 +323,9 @@ function DomainCard({
         </p>
         {domain.topAgentScore > 0 && (
           <span
-            className="text-xs font-bold tabular-nums flex-shrink-0 px-1.5 py-0.5 rounded-md"
-            style={{ color, background: `${color}18` }}
+            className="text-xs tabular-nums flex-shrink-0"
+            style={{ color: BACKING_NUMBER }}
+            data-testid="backing-number"
           >
             {domain.topAgentScore}
           </span>
@@ -352,16 +341,8 @@ function DomainCard({
           </p>
           {domain.topAgent && (
             <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
-              #1: <span style={{ color }}>{domain.topAgent}</span>
+              #1: <span className="text-white/70">{domain.topAgent}</span>
             </p>
-          )}
-          {domain.topAgentScore > 0 && (
-            <div className="h-1 rounded-full" style={{ background: 'rgba(255,255,255,0.06)' }}>
-              <div
-                className="h-1 rounded-full transition-all duration-500"
-                style={{ width: `${barPct}%`, background: color }}
-              />
-            </div>
           )}
         </div>
       )}
@@ -371,9 +352,7 @@ function DomainCard({
 
 function AgentRankRow({ agent, index }: { agent: DomainAgent; index: number }) {
   const [expanded, setExpanded] = useState(false)
-  const color = scoreColor(agent.domainScore)
   const rColor = rankColor(agent.rank)
-  const barPct = Math.min(agent.domainScore, 100)
   const hasStats = agent.stakerCount > 0 || agent.supportShares > 0n || agent.opposeShares > 0n
 
   return (
@@ -398,7 +377,7 @@ function AgentRankRow({ agent, index }: { agent: DomainAgent; index: number }) {
         {/* avatar */}
         <div
           className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-xs font-bold"
-          style={{ background: `${color}18`, color }}
+          style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(200,150,60,0.20)', color: '#B5BDC6' }}
         >
           {agent.agentName.slice(0, 2).toUpperCase()}
         </div>
@@ -412,8 +391,9 @@ function AgentRankRow({ agent, index }: { agent: DomainAgent; index: number }) {
 
         {/* score badge */}
         <span
-          className="text-sm font-bold flex-shrink-0 tabular-nums px-2 py-0.5 rounded-md"
-          style={{ color, background: `${color}18` }}
+          className="text-sm flex-shrink-0 tabular-nums"
+          style={{ color: BACKING_NUMBER }}
+          data-testid="backing-number"
         >
           {agent.domainScore}
         </span>
@@ -422,14 +402,6 @@ function AgentRankRow({ agent, index }: { agent: DomainAgent; index: number }) {
       {/* Expanded details */}
       {expanded && (
         <div className="mt-2.5 ml-[52px] space-y-1.5">
-          {/* progress bar */}
-          <div className="h-1.5 rounded-full" style={{ background: 'rgba(255,255,255,0.06)' }}>
-            <div
-              className="h-1.5 rounded-full transition-all duration-500"
-              style={{ width: `${barPct}%`, background: color }}
-            />
-          </div>
-
           {/* stats */}
           {hasStats && (
             <div className="flex items-center gap-2 text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
@@ -437,9 +409,9 @@ function AgentRankRow({ agent, index }: { agent: DomainAgent; index: number }) {
               {agent.stakerCount > 0 && agent.supportShares > 0n && <span>·</span>}
               {agent.supportShares > 0n && (
                 <span>
-                  <span style={{ color: '#2ECC71' }}>{agent.supportRatio}%</span> support
+                  <span className="text-white/60">{agent.supportRatio}%</span> support
                   {agent.opposeShares > 0n && (
-                    <> · <span style={{ color: '#EF6B6B' }}>{(100 - agent.supportRatio).toFixed(1)}%</span> oppose</>
+                    <> · <span className="text-white/60">{(100 - agent.supportRatio).toFixed(1)}%</span> oppose</>
                   )}
                 </span>
               )}
@@ -609,8 +581,8 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
 
           {/* Error */}
           {error && (
-            <div className="mb-4 px-4 py-3 rounded-xl text-sm text-red-400"
-              style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)' }}>
+            <div className="mb-4 px-4 py-3 rounded-xl text-sm text-[#B5BDC6]"
+              style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(200,150,60,0.20)' }}>
               {error}
             </div>
           )}

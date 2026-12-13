@@ -36,12 +36,13 @@ export function Navbar() {
         initial={{ y: -100 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        // Opaque, like the bottom nav and the sidebar (Etap 12g): no page text shows through it while scrolling.
+        style={{ background: '#08080E' }}
         className={cn(
-          'fixed top-0 left-0 right-0 z-50 transition-all duration-500',
-          scrolled
-            ? 'bg-[#0F1113]/85 backdrop-blur-xl border-b border-[#C8963C]/15 shadow-lg shadow-black/30'
-            : 'bg-transparent',
+          'fixed top-0 left-0 right-0 z-50 border-b border-[#C8963C]/15 transition-shadow duration-500',
+          scrolled && 'shadow-lg shadow-black/30',
         )}
+        data-testid="top-header"
       >
         <div className="px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16 lg:h-20">

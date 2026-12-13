@@ -86,6 +86,7 @@ import {
 } from '@/lib/score-basis'
 import { formatTTrust, formatDate, formatDateShort } from '@/lib/format'
 import { PersonName } from '@/components/shared/PersonName'
+import { BACKING_SHADE, BACKING_CHIP, BACKING_INK } from '@/lib/backing-colors'
 
 const GRAPHQL_URL = APP_CONFIG.GRAPHQL_URL
 const debugLog = (...args: unknown[]) => {
@@ -1125,14 +1126,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     }
   }
 
-  // Helper: get color based on trust state (3 levels)
-  const getTrustStateColor = (shares: string | null | undefined): string => {
-    const score = Math.round(Number(shares || 0) / 1e15)
-    if (score >= 40) return '#2d7a5f'   // muted green  - trusted
-    if (score >= 10) return '#c47c2a'   // muted orange - neutral
-    return '#8b3a3a'                    // muted red    - untrusted
-  }
-
   // Fetch real claims from Intuition GraphQL
   const fetchClaims = async (type: 'trust' | 'distrust') => {
     setClaimsLoading(true)
@@ -1296,14 +1289,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     } finally {
       setReportSubmitting(false)
     }
-  }
-
-  // Helper: format stakes
-  // Helper: trust score color (3 states matching shield colors)
-  const getTrustColor = (score: number): string => {
-    if (score >= 40) return '#34a872'   // green
-    if (score >= 10) return '#c49a2a'   // orange
-    return '#cd5c5c'                    // red
   }
 
   // Helper: clean agent name (remove "Agent: " prefix and description)
@@ -1643,10 +1628,10 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     <PageBackground image="hero" opacity={0.4}>
       {/* Dev error overlay — shows JS errors that would otherwise require DevTools */}
       {pageError && process.env.NODE_ENV === 'development' && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999, background: '#1a0000', border: '2px solid #ef4444', padding: '12px 16px', fontSize: 12, fontFamily: 'monospace', color: '#fca5a5', maxHeight: '40vh', overflow: 'auto' }}>
-          <strong style={{ color: '#ef4444' }}>🐛 JS Error caught:</strong>
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999, background: '#1a0000', border: '2px solid #C8963C', padding: '12px 16px', fontSize: 12, fontFamily: 'monospace', color: '#fca5a5', maxHeight: '40vh', overflow: 'auto' }}>
+          <strong style={{ color: '#C8963C' }}>🐛 JS Error caught:</strong>
           <pre style={{ marginTop: 6, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{pageError}</pre>
-          <button onClick={() => setPageError(null)} style={{ marginTop: 8, padding: '4px 10px', background: '#ef4444', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' }}>Dismiss</button>
+          <button onClick={() => setPageError(null)} style={{ marginTop: 8, padding: '4px 10px', background: '#C8963C', color: '#0F1113', border: 'none', borderRadius: 4, cursor: 'pointer' }}>Dismiss</button>
         </div>
       )}
       <div className="pt-24 pb-16">
@@ -1782,8 +1767,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
           {/* Nothing could be read and nothing is cached: say so, for humans. One corpus failing is
               said in the header ("… feed unavailable") while the other renders. */}
           {!loading && pageView?.unreachable && openLookup !== 'unread' && (
-            <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-lg mb-6" data-testid="feed-unreachable">
-              <p className="text-red-400">{FEED_UNREACHABLE}</p>
+            <div className="p-4 bg-white/[0.04] border border-[#C8963C]/20 rounded-lg mb-6" data-testid="feed-unreachable">
+              <p className="text-[#B5BDC6]">{FEED_UNREACHABLE}</p>
               <button onClick={() => loadPage()} className="mt-2 text-sm text-accent-cyan hover:underline">
                 Try again →
               </button>
@@ -2461,7 +2446,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                           </span>
                         )}
                         {completeness.isA2AReady && (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#2ECC7115] text-[#2ECC71] border border-[#2ECC7125] font-bold">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#C8963C]/10 text-[#C8963C] border border-[#C8963C]/25 font-bold">
                             A2A Ready
                           </span>
                         )}
@@ -2514,7 +2499,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                             className="h-full rounded-full"
                             style={{
                               width: `${completeness.percentage}%`,
-                              background: completeness.percentage > 60 ? '#2ECC71' : completeness.percentage > 30 ? '#EAB308' : '#EF4444',
+                              background: '#C8963C',
                             }}
                           />
                         </div>
@@ -2528,7 +2513,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                   Every tab stays reachable at 390 px (4b-list §6 #1): on phones the four share the
                   row (icon over label, ≥44 px tall); on the narrowest ones the strip scrolls sideways
                   instead of clipping. Each tab's content renders inside this card. */}
-              <div className="bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl mb-3">
+              <div className="bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl mb-3" data-testid="modal-tabs-card">
                 <div
                   ref={modalTabsRef}
                   role="tablist"
@@ -2549,7 +2534,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                       onClick={() => setActiveTab(tab.id as any)}
                       className={`flex flex-1 min-w-fit sm:flex-none flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 min-h-[48px] px-2 sm:px-5 py-2 sm:py-3.5 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors border-b-2 ${
                         activeTab === tab.id
-                          ? 'text-white border-[#34a872]'
+                          ? 'text-white border-[#C8963C]'
                           : 'text-[#B5BDC6] border-transparent hover:text-white hover:border-[#C8963C]/25'
                       }`}
                     >
@@ -2616,30 +2601,30 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     })()}
 
                     {/* Support vs Oppose breakdown */}
-                    <div className="bg-[#171A1D] border border-[#C8963C]/12 rounded-xl p-4">
+                    <div className="bg-[#171A1D] border border-[#C8963C]/12 rounded-xl p-4" data-testid="community-sentiment">
                       <p className="text-[#B5BDC6] text-xs font-semibold uppercase tracking-wider mb-3">Community Sentiment</p>
 
                       {/* Stacked bar */}
                       <div className="w-full h-3 bg-[#1E2229] rounded-full overflow-hidden flex mb-2">
                         {supportPct != null && supportPct > 0 && (
-                          <div className="h-full bg-[#34a872] transition-all duration-500" style={{ width: `${supportPct}%` }} />
+                          <div className="h-full transition-all duration-500" style={{ width: `${supportPct}%`, background: BACKING_SHADE.support }} />
                         )}
                         {opsPct != null && opsPct > 0 && (
-                          <div className="h-full bg-[#c45454] transition-all duration-500" style={{ width: `${opsPct}%` }} />
+                          <div className="h-full transition-all duration-500" style={{ width: `${opsPct}%`, background: BACKING_SHADE.oppose }} />
                         )}
                       </div>
 
                       {/* Amounts: "—" only while loading / never read; a read of 0 prints 0. */}
                       <div className="flex justify-between mb-3">
                         <div className="flex items-center gap-1.5">
-                          <div className="w-2.5 h-2.5 rounded-full bg-[#34a872]" />
+                          <div className="w-2.5 h-2.5 rounded-full" style={{ background: BACKING_SHADE.support }} />
                           <span className="text-white text-xs font-medium">{supportPct != null ? `${supportPct}%` : '—'} Support</span>
                           <span className="text-[#7A838D] text-[10px]">({t ? (Number(t.supportStake) / 1e18).toFixed(4) : '—'} tTRUST)</span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <span className="text-[#7A838D] text-[10px]">({t ? (Number(t.opposeStake) / 1e18).toFixed(4) : '—'} tTRUST)</span>
                           <span className="text-white text-xs font-medium">{opsPct != null ? `${opsPct}%` : '—'} Oppose</span>
-                          <div className="w-2.5 h-2.5 rounded-full bg-[#c45454]" />
+                          <div className="w-2.5 h-2.5 rounded-full" style={{ background: BACKING_SHADE.oppose }} />
                         </div>
                       </div>
 
@@ -2649,7 +2634,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                           <p className="text-[#7A838D] text-[10px]">Total backing</p>
                         </div>
                         <div className="bg-[#0F1113] rounded-lg p-2.5 text-center">
-                          <p className={`text-sm font-bold ${!t || t.netStake >= 0n ? 'text-[#34a872]' : 'text-[#c45454]'}`}>
+                          <p className="text-white text-sm font-bold">
                             {t ? `${t.netStake >= 0n ? '+' : ''}${(Number(t.netStake) / 1e18).toFixed(4)}` : '—'}
                           </p>
                           <p className="text-[#7A838D] text-[10px]">Net backing</p>
@@ -2753,11 +2738,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                                         </div>
                                       </td>
                                       <td className="py-2">
-                                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                          isOppose
-                                            ? 'bg-[#8b3a3a20] text-[#c45454]'
-                                            : 'bg-[#2d7a5f20] text-[#34a872]'
-                                        }`}>
+                                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${BACKING_CHIP}`}>
                                           {isOppose ? 'Oppose' : 'Support'}
                                         </span>
                                       </td>
@@ -2905,7 +2886,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     ) : (
                       <div className="space-y-2">
                         {profiles.map((profile) => {
-                          const netPositive = profile.netShares >= 0
                           const lastDate = formatDate(profile.lastSeen)
 
                           return (
@@ -2917,15 +2897,12 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                               <div className="flex items-center gap-3">
                                 <div
                                   className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
-                                  style={{
-                                    backgroundColor: netPositive ? '#2d7a5f20' : '#8b3a3a20',
-                                    border: `1px solid ${netPositive ? '#2d7a5f30' : '#8b3a3a30'}`
-                                  }}
+                                  style={{ backgroundColor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(200,150,60,0.20)' }}
                                 >
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                                     <path
                                       d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z"
-                                      stroke={netPositive ? '#34a872' : '#c45454'}
+                                      stroke={BACKING_INK}
                                       strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
                                     />
                                   </svg>
@@ -2934,12 +2911,12 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                                   <p className="text-white text-sm font-medium hover:text-[#C8963C] transition-colors"><PersonName wallet={profile.accountId} label={profile.label} /></p>
                                   <div className="flex items-center gap-2 mt-0.5">
                                     {profile.supportCount > 0 && (
-                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#2d7a5f20] text-[#34a872]">
+                                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${BACKING_CHIP}`}>
                                         ↑ {profile.supportCount} Support
                                       </span>
                                     )}
                                     {profile.opposeCount > 0 && (
-                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#8b3a3a20] text-[#c45454]">
+                                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${BACKING_CHIP}`}>
                                         ↓ {profile.opposeCount} Oppose
                                       </span>
                                     )}
@@ -3015,9 +2992,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                           const actionLabel = !isDeposit
                             ? (isAgainst ? 'Redeemed (against)' : 'Redeemed')
                             : (isAgainst ? 'Backed (against)' : 'Backed')
-                          const dotColor = !isDeposit
-                            ? (isAgainst ? '#34a872' : '#c45454')
-                            : (isAgainst ? '#c45454' : '#34a872')
+                          // Backing is neutral (Etap 12g): the arrow says deposit or redemption, the label says which side.
+                          const dotColor = BACKING_INK
 
                           return (
                             <div key={signal.id || i} className="flex gap-3">
@@ -3274,7 +3250,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             {/* Loading State */}
             {claimsLoading && (
               <div className="flex items-center justify-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-2 border-[#34a872] border-t-transparent mr-3" />
+                <div className="animate-spin rounded-full h-8 w-8 border-2 border-[#C8963C] border-t-transparent mr-3" />
                 <span className="text-[#B5BDC6]">Loading claims from graph...</span>
               </div>
             )}
@@ -3295,10 +3271,10 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     className="w-full flex items-center justify-between p-3 rounded-xl border transition-all text-left"
                     style={{
                       borderColor: pendingVote.claim === claim.label
-                        ? (pendingVote.type === 'trust' ? '#2d7a5f' : '#8b3a3a')
+                        ? '#C8963C'
                         : '#21262d',
                       backgroundColor: pendingVote.claim === claim.label
-                        ? (pendingVote.type === 'trust' ? 'rgba(200,150,60,0.08)' : 'rgba(139,58,58,0.12)')
+                        ? 'rgba(200,150,60,0.08)'
                         : '#161b22',
                     }}
                   >
@@ -3326,7 +3302,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     </div>
                     {pendingVote.claim === claim.label && (
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="flex-shrink-0">
-                        <path d="M20 6L9 17l-5-5" stroke={pendingVote.type === 'trust' ? '#2d7a5f' : '#8b3a3a'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                        <path d="M20 6L9 17l-5-5" stroke="#C8963C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                       </svg>
                     )}
                   </button>
@@ -3369,7 +3345,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 className="flex-1 py-3 rounded-xl font-semibold text-sm transition-all"
                 style={{
                   backgroundColor: pendingVote?.claim
-                    ? (pendingVote.type === 'trust' ? '#1a7f54' : '#b91c1c')
+                    ? '#C8963C'
                     : '#21262d',
                   color: pendingVote?.claim ? 'white' : '#8b949e',
                   cursor: pendingVote?.claim ? 'pointer' : 'not-allowed',
@@ -3392,21 +3368,19 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             <div className="flex justify-center mb-5">
               <div
                 className="w-14 h-14 rounded-2xl flex items-center justify-center"
-                style={{
-                  backgroundColor: pendingVote.type === 'trust' ? '#1a7f5420' : '#8b3a3a20',
-                  border: `1px solid ${pendingVote.type === 'trust' ? '#1a7f5440' : '#8b3a3a40'}`
-                }}
+                // Backing is neutral (Etap 12g): green and red are Trust and Against only.
+                style={{ backgroundColor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(200,150,60,0.20)' }}
               >
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
                   <path
                     d="M12 2L3 7v5c0 5.25 3.75 10.15 9 11.35C17.25 22.15 21 17.25 21 12V7L12 2z"
-                    stroke={pendingVote.type === 'trust' ? '#34a872' : '#cd5c5c'}
+                    stroke={BACKING_INK}
                     strokeWidth="2"
-                    fill={pendingVote.type === 'trust' ? '#34a87220' : '#cd5c5c20'}
+                    fill="rgba(255,255,255,0.04)"
                   />
                   {pendingVote.type !== 'trust' && (
                     <path d="M15 9l-6 6M9 9l6 6"
-                      stroke="#cd5c5c" strokeWidth="1.5" strokeLinecap="round"/>
+                      stroke={BACKING_INK} strokeWidth="1.5" strokeLinecap="round"/>
                   )}
                 </svg>
               </div>
@@ -3451,7 +3425,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               {(pendingVote.type === 'trust' || pendingVote.type === 'distrust') && (
                 <div className="flex justify-between items-center px-4 py-3 border-b border-[#C8963C]/12">
                   <span className="text-[#B5BDC6] text-sm">Deposit</span>
-                  <span className="font-bold text-sm" style={{ color: pendingVote.type === 'trust' ? '#5ab8a0' : '#c45454' }}>
+                  <span className="font-bold text-sm text-white">
                     {pendingVote.amount} tTRUST → {pendingVote.type === 'trust' ? 'FOR' : 'AGAINST'} shares
                   </span>
                 </div>
@@ -3460,7 +3434,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               {(pendingVote.type === 'redeem_trust' || pendingVote.type === 'redeem_distrust') && (
                 <div className="flex justify-between items-center px-4 py-3 border-b border-[#C8963C]/12">
                   <span className="text-[#B5BDC6] text-sm">Redeem</span>
-                  <span className="font-bold text-sm" style={{ color: pendingVote.type === 'redeem_trust' ? '#34a872' : '#c45454' }}>
+                  <span className="font-bold text-sm text-white">
                     {Number(pendingVote.amount).toFixed(4)} {pendingVote.type === 'redeem_trust' ? 'FOR' : 'AGAINST'} shares → tTRUST
                   </span>
                 </div>
@@ -3475,7 +3449,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               <div className="flex justify-between items-center px-4 py-3">
                 <span className="text-[#B5BDC6] text-sm">Network</span>
                 <div className="flex items-center gap-1.5">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[#34a872]" />
+                  <div className="w-1.5 h-1.5 rounded-full bg-[#C8963C]" />
                   <span className="text-white text-sm">Intuition Testnet</span>
                 </div>
               </div>
@@ -3517,12 +3491,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               </button>
               <button
                 onClick={executeVote}
-                className="flex-1 py-3 rounded-xl font-bold text-white text-sm transition-all"
-                style={{
-                  backgroundColor: pendingVote.type === 'trust' ? '#1a7f54' : '#8b3a3a',
-                }}
-                onMouseEnter={e => (e.currentTarget.style.backgroundColor = pendingVote.type === 'trust' ? '#166a45' : '#c45454')}
-                onMouseLeave={e => (e.currentTarget.style.backgroundColor = pendingVote.type === 'trust' ? '#1a7f54' : '#8b3a3a')}
+                className="flex-1 py-3 rounded-xl font-bold text-sm transition-all bg-[#C8963C] hover:bg-[#D4A64E] text-[#0F1113]"
               >
                 {pendingVote.type === 'trust' ? 'Confirm Trust'
                   : pendingVote.type === 'distrust' ? 'Confirm Untrust'
@@ -3537,9 +3506,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
       {/* Toast notification */}
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100]">
-          <div className="flex items-center gap-3 px-5 py-3 bg-[#1a2f25] border border-[#2d7a5f60] rounded-xl shadow-2xl">
+          <div className="flex items-center gap-3 px-5 py-3 bg-[#111318] border border-[#C8963C]/25 rounded-xl shadow-2xl">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path d="M20 6L9 17l-5-5" stroke="#34a872" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M20 6L9 17l-5-5" stroke="#C8963C" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
             <span className="text-white text-sm font-medium">{toast}</span>
           </div>
