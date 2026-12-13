@@ -216,10 +216,11 @@ describe('the phone (Etap 12b)', () => {
     expect(mobile).toMatch(/paddingBottom: 'env\(safe-area-inset-bottom\)'/)
     expect(mobile).toMatch(/className="fixed bottom-0 left-0 right-0 md:hidden z-40"/)
     const html = renderToStaticMarkup(createElement(Footer))
-    expect(html).toMatch(/class="[^"]*pb-\[var\(--bottom-nav-height\)\] md:pb-0[^"]*"/)
+    // Etap 12f: plus the phone's Trust / Against bar while one is on the page (its height, published by the bar).
+    expect(html).toMatch(/class="[^"]*pb-\[calc\(var\(--bottom-nav-height\)\+var\(--say-bar-height,0px\)\)\] md:pb-0[^"]*"/)
     // The last line is inside the padded block, after everything else in the footer.
     const last = html.indexOf('data-testid="footer-last-line"')
-    expect(last).toBeGreaterThan(html.indexOf('pb-[var(--bottom-nav-height)]'))
+    expect(last).toBeGreaterThan(html.indexOf('pb-[calc(var(--bottom-nav-height)'))
     expect(html.slice(last)).not.toMatch(/<a /)
   })
 
