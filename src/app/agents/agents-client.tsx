@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
-import { Layers, Globe, LayoutGrid, List, ExternalLink, ChevronDown } from 'lucide-react'
+import { Layers, Globe, LayoutGrid, List, ExternalLink, ChevronDown, Bot, SearchX, ShieldAlert, Megaphone, Syringe, VenetianMask } from 'lucide-react'
 import { useAccount, useWalletClient, usePublicClient } from 'wagmi'
 import { parseEther, formatEther } from 'viem'
 import { DEFAULT_CURVE_ID } from '@/lib/curves'
@@ -45,14 +45,13 @@ import { intuitionTestnet } from '@0xintuition/protocol'
 import { txFailureNotice } from '@/lib/user-notice'
 import { DeclaredDomains } from '@/components/profile/DeclaredDomains'
 import { ReportsSection } from '@/components/profile/ReportsSection'
-import { AttestersList } from '@/components/profile/AttestersAndBackers'
 import { lookupInList } from '@/lib/agent-lookup'
 import { CouldNotRead } from '@/components/shared/CouldNotRead'
 import { BlockBoundary, BlockUnread, DrawInside } from '@/components/shared/BlockBoundary'
 import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, summarizeAgainst, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
-import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, PEOPLE_TAB, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
+import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { fetchVaultBackers, sortPositions, sumSharesByVault, type VaultPositionWithMeta } from '@/lib/vault-positions'
@@ -130,7 +129,7 @@ interface GraphQLAgent {
 const loadTimeline = () => import('@/components/agents/TrustTimeline')
 const loadModalParts = () => Promise.all([
   loadTimeline(),
-  import('@/components/profile/AttestedDomains'),
+  import('@/components/profile/AgentPeople'),
   import('@/components/trust/AgentTrustOverTime'),
   import('@/components/attest/AttestStickyBar'),
   import('@/components/agents/BackingLines'),
@@ -150,7 +149,7 @@ const TrustTimeline = dynamic(() => loadTimeline().then((m) => m.TrustTimeline),
   ssr: false,
   loading: () => <div className="h-64 rounded-xl bg-white/[0.03] animate-pulse" aria-hidden />,
 })
-const AttestedDomains = dynamic(() => import('@/components/profile/AttestedDomains').then((m) => m.AttestedDomains), {
+const AgentPeople = dynamic(() => import('@/components/profile/AgentPeople').then((m) => m.AgentPeople), {
   ssr: false,
   loading: () => <div className="mb-3 h-28 rounded-xl bg-white/[0.03] animate-pulse" aria-hidden />,
 })
@@ -184,11 +183,12 @@ export function AgentsPageClient({ initial }: { initial: AgentsInitialList | nul
 }
 
 function getMomentumIndicator(momentum: number): { arrow: string; color: string; label: string } {
-  if (momentum > 2)   return { arrow: '↑',  color: '#22c55e', label: 'Rising' }
-  if (momentum > 0.5) return { arrow: '↗',  color: '#4ade80', label: 'Slightly rising' }
-  if (momentum < -2)  return { arrow: '↓',  color: '#ef4444', label: 'Falling' }
-  if (momentum < -0.5)return { arrow: '↘',  color: '#f87171', label: 'Slightly falling' }
-  return               { arrow: '→',  color: '#94a3b8', label: 'Stable' }
+  // Backing is neutral (Etap 12f): green and red are the two sides of a statement, never a trend.
+  if (momentum > 2)   return { arrow: '↑',  color: '#B5BDC6', label: 'Rising' }
+  if (momentum > 0.5) return { arrow: '↗',  color: '#B5BDC6', label: 'Slightly rising' }
+  if (momentum < -2)  return { arrow: '↓',  color: '#B5BDC6', label: 'Falling' }
+  if (momentum < -0.5)return { arrow: '↘',  color: '#B5BDC6', label: 'Slightly falling' }
+  return               { arrow: '→',  color: '#7A838D', label: 'Stable' }
 }
 
 /**
@@ -207,7 +207,7 @@ function OriginChip({ origin, tab }: { origin?: 'agentscore' | 'erc8004'; tab: O
   if (origin !== 'erc8004' && tab === 'agentscore') return null
   return (
     <span className={`text-xs px-2 py-0.5 rounded inline-block flex-shrink-0 ${
-      origin === 'erc8004' ? 'text-[#8B5CF6] bg-[#8B5CF6]/10' : 'text-[#7A838D] bg-[#1e2028]'
+      origin === 'erc8004' ? 'text-[#B5BDC6] bg-white/[0.06] border border-white/10' : 'text-[#7A838D] bg-[#1e2028]'
     }`}>
       {ORIGIN_LABEL[origin === 'erc8004' ? 'erc8004' : 'agentscore']}
     </span>
@@ -1809,7 +1809,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               className="text-center py-20"
             >
               <div className="glass rounded-2xl p-12 max-w-2xl mx-auto">
-                <p className="text-6xl mb-6">🤖</p>
+                <Bot aria-hidden className="w-14 h-14 mx-auto mb-6 text-[#C8963C]" />
                 <h3 className="text-3xl font-bold mb-4">No agents registered yet</h3>
                 <p className="text-xl text-text-secondary mb-6">
                   Be the first to register AI agents on AgentScore!
@@ -1830,7 +1830,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
           {/* Empty Search Results */}
           {!loading && !error && (agents.length + cohortAgents.length) === 0 && searchTerm && (
             <div className="text-center py-20">
-              <p className="text-6xl mb-4">🔍</p>
+              <SearchX aria-hidden className="w-14 h-14 mx-auto mb-4 text-[#C8963C]" />
               <h3 className="text-xl font-bold mb-2">No results for &quot;{searchTerm}&quot;</h3>
               <p className="text-text-secondary mb-6">Try a different search term</p>
               <button
@@ -1963,8 +1963,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                         <div className="pt-2.5 border-t border-white/[0.06] flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-[#7A838D]" data-testid="card-details">
                           <span className="text-[10px] uppercase tracking-wider">{DETAILS_HEADING}</span>
                           {backing}
-                          <span>Stakes: <span className="text-[#B5BDC6] font-medium">{stakes}</span></span>
-                          <span>Stakers: <span className="text-[#B5BDC6] font-medium">{stakers ?? '—'}</span></span>
+                          <span>{BACKING_SHARES}: <span className="text-[#B5BDC6] font-medium">{stakes}</span></span>
+                          <span>{BACKING_WALLETS}: <span className="text-[#B5BDC6] font-medium">{stakers ?? '—'}</span></span>
                         </div>
                       )}
                     </motion.div>
@@ -1981,8 +1981,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 <div className={`${LIST_ROW_GRID} py-2 text-[10px] font-bold uppercase tracking-widest text-[#4A5260]`}>
                   <span />
                   <span>Agent</span>
-                  <span className="hidden sm:block text-right">Stakes</span>
-                  <span className="hidden sm:block text-right">Stakers</span>
+                  <span className="hidden sm:block text-right">{BACKING_SHARES}</span>
+                  <span className="hidden sm:block text-right">{BACKING_WALLETS}</span>
                   <span className="text-right">{BACKING_LABEL}</span>
                 </div>
                 {rows.map(({ agent, trust: cardTrust, measured, noScoreTip }, i) => {
@@ -2037,9 +2037,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                         </div>
                         {listVaultRead && (
                           <p className="sm:hidden text-xs text-[#B5BDC6] mt-0.5">
-                            <span className="whitespace-nowrap">Stakes: <span className="text-white font-medium">{stakes}</span></span>
+                            <span className="whitespace-nowrap">{BACKING_SHARES}: <span className="text-white font-medium">{stakes}</span></span>
                             {' · '}
-                            <span className="whitespace-nowrap">Stakers: <span className="text-white font-medium">{stakers ?? '—'}</span></span>
+                            <span className="whitespace-nowrap">{BACKING_WALLETS}: <span className="text-white font-medium">{stakers ?? '—'}</span></span>
                           </p>
                         )}
                       </div>
@@ -2256,7 +2256,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     </div>
                     <div className="flex items-center gap-2 text-sm text-[#B5BDC6]">
                       <span className={`px-2 py-0.5 rounded text-xs ${
-                        selectedAgent.origin === 'erc8004' ? 'bg-[#8B5CF6]/10 text-[#8B5CF6]' : 'bg-[#1E2229] text-[#7A838D]'
+                        selectedAgent.origin === 'erc8004' ? 'bg-white/[0.06] border border-white/10 text-[#B5BDC6]' : 'bg-[#1E2229] text-[#7A838D]'
                       }`}>
                         {ORIGIN_LABEL[selectedAgent.origin === 'erc8004' ? 'erc8004' : 'agentscore']}
                       </span>
@@ -2305,11 +2305,10 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               </div>
 
               {/* ETAP 3 — profile hierarchy (thesis §5), always visible above the
-                  tabs: ATTESTED (headline, canonical unit) > DECLARED (2c, cohort
-                  only) > REPORTS (collapsed). Zero attestations renders the
-                  AttestEmptyState "be the first" CTA (thesis §6). */}
+                  tabs: PEOPLE (headline; Etap 12f: the one People block, the same as
+                  /check) > DECLARED (2c, cohort only) > REPORTS (collapsed). */}
               <div ref={attestedSectionRef} tabIndex={-1} className="scroll-mt-4 outline-none">
-                <AttestedDomains
+                <AgentPeople
                   entries={profileVector.attested}
                   loading={!profileLoaded}
                   agentId={selectedAgent.term_id}
@@ -2538,7 +2537,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 >
                   {[
                     { id: 'overview', label: 'Overview', icon: <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/><rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/><rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/><rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="2"/></svg> },
-                    { id: 'attestations', label: PEOPLE_TAB, icon: <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2"/><path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg> },
+                    { id: 'attestations', label: BACKERS_HEADING, icon: <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2"/><path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg> },
                     { id: 'activity', label: 'Activity', icon: <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M22 12h-4l-3 9L9 3l-3 9H2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg> },
                     { id: 'timeline', label: 'Timeline', icon: <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="4" r="1.5" fill="currentColor" fillOpacity="0.5"/><circle cx="12" cy="20" r="1.5" fill="currentColor" fillOpacity="0.5"/><path d="M12 6v4M12 14v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><path d="M7 8h3M14 8h3M7 16h3M14 16h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.5"/></svg> },
                   ].map((tab) => (
@@ -2647,13 +2646,13 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                       <div className="grid grid-cols-3 gap-2">
                         <div className="bg-[#0F1113] rounded-lg p-2.5 text-center">
                           <p className="text-white text-sm font-bold">{t ? (Number(t.totalStake) / 1e18).toFixed(4) : '—'}</p>
-                          <p className="text-[#7A838D] text-[10px]">Total TVL</p>
+                          <p className="text-[#7A838D] text-[10px]">Total backing</p>
                         </div>
                         <div className="bg-[#0F1113] rounded-lg p-2.5 text-center">
                           <p className={`text-sm font-bold ${!t || t.netStake >= 0n ? 'text-[#34a872]' : 'text-[#c45454]'}`}>
                             {t ? `${t.netStake >= 0n ? '+' : ''}${(Number(t.netStake) / 1e18).toFixed(4)}` : '—'}
                           </p>
-                          <p className="text-[#7A838D] text-[10px]">Net Stake</p>
+                          <p className="text-[#7A838D] text-[10px]">Net backing</p>
                         </div>
                         <div className="bg-[#0F1113] rounded-lg p-2.5 text-center">
                           <p className="text-white text-sm font-bold">{t ? `${(t.confidence * 100).toFixed(0)}%` : '—'}</p>
@@ -2795,7 +2794,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                         {[
                           { label: 'Agent Age', value: ageLabel },
                           { label: 'First Seen', value: formatDate(selectedAgent.created_at) },
-                          { label: 'Stakers', value: String(combinedStakerCount) },
+                          { label: BACKERS_HEADING, value: String(combinedStakerCount) },
                         ].map((item, i) => (
                           <div key={i}>
                             <p className="text-[#7A838D] text-[10px] mb-0.5">{item.label}</p>
@@ -2872,24 +2871,19 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
 
                   return (
                   <div className="p-5">
-                    {/* ETAP 3: attesters from the canonical unit FIRST; the signal-based
-                        list below is BACKERS (positions on this agent) — a different claim. */}
-                    <AttestersList
-                      attesters={profileVector.attested ? summarizeAttesters(profileVector.attested) : null}
-                      loading={!profileLoaded}
-                      className="mb-6"
-                    />
+                    {/* Etap 12f: the people who trust it are the People block above the tabs; this tab is the
+                        backers (positions on this agent), a different claim. */}
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex items-center gap-2">
                         <h4 className="text-white font-semibold text-sm">{BACKERS_HEADING}</h4>
                         <span className="text-[10px] text-[#7A838D]">{BACKERS_NOTE}</span>
                         <div className="flex items-center gap-1">
-                          <div className="w-1.5 h-1.5 rounded-full bg-[#34a872] animate-pulse" />
+                          <div className="w-1.5 h-1.5 rounded-full bg-[#C8963C] animate-pulse" />
                           <span className="text-xs text-[#B5BDC6]">live</span>
                         </div>
                       </div>
                       <span className="text-xs text-[#B5BDC6] bg-[#1E2229] px-2 py-1 rounded-full">
-                        {uniqueStakers ?? '—'} profile{uniqueStakers !== 1 ? 's' : ''} · {signalsUnread ? '—' : agentSignalsCount} signal{agentSignalsCount !== 1 || signalsUnread ? 's' : ''}
+                        {backersCountLine(uniqueStakers ?? null, signalsUnread ? null : agentSignalsCount)}
                       </span>
                     </div>
 
@@ -3184,10 +3178,10 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               <p className="text-white text-sm font-medium mb-2">Report Category</p>
               <div className="grid grid-cols-2 gap-2">
                 {([
-                  { id: 'scam' as const, label: 'Scam / Fraud', icon: '🚨', desc: 'Deceptive or fraudulent behavior' },
-                  { id: 'spam' as const, label: 'Spam', icon: '📢', desc: 'Unwanted or repetitive content' },
-                  { id: 'prompt_injection' as const, label: 'Prompt Injection', icon: '💉', desc: 'Manipulates other AI systems' },
-                  { id: 'impersonation' as const, label: 'Impersonation', icon: '🎭', desc: 'Pretends to be another agent' },
+                  { id: 'scam' as const, label: 'Scam / Fraud', icon: ShieldAlert, desc: 'Deceptive or fraudulent behavior' },
+                  { id: 'spam' as const, label: 'Spam', icon: Megaphone, desc: 'Unwanted or repetitive content' },
+                  { id: 'prompt_injection' as const, label: 'Prompt Injection', icon: Syringe, desc: 'Manipulates other AI systems' },
+                  { id: 'impersonation' as const, label: 'Impersonation', icon: VenetianMask, desc: 'Pretends to be another agent' },
                 ]).map(cat => (
                   <button
                     key={cat.id}
@@ -3199,7 +3193,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     }`}
                   >
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="text-sm">{cat.icon}</span>
+                      <cat.icon aria-hidden className={`w-3.5 h-3.5 flex-shrink-0 ${reportCategory === cat.id ? 'text-[#f97316]' : 'text-[#C8963C]'}`} />
                       <span className={`text-xs font-bold ${reportCategory === cat.id ? 'text-[#f97316]' : 'text-white'}`}>
                         {cat.label}
                       </span>
@@ -3426,14 +3420,14 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 : `${REDEEM_BACKING} (against)`}
             </h2>
             <p className="text-[#B5BDC6] text-sm text-center mb-6">
-              Review your signal before confirming
+              Check the details before you sign.
             </p>
 
             {/* Details */}
             <div className="bg-[#171A1D] border border-[#C8963C]/12 rounded-xl overflow-hidden mb-5">
               <div className="flex justify-between items-center px-4 py-3 border-b border-[#C8963C]/12">
                 <span className="text-[#B5BDC6] text-sm">Agent</span>
-                <span className="text-white text-sm font-semibold text-right max-w-[180px] truncate">
+                <span className="text-white text-sm font-semibold text-right max-w-[180px] [overflow-wrap:anywhere]">
                   {getAgentNameFromAtom(pendingVote.agent)}
                 </span>
               </div>

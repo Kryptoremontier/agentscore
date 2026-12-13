@@ -158,40 +158,64 @@ describe('the people list: the side next to each name, and the day', () => {
     expect(sinceLine(null, Date.UTC(2026, 11, 4))).toBe('since Dec 4, 2026')
   })
 
-  it('drawn: Trust, then Against, the side and the day by each name, and the both-sides line', async () => {
-    const { WhoSaidWhat } = await import('@/components/trust/WhoSaidWhat')
+  it('drawn (Etap 12f, the People block): one group per trust context, Trust then Against in it, the side and the day by each name, and the both-sides line', async () => {
+    const { PeopleBlock } = await import('@/components/trust/PeopleBlock')
     const entries = aggregateAttestations([
       triple(CODING, [pos(W(1), KEPT, Date.UTC(2026, 10, 1)), pos(W(9))], [pos(W(9)), pos(W(2), KEPT, NOW - DAY)]),
       triple(SOCIAL, [pos(W(3), KEPT, Date.UTC(2026, 10, 3))]),
     ])
-    const html = renderToStaticMarkup(createElement(WhoSaidWhat, { sides: statementSides(entries, NOW) }))
-    expect(html.indexOf('data-testid="side-trust"')).toBeGreaterThan(-1)
-    expect(html.indexOf('data-testid="side-against"')).toBeGreaterThan(html.indexOf('data-testid="side-trust"'))
-    expect(html).toContain(TRUST_MEANS)
-    expect(html).toContain('Against: it didn’t work for me')
+    const count = { for: summarizeAttesters(entries, NOW).length, against: summarizeAgainst(entries, NOW).length }
+    const html = renderToStaticMarkup(createElement(PeopleBlock, { sides: statementSides(entries, NOW), count }))
+    expect(html).toContain('data-testid="people-heading">People<')
+    expect(html).toContain('data-testid="people-line">2 people trust it · 1 person is against it<')
+    const groups = html.match(/data-testid="people-group" data-context="[^"]+"/g)
+    expect(groups).toEqual(['data-testid="people-group" data-context="AI / Coding"', 'data-testid="people-group" data-context="Social"'])
+    const coding = html.slice(html.indexOf('data-context="AI / Coding"'), html.indexOf('data-context="Social"'))
+    expect(coding.indexOf('data-side="against"')).toBeGreaterThan(coding.indexOf('data-side="trust"'))
     expect(html).toContain('1st · since Nov 1, 2026')
     expect(html).toMatch(/data-testid="side-person" data-side="against" data-counts="false"/)
     expect(html).toContain('counts from Dec 15')
     expect(html).toContain('on both sides for AI / Coding: not counted on either')
     expect(html).toContain(BOTH_SIDES_RULE)
-    // Names and days: no amount in the list.
-    expect(html).not.toMatch(/tTRUST|0\.0396/)
-    // Nobody at all: nothing is drawn.
-    expect(renderToStaticMarkup(createElement(WhoSaidWhat, { sides: statementSides([], NOW) }))).toBe('')
+    // The amount: one small line per trust context, with its "?" (it never counts), never next to a name.
+    expect(html.match(/data-testid="people-amount"/g)).toHaveLength(2)
+    expect(coding).toMatch(/data-testid="people-amount"><span>Trust: [\d.]+ tTRUST put in · Against: [\d.]+ tTRUST put in<\/span><button[^>]*data-term="amount"/)
+    for (const li of html.match(/<li[^>]*data-testid="side-person"[\s\S]*?<\/li>/g) ?? []) expect(li).not.toMatch(/tTRUST/)
+    // No emoji: the context's line icon.
+    expect(html).not.toMatch(/\p{Extended_Pictographic}/u)
+    // Nobody at all: the line says so, not a yes and not a no.
+    const nobody = renderToStaticMarkup(createElement(PeopleBlock, { sides: statementSides([], NOW), count: { for: 0, against: 0 } }))
+    expect(nobody).toContain('data-state="nobody"')
+    expect(nobody).toContain('Nobody has said anything about this yet.')
+    // A failed read is said as such, never "nobody".
+    const unread = renderToStaticMarkup(createElement(PeopleBlock, { sides: null, count: null }))
+    expect(unread).toContain('data-state="unread"')
+    expect(unread).not.toContain('Nobody has said')
   })
 
-  it('the /check card and the modal draw it: the card under the seals, the modal per trust context', () => {
+  it('more than 5 people in one trust context: 5 names, then "Show all N"', async () => {
+    const { PeopleBlock } = await import('@/components/trust/PeopleBlock')
+    const entries = aggregateAttestations([triple(CODING, Array.from({ length: 7 }, (_, i) => pos(W(i + 1), KEPT, Date.UTC(2026, 10, i + 1))))])
+    const html = renderToStaticMarkup(createElement(PeopleBlock, { sides: statementSides(entries, NOW), count: { for: 7, against: 0 } }))
+    expect(html.match(/data-testid="side-person"/g)).toHaveLength(5)
+    expect(html).toMatch(/data-testid="people-show-all">Show all 7</)
+  })
+
+  it('every surface draws the one block: the /check card, the agent page and the modal (AgentPeople)', () => {
     const card = read('components/check/CheckResultCard.tsx')
-    expect(card).toMatch(/card\.sides && spoken && <WhoSaidWhat sides=\{card\.sides\}/)
+    expect(card).toMatch(/<PeopleBlock\s/)
+    expect(card).not.toMatch(/WhoSaidWhat|card\.line\.claim/)
     // "Nobody has said anything" only when nobody is on either side.
     expect(card).toMatch(/const spoken = \(card\.attesters\?\.length \?\? 0\) > 0 \|\| \(card\.against\?\.length \?\? 0\) > 0/)
     expect(card).toMatch(/const silent = !!item && card\.attesters !== null && !spoken/)
-    const modal = read('components/profile/AttestedDomains.tsx')
-    expect(modal).toContain('twoSidesLine(attesterCount, withPeopleFor(entries).map((e) => e.domain.label), againstCount)')
-    expect(modal).toContain("against.map((a) => row(a, 'against', against))")
-    expect(modal).toContain('peopleAgainst(against.length)')
-    // The old line with a minus sign and an amount is gone: the other side is people.
-    expect(modal).not.toMatch(/opposed/)
+    const agent = read('components/profile/AgentPeople.tsx')
+    expect(agent).toContain('statementSides(read)')
+    expect(agent).toContain('{ for: summarizeAttesters(read).length, against: summarizeAgainst(read).length }')
+    expect(read('app/agents/[id]/page.tsx').match(/<AgentPeople /g)).toHaveLength(2)
+    expect(read('app/agents/agents-client.tsx')).toMatch(/<AgentPeople\s/)
+    for (const gone of ['components/trust/WhoSaidWhat.tsx', 'components/profile/AttestedDomains.tsx', 'components/attest/AttestEmptyState.tsx']) {
+      expect(() => read(gone), gone).toThrow()
+    }
   })
 })
 
@@ -269,7 +293,7 @@ describe('the badge and the link preview', () => {
 
 describe('what stays where it was', () => {
   it('what a person can gain is in that person\'s own dialog and block only', () => {
-    for (const f of ['components/trust/WhoSaidWhat.tsx', 'components/check/CheckResultCard.tsx', 'components/items/ItemTiles.tsx', 'components/profile/AttestedDomains.tsx', 'lib/badge.ts']) {
+    for (const f of ['components/trust/PeopleBlock.tsx', 'components/check/CheckResultCard.tsx', 'components/items/ItemTiles.tsx', 'components/profile/AgentPeople.tsx', 'lib/badge.ts']) {
       const src = read(f)
       expect(src, f).not.toMatch(/EarlyTrustLines|previewEarly|EARLY_RULE|EARLY_WHO_PAYS|ifYouRedeemNow|previewRedeem/)
     }
@@ -278,7 +302,7 @@ describe('what stays where it was', () => {
   it('none of the words we do not use on these screens', () => {
     const strings = [peopleAgainst(2), twoSidesLine(1, ['Social'], 1), twoSidesShort(1, 1), badgeSides(1, 1), bothSidesFor(['Social']), BOTH_SIDES_RULE, BELOW_FLOOR, sinceLine(1, NOW), ...Object.values(SIDE_LABEL), ...Object.values(SIDE_HEADING)]
     for (const s of strings) for (const w of WORDS_NOT_ON_AGENT_SCREENS) expect(s.toLowerCase(), s).not.toContain(w.toLowerCase())
-    const list = read('components/trust/WhoSaidWhat.tsx').toLowerCase()
+    const list = read('components/trust/PeopleBlock.tsx').toLowerCase()
     for (const w of WORDS_NOT_ON_AGENT_SCREENS) expect(list, w).not.toMatch(new RegExp(`\\b${w.toLowerCase()}\\b`))
   })
 })

@@ -40,7 +40,7 @@ describe('the modal\'s heavy parts load with a modal, not with the list', () => 
     expect(client).not.toMatch(/from 'recharts'/)
     // Etap 12: the Buy/Sell panel and the curve chart are gone; the backing lines read the contract, so they load with a modal.
     expect(client).not.toMatch(/BondingCurveChart|BackThisAgentSection/)
-    for (const m of ['agents/TrustTimeline', 'attest/AttestStickyBar', 'profile/AttestedDomains', 'agents/BackingLines']) {
+    for (const m of ['agents/TrustTimeline', 'attest/AttestStickyBar', 'profile/AgentPeople', 'agents/BackingLines']) {
       expect(client, m).not.toMatch(new RegExp(`^import [^\\n]*'@/components/${m}'`, 'm'))
       expect(client, m).toMatch(new RegExp(`import\\('@/components/${m}'\\)`))
     }

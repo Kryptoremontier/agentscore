@@ -2,7 +2,7 @@
  * Etap 5a commit 4 — the attested row and the profile header at 390 px. Source guards (no DOM in
  * vitest); the harness measures the rendered page at 390 px: no text overlaps inside ATTESTED, no
  * domain name cut, nothing past the viewport, no sideways scroll (tests/e2e/screenshots.spec.ts
- * attestedTextNoOverlap / profileFitsPhone / modalFitsPhone), and the modal's title clears the
+ * peopleTextNoOverlap / profileFitsPhone / modalFitsPhone), and the modal's title clears the
  * header at normal scroll (modalTitleClearsHeader).
  */
 import { describe, it, expect } from 'vitest'
@@ -11,21 +11,21 @@ import path from 'node:path'
 
 const read = (f: string) => readFileSync(path.join(__dirname, '..', '..', f), 'utf8')
 
-describe('the attested row on a phone', () => {
-  const row = (() => {
-    const s = read('components/profile/AttestedDomains.tsx')
-    return s.slice(s.indexOf('function AttestedRow'))
-  })()
+describe('the People block on a phone (Etap 12f: it replaced the attested row)', () => {
+  const block = read('components/trust/PeopleBlock.tsx')
 
-  it('stacks below sm: the name on its own line, the numbers under it', () => {
-    expect(row).toMatch(/className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between/)
-    expect(row).toMatch(/flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pl-7 sm:pl-0 sm:flex-shrink-0/)
+  it('a trust context\'s name wraps (never truncated), and its line icon never shrinks into the text', () => {
+    expect(block).toMatch(/<ContextIcon label=\{group\.label\} className="w-4 h-4 mt-0\.5 flex-shrink-0 text-accent" \/>/)
+    expect(block).toMatch(/<span className="break-words" data-testid="people-context">\{group\.label\}<\/span>/)
+    expect(block).not.toMatch(/className="[^"]*\btruncate\b/)
   })
 
-  it('the domain name wraps (never truncated to nothing) and the icon never shrinks into the text', () => {
-    expect(row).toMatch(/<span className="text-base leading-5 flex-shrink-0" aria-hidden="true">\{entry\.domain\.emoji\}<\/span>/)
-    expect(row).toMatch(/<span className="text-sm font-semibold text-white leading-5 break-words min-w-0">\{entry\.domain\.label\}<\/span>/)
-    expect(row).not.toMatch(/className="[^"]*\btruncate\b/)
+  it('a person\'s line wraps as a sentence: name · side · day, nothing cut', () => {
+    expect(block).toMatch(/<li className="text-sm leading-6 text-\[#B5BDC6\] break-words" data-testid="side-person"/)
+  })
+
+  it('no emoji as an icon: the trust contexts\' line icons only', () => {
+    expect(block).not.toMatch(/\.emoji\b/)
   })
 })
 
@@ -45,6 +45,6 @@ describe('the harness: full-height modal PNGs are not covered by fixed chrome', 
     expect(spec).toMatch(/__restoreShotChrome\?\.\(\)\)\n/)
     expect(spec).toMatch(/check: modalTitleClearsHeader/)
     expect(spec).toMatch(/await profileFitsPhone\(page, project\)/)
-    expect(spec).toMatch(/await attestedTextNoOverlap\(modal\)/)
+    expect(spec).toMatch(/await peopleTextNoOverlap\(modal\)/)
   })
 })

@@ -48,7 +48,7 @@ describe('the copy', () => {
 
   it('the backing line: amount, wallets, signals; unread is "—", nobody is said plainly', () => {
     const wei = 335_100_000_000_000_000n
-    expect(backedLine({ count: 1, atomVaultWei: wei }, 16)).toBe('Backed with 0.3351 tTRUST by 1 wallet · 16 signals')
+    expect(backedLine({ count: 1, atomVaultWei: wei }, 16)).toBe('Backed with 0.3351 tTRUST by 1 wallet · 16 deposits and redemptions')
     expect(backedLine({ count: 0, atomVaultWei: 0n }, 0)).toBe('No tTRUST backing yet')
     expect(backedLine(null, null)).toBe('Backed with — by —')
   })

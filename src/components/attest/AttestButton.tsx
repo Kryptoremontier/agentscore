@@ -73,6 +73,8 @@ import { warningsFor, type HonestWarning } from '@/lib/honest-warnings'
 import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { requestRefresh } from '@/lib/refresh-client'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
+import { ContextIcon } from '@/components/trust/ContextIcon'
+import { SIDE_COLOR } from '@/lib/people-block'
 import { BlockBoundary } from '@/components/shared/BlockBoundary'
 import { TRUST_BUTTONS_UNREAD } from '@/lib/people-copy'
 import {
@@ -119,6 +121,11 @@ interface AttestButtonProps {
    * two means under them. The dialog itself always offers both sides, with or without this.
    */
   both?: boolean
+  /**
+   * Etap 12f — with `both`, in the phone's bar at the bottom: the two buttons only; what each means
+   * stays for screen readers (it is on the page's People block and in the dialog).
+   */
+  compact?: boolean
   /** Called when the dialog is closed after a statement went through (the page reads the card again). */
   onDone?: () => void
 }
@@ -145,7 +152,7 @@ export function AttestButton(props: AttestButtonProps) {
   )
 }
 
-function AttestButtonBlock({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, onDone }: AttestButtonProps) {
+function AttestButtonBlock({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, compact = false, onDone }: AttestButtonProps) {
   const { isConnected, address, chainId } = useAccount()
   const { data: walletClient } = useWalletClient()
   const publicClient = usePublicClient()
@@ -439,7 +446,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
               {AGAINST_CTA}
             </button>
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-[#7A838D]">
+          <div className={compact ? 'sr-only' : 'mt-2 grid grid-cols-2 gap-2 text-xs text-[#7A838D]'}>
             <p data-testid="item-trust-means">{TRUST_MEANS}</p>
             <p data-testid="against-means">{AGAINST_MEANS}</p>
           </div>
@@ -465,7 +472,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
           <div className="min-w-0">
             <p style={{ color: '#2ECC71' }} data-testid="said-readback" data-side={result.side}>
               {result.side === 'against' ? AGAINST_READBACK : VOUCHED_FOR} <span className="font-semibold">{agentName}</span> {VOUCHED_FOR_CONTEXT}{' '}
-              <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span>
+              <span className="font-semibold inline-flex items-baseline gap-1"><ContextIcon label={result.domain.label} className="w-3.5 h-3.5 self-center text-accent" />{result.domain.label}</span>
               {' '}· {behindIt(result.amount)}
             </p>
             <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.4)' }}>
@@ -476,7 +483,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline inline-flex items-center gap-0.5"
-                style={{ color: '#8B5CF6' }}
+                style={{ color: '#C8963C' }}
               >
                 view tx <ExternalLink className="w-3 h-3" />
               </a>
@@ -505,11 +512,11 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
             >
               {/* Never taller than the screen (Etap 10b): the first statement about an item adds lines, and on a
                   phone the checkbox and the button were below the fold with nothing to scroll. The dialog scrolls inside itself. */}
-              <div className="glass-card overflow-x-hidden overflow-y-auto overscroll-contain max-h-[calc(92dvh-1rem)] rounded-2xl" data-testid="trust-dialog" style={{ background: 'rgba(15,17,19,0.95)', border: '1px solid rgba(139,92,246,0.2)' }}>
+              <div className="glass-card overflow-x-hidden overflow-y-auto overscroll-contain max-h-[calc(92dvh-1rem)] rounded-2xl" data-testid="trust-dialog" style={{ background: 'rgba(15,17,19,0.95)', border: '1px solid rgba(200,150,60,0.2)' }}>
                 {/* Header */}
-                <div className="flex items-center justify-between p-4 border-b border-white/10" style={{ background: 'rgba(139,92,246,0.08)' }}>
+                <div className="flex items-center justify-between p-4 border-b border-white/10" style={{ background: 'rgba(200,150,60,0.08)' }}>
                   <h2 className="text-base font-semibold text-white flex items-center gap-2">
-                    {side === 'against' ? <ThumbsDown className="w-4 h-4" style={{ color: '#F97316' }} /> : <Award className="w-4 h-4" style={{ color: '#8B5CF6' }} />}
+                    {side === 'against' ? <ThumbsDown className="w-4 h-4" style={{ color: SIDE_COLOR.against }} /> : <Award className="w-4 h-4" style={{ color: '#C8963C' }} />}
                     <span data-testid="trust-dialog-title">{side === 'against' ? againstTitle(agentName) : vouchFor(agentName)}</span>
                   </h2>
                   <button onClick={close} disabled={status === 'pending'} className="p-1 hover:bg-white/10 rounded-lg transition-colors disabled:opacity-30">
@@ -530,7 +537,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                         <Check className="w-6 h-6" style={{ color: '#2ECC71' }} />
                       </div>
                       <p className="text-sm text-white" data-testid="said-success" data-side={result.side}>
-                        {result.side === 'against' ? AGAINST_SUCCESS : VOUCH_SUCCESS} <span className="font-semibold">{result.domain.emoji} {result.domain.label}</span> · {behindIt(result.amount)}
+                        {result.side === 'against' ? AGAINST_SUCCESS : VOUCH_SUCCESS} <span className="font-semibold inline-flex items-baseline gap-1"><ContextIcon label={result.domain.label} className="w-3.5 h-3.5 self-center text-accent" />{result.domain.label}</span> · {behindIt(result.amount)}
                       </p>
                       {result.countsFrom !== null && (
                         <p className="text-xs text-white" data-testid="you-count-from">{(result.side === 'against' ? youCountAgainstFrom : youCountFrom)(result.countsFrom)}</p>
@@ -541,7 +548,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-xs underline"
-                        style={{ color: '#8B5CF6' }}
+                        style={{ color: '#C8963C' }}
                       >
                         View transaction on explorer <ExternalLink className="w-3 h-3" />
                       </a>
@@ -558,7 +565,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                   {/* ── Pending ── */}
                   {status === 'pending' && (
                     <div className="space-y-3 text-center py-6">
-                      <Loader2 className="w-8 h-8 mx-auto animate-spin" style={{ color: '#8B5CF6' }} />
+                      <Loader2 className="w-8 h-8 mx-auto animate-spin" style={{ color: '#C8963C' }} />
                       <p className="text-sm text-white">{progressStep || 'Waiting for wallet…'}</p>
                       <p className="text-xs" style={{ color: 'rgba(255,255,255,0.35)' }}>
                         Confirm in your wallet. Do not close this window.
@@ -573,7 +580,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                       <div data-testid="side-pick" data-side={side}>
                         <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>{SIDE_QUESTION}</p>
                         <div className="grid grid-cols-2 gap-1.5">
-                          {([['trust', TRUST_MEANS, '#8B5CF6'], ['against', AGAINST_MEANS, '#F97316']] as const).map(([value, words, color]) => (
+                          {([['trust', TRUST_MEANS, SIDE_COLOR.trust], ['against', AGAINST_MEANS, SIDE_COLOR.against]] as const).map(([value, words, color]) => (
                             <button
                               key={value}
                               type="button"
@@ -601,10 +608,10 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                               onClick={() => { setDomain(d); setStatus('preview'); setErrorMsg('') }}
                               className="px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-all truncate"
                               style={domain?.termId === d.termId
-                                ? { background: `${d.color}20`, border: `1px solid ${d.color}60`, color: d.color }
+                                ? { background: 'rgba(200,150,60,0.12)', border: '1px solid rgba(200,150,60,0.45)', color: '#C8963C' }
                                 : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.6)' }}
                             >
-                              {d.emoji} {d.label}
+                              <ContextIcon label={d.label} className="w-3.5 h-3.5 mr-1.5 inline-block align-[-2px]" />{d.label}
                             </button>
                           ))}
                         </div>
@@ -700,7 +707,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                           <Row label={COST_ROW.percentageFee} value={`${fmt(preview.percentageFeeWei)} tTRUST`} />
                           <div className="flex justify-between text-[11px] pt-1.5 border-t" style={{ borderColor: 'rgba(255,255,255,0.07)' }}>
                             <span style={{ color: 'rgba(255,255,255,0.55)' }}>{COST_ROW.total}</span>
-                            <span className="font-mono font-semibold" style={{ color: '#8B5CF6' }}>
+                            <span className="font-mono font-semibold" style={{ color: '#C8963C' }}>
                               {fmt(preview.totalWei)} tTRUST
                             </span>
                           </div>
@@ -780,7 +787,7 @@ function AttestStepPanel({ step, agentName, side }: { step: Exclude<AttestStep, 
 
   if (step === 'disconnected') {
     return (
-      <div className={box} style={{ background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.25)' }} data-testid="attest-step" data-step={step}>
+      <div className={box} style={{ background: 'rgba(200,150,60,0.08)', border: '1px solid rgba(200,150,60,0.25)' }} data-testid="attest-step" data-step={step}>
         <p className="text-white">{connect}</p>
         <button className={primary} onClick={() => openConnectModal({ reason: connect })}>
           <Wallet className="w-4 h-4" /> Connect wallet
