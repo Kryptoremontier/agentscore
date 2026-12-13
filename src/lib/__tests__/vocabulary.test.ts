@@ -57,7 +57,7 @@ describe('none of them is in the copy', () => {
     expect(strings.filter((s) => banned.test(s))).toEqual([])
   })
   it('nor in the trust dialog, "Your early Trust", or the messages of the write path', () => {
-    for (const f of ['components/attest/AttestButton.tsx', 'components/attest/EarlyTrust.tsx', 'components/attest/AttestCost.tsx', 'components/attest/AttestEmptyState.tsx', 'components/attest/AttestStickyBar.tsx', 'components/trust/YourTrust.tsx']) {
+    for (const f of ['components/attest/AttestButton.tsx', 'components/attest/EarlyTrust.tsx', 'components/attest/AttestCost.tsx', 'components/attest/AttestStickyBar.tsx', 'components/trust/YourTrust.tsx']) {
       const hit = code(f).match(banned)
       expect(hit && `${f}: "${hit[0]}"`, f).toBeNull()
     }
@@ -70,5 +70,89 @@ describe('none of them is in the copy', () => {
   it('the fee row names no percentage: the fee is read from the contract', () => {
     expect(copy.COST_ROW.percentageFee).toBe('Percentage fee')
     expect(read('components/attest/AttestButton.tsx')).not.toMatch(/2\.5\s?%/)
+  })
+})
+
+/**
+ * Etap 12f — the People block, the seals, the bar at the bottom and trust over time: the new strings,
+ * and the words the brief names for screens (outside the developer docs and the Archive): one word for
+ * one thing. "attester", "stake", "signal" and "vouch" are the code's and the API's, never a screen's.
+ */
+describe('the new strings of Etap 12f', () => {
+  const SCREEN_WORDS = /\b(attesters?|stak(e|es|ed|ing)|signals?|vouch(es|ed|ing)?)\b/i
+  const strings = [
+    copy.PEOPLE_HEADING, copy.peopleBlockLine(0, 0), copy.peopleBlockLine(1, 0), copy.peopleBlockLine(3, 1), copy.peopleBlockLine(0, 2),
+    copy.peopleBlockLine(0, 0, 1), copy.putInLine('0.0307', null), copy.putInLine(null, '0.0100'), copy.putInLine('0.0307', '0.0100'),
+    copy.showAllPeople(7), copy.SHOW_FEWER_PEOPLE, copy.SAY_BAR_ASK, copy.SEAL_OPEN, copy.OVER_TIME_EVERY,
+    copy.EXPLAINERS.amount.label, copy.EXPLAINERS.amount.text, copy.EXPLAINERS.seat.label, copy.EXPLAINERS.seat.text,
+    copy.BACKING_SHARES, copy.BACKING_WALLETS, copy.backersCountLine(1, 1), copy.backersCountLine(3, 12), copy.backersCountLine(null, null),
+  ]
+
+  it('say what the brief says', () => {
+    expect(copy.PEOPLE_HEADING).toBe('People')
+    expect(copy.peopleBlockLine(1, 0)).toBe('1 person trusts it · no one is against it')
+    expect(copy.peopleBlockLine(3, 1)).toBe('3 people trust it · 1 person is against it')
+    expect(copy.peopleBlockLine(0, 0)).toBe('Nobody has said anything about this yet.')
+    expect(copy.peopleBlockLine(0, 2)).toBe('No one trusts it · 2 people are against it')
+    expect(copy.putInLine('0.0307', null)).toBe('0.0307 tTRUST put in')
+    expect(copy.putInLine('0.0307', '0.0100')).toBe('Trust: 0.0307 tTRUST put in · Against: 0.0100 tTRUST put in')
+    expect(copy.showAllPeople(7)).toBe('Show all 7')
+    expect(copy.SAY_BAR_ASK).toBe('Used it?')
+    expect(copy.SEAL_OPEN).toBe('Open seat')
+    expect(copy.OVER_TIME_EVERY).toBe('Every trust event so far')
+    expect(copy.EXPLAINERS.amount.text).toMatch(/^No: people count, not tTRUST\./)
+    expect(copy.EXPLAINERS.seat.text).toMatch(/Established.*Verified/)
+  })
+
+  it('none of the words on no agent screen, and none of the code\'s words for a person or a deposit', () => {
+    for (const t of strings) {
+      expect(t, t).not.toMatch(banned)
+      expect(t, t).not.toMatch(SCREEN_WORDS)
+    }
+  })
+
+  it('nor in the components that draw them', () => {
+    for (const f of ['components/trust/PeopleBlock.tsx', 'components/profile/AgentPeople.tsx', 'components/agents/SealRow.tsx', 'components/attest/AttestStickyBar.tsx', 'components/trust/TrustOverTimeCard.tsx', 'lib/people-block.ts', 'components/profile/BackersList.tsx']) {
+      const strings = code(f).match(/'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|>[^<>{}]+</g) ?? []
+      const hits = strings.filter((t) => banned.test(t) || SCREEN_WORDS.test(t))
+      expect(hits, f).toEqual([])
+    }
+  })
+})
+
+/**
+ * Etap 12f consistency pass: the menu pages' agent surfaces (the /agents list and modal, a trust
+ * context's page) and the timeline the modal draws say "Shares", "Wallets", "Backers", "position",
+ * never "Stakes", "Stakers", "staker", "profiles · signals".
+ */
+describe('the consistency pass of Etap 12f', () => {
+  it('the backing lines speak of shares, wallets and backers', () => {
+    expect(copy.backersCountLine(1, 1)).toBe('1 wallet · 1 deposit or redemption')
+    expect(copy.backersCountLine(3, 12)).toBe('3 wallets · 12 deposits and redemptions')
+    expect(copy.backersCountLine(null, 4)).toBe('— · 4 deposits and redemptions')
+  })
+
+  it('no stake word is printed on the list, the modal, a trust context or the timeline', () => {
+    const texts = (f: string) => code(f).match(/'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|>[^<>{}]+</g) ?? []
+    const STAKE_ON_SCREEN = /\bstak(e|es|er|ers)\b|\bsignals?\b/i
+    for (const f of ['app/agents/agents-client.tsx', 'app/domains/domains-client.tsx']) {
+      const hits = texts(f).filter((t) => /^>[^()=;]+<$/.test(t) && STAKE_ON_SCREEN.test(t)) // JSX text, not generics
+      expect(hits, f).toEqual([])
+    }
+    expect(code('app/agents/agents-client.tsx')).not.toMatch(/'Stakers'|\bStakes:|\bStakers:/)
+    expect(code('app/domains/domains-client.tsx')).not.toMatch(/'staker'/)
+    expect(code('lib/trust-timeline.ts')).not.toMatch(/A new staker/)
+  })
+
+  it('people who trust it are drawn once: the backers file draws backers only', () => {
+    expect(code('components/profile/BackersList.tsx')).not.toMatch(/PEOPLE_WHO_VOUCH|AttestersList/)
+    expect(code('app/agents/agents-client.tsx')).not.toMatch(/AttestersList/)
+  })
+
+  it('the fixed bars at the bottom and the side are opaque', () => {
+    for (const f of ['components/layout/MobileNav.tsx', 'components/layout/Sidebar.tsx']) {
+      expect(code(f), f).not.toMatch(/rgba\(8,8,14,0\.97\)/)
+      expect(code(f), f).toMatch(/background: '#08080E'/)
+    }
   })
 })

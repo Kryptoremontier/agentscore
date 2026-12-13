@@ -1,5 +1,6 @@
 'use client'
 
+import { ContextIcon } from '@/components/trust/ContextIcon'
 import { useState, useEffect, useMemo, useCallback, Suspense } from 'react'
 import { motion } from 'framer-motion'
 import { Layers, Search, Trophy, RefreshCw, BadgeCheck, ChevronDown, ChevronRight } from 'lucide-react'
@@ -173,24 +174,25 @@ function AttestedEntryRow({ entry }: { entry: AttestedEntry }) {
       style={{ background: 'rgba(255,255,255,0.03)' }}
     >
       <div className="flex items-center gap-3">
-        <BadgeCheck className="w-4 h-4 flex-shrink-0" style={{ color: '#10b981' }} />
+        <BadgeCheck className="w-4 h-4 flex-shrink-0" style={{ color: '#2ECC71' }} />
         <Link
           href={`/agents?open=${entry.agentId}`}
-          className="text-sm font-semibold text-white truncate hover:underline"
+          className="text-sm font-semibold text-white break-words min-w-0 hover:underline"
         >
           {entry.agentName}
         </Link>
         <div className="flex-1" />
-        <span className="text-xs tabular-nums flex-shrink-0" style={{ color: 'rgba(255,255,255,0.5)' }}>
+        <span className="text-xs tabular-nums flex-shrink-0 text-[#B5BDC6]">
           {people(entry.distinctAttesters)}
         </span>
-        <span className="text-xs tabular-nums flex-shrink-0" style={{ color: 'rgba(255,255,255,0.5)' }}>
+        {/* Etap 12f: the amount smaller and quieter than the count of people. */}
+        <span className="text-[10px] tabular-nums flex-shrink-0" style={{ color: 'rgba(255,255,255,0.35)' }}>
           {formatStake(entry.totalStake)} tTRUST
         </span>
         <button
           onClick={() => setExpanded(e => !e)}
           className="flex items-center gap-1 text-xs font-medium flex-shrink-0 transition-colors"
-          style={{ color: '#8B5CF6' }}
+          style={{ color: '#C8963C' }}
         >
           {WHO}
           {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
@@ -202,7 +204,7 @@ function AttestedEntryRow({ entry }: { entry: AttestedEntry }) {
             <span
               key={wallet}
               className="text-xs font-mono px-2 py-0.5 rounded-md"
-              style={{ background: 'rgba(139,92,246,0.10)', color: 'rgba(255,255,255,0.6)' }}
+              style={{ background: 'rgba(200,150,60,0.10)', color: 'rgba(255,255,255,0.6)' }}
             >
               <PersonName wallet={wallet} />
             </span>
@@ -242,9 +244,9 @@ function AttestedSection({ entries, loading }: { entries: AttestedEntry[] | null
 
   if (entries == null) {
     return (
-      <div className="mb-6 rounded-2xl p-5" style={{ background: 'rgba(16,185,129,0.02)', border: '1px solid rgba(16,185,129,0.1)' }} data-testid="attested-failed">
+      <div className="mb-6 rounded-2xl p-5" style={{ background: 'rgba(17,19,24,0.9)', border: '1px solid rgba(200,150,60,0.2)' }} data-testid="attested-failed">
         <div className="flex items-center gap-2 mb-1">
-          <BadgeCheck className="w-5 h-5" style={{ color: '#10b981' }} />
+          <BadgeCheck className="w-5 h-5" style={{ color: '#C8963C' }} />
           <h2 className="text-base font-bold text-white">{DOMAINS_VOUCHED_HEADING}</h2>
         </div>
         <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>{WHO_VOUCHES_UNREAD}</p>
@@ -255,10 +257,10 @@ function AttestedSection({ entries, loading }: { entries: AttestedEntry[] | null
   return (
     <div
       className="mb-6 rounded-2xl p-5"
-      style={{ background: 'rgba(16,185,129,0.04)', border: '1px solid rgba(16,185,129,0.15)' }}
+      style={{ background: 'rgba(17,19,24,0.9)', border: '1px solid rgba(200,150,60,0.2)' }}
     >
       <div className="flex items-center gap-2 mb-1">
-        <BadgeCheck className="w-5 h-5" style={{ color: '#10b981' }} />
+        <BadgeCheck className="w-5 h-5" style={{ color: '#C8963C' }} />
         <h2 className="text-base font-bold text-white">{DOMAINS_VOUCHED_HEADING}</h2>
       </div>
       <p className="text-xs mb-4" style={{ color: 'rgba(255,255,255,0.4)' }}>{DOMAINS_VOUCHED_NOTE}</p>
@@ -269,7 +271,7 @@ function AttestedSection({ entries, loading }: { entries: AttestedEntry[] | null
           return (
             <div key={domain.termId}>
               <div className="flex items-center gap-1.5 px-1 pb-1">
-                <span className="text-sm">{domain.emoji}</span>
+                <ContextIcon label={domain.label} className="w-3.5 h-3.5 text-accent" />
                 <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'rgba(255,255,255,0.45)' }}>
                   {domain.label}
                 </p>
@@ -288,7 +290,7 @@ function AttestedSection({ entries, loading }: { entries: AttestedEntry[] | null
               ) : (
                 <p className="text-xs px-1" style={{ color: 'rgba(255,255,255,0.25)' }}>
                   {DOMAINS_NOBODY_YET}{' '}
-                  <Link href="/agents" className="underline" style={{ color: '#8B5CF6' }}>
+                  <Link href="/agents" className="underline" style={{ color: '#C8963C' }}>
                     be the first
                   </Link>
                 </p>
@@ -328,7 +330,7 @@ function DomainCard({
     >
       {/* Always visible: name + score dot */}
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-white truncate group-hover:text-white/90">
+        <p className="text-sm font-semibold text-white min-w-0 [overflow-wrap:anywhere] group-hover:text-white/90">
           {domain.name}
         </p>
         {domain.topAgentScore > 0 && (
@@ -346,7 +348,7 @@ function DomainCard({
         <div className="mt-2 space-y-1.5">
           <p className="text-xs" style={{ color: 'rgba(255,255,255,0.35)' }}>
             {domain.agentCount} {domain.agentCount === 1 ? 'agent' : 'agents'}
-            {domain.totalStakers > 0 && ` · ${pluralize(domain.totalStakers, 'staker')}`}
+            {domain.totalStakers > 0 && ` · ${pluralize(domain.totalStakers, 'position')}`}
           </p>
           {domain.topAgent && (
             <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
@@ -403,7 +405,7 @@ function AgentRankRow({ agent, index }: { agent: DomainAgent; index: number }) {
 
         {/* name */}
         <div className="flex-1 min-w-0">
-          <span className="text-sm font-semibold text-white truncate block">
+          <span className="text-sm font-semibold text-white block [overflow-wrap:anywhere]">
             {agent.agentName}
           </span>
         </div>
@@ -431,13 +433,13 @@ function AgentRankRow({ agent, index }: { agent: DomainAgent; index: number }) {
           {/* stats */}
           {hasStats && (
             <div className="flex items-center gap-2 text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
-              {agent.stakerCount > 0 && <span>{pluralize(agent.stakerCount, 'staker')}</span>}
+              {agent.stakerCount > 0 && <span>{pluralize(agent.stakerCount, 'position')}</span>}
               {agent.stakerCount > 0 && agent.supportShares > 0n && <span>·</span>}
               {agent.supportShares > 0n && (
                 <span>
-                  <span style={{ color: '#10b981' }}>{agent.supportRatio}%</span> support
+                  <span style={{ color: '#2ECC71' }}>{agent.supportRatio}%</span> support
                   {agent.opposeShares > 0n && (
-                    <> · <span style={{ color: '#ef4444' }}>{(100 - agent.supportRatio).toFixed(1)}%</span> oppose</>
+                    <> · <span style={{ color: '#EF6B6B' }}>{(100 - agent.supportRatio).toFixed(1)}%</span> oppose</>
                   )}
                 </span>
               )}
@@ -449,7 +451,7 @@ function AgentRankRow({ agent, index }: { agent: DomainAgent; index: number }) {
             href={`/agents?open=${agent.agentId}`}
             onClick={e => e.stopPropagation()}
             className="inline-flex items-center gap-1 text-xs font-medium transition-colors"
-            style={{ color: '#8B5CF6' }}
+            style={{ color: '#C8963C' }}
           >
             View agent →
           </Link>
@@ -578,7 +580,7 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
           <div className="pt-6 pb-6">
             <div className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-3">
-                <Layers className="w-6 h-6" style={{ color: '#8B5CF6' }} />
+                <Layers className="w-6 h-6" style={{ color: '#C8963C' }} />
                 <h1 className="text-2xl text-white font-extrabold tracking-display leading-display">{DOMAINS_TITLE}</h1>
               </div>
               <button
@@ -586,7 +588,7 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
                 disabled={loading}
                 title={DOMAINS_TOPICS.refresh}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all disabled:opacity-40"
-                style={{ background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.20)', color: '#8B5CF6' }}
+                style={{ background: 'rgba(200,150,60,0.08)', border: '1px solid rgba(200,150,60,0.20)', color: '#C8963C' }}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 {loading ? 'Loading...' : 'Refresh'}
@@ -639,7 +641,7 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
                     placeholder={DOMAINS_TOPICS.search}
                     value={searchTerm}
                     onChange={e => setSearchTerm(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 rounded-lg text-xs text-white placeholder-white/30 outline-none focus:ring-1 focus:ring-purple-500"
+                    className="w-full pl-8 pr-3 py-2 rounded-lg text-xs text-white placeholder-white/30 outline-none focus:ring-1 focus:ring-[#C8963C]"
                     style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}
                   />
                 </div>
@@ -651,9 +653,9 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
                       onClick={() => setSortBy(s)}
                       className="flex-1 py-1 rounded-lg text-xs font-medium transition-colors"
                       style={{
-                        background: sortBy === s ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.04)',
-                        color: sortBy === s ? '#8B5CF6' : 'rgba(255,255,255,0.4)',
-                        border: `1px solid ${sortBy === s ? 'rgba(139,92,246,0.3)' : 'transparent'}`,
+                        background: sortBy === s ? 'rgba(200,150,60,0.15)' : 'rgba(255,255,255,0.04)',
+                        color: sortBy === s ? '#C8963C' : 'rgba(255,255,255,0.4)',
+                        border: `1px solid ${sortBy === s ? 'rgba(200,150,60,0.3)' : 'transparent'}`,
                       }}
                     >
                       {s === 'stake' ? 'Active' : s === 'agents' ? 'Agents' : 'A-Z'}
@@ -681,7 +683,7 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
                     {!searchTerm && (
                       <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.25)' }}>
                         Create a claim{' '}
-                        <Link href="/claims?create=true" className="underline" style={{ color: '#8B5CF6' }}>
+                        <Link href="/claims?create=true" className="underline" style={{ color: '#C8963C' }}>
                           [Agent] [hasAgentSkill] [Skill]
                         </Link>
                       </p>
@@ -748,12 +750,12 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
                   <div className="flex items-start justify-between mb-1">
                     <div>
                       <div className="flex items-center gap-2 mb-1">
-                        <Layers className="w-5 h-5" style={{ color: '#8B5CF6' }} />
+                        <Layers className="w-5 h-5" style={{ color: '#C8963C' }} />
                         <h2 className="text-2xl text-white font-extrabold tracking-display leading-display">{selectedDomain.name}</h2>
                       </div>
                       <p className="text-sm" style={{ color: 'rgba(255,255,255,0.4)' }}>
                         {selectedDomain.agentCount} {selectedDomain.agentCount === 1 ? 'agent' : 'agents'} ranked
-                        {selectedDomain.totalStakers > 0 && ` · ${pluralize(selectedDomain.totalStakers, 'staker')}`}
+                        {selectedDomain.totalStakers > 0 && ` · ${pluralize(selectedDomain.totalStakers, 'position')}`}
                       </p>
                     </div>
                   </div>

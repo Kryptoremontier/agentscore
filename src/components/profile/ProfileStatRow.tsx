@@ -33,7 +33,8 @@ export function ProfileStatRow({ view, footer }: {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {view.boxes.map((s) => (
           <div key={s.label} className="relative bg-[#171A1D] border border-[#C8963C]/12 rounded-xl p-3 text-center" data-testid="stat-box">
-            <p className="text-lg font-bold text-white">{s.value}</p>
+            {/* Etap 12f: an amount is never drawn as large as a count of people — the tTRUST box's number is smaller and muted. */}
+            <p className={s.label === STAT_STAKE ? 'text-sm leading-7 font-semibold text-[#B5BDC6]' : 'text-lg font-bold text-white'} data-testid="stat-value">{s.value}</p>
             <p className="text-xs text-[#B5BDC6] mt-0.5">{s.label}</p>
             {/* In the box's corner: the label never reflows for it. */}
             {BOX_EXPLAINER[s.label] && <Explainer term={BOX_EXPLAINER[s.label]} className="absolute top-1.5 right-1.5" />}

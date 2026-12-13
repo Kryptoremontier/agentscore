@@ -40,10 +40,9 @@ export function MobileBottomNav() {
         aria-label="Primary"
         className="fixed bottom-0 left-0 right-0 md:hidden z-40"
         style={{
-          background: 'rgba(8,8,14,0.97)',
+          background: '#08080E', // opaque: no text shows through a fixed bar (Etap 12f)
           borderTop: '1px solid rgba(255,255,255,0.06)',
-          backdropFilter: 'blur(12px)',
-          paddingBottom: 'env(safe-area-inset-bottom)',
+            paddingBottom: 'env(safe-area-inset-bottom)',
         }}
         data-testid="bottom-nav"
       >

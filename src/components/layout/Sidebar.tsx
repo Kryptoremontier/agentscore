@@ -85,9 +85,8 @@ export function Sidebar() {
     <aside
       className="fixed left-0 top-16 lg:top-20 bottom-0 z-40 hidden md:flex flex-col w-56"
       style={{
-        background: 'rgba(8,8,14,0.97)',
+        background: '#08080E', // opaque: no text shows through a fixed bar (Etap 12f)
         borderRight: '1px solid rgba(255,255,255,0.06)',
-        backdropFilter: 'blur(12px)',
       }}
       data-testid="sidebar"
     >

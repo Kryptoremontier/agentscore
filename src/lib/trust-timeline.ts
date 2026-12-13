@@ -181,7 +181,7 @@ export function buildAgentTimeline(input: BuildTimelineInput): AgentTimeline {
           ? (isSupport ? 'New Supporter' : 'New Opposition')
           : (isSupport ? 'Supporter Left' : 'Opposition Reduced'),
         description: isDeposit
-          ? (isSupport ? 'A new staker opened a support position.' : 'A new staker opened an opposition position.')
+          ? (isSupport ? 'A new wallet backed it.' : 'A new wallet backed the other side.')
           : (isSupport ? 'A supporter redeemed their position.' : 'An opponent redeemed their position.'),
         scoreAtEvent: null,
         scoreDelta: null,

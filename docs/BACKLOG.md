@@ -33,6 +33,11 @@ When an item is built, delete its line in the same pull request.
   (Etap 12e)
 - The harness has no WebKit project and no WalletConnect connector: every wallet shot is Chromium with an injected
   wallet. (Etap 12e)
+- Design decisions left by the Etap 12f consistency pass (each with a screenshot in its report): the evaluator tiers
+  on `/docs` are blue (Scout) and purple (Analyst); the top header is translucent glass (text shows through it while
+  scrolling); the backing panels of the modal colour support / oppose with their own green and red (`#34a872`,
+  `#c45454`), not the Trust / Against pair; `/domains` colours a backing score from green to red; the search
+  (⌘K) shows a backing score next to a name. (Etap 12f)
 
 ## Docs for builders
 
