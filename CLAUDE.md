@@ -255,6 +255,22 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   never "Stakes", "Stakers", "staker", "signal" outside the developer docs and the Archive (a test reads
   `agents-client.tsx`, `domains-client.tsx`, `trust-timeline.ts`). The bottom nav and the sidebar are opaque.
 
+## Green and red are the two sides (Etap 12g)
+
+- **Green and red mean only Trust and Against** on agent and item surfaces (`SIDE_COLOR`, drawn by the side words,
+  each marked `data-side-word`). Backing (support / oppose on the agent's own vault) is neutral: two greys
+  (`BACKING_SHADE`, `src/lib/backing-colors.ts`), neutral glass chips with the amber hairline (`BACKING_CHIP`) and
+  plain labels: the modal's Community Sentiment, Backers, Activity and Timeline tabs, the redeem dialog, `BackersList`.
+  Tier chips keep their colours (`data-tier-chip`; the owner kept Established green, 2026-12-13). The harness's
+  `tests/e2e/side-colours.ts` reads what the browser paints and fails on any other green or red.
+- **The top header is opaque** (`#08080E`, `Navbar.tsx`), like the bottom nav and the sidebar: no text shows through.
+- **`/domains`**: a backing score is one plain muted number (`BACKING_NUMBER`), no green-to-red, no bar.
+- **The search (⌘K)** shows people next to a name, never a backing score: `searchPeopleLine` ("1 person trusts it",
+  "3 people trust it · 1 against", "Nobody has said anything yet"), from `src/lib/search-people.ts` (the People
+  block's reader: `fetchAttestationsForSubjects`, then `summarizeAttesters` / `summarizeAgainst`). A failed read
+  draws no line, never a zero.
+- The evaluator tier colours on `/docs` stay as they are (Archive; the owner's decision, `docs/BACKLOG.md`).
+
 ## GraphQL quirks (Intuition Hasura)
 
 - Use `creator { id }` not `account { address }`

@@ -23,6 +23,7 @@ import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES, STAND_IN_ITEMS } from
 import { installMockWallet, type MockWalletOptions } from './mock-wallet'
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 import { paceIndexer } from './indexer-pace'
+import { onlySideWordsAreGreenOrRed } from './side-colours'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
 // Cap for each individual wait. Routes are pre-compiled by warmup.ts, so the
@@ -216,8 +217,14 @@ const SHOTS: Shot[] = [
       await sayPair(page, project)
       await modalFitsPhone(page, project)
       if (key === 'openclaw') { await backingReady(page); await backingLineChecks(page) }
+      // Etap 12g: green and red only on the Trust / Against words, on every tab of the modal.
+      await modalTabsSideColours(page)
     },
   })),
+  // Etap 12g: the modal's backing panel (Community Sentiment) and its Backers tab, neutral: support and oppose
+  // are two greys with plain labels. Right after the OPEN CLAW modal (it has backing), so its reads are cached.
+  { name: 'agent-modal-backing-panel', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: backingPanelReady, target: async (page) => backingPanel(page), check: backingPanelChecks },
+  { name: 'agent-modal-backers-tab', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: async (page) => { await backingPanelReady(page); await openModalTab(page, 'Backers') }, target: async (page) => modalTabCard(page), check: async (page) => onlySideWordsAreGreenOrRed(page, modalLocator(page), 'the Backers tab') },
   // Etap 12, backing in two plain lines (the line a visitor sees is checked on agent-modal-openclaw, just before):
   // a wallet with a real backing position (the admin wallet backs OPEN CLAW on curve 1, presented read-only: it
   // signs nothing) with Redeem backing and its live preview, the preview read failed (button off), and the confirm
@@ -282,11 +289,17 @@ const SHOTS: Shot[] = [
       await sayPair(page, project)
       await profileFitsPhone(page, project)
       await statRowMatchesModal(page, key)
+      await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), `agent page ${key}`)
     },
   })),
+  // Etap 12g: the top header while the page is scrolled — an opaque ground, no page text through it.
+  { name: 'header-scrolled', url: ROUTES.agentProfile(AGENTS.luda), prepare: async (page) => { await profileReady(page); await scrollUnderHeader(page) }, firstScreen: true, check: headerOpaque },
   // Etap 8b Run B: the overview (the landing's contexts grid, then what was there) and one context's ranked list.
-  { name: 'domains', url: ROUTES.domains, prepare: domainsGridReady, check: domainsGridChecks },
-  { name: 'domains-context-crypto-onchain', url: `${ROUTES.domains}?context=crypto-onchain`, prepare: contextRankingReady, check: contextRankingChecks },
+  { name: 'domains', url: ROUTES.domains, prepare: domainsGridReady, check: async (page) => { await domainsGridChecks(page); await domainsPlainNumbers(page) } },
+  { name: 'domains-context-crypto-onchain', url: `${ROUTES.domains}?context=crypto-onchain`, prepare: contextRankingReady, check: async (page) => { await contextRankingChecks(page); await domainsPlainNumbers(page) } },
+  // Etap 12g: the search (⌘K) shows people next to a name, never a backing score; a failed people read shows no line.
+  { name: 'search', url: ROUTES.agents, prepare: (page) => openSearch(page), target: async (page) => page.getByTestId('search-modal'), check: searchChecks },
+  { name: 'search-people-unread', url: ROUTES.agents, prepare: (page) => openSearch(page, { peopleReadFails: true }), target: async (page) => page.getByTestId('search-modal'), check: searchUnreadChecks },
   // Etap 12: the frozen sections still work (no link in the menu or the footer, listed on /archive)...
   { name: 'evaluators', url: ROUTES.evaluators },
   { name: 'claims', url: ROUTES.claims },
@@ -1367,6 +1380,7 @@ async function checkCardChecks(page: Page) {
   await expect(page.getByTestId('check-result').getByTestId('backing-score')).toBeHidden()
   await expect(page.getByTestId('builder-door')).toBeVisible()
   await pageFitsViewport(page)
+  await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'the /check card')
 }
 
 /**
@@ -2466,4 +2480,133 @@ async function crashScreenChecks(page: Page, project: string) {
   await screen.getByTestId('crash-retry').click({ timeout: WAIT_CAP })
   await expect(page.getByTestId('check-form')).toBeVisible({ timeout: WAIT_CAP })
   await expect(screen).toHaveCount(0)
+}
+
+
+// ─── Etap 12g: the four design decisions ──────────────────────────────────────
+
+/** Every tab of the open modal, one after the other: no green or red outside the Trust / Against words. */
+async function modalTabsSideColours(page: Page) {
+  const modal = modalLocator(page)
+  for (const tab of ['Overview', 'Backers', 'Activity', 'Timeline']) {
+    await openModalTab(page, tab)
+    await onlySideWordsAreGreenOrRed(page, modal, `the modal's ${tab} tab`)
+  }
+  await openModalTab(page, 'Timeline') // the tab the modal opens on
+}
+
+/** Clicks a tab of the modal's tab card and waits until it is selected and its content left "Loading". */
+async function openModalTab(page: Page, name: string) {
+  const tab = modalLocator(page).getByRole('tab', { name, exact: true })
+  await clickUntil(tab, () => expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 2_000 }))
+  await expect(modalTabCard(page).getByText(/^Loading/)).toHaveCount(0, { timeout: WAIT_CAP })
+}
+
+/** The card that holds the modal's tabs and the open tab's content. */
+function modalTabCard(page: Page) {
+  return modalLocator(page).getByTestId('modal-tabs-card')
+}
+
+function backingPanel(page: Page) {
+  return modalLocator(page).getByTestId('community-sentiment')
+}
+
+async function backingPanelReady(page: Page) {
+  await backingReady(page)
+  // The modal opens on Timeline; the panel is on Overview.
+  await openModalTab(page, 'Overview')
+  await backingPanel(page).waitFor({ timeout: WAIT_CAP })
+  // The amounts were read: no "—" left in the panel.
+  await expect(backingPanel(page).getByText('—')).toHaveCount(0, { timeout: WAIT_CAP })
+}
+
+/** The panel is neutral: plain labels, two greys, no green or red anywhere in the modal's tabs. */
+async function backingPanelChecks(page: Page) {
+  const panel = backingPanel(page)
+  await expect(panel.getByText(/Support$/).first()).toBeVisible()
+  await expect(panel.getByText(/Oppose$/).first()).toBeVisible()
+  await onlySideWordsAreGreenOrRed(page, panel, 'the backing panel')
+  await modalTabsSideColours(page)
+}
+
+/** Scrolls so that the page's own text runs under the fixed header. */
+async function scrollUnderHeader(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, 420))
+  await page.waitForFunction(() => window.scrollY > 300, null, { timeout: WAIT_CAP })
+  await page.waitForTimeout(600) // the header's shadow transition
+}
+
+/**
+ * The header is one opaque ground (rgb, never rgba or transparent), scrolled or not, and what the
+ * browser hits in its middle is the header itself: no page text shows through it.
+ */
+async function headerOpaque(page: Page) {
+  const header = page.getByTestId('top-header')
+  for (const y of [0, 420]) {
+    await page.evaluate((top) => window.scrollTo(0, top), y)
+    await page.waitForTimeout(300)
+    const ground = await header.evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(ground, `the header's ground at scroll ${y}`).toMatch(/^rgb\(/)
+    const inside = await header.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const points = [0.25, 0.5, 0.75].map((f) => document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2))
+      return points.every((p) => p != null && el.contains(p))
+    })
+    expect(inside, `at scroll ${y} the header is on top of the page`).toBe(true)
+  }
+}
+
+/** /domains: every backing number is plain and muted, and nothing there is green or red outside the side words. */
+async function domainsPlainNumbers(page: Page) {
+  const numbers = page.getByTestId('backing-number')
+  const n = await numbers.count()
+  for (let i = 0; i < n; i++) {
+    const style = await numbers.nth(i).evaluate((el) => ({ color: getComputedStyle(el).color, bg: getComputedStyle(el).backgroundColor, text: el.textContent ?? '' }))
+    expect(style.color, `backing number ${style.text}`).toBe('rgb(122, 131, 141)')
+    expect(style.bg, `backing number ${style.text} has no pill`).toBe('rgba(0, 0, 0, 0)')
+  }
+  await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), '/domains')
+}
+
+/** The search's people read failing: the two attestation queries answer 503 (the harness's failure, nothing else is touched). */
+async function failPeopleRead(page: Page) {
+  await page.route('**/v1/graphql', async (route) => {
+    const body = route.request().postData() ?? ''
+    if (/GetAttestationTriples|GetAttestationTripleCount/.test(body)) return route.fulfill({ status: 503, body: 'harness: people read fails' })
+    return route.fallback()
+  })
+}
+
+/** ⌘K on the list, after it is interactive; ready when every agent row has its people line (or, failing, none). */
+async function openSearch(page: Page, opts: { peopleReadFails?: boolean } = {}) {
+  await agentsListReady(page)
+  if (opts.peopleReadFails) await failPeopleRead(page)
+  const modal = page.getByTestId('search-modal')
+  // The shortcut, not a click: a click on the list could open a card's modal.
+  await expect(async () => {
+    await page.keyboard.press('Control+k')
+    await expect(modal).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: WAIT_CAP * 2 })
+  // The popular agents are listed (the first read), then their people lines arrive with them.
+  await expect(modal.getByText(/^Popular Agents$/i)).toBeVisible({ timeout: WAIT_CAP })
+  await expect(modal.getByText('Searching...')).toHaveCount(0, { timeout: WAIT_CAP })
+}
+
+const SEARCH_PEOPLE = /^(Nobody has said anything yet|(\d+ (person trusts it|people trust it)|No one trusts it)( · \d+ against)?|No one trusts it · no one is against it)$/
+
+async function searchChecks(page: Page) {
+  const modal = page.getByTestId('search-modal')
+  const lines = await modal.getByTestId('search-people').allInnerTexts()
+  expect(lines.length, 'a people line next to the names').toBeGreaterThan(0)
+  for (const l of lines) expect(l, 'the 12f wording').toMatch(SEARCH_PEOPLE)
+  // No backing score: the rows' right-hand number is gone (it was a bold mono number beside each name).
+  await expect(modal.locator('button .font-mono'), 'no backing score beside a name').toHaveCount(0)
+  await onlySideWordsAreGreenOrRed(page, modal, 'the search')
+}
+
+async function searchUnreadChecks(page: Page) {
+  const modal = page.getByTestId('search-modal')
+  await expect(modal.getByText(/^Popular Agents$/i)).toBeVisible()
+  await expect(modal.getByTestId('search-people'), 'a failed read draws no line').toHaveCount(0)
+  await expect(modal, 'never a zero').not.toContainText(/\b0 (people|person)\b|Nobody has said/)
 }

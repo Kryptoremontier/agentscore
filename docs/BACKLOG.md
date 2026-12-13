@@ -33,11 +33,11 @@ When an item is built, delete its line in the same pull request.
   (Etap 12e)
 - The harness has no WebKit project and no WalletConnect connector: every wallet shot is Chromium with an injected
   wallet. (Etap 12e)
-- Design decisions left by the Etap 12f consistency pass (each with a screenshot in its report): the evaluator tiers
-  on `/docs` are blue (Scout) and purple (Analyst); the top header is translucent glass (text shows through it while
-  scrolling); the backing panels of the modal colour support / oppose with their own green and red (`#34a872`,
-  `#c45454`), not the Trust / Against pair; `/domains` colours a backing score from green to red; the search
-  (⌘K) shows a backing score next to a name. (Etap 12f)
+- Not a gap, a decision: the evaluator tiers on `/docs` stay blue (Scout) and purple (Analyst), as they are (Archive).
+  The owner decided this on 2026-12-13; the other four decisions of the Etap 12f list were built in Etap 12g.
+- The Established tier chip is green (`#22c55e`, `AGENT_TIER_DISPLAY.trusted`), so Trust and Against are not the only
+  green on agent surfaces. The owner kept it green on 2026-12-13, outside Etap 12g; the harness's side-colour check
+  skips tier chips (`data-tier-chip`). (Etap 12g)
 
 ## Docs for builders
 

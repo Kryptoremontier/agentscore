@@ -9,8 +9,7 @@ import { cn } from '@/lib/cn'
 import { APP_CONFIG } from '@/lib/app-config'
 import { AGENT_WHERE_STR, TRIPLE_SUBJECT_OR_STR, TRIPLE_OBJECT_OR_STR } from '@/lib/gql-filters'
 import { formatPredicateLabel } from '@/lib/predicate-display'
-import { fetchLiveStakerCounts } from '@/lib/vault-positions'
-import { pluralize } from '@/lib/plural'
+import { fetchSearchPeople, searchPeopleText, type SearchPeople } from '@/lib/search-people'
 
 const GRAPHQL_URL = APP_CONFIG.GRAPHQL_URL
 
@@ -18,9 +17,17 @@ interface AgentResult {
   term_id: string
   label: string
   creator?: { label: string } | null
-  positions_aggregate?: { aggregate: { count: number; sum: { shares: string } | null } }
-  /** Agents only: live stakers (lib/live-position.ts); null = not read / read failed. */
-  liveStakers?: number | null
+  /**
+   * Etap 12g: who has spoken, by the People block's reader (lib/search-people.ts). null = the read
+   * failed (no line is drawn, never a zero).
+   */
+  people?: SearchPeople | null
+}
+
+/** The same people read for every row of one list. */
+async function withPeople(atoms: AgentResult[]): Promise<AgentResult[]> {
+  const people = await fetchSearchPeople(atoms.map(a => a.term_id))
+  return atoms.map(a => ({ ...a, people: people?.get(a.term_id) ?? null }))
 }
 
 async function fetchFromIntuition(search: string): Promise<AgentResult[]> {
@@ -44,7 +51,6 @@ async function fetchFromIntuition(search: string): Promise<AgentResult[]> {
             term_id
             label
             creator { label }
-            positions_aggregate { aggregate { count sum { shares } } }
           }
         }
       `,
@@ -55,10 +61,7 @@ async function fetchFromIntuition(search: string): Promise<AgentResult[]> {
     console.error('[SearchModal] GraphQL errors (agents):', data.errors)
     return []
   }
-  const atoms: AgentResult[] = data.data?.atoms ?? []
-  // Stakers through the one live rule — positions_aggregate.count counts 0-share rows.
-  const stakers = await fetchLiveStakerCounts(atoms.map(a => ({ atomId: a.term_id }))).catch(() => null)
-  return atoms.map(a => ({ ...a, liveStakers: stakers?.get(a.term_id) ?? null }))
+  return withPeople(data.data?.atoms ?? [])
 }
 
 interface ClaimResult {
@@ -66,7 +69,6 @@ interface ClaimResult {
   subject: { term_id: string; label: string }
   predicate: { term_id: string; label: string }
   object: { term_id: string; label: string }
-  positions_aggregate?: { aggregate: { count: number; sum: { shares: string } | null } }
 }
 
 async function fetchClaimsFromIntuition(search: string): Promise<ClaimResult[]> {
@@ -94,7 +96,6 @@ async function fetchClaimsFromIntuition(search: string): Promise<ClaimResult[]> 
             subject { term_id label }
             predicate { term_id label }
             object { term_id label }
-            positions_aggregate { aggregate { count sum { shares } } }
           }
         }
       `,
@@ -126,7 +127,6 @@ async function fetchSkillsFromIntuition(search: string): Promise<AgentResult[]> 
             term_id
             label
             creator { label }
-            positions_aggregate { aggregate { count sum { shares } } }
           }
         }
       `,
@@ -137,7 +137,7 @@ async function fetchSkillsFromIntuition(search: string): Promise<AgentResult[]> 
     console.error('[SearchModal] GraphQL errors (skills):', data.errors)
     return []
   }
-  return data.data?.atoms ?? []
+  return withPeople(data.data?.atoms ?? [])
 }
 
 function agentName(label: string | null | undefined) {
@@ -150,9 +150,17 @@ function skillName(label: string | null | undefined) {
   return label.replace(/^Skill:(?:\w+:)?\s*/i, '').split(' - ')[0].trim()
 }
 
-function itemScore(item: AgentResult): number {
-  const shares = Number(item.positions_aggregate?.aggregate?.sum?.shares ?? 0) / 1e18
-  return Math.min(100, Math.round(shares))
+/** The row's second line: who has spoken (nothing when the read failed), then who registered it. */
+function RowLine({ item }: { item: AgentResult }) {
+  const creator = item.creator?.label?.replace('.eth', '') || null
+  const people = searchPeopleText(item.people)
+  return (
+    <div className="text-sm text-slate-400 truncate">
+      {people && <span className="text-[#B5BDC6]" data-testid="search-people">{people}</span>}
+      {people && ' · '}
+      {creator ? `by ${creator}` : 'unknown'}
+    </div>
+  )
 }
 
 interface SearchModalProps {
@@ -302,7 +310,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="fixed inset-x-4 top-[10%] md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-2xl z-50"
           >
-            <div className="glass-card overflow-hidden">
+            <div className="glass-card overflow-hidden" data-testid="search-modal">
 
               {/* Search input row */}
               <div className="flex items-center gap-4 p-4 border-b border-white/10">
@@ -355,9 +363,6 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                     {displayAgents.map((agent) => {
                       const idx = globalIndex++
                       const name    = agentName(agent.label)
-                      const creator = agent.creator?.label?.replace('.eth', '') || null
-                      const score   = itemScore(agent)
-                      const stakers = agent.liveStakers ?? 0
 
                       return (
                         <button
@@ -374,17 +379,9 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="font-medium text-white truncate">{name}</div>
-                            <div className="text-sm text-slate-400 truncate">
-                              {creator ? `by ${creator}` : 'unknown'}{stakers > 0 ? ` · backed by ${pluralize(stakers, 'wallet')}` : ''}
-                            </div>
+                            <RowLine item={agent} />
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className={cn(
-                              'text-sm font-mono font-bold',
-                              score >= 70 ? 'text-emerald-400' : 'text-amber-400'
-                            )}>
-                              {score}
-                            </span>
                             <ArrowRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                           </div>
                         </button>
@@ -404,9 +401,6 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                     {displaySkills.map((skill) => {
                       const idx = globalIndex++
                       const name    = skillName(skill.label)
-                      const creator = skill.creator?.label?.replace('.eth', '') || null
-                      const score   = itemScore(skill)
-                      const stakers = skill.positions_aggregate?.aggregate?.count ?? 0
 
                       return (
                         <button
@@ -423,17 +417,9 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="font-medium text-white truncate">{name}</div>
-                            <div className="text-sm text-slate-400 truncate">
-                              {creator ? `by ${creator}` : 'unknown'}{stakers > 0 ? ` · backed by ${pluralize(stakers, 'wallet')}` : ''}
-                            </div>
+                            <RowLine item={skill} />
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className={cn(
-                              'text-sm font-mono font-bold',
-                              score >= 70 ? 'text-emerald-400' : 'text-amber-400'
-                            )}>
-                              {score}
-                            </span>
                             <ArrowRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                           </div>
                         </button>
@@ -455,7 +441,6 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                       const subjName = (claim.subject?.label || '').replace(/^(Agent|Skill):\s*/i, '').split(' - ')[0].trim() || 'Unnamed'
                       const objName  = (claim.object?.label || '').replace(/^(Agent|Skill):\s*/i, '').split(' - ')[0].trim() || 'Unnamed'
                       const predLabel = formatPredicateLabel(claim.predicate?.label)
-                      const score = Math.min(100, Math.round(Number(claim.positions_aggregate?.aggregate?.sum?.shares ?? 0) / 1e18))
 
                       return (
                         <button
@@ -478,9 +463,6 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className={cn('text-sm font-mono font-bold', score >= 70 ? 'text-emerald-400' : 'text-amber-400')}>
-                              {score}
-                            </span>
                             <ArrowRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                           </div>
                         </button>

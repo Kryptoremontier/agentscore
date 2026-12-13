@@ -237,6 +237,18 @@ export const NO_ONE_TRUSTS = 'No one trusts it'
 export const peopleBlockLine = (nFor: number, nAgainst: number, bothSides = 0) =>
   nFor === 0 && nAgainst === 0 && bothSides === 0 ? ITEM_NOBODY
     : `${nFor === 0 ? NO_ONE_TRUSTS : peopleVouch(nFor)} · ${nAgainst === 0 ? NO_ONE_AGAINST : peopleAgainst(nAgainst)}`
+/** The search (⌘K) with nobody on either side (Etap 12g). */
+export const SEARCH_NOBODY = 'Nobody has said anything yet'
+/**
+ * The search (⌘K), next to a name (Etap 12g): the People block's counts in a short form, never a backing score.
+ *  - "1 person trusts it" · "3 people trust it · 1 against" · "No one trusts it · 2 against"
+ *  - nobody: "Nobody has said anything yet"; a wallet on both sides only: "No one trusts it · no one is against it".
+ * A failed read has no line at all (the caller draws nothing), never a zero.
+ */
+export const searchPeopleLine = (nFor: number, nAgainst: number, bothSides = 0) =>
+  nFor === 0 && nAgainst === 0 ? (bothSides === 0 ? SEARCH_NOBODY : `${NO_ONE_TRUSTS} · ${NO_ONE_AGAINST}`)
+    : nAgainst === 0 ? peopleVouch(nFor)
+    : `${nFor === 0 ? NO_ONE_TRUSTS : peopleVouch(nFor)} · ${nAgainst} against`
 /**
  * The small line under a trust context's names: what the people put in, never larger than a count.
  * One side: "0.0307 tTRUST put in"; both: "Trust: 0.0307 tTRUST put in · Against: 0.0100 tTRUST put in".

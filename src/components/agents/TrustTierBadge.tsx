@@ -18,6 +18,8 @@ export function TrustTierBadge({ tier, size = 'md' }: { tier: TierBadgeVisual; s
 
   return (
     <span
+      // A tier chip keeps its own colours (the owner's decision, Etap 12g): the harness's side-colour check skips it.
+      data-tier-chip
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -52,7 +54,7 @@ export function TrustTierBadgeWithProgress({
   const [showTooltip, setShowTooltip] = useState(false);
 
   return (
-    <div style={{ position: 'relative', display: 'inline-block' }}>
+    <div style={{ position: 'relative', display: 'inline-block' }} data-tier-chip>
       <div
         onMouseEnter={() => setShowTooltip(true)}
         onMouseLeave={() => setShowTooltip(false)}
