@@ -233,9 +233,27 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   redeem first (`other-side` block) and is offered nothing to sign: on the Trust path too. A failed read
   (`side-unread`) signs nothing.
 - **Both answers are on every card** (`AttestButton both`): `attest-cta` and `against-cta`, each with what it
-  means (`TRUST_MEANS`, `AGAINST_MEANS`). Who said what is `WhoSaidWhat` (`statementSides` in `agent-profile.ts`):
-  per side and trust context, earliest first, with place, date and "counts from"; then the wallets on both
-  sides and the rule. Names and dates only: no amount.
+  means (`TRUST_MEANS`, `AGAINST_MEANS`). Who said what is the People block (Etap 12f, below).
+
+## One way to show people (Etap 12f)
+
+- **The People block** (`components/trust/PeopleBlock.tsx`, groups from `lib/people-block.ts`) is the one way
+  people are drawn: `/check`, the agent page, the `/agents` modal and the item card (`AgentPeople` wraps it for
+  agents). Heading "People", the counts line (`peopleBlockLine`), one group per trust context (an amber lucide
+  icon, `ContextIcon`), `name · Trust|Against · 1st · since …` (+ `· counts from …` while pending), up to
+  `PEOPLE_SHOWN` (5) names, then "Show all N". Trust green, Against red (`SIDE_COLOR`); the card is neutral
+  dark glass with an amber hairline. The amount is one small muted line per context ("0.0307 tTRUST put in",
+  `putInLine`) with the `amount` explainer: money never counts. No second people list anywhere: the modal's
+  and the profile's tab is Backers only (`components/profile/BackersList.tsx`).
+- **Trust and Against at the bottom**: on a phone `AttestStickyBar` ("Used it?" + both buttons, opaque, standing
+  on `--bottom-nav-height`; it publishes `--say-bar-height`, which the footer keeps free); on desktop the same
+  pair is in the People block's header (`AgentPeople` `SayPair`). One `attest-cta` in the DOM (`useMediaQuery`).
+- **Seals** print the whole name (two lines at most) and each context on its own line, never "…"; an empty seal
+  is "Open seat" with the `seat` explainer. **Trust over time** with fewer than 3 events is "Every trust event so
+  far", with no curve sentence.
+- **Screen words**: "Shares", "Wallets", "Backers", "position", "deposits and redemptions" on backing lines;
+  never "Stakes", "Stakers", "staker", "signal" outside the developer docs and the Archive (a test reads
+  `agents-client.tsx`, `domains-client.tsx`, `trust-timeline.ts`). The bottom nav and the sidebar are opaque.
 
 ## GraphQL quirks (Intuition Hasura)
 
