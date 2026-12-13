@@ -41,9 +41,19 @@ export interface SetupAnswer {
 
 /** "Test pinning": one seed item with no atom, its document pinned, the URI compared. No transaction, no atom. */
 export type PinTestAnswer =
-  | { status: 'match'; address: string; uri: string; via: PinVariable }
-  | { status: 'mismatch'; address: string; uri: string; expected: string; via: PinVariable }
-  | { status: 'error'; error: PinTestError; address?: string }
+  | { status: 'match'; address: string; uri: string; via: PinVariable; method?: PinTestMethod }
+  | { status: 'mismatch'; address: string; uri: string; expected: string; via: PinVariable; method?: PinTestMethod }
+  | { status: 'error'; error: PinTestError; address?: string; tried?: PinTestAttempt[] }
+/** How the service was asked (lib/item-pin.ts `PinMethod`; a test holds the two lists together). */
+export const PIN_METHOD_WORDS = {
+  'pin-tool': 'its pin-tool route',
+  pinThing: 'the pinThing mutation',
+  car: 'a CAR file holding the one raw block (POST /v3/files, car=true)',
+  'file-v1': 'a plain file upload with cid_version v1 (POST /v3/files)',
+} as const
+export type PinTestMethod = keyof typeof PIN_METHOD_WORDS
+/** A request that pinned nothing: its HTTP status (0 = no answer). Never the answer's body. */
+export interface PinTestAttempt { via: PinVariable; method: PinTestMethod; http: number }
 export type PinTestError =
   /** None of the three variables is set. */
   | 'not-configured'
@@ -145,14 +155,33 @@ const PIN_TEST_ERRORS: Record<PinTestError, string> = {
 }
 
 /** What the page prints under the button. A mismatch and an error are never "match". */
+/** " Method: …" for a method we know; nothing for one we do not (an untrusted body never prints its own words). */
+function methodWords(method: unknown): string {
+  const words = typeof method === 'string' && Object.prototype.hasOwnProperty.call(PIN_METHOD_WORDS, method) ? PIN_METHOD_WORDS[method as PinTestMethod] : null
+  return words ? ` Method: ${words}.` : ''
+}
+
+/** " Tried: PINATA_JWT with a CAR file… (HTTP 403); …" Only known names and whole-number statuses are printed. */
+function triedWords(tried: unknown): string {
+  if (!Array.isArray(tried)) return ''
+  const parts = tried.flatMap((t: Partial<PinTestAttempt> | null) => {
+    const via = PIN_VARIABLES.find((v) => v === t?.via)
+    const words = typeof t?.method === 'string' && Object.prototype.hasOwnProperty.call(PIN_METHOD_WORDS, t.method) ? PIN_METHOD_WORDS[t.method] : null
+    if (!via || !words) return []
+    const http = Number.isInteger(t?.http) && t!.http! >= 100 && t!.http! <= 599 ? `HTTP ${t!.http}` : 'no usable answer'
+    return [`${via} with ${words}: ${http}`]
+  })
+  return parts.length ? ` Tried: ${parts.join('; ')}.` : ''
+}
+
 export function pinTestLine(answer: PinTestAnswer): SetupLine {
   if (answer.status === 'match') {
-    return { tone: 'ok', state: 'match', detail: `${answer.address}: ${answer.via} pinned ${answer.uri}, the derived URI.` }
+    return { tone: 'ok', state: 'match', detail: `${answer.address}: ${answer.via} pinned ${answer.uri}, the derived URI.${methodWords(answer.method)}` }
   }
   if (answer.status === 'mismatch') {
-    return { tone: 'warn', state: 'mismatch', detail: `${answer.address}: ${answer.via} pinned ${answer.uri}; the derived URI is ${answer.expected}. New items would be refused.` }
+    return { tone: 'warn', state: 'mismatch', detail: `${answer.address}: ${answer.via} pinned ${answer.uri}; the derived URI is ${answer.expected}. New items would be refused.${methodWords(answer.method)}` }
   }
-  const text = PIN_TEST_ERRORS[answer.error] ?? PIN_TEST_ERRORS['request-failed']
+  const text = (PIN_TEST_ERRORS[answer.error] ?? PIN_TEST_ERRORS['request-failed']) + triedWords(answer.tried)
   return { tone: answer.error === 'request-failed' || answer.error === 'atoms-unread' ? 'unknown' : 'warn', state: 'error', detail: answer.address ? `${answer.address}: ${text}` : text }
 }
 

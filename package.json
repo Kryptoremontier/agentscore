@@ -47,6 +47,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@ipld/car": "^6.2.1",
     "@playwright/test": "1.56.1",
     "@types/node": "^20.11.0",
     "@types/react": "^18.2.55",

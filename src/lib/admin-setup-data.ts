@@ -101,7 +101,8 @@ export async function testPinning(deps: PinTestDeps = {}): Promise<PinTestAnswer
   if (!seed) return { status: 'error', error: 'no-seed-without-atom' }
   const { url, address, atomUri } = seed.item
   const pinned = await (deps.pin ?? pinItemDocument)({ url, address, atomUri }, env)
-  if (pinned.status === 'pinned') return { status: 'match', address, uri: pinned.uri, via: VARIABLE_OF[pinned.via] }
-  if (pinned.status === 'mismatch') return { status: 'mismatch', address, uri: pinned.uri, expected: pinned.expected, via: VARIABLE_OF[pinned.via] }
-  return { status: 'error', error: pinned.why === 'not-configured' ? 'not-configured' : 'pin-failed', address }
+  if (pinned.status === 'pinned') return { status: 'match', address, uri: pinned.uri, via: VARIABLE_OF[pinned.via], method: pinned.method }
+  if (pinned.status === 'mismatch') return { status: 'mismatch', address, uri: pinned.uri, expected: pinned.expected, via: VARIABLE_OF[pinned.via], method: pinned.method }
+  const tried = (pinned.tried ?? []).map((t) => ({ via: VARIABLE_OF[t.via], method: t.method, http: t.http }))
+  return { status: 'error', error: pinned.why === 'not-configured' ? 'not-configured' : 'pin-failed', address, ...(tried.length ? { tried } : {}) }
 }
