@@ -91,6 +91,9 @@ const nextConfig = {
     // silently select a network. Consumers fail safe to testnet (see
     // src/lib/attestation-gate.ts getAttestationConfig).
     NEXT_PUBLIC_CHAIN_ID: process.env.NEXT_PUBLIC_CHAIN_ID,
+    // The deployed commit (Vercel sets VERCEL_GIT_COMMIT_SHA at build): printed on the error screen
+    // (Etap 12e, lib/crash-report.ts) so a screenshot says which build crashed. Empty anywhere else.
+    NEXT_PUBLIC_BUILD_SHA: process.env.VERCEL_GIT_COMMIT_SHA || '',
   },
 
   // Webpack configuration

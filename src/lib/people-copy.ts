@@ -1049,6 +1049,18 @@ export const REDEEM_BACKING = 'Redeem backing'
 export const REDEEM_BACKING_PREVIEW = 'What the contract pays if you redeem now, after its fees. Read live.'
 export const REDEEM_BACKING_UNREAD = 'Couldn’t read what the contract would pay right now, so Redeem backing is off. Try again in a moment.'
 export const YOUR_BACKING_UNREAD = 'Couldn’t read your backing right now. This is not an empty record.'
+
+/**
+ * Etap 12e. One block that could not be drawn (components/shared/BlockBoundary.tsx): its place says
+ * so, and the rest of the page is there. Never an empty record, never a number.
+ */
+export const BLOCK_UNREAD_NOTE = 'This is our page failing to show it, not an empty record. The rest of the page is unaffected.'
+export const BLOCK_UNREAD_RETRY = 'Try again'
+export const YOUR_TRUST_BLOCK_UNREAD = 'Couldn’t read your trust right now.'
+export const BACKING_BLOCK_UNREAD = 'Couldn’t read the backing right now.'
+export const TRUST_BUTTONS_UNREAD = 'Couldn’t read what is needed to trust this right now.'
+export const AGENT_MODAL_UNREAD = 'Couldn’t read this agent’s details right now.'
+export const AGENT_MODAL_CLOSE = 'Close'
 /** The profile's link to the modal's backing lines. */
 export const SEE_BACKING = 'See backing'
 export const SEE_BACKING_NOTE = 'Opens this agent with its backing line, and Redeem backing if you hold some.'

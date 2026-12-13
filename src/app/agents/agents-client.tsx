@@ -48,10 +48,11 @@ import { ReportsSection } from '@/components/profile/ReportsSection'
 import { AttestersList } from '@/components/profile/AttestersAndBackers'
 import { lookupInList } from '@/lib/agent-lookup'
 import { CouldNotRead } from '@/components/shared/CouldNotRead'
+import { BlockBoundary, BlockUnread, DrawInside } from '@/components/shared/BlockBoundary'
 import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, summarizeAgainst, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
-import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, PEOPLE_TAB, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND } from '@/lib/people-copy'
+import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, PEOPLE_TAB, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { fetchVaultBackers, sortPositions, sumSharesByVault, type VaultPositionWithMeta } from '@/lib/vault-positions'
@@ -2218,6 +2219,23 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
         >
           <div className="min-h-full p-4 pb-36 md:pb-4 flex items-start justify-center">
             <div className="w-full max-w-3xl my-4" onClick={e => e.stopPropagation()}>
+            {/* Etap 12e: an error while the modal draws stays in the modal. Its place says "couldn't read",
+                with Try again and Close; the list under it is untouched. The modal's JSX is drawn inside the
+                boundary (DrawInside), so an error in any of its expressions is caught too. */}
+            <BlockBoundary
+              name="agent-modal"
+              line={AGENT_MODAL_UNREAD}
+              resetKey={selectedAgent.term_id}
+              fallback={({ report, retry }) => (
+                <div className="bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-6" data-testid="agent-modal-unread">
+                  <BlockUnread name="agent-modal" line={AGENT_MODAL_UNREAD} report={report} onRetry={retry} />
+                  <button type="button" onClick={() => setSelectedAgent(null)} className="btn-secondary !min-h-[40px] !px-4 !py-2 text-sm mt-3" data-testid="agent-modal-unread-close">
+                    {AGENT_MODAL_CLOSE}
+                  </button>
+                </div>
+              )}
+            >
+            <DrawInside>{() => (<>
 
               {/* === TOP CARD: Agent Header === */}
               <div className="bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-6 mb-3">
@@ -3114,6 +3132,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 </div>
               )}
 
+            </>)}</DrawInside>
+            </BlockBoundary>
             </div>
           </div>
 

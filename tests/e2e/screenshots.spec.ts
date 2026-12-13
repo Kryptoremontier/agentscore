@@ -56,6 +56,20 @@ interface Shot {
 const LANDING_SECTIONS = ['hero', 'how-it-works', 'trust-over-time', 'agents-ask-first', 'trust-contexts', 'closing'] as const
 const LAPTOP = { width: 1280, height: 800 }
 
+/**
+ * Etap 12e: the two wallets of the crash report, presented read-only (public addresses; no key here).
+ * 0xd04D…96a1 is one of the evaluators: five position rows from before Etap 10a, all on curve 1 (three left
+ * after a full exit with shares 0, backing on Code Helper AI's atom vault, and a position on the
+ * counter-triple of an "include" triple). The owner's wallet backs OPEN CLAW and trusts Luda.
+ */
+const EVALUATOR_WALLET_12E = '0xd04DF7710dB3B6448F89752784DA3caC839596a1'
+const OWNER_WALLET_12E = '0x139219107C1eBE569f543C581b3B807Cf6740006'
+const CODE_HELPER_AI = '0x60b8fa47d7165f07a475321a86a16f8e00e7d65c743647f6baa27f70f63df025'
+const WALLETS_12E = [
+  { key: 'evaluator', account: EVALUATOR_WALLET_12E, modal: CODE_HELPER_AI },
+  { key: 'owner', account: OWNER_WALLET_12E, modal: AGENTS.openclaw },
+] as const
+
 const SHOTS: Shot[] = [
   { name: 'landing', url: ROUTES.landing, prepare: landingReady, check: landingChecks },
   { name: 'landing-first-screen', url: ROUTES.landing, prepare: landingReady, firstScreen: true, check: landingFirstScreen },
@@ -210,6 +224,23 @@ const SHOTS: Shot[] = [
   { name: 'backing-redeem', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: (page) => showBacking(page), target: backingTarget, check: backingRedeemChecks },
   { name: 'backing-redeem-preview-failed', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: (page) => showBacking(page, { failSelectors: [PREVIEW_REDEEM] }), target: backingTarget, check: backingPreviewFailedChecks },
   { name: 'backing-redeem-confirm', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: async (page) => { await showBacking(page); await openRedeemConfirm(page) }, firstScreen: true, check: redeemConfirmChecks },
+  // Etap 12e: the list crashed on a phone with a wallet connected (production, 2026-12-13). Each of the two
+  // wallets of that report, presented read-only (no key, nothing signed), on the list, on Luda's card, on ARP's
+  // card and on the modal of an agent it backs: the page is drawn, no error screen, no block replaced by
+  // "couldn't read". Right after the backing shots: the owner's modal reads are the same cached answers.
+  ...WALLETS_12E.flatMap((w): Shot[] => [
+    { name: `wallet-${w.key}-agents`, url: ROUTES.agents, prepare: (page) => withWallet(page, w.account, agentsListReady), firstScreen: true, check: (page) => walletPageChecks(page, 'agents') },
+    { name: `wallet-${w.key}-check-luda`, url: ROUTES.checkCard(AGENTS.luda), prepare: (page) => withWallet(page, w.account, checkCardReady), check: (page) => walletPageChecks(page, 'check') },
+    { name: `wallet-${w.key}-check-arp`, url: ROUTES.checkAddress(ITEMS.withAtom), prepare: (page) => withWallet(page, w.account, itemCardReady), check: (page) => walletPageChecks(page, 'check') },
+    { name: `wallet-${w.key}-modal`, url: `${ROUTES.agents}?open=${w.modal}`, prepare: (page) => withWallet(page, w.account, modalReady), firstScreen: true, check: (page) => walletPageChecks(page, 'modal') },
+  ]),
+  // Etap 12e: what a real render error leaves on the page. The harness trips a wire inside a boundary (development
+  // builds only: components/shared/BlockBoundary.tsx Tripwire). One block: its place says "couldn't read" and the
+  // rest is drawn. The page itself: the friendly screen, with what was caught small under its buttons.
+  { name: 'block-unread-backing', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: (page) => withWallet(page, OWNER_WALLET_12E, modalReady, 'backing'), firstScreen: true, check: blockUnreadBacking },
+  { name: 'block-unread-agent-modal', url: `${ROUTES.agents}?open=${AGENTS.openclaw}`, prepare: async (page) => { await modalReady(page); await tripwire(page, 'agent-modal'); await page.getByTestId('agent-modal-unread').waitFor({ timeout: WAIT_CAP }) }, firstScreen: true, check: blockUnreadModal },
+  { name: 'block-unread-your-trust', url: ROUTES.checkCard(AGENTS.luda), prepare: (page) => withWallet(page, OWNER_WALLET_12E, checkCardReady, 'your-trust'), check: blockUnreadYourTrust },
+  { name: 'crash-screen', url: ROUTES.check, prepare: async (page) => { watchCrashLog(page); await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }); await tripwire(page, 'page'); await page.getByTestId('crash-screen').waitFor({ timeout: WAIT_CAP }) }, firstScreen: true, check: crashScreenChecks },
   {
     // Etap 9: the list is short now (the second section is collapsed), so the footer is near. A card
     // opened with the page scrolled to its end: the modal covers the footer, never the other way round.
@@ -2197,4 +2228,163 @@ async function redeemConfirmChecks(page: Page) {
   await expect(page.getByTestId('redeem-backing-preview')).toContainText(/The contract pays now\s*\d+(\.\d+)? tTRUST/)
   await expect(page.getByRole('button', { name: 'Confirm: Redeem backing' })).toBeEnabled()
   console.log(`redeem backing, confirm: ${(await page.getByTestId('redeem-backing-preview').innerText()).replace(/\s+/g, ' ')}`)
+}
+
+// ─── Etap 12e: a wallet connected, and what a render error leaves ──────────────────────────────
+
+/**
+ * The harness's switch for components/shared/BlockBoundary.tsx Tripwire: the boundary of this name throws on
+ * its next render. Tripped on a page that is already interactive, never while React attaches to the server's HTML.
+ */
+async function tripwire(page: Page, name: string) {
+  await page.evaluate((n) => {
+    (window as unknown as Record<string, unknown>).__agentscoreTripwire = n
+    window.dispatchEvent(new Event('agentscore:tripwire'))
+  }, name)
+  // `next dev` re-throws a caught render error to the window, and /agents has a development-only box for
+  // window errors that covers the top of the page: put it away, the shot is of the page.
+  const box = page.getByRole('button', { name: 'Dismiss', exact: true })
+  if (await box.waitFor({ state: 'visible', timeout: 2_500 }).then(() => true, () => false)) await box.evaluate((el: HTMLElement) => el.click()).catch(() => undefined) // the side menu covers the button on desktop
+}
+/** Lets go of the wire, so "Try again" can draw the block. */
+async function untrip(page: Page) {
+  await page.evaluate(() => { delete (window as unknown as Record<string, unknown>).__agentscoreTripwire })
+}
+
+/** The page with this wallet presented and connected (read-only: it signs nothing), optionally with a wire tripped then. */
+async function withWallet(page: Page, account: string, ready: (page: Page) => Promise<void>, wire?: string) {
+  await installMockWallet(page, { account })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await hydrated(page)
+  await ready(page)
+  await connectFromTopBar(page)
+  // The wallet's own reads (its shares, its previews, its sides) start now: give them their time, then settle.
+  await page.waitForTimeout(3_000)
+  await settle(page)
+  if (wire) await tripwire(page, wire)
+}
+
+/** Drawn, with the wallet connected: no error screen, and no block replaced by "couldn't read". */
+async function walletPageChecks(page: Page, kind: 'agents' | 'check' | 'modal') {
+  await expect(page.getByTestId('wallet-button').first()).toBeVisible()
+  if (kind === 'agents') {
+    await expect(page.locator('[data-term-id]').first()).toBeVisible({ timeout: WAIT_CAP })
+    await expect(page.getByTestId('results-line')).toBeVisible()
+  } else if (kind === 'check') {
+    const card = page.getByTestId('check-result')
+    await expect(card).toBeVisible()
+    await expect(card.getByTestId('attest-cta').first()).toBeVisible()
+    await expect(card.getByTestId('against-cta').first()).toBeVisible()
+  } else {
+    await expect(modalLocator(page)).toBeVisible()
+    await expect(page.getByTestId('backing-line')).toHaveText(BACKING_LINE, { timeout: WAIT_CAP })
+    // Both wallets back the agent whose modal is open, on curve 1, from before Etap 10a: the row is read live.
+    const row = page.getByTestId('your-backing').first()
+    await expect(row).toContainText(/Your backing: \d+(\.\d+)? tTRUST/, { timeout: 20_000 })
+    await expect(row.getByTestId('redeem-backing')).toBeEnabled()
+    console.log(`wallet modal: ${(await row.innerText()).replace(/\s+/g, ' ')}`)
+  }
+  await expect(page.getByTestId('crash-screen')).toHaveCount(0)
+  await expect(page.getByTestId('block-unread')).toHaveCount(0)
+  await expect(page.getByTestId('agent-modal-unread')).toHaveCount(0)
+  await expect(page.getByText('Something went wrong')).toHaveCount(0)
+}
+
+const BLOCK_UNREAD_NOTE = 'This is our page failing to show it, not an empty record. The rest of the page is unaffected.'
+
+/** The backing block threw: its place says so; the modal around it and the list under it are there. */
+async function blockUnreadBacking(page: Page) {
+  const block = page.locator('[data-testid="block-unread"][data-block="backing"]')
+  await expect(block).toBeVisible({ timeout: WAIT_CAP })
+  await expect(block).toContainText('Couldn’t read the backing right now.')
+  await expect(block).toContainText(BLOCK_UNREAD_NOTE)
+  await expect(block.getByTestId('block-unread-ref')).toHaveText(/^harness tripwire: backing · ref [0-9a-f]{8}$/)
+  const modal = modalLocator(page)
+  await expect(modal.getByRole('heading', { level: 2 }).first()).toBeVisible()
+  await expect(modal.getByTestId('agent-tier-chip').first()).toBeVisible()
+  await expect(page.getByTestId('crash-screen')).toHaveCount(0)
+  await expect(page.getByTestId('agent-modal-unread')).toHaveCount(0)
+  // Try again, with the wire let go: the block draws, with the wallet's own backing row.
+  await untrip(page)
+  await block.getByTestId('block-unread-retry').click({ timeout: WAIT_CAP })
+  await expect(page.getByTestId('backing-line')).toHaveText(BACKING_LINE, { timeout: WAIT_CAP })
+  await expect(page.getByTestId('your-backing').first()).toContainText(/Your backing: \d+(\.\d+)? tTRUST/, { timeout: 20_000 })
+  await expect(page.getByTestId('block-unread')).toHaveCount(0)
+}
+
+/** The modal itself threw: a line with Try again and Close in its place; Close gives the list back, scrollable. */
+async function blockUnreadModal(page: Page) {
+  const unread = page.getByTestId('agent-modal-unread')
+  await expect(unread).toContainText('Couldn’t read this agent’s details right now.')
+  await expect(unread.getByTestId('block-unread-ref')).toHaveText(/^harness tripwire: agent-modal · ref [0-9a-f]{8}$/)
+  await expect(page.getByTestId('crash-screen')).toHaveCount(0)
+  await unread.getByTestId('agent-modal-unread-close').click({ timeout: WAIT_CAP })
+  await expect(unread).toHaveCount(0)
+  await agentsListReady(page)
+  await expect(page.locator('[data-term-id]').first()).toBeVisible({ timeout: WAIT_CAP })
+  expect(await page.evaluate(() => document.body.style.overflow), 'the page under the modal scrolls again').toBe('')
+}
+
+/** "Your early Trust" threw on Luda's card: its place says so; the card, its people and both buttons are there. */
+async function blockUnreadYourTrust(page: Page) {
+  const block = page.locator('[data-testid="block-unread"][data-block="your-trust"]')
+  await expect(block).toBeVisible({ timeout: WAIT_CAP })
+  await expect(block).toContainText('Couldn’t read your trust right now.')
+  await expect(block).toContainText(BLOCK_UNREAD_NOTE)
+  const card = page.getByTestId('check-result')
+  await expect(card.getByTestId('check-people')).toHaveText(/trusts? it/i)
+  await expect(card.getByTestId('attest-cta').first()).toBeVisible()
+  await expect(card.getByTestId('against-cta').first()).toBeVisible()
+  await expect(page.getByTestId('crash-screen')).toHaveCount(0)
+  await untrip(page)
+  await block.getByTestId('block-unread-retry').click({ timeout: WAIT_CAP })
+  await expect(page.getByTestId('your-trust-row').first()).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('block-unread')).toHaveCount(0)
+}
+
+/** What the page logged with console.error, per page (the crash screen's check reads it). */
+const crashLogs = new WeakMap<Page, string[]>()
+function watchCrashLog(page: Page) {
+  const lines: string[] = []
+  crashLogs.set(page, lines)
+  page.on('console', (m) => { if (m.type() === 'error') lines.push(m.text()) })
+}
+
+/**
+ * The page's own error screen: the friendly text and the two buttons, and under them, small, what was
+ * caught: the message, the page, the components, a reference. The same went to console.error with the
+ * component stack. Try again draws the page; the bars around the page were never gone.
+ */
+async function crashScreenChecks(page: Page, project: string) {
+  const screen = page.getByTestId('crash-screen')
+  await expect(screen).toContainText('Something went wrong')
+  await expect(screen).toContainText('An unexpected error occurred. Please try refreshing the page.')
+  await expect(screen.getByTestId('crash-retry')).toBeVisible()
+  await expect(screen.getByTestId('crash-home')).toBeVisible()
+  const digest = (await screen.getByTestId('crash-digest').locator('pre').innerText()).split('\n')
+  console.log(`crash screen digest: ${digest.join(' | ')}`)
+  expect(digest[0]).toBe('harness tripwire: page')
+  expect(digest[1]).toMatch(/^at \/check · \d{4}-\d\d-\d\d \d\d:\d\d UTC$/)
+  expect(digest.find((l) => l.startsWith('in ')), 'the components it happened in').toMatch(/^in DevTripwire < Boundary < ErrorBoundary/)
+  expect(digest.find((l) => l.startsWith('stack ')), 'where in the scripts').toMatch(/^stack \S+:\d+:\d+/)
+  expect(digest[digest.length - 1]).toMatch(/^ref [0-9a-f]{8}$/)
+  // Small, and under the buttons.
+  const fontSize = await screen.getByTestId('crash-digest').locator('pre').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(fontSize).toBeLessThanOrEqual(11)
+  const buttons = await screen.getByTestId('crash-retry').boundingBox()
+  const lines = await screen.getByTestId('crash-digest').boundingBox()
+  expect(lines!.y).toBeGreaterThan(buttons!.y + buttons!.height)
+  await pageFitsViewport(page)
+  // Logged: the message with its reference, the stack and the component stack.
+  const logged = (crashLogs.get(page) ?? []).find((l) => l.startsWith('[crash '))
+  expect(logged, 'console.error has the crash').toBeTruthy()
+  expect(logged).toMatch(/^\[crash [0-9a-f]{8}\] harness tripwire: page/)
+  expect(logged).toContain('stack:')
+  expect(logged).toMatch(/component stack:\s+at DevTripwire/)
+  // The bars are outside the boundary: the person can still leave the page.
+  if (project === 'mobile') await expect(page.getByTestId('bottom-nav')).toBeVisible()
+  await untrip(page)
+  await screen.getByTestId('crash-retry').click({ timeout: WAIT_CAP })
+  await expect(page.getByTestId('check-form')).toBeVisible({ timeout: WAIT_CAP })
+  await expect(screen).toHaveCount(0)
 }

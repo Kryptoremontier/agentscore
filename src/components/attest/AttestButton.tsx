@@ -73,6 +73,8 @@ import { warningsFor, type HonestWarning } from '@/lib/honest-warnings'
 import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { requestRefresh } from '@/lib/refresh-client'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
+import { BlockBoundary } from '@/components/shared/BlockBoundary'
+import { TRUST_BUTTONS_UNREAD } from '@/lib/people-copy'
 import {
   VOUCH_CTA, vouchFor, connectToVouch, VOUCH_WRONG_NETWORK, VOUCH_AREA_LABEL, VOUCH_PICK_AREA, vouchIn,
   firstVouchNote, VOUCH_SUCCESS, VOUCH_INDEXING, VOUCHED_FOR, VOUCHED_FOR_CONTEXT, NEED_TTRUST, trustBelowDefault,
@@ -134,7 +136,16 @@ type Status = 'pick' | 'preview' | 'pending' | 'success' | 'error'
 
 const fmt = (wei: bigint) => parseFloat(formatEther(wei)).toFixed(4)
 
-export function AttestButton({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, onDone }: AttestButtonProps) {
+export function AttestButton(props: AttestButtonProps) {
+  // Etap 12e: an error while the buttons or their dialog draw stays here (the card around them renders).
+  return (
+    <BlockBoundary name="trust-buttons" line={TRUST_BUTTONS_UNREAD} resetKey={props.agentId} className={props.className}>
+      <AttestButtonBlock {...props} />
+    </BlockBoundary>
+  )
+}
+
+function AttestButtonBlock({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, onDone }: AttestButtonProps) {
   const { isConnected, address, chainId } = useAccount()
   const { data: walletClient } = useWalletClient()
   const publicClient = usePublicClient()

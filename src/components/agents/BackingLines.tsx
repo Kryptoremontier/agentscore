@@ -19,8 +19,9 @@ import {
 import type { VaultPosition } from '@/lib/vault-positions'
 import {
   backingLine, BACKING_NONE_LINE, BACKING_UNREAD_LINE, BACKING_EXPLAINER, yourBackingLine,
-  REDEEM_BACKING, REDEEM_BACKING_PREVIEW, REDEEM_BACKING_UNREAD, YOUR_BACKING_UNREAD,
+  REDEEM_BACKING, REDEEM_BACKING_PREVIEW, REDEEM_BACKING_UNREAD, YOUR_BACKING_UNREAD, BACKING_BLOCK_UNREAD,
 } from '@/lib/people-copy'
+import { BlockBoundary } from '@/components/shared/BlockBoundary'
 
 export const BACKING_PREVIEW_REFRESH_MS = 15_000
 
@@ -36,7 +37,16 @@ interface BackingLinesProps {
   className?: string
 }
 
-export function BackingLines({ atomId, counterId, counterFailed, positions, onRedeem, className }: BackingLinesProps) {
+export function BackingLines(props: BackingLinesProps) {
+  // Etap 12e: an error while this block draws stays in this block (the modal around it renders).
+  return (
+    <BlockBoundary name="backing" line={BACKING_BLOCK_UNREAD} resetKey={props.atomId} className={props.className}>
+      <BackingLinesBlock {...props} />
+    </BlockBoundary>
+  )
+}
+
+function BackingLinesBlock({ atomId, counterId, counterFailed, positions, onRedeem, className }: BackingLinesProps) {
   const { address, isConnected } = useAccount()
   const publicClient = usePublicClient()
   // undefined = not read yet; null = the read failed.
