@@ -13,7 +13,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   STORY_HEADLINE, STORY_SUB, STORY_STEPS, STORY_SECTIONS, storyEyebrow, CLOSING_HEADLINE, CLOSING_REASSURE, CLOSING_PILL,
-  FOOTER_BRAND, CONTEXT_EMPTY, FIRST_TRUST_NOTE, OVER_TIME_FEW, OVER_TIME_UNREAD, GATE_UNREAD, GATE_LIVE_LINK, CONTEXTS_UNREAD, contextsFeatured, contextsOpenLine,
+  FOOTER_BRAND, CONTEXT_EMPTY, FIRST_TRUST_NOTE, OVER_TIME_EVERY, OVER_TIME_UNREAD, GATE_UNREAD, GATE_LIVE_LINK, CONTEXTS_UNREAD, contextsFeatured, contextsOpenLine,
 } from '../people-copy'
 import type { AgentsPageView } from '../agents-page-types'
 import type { AttestedEntry } from '../attestation-reader'
@@ -237,11 +237,13 @@ describe('the card renders each state honestly', () => {
     expect(html).toContain('2 of 3 people needed to verify')
     expect(html).toContain('data-testid="data-age"')
   })
-  it('2 events: no chart, only the events list, and it says why', () => {
+  it('2 events: no chart; the heading says "Every trust event so far" and the list follows (Etap 12f: no note about the curve)', () => {
     const html = renderToStaticMarkup(createElement(TrustOverTimeCard, { ...props, events: LUDA_EVENTS.slice(0, 2) }))
     expect(html).toContain('data-curve="no"')
     expect(html).not.toContain('<svg viewBox="0 0 520 200"')
-    expect(html).toContain(OVER_TIME_FEW)
+    expect(OVER_TIME_EVERY).toBe('Every trust event so far')
+    expect(html).toMatch(new RegExp(`data-testid="trust-over-time-heading">${OVER_TIME_EVERY}<`))
+    expect(html).not.toMatch(/no curve|Fewer than 3/)
     expect(html.match(/data-testid="trust-event"/g)).toHaveLength(2)
   })
   it('more than 5 events: the latest 5, numbered by their place in the whole history', () => {
