@@ -2492,7 +2492,7 @@ async function modalTabsSideColours(page: Page) {
     await openModalTab(page, tab)
     await onlySideWordsAreGreenOrRed(page, modal, `the modal's ${tab} tab`)
   }
-  await openModalTab(page, 'Overview')
+  await openModalTab(page, 'Timeline') // the tab the modal opens on
 }
 
 /** Clicks a tab of the modal's tab card and waits until it is selected and its content left "Loading". */
@@ -2512,8 +2512,9 @@ function backingPanel(page: Page) {
 }
 
 async function backingPanelReady(page: Page) {
-  await modalReady(page)
   await backingReady(page)
+  // The modal opens on Timeline; the panel is on Overview.
+  await openModalTab(page, 'Overview')
   await backingPanel(page).waitFor({ timeout: WAIT_CAP })
   // The amounts were read: no "—" left in the panel.
   await expect(backingPanel(page).getByText('—')).toHaveCount(0, { timeout: WAIT_CAP })
