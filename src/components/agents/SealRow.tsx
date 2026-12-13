@@ -17,6 +17,7 @@ import { Check } from 'lucide-react'
 import type { AttesterSummary } from '@/lib/agent-profile'
 import { SEAL_OPEN, sealsMore, sealRowLabel, sealAreas } from '@/lib/people-copy'
 import { PersonName } from '@/components/shared/PersonName'
+import { Explainer } from '@/components/shared/Explainer'
 import { sealSlots, SEAL_SLOTS } from './seal-slots'
 
 type Size = 'sm' | 'md' | 'lg'
@@ -34,6 +35,28 @@ function Ring({ size, kind }: { size: Size; kind: 'filled' | 'open' | 'loading' 
   return (
     <span aria-hidden className={`${box} inline-flex items-center justify-center bg-accent/15 border border-accent/70`}>
       <Check className={`${RING[size].icon} text-accent`} strokeWidth={3} />
+    </span>
+  )
+}
+
+/**
+ * A seal's trust contexts, each whole on its own line (Etap 12f: no "…" inside a seal; at 390 px a
+ * context wraps at its spaces rather than being cut).
+ */
+function SealContexts({ domains, className }: { domains: readonly string[]; className: string }) {
+  return (
+    <span className={`block max-w-full text-[#7A838D] ${className}`} data-testid="seal-contexts">
+      {domains.map((d) => <span key={d} className="block [overflow-wrap:anywhere]">{d}</span>)}
+    </span>
+  )
+}
+
+/** An open slot: "Open seat"; the first one carries the "?" with the tier the seats lead to (EXPLAINERS.seat). */
+function OpenSeat({ first, className }: { first: boolean; className: string }) {
+  return (
+    <span className={`flex flex-col items-center gap-1 text-[#7A838D] ${className}`}>
+      <span className="whitespace-nowrap" data-testid="seal-open">{SEAL_OPEN}</span>
+      {first && <Explainer term="seat" />}
     </span>
   )
 }
@@ -102,15 +125,14 @@ export function SealRow({ attesters, size, className = '' }: {
           {slots.filled.map((a) => (
             <li key={a.wallet} data-seal="filled" className="flex flex-col items-center text-center min-w-0 py-0.5">
               <Ring size="md" kind="filled" />
-              <PersonName wallet={a.wallet} className="mt-1 block max-w-full truncate font-mono text-[11px] leading-4 text-[#B5BDC6]" />
-              <span className="block max-w-full truncate text-[10px] leading-[14px] text-[#7A838D]" title={sealAreas(a.domains)}>{sealAreas(a.domains)}</span>
+              <PersonName wallet={a.wallet} className="mt-1 block max-w-full [overflow-wrap:anywhere] font-mono text-[11px] leading-4 text-[#B5BDC6]" />
+              <SealContexts domains={a.domains} className="text-[10px] leading-[14px]" />
             </li>
           ))}
           {open.map((i) => (
             <li key={`open-${i}`} data-seal="open" className="flex flex-col items-center text-center py-0.5">
               <Ring size="md" kind="open" />
-              <span className="mt-1 text-xs leading-4 text-[#7A838D]">{SEAL_OPEN}</span>
-              <span aria-hidden className="text-[10px] leading-[14px]">&nbsp;</span>
+              <OpenSeat first={i === 0} className="mt-1 text-xs leading-4" />
             </li>
           ))}
         </ul>
@@ -125,15 +147,14 @@ export function SealRow({ attesters, size, className = '' }: {
         {slots.filled.map((a) => (
           <li key={a.wallet} data-seal="filled" className="bg-[#171A1D] border border-accent/15 rounded-xl px-2 py-2.5 flex flex-col items-center text-center min-w-0">
             <Ring size="lg" kind="filled" />
-            <PersonName wallet={a.wallet} className="mt-1.5 block max-w-full truncate font-mono text-xs text-white" />
-            <span className="block max-w-full truncate text-[10px] text-[#7A838D]" title={sealAreas(a.domains)}>{sealAreas(a.domains)}</span>
+            <PersonName wallet={a.wallet} className="mt-1.5 block max-w-full [overflow-wrap:anywhere] font-mono text-xs leading-4 text-white" />
+            <SealContexts domains={a.domains} className="mt-0.5 text-[10px] leading-[13px]" />
           </li>
         ))}
         {open.map((i) => (
           <li key={`open-${i}`} data-seal="open" className="border border-dashed border-accent/25 rounded-xl px-2 py-2.5 flex flex-col items-center text-center">
             <Ring size="lg" kind="open" />
-            <span className="mt-1.5 text-xs text-[#7A838D]">{SEAL_OPEN}</span>
-            <span aria-hidden className="text-[10px]">&nbsp;</span>
+            <OpenSeat first={i === 0} className="mt-1.5 text-xs" />
           </li>
         ))}
       </ul>
