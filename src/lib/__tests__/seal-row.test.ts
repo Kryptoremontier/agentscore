@@ -74,9 +74,12 @@ describe('<SealRow> — the same slots at three sizes', () => {
     expect(html(5)).toContain('and 2 more')
   })
 
-  it('an open slot says "Open" (md, lg); the row names the count for screen readers', () => {
-    expect(render([person(1, T)], 'lg')).toContain('>Open<')
-    expect(render([person(1, T)], 'md')).toContain('Open')
+  it('an open slot says "Open seat" (md, lg), the first with its "?" (the tier it leads to); the row names the count for screen readers', () => {
+    const lg = render([person(1, T)], 'lg')
+    expect(lg.match(/data-testid="seal-open">Open seat/g)).toHaveLength(2)
+    expect(lg.match(/data-term="seat"/g)).toHaveLength(1)
+    expect(render([person(1, T)], 'md')).toContain('Open seat')
+    expect(lg).not.toMatch(/>Open</)
     expect(render([], 'sm')).toContain('aria-label="Nobody trusts it yet. Verified takes 3 people."')
     expect(render([person(1, T)], 'lg')).toContain('aria-label="1 person trusts it. Verified takes 3 people."')
   })
@@ -104,8 +107,12 @@ describe('<SealRow> — the same slots at three sizes', () => {
 
   it('lg and md name the area under the person; sm carries it on hover', () => {
     const p = { wallet: NO_ENS, domains: ['Crypto / Onchain', 'Knowledge / Productivity'], totalStake: T, countedStake: T }
-    expect(render([p], 'lg')).toContain('>Crypto / Onchain · Knowledge / Productivity<')
-    expect(render([p], 'md')).toContain('>Crypto / Onchain · Knowledge / Productivity<')
+    // Etap 12f: each trust context whole, on its own line; nothing in a seal is cut with "…".
+    for (const size of ['lg', 'md'] as const) {
+      const html = render([p], size)
+      expect(html).toMatch(/data-testid="seal-contexts"><span class="block \[overflow-wrap:anywhere\]">Crypto \/ Onchain<\/span><span class="block \[overflow-wrap:anywhere\]">Knowledge \/ Productivity<\/span><\/span>/)
+      expect(html).not.toMatch(/\btruncate\b|line-clamp/)
+    }
     expect(render([p], 'sm')).not.toContain('>Crypto / Onchain · Knowledge / Productivity<')
     expect(render([p], 'sm')).toContain('title="Crypto / Onchain · Knowledge / Productivity"')
   })
@@ -144,7 +151,7 @@ describe('SealRow md', () => {
     expect(name).toBeGreaterThan(ring)
     expect(area).toBeGreaterThan(name)
     expect(html.match(/data-seal="open"[^>]*class="flex flex-col items-center/g)).toHaveLength(2)
-    expect(html.match(/aria-hidden="true" class="text-\[10px\] leading-\[14px\]">\u00a0</g)).toHaveLength(2)
+    expect(html.match(/data-testid="seal-open">Open seat/g)).toHaveLength(2)
   })
 
   it('SealRow md while loading: the same columns (ring and two bars), so the card doesn\'t move', () => {

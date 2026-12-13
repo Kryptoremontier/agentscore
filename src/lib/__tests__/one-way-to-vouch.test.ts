@@ -55,13 +55,22 @@ describe('one primary attest CTA per page', () => {
   it('each slot renders only at its viewport — never both in the DOM', () => {
     const bar = read('components/attest/AttestStickyBar.tsx')
     expect(bar).toMatch(/const desktop = useMediaQuery\(DESKTOP_QUERY\)\n\s*if \(desktop !== false\) return null/)
-    const empty = read('components/attest/AttestEmptyState.tsx')
-    expect(empty).toMatch(/\{desktop === true && <AttestButton /)
-    const section = read('components/profile/AttestedDomains.tsx')
-    expect(section).toMatch(/if \(desktop !== true\) return null\n\s*return <AttestButton [^>]*variant="inline"/)
+    // Etap 12f: the desktop slot is the People block's header (the same Trust / Against pair as /check).
+    const people = read('components/profile/AgentPeople.tsx')
+    expect(people).toMatch(/if \(desktop !== true\) return null\n\s*return \(\n\s*<div[^>]*>\n\s*<AttestButton [^>]*label=\{ITEM_TRUST_CTA\} both \/>/)
     // No CSS-only hiding of an attest CTA left (that keeps two in the DOM).
-    for (const f of ['components/attest/AttestStickyBar.tsx', 'components/attest/AttestEmptyState.tsx', 'components/profile/AttestedDomains.tsx']) {
+    for (const f of ['components/attest/AttestStickyBar.tsx', 'components/profile/AgentPeople.tsx', 'components/trust/PeopleBlock.tsx']) {
       expect(read(f), f).not.toMatch(/md:hidden|hidden md:/)
     }
+  })
+
+  it('the phone\'s bar (Etap 12f): "Used it?", then Trust and Against; an opaque ground, on the bottom nav', () => {
+    const bar = read('components/attest/AttestStickyBar.tsx')
+    expect(bar).toMatch(/\{SAY_BAR_ASK\}/)
+    expect(bar).toMatch(/<AttestButton [^>]*label=\{ITEM_TRUST_CTA\} both compact /)
+    expect(bar).toMatch(/style=\{\{ bottom: 'var\(--bottom-nav-height\)', background: SAY_BAR_GROUND \}\}/)
+    expect(bar).toMatch(/export const SAY_BAR_GROUND = '#[0-9A-Fa-f]{6}'/) // six hex digits: no alpha, nothing shows through
+    expect(code('components/attest/AttestStickyBar.tsx')).not.toMatch(/rgba\(|backdrop-filter|backdropFilter|8B5CF6|139,92,246/)
+    expect(bar).toMatch(/setProperty\('--say-bar-height'/)
   })
 })

@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { CarReader } from '@ipld/car'
-import { rawBlockCar } from '../item-car'
-import { itemOfAddress, thingUriOfDigest, toolThingDocument } from '../item-address'
+import { itemOfAddress, thingUri, toolThing, toolThingDocument } from '../item-address'
 import { pinItemDocument, type PinMethod } from '../item-pin'
 import { PIN_METHOD_WORDS, pinTestLine } from '../admin-setup'
 import { testPinning } from '../admin-setup-data'
 import { SEED_ENTRIES } from '../seed-items'
 
 /**
- * Etap 12d: what Pinata is sent is a CAR file whose single root is the derived CID.
+ * Etap 12d / 12f: what Pinata is sent is the document's own bytes as a plain file with
+ * `cid_version=v1`, and its answer is held to the derived CID. Etap 12f removed the CAR upload that
+ * went first (a paid-plan feature that pinned nothing on the owner's plan).
  *
  * The seven vectors are the real atoms ARP created on testnet 13579 (the same seven as
- * item-address.test.ts, read from the indexer on 2026-12-06). The CAR is read back with `@ipld/car`,
- * the IPLD team's own reader, so the bytes written by hand in lib/item-car.ts are held to the format
- * by a second implementation.
+ * item-address.test.ts, read from the indexer on 2026-12-06).
  */
 const VECTORS: ReadonlyArray<{ address: string; uri: string }> = [
   { address: 'github.com/intuition-box/ARP', uri: 'ipfs://bafkreiewwuermy3pvwz3jdpmrfemr2qh4j6np3dqbbifu2xv4bngt56pze' },
@@ -47,70 +45,30 @@ function pinata(answer: (sent: Sent) => { status?: number; body?: unknown }) {
   return { sent, fetchImpl }
 }
 
-describe('the CAR file (lib/item-car.ts)', () => {
-  it("its single root is the derived CID, for the 7 atoms ARP created", async () => {
+describe('Pinata is sent the plain file (lib/item-pin.ts)', () => {
+  it('the document of each of the 7 atoms ARP created hashes to its URI (the check before any upload)', () => {
     expect(VECTORS).toHaveLength(7)
-    for (const v of VECTORS) {
-      const data = bytesOf(v.address)
-      const { car, digest, cid } = rawBlockCar(data)
-      expect(thingUriOfDigest(digest), v.address).toBe(v.uri)
-
-      const reader = await CarReader.fromBytes(car)
-      expect(reader.version).toBe(1)
-      const roots = await reader.getRoots()
-      expect(roots).toHaveLength(1)
-      expect(`ipfs://${roots[0].toString()}`, v.address).toBe(v.uri)
-      expect(roots[0].version).toBe(1)
-      expect(roots[0].code).toBe(0x55) // raw
-      expect(roots[0].multihash.code).toBe(0x12) // sha2-256
-      expect(Array.from(roots[0].bytes)).toEqual(Array.from(cid))
-
-      // One block, the document's own bytes, under that CID: nothing wrapped around it.
-      const blocks = []
-      for await (const block of reader.blocks()) blocks.push(block)
-      expect(blocks).toHaveLength(1)
-      expect(blocks[0].cid.equals(roots[0])).toBe(true)
-      expect(new TextDecoder().decode(blocks[0].bytes)).toBe(toolThingDocument(v.address))
-    }
+    for (const v of VECTORS) expect(thingUri(toolThing(v.address)), v.address).toBe(v.uri)
   })
 
-  it('is the same bytes every time, and the two sections are length-prefixed as CARv1 says', () => {
-    const data = bytesOf('github.com/intuition-box/ARP')
-    const { car, cid } = rawBlockCar(data)
-    expect(Array.from(rawBlockCar(data).car)).toEqual(Array.from(car))
-    expect(car[0]).toBe(58) // the header's length: always 58 bytes with one 36-byte root
-    expect(car.length).toBe(1 + 58 + 2 + cid.length + data.length) // this document's section length takes a 2-byte varint
-    expect(Array.from(car.slice(car.length - data.length))).toEqual(Array.from(data))
-  })
-
-  it('a document that is not ASCII, and one long enough for a 3-byte length, still read back whole', async () => {
-    for (const data of [new TextEncoder().encode('{"name":"zażółć gęślą jaźń ✓"}'), new Uint8Array(20_000).fill(0x61), new Uint8Array(0)]) {
-      const reader = await CarReader.fromBytes(rawBlockCar(data).car)
-      const [root] = await reader.getRoots()
-      const block = await reader.get(root)
-      expect(Array.from(block!.bytes)).toEqual(Array.from(data))
-    }
-  })
-})
-
-describe('Pinata is sent the CAR first (lib/item-pin.ts)', () => {
-  it('the upload: the v3 endpoint, car=true, the public network, and a file that is the CAR of the derived CID', async () => {
+  it('the upload: the v3 endpoint, cid_version v1, the public network, and the document\'s own bytes; one request, no CAR', async () => {
     const { sent, fetchImpl } = pinata(() => ({ body: { data: { cid: ITEM.atomUri.slice(7) } } }))
-    expect(await pinItemDocument(item, { PINATA_JWT: 'j' }, fetchImpl)).toEqual({ status: 'pinned', uri: ITEM.atomUri, via: 'pinata', method: 'car' })
-    expect(sent).toHaveLength(1) // pinned: the second method is never asked
+    expect(await pinItemDocument(item, { PINATA_JWT: 'j' }, fetchImpl)).toEqual({ status: 'pinned', uri: ITEM.atomUri, via: 'pinata', method: 'file-v1' })
+    expect(sent).toHaveLength(1)
     expect(sent[0].url).toBe('https://uploads.pinata.cloud/v3/files')
     expect(sent[0].auth).toBe('Bearer j')
-    expect(sent[0].fields).toEqual({ car: 'true', network: 'public', name: ITEM.address })
-    expect(sent[0].fileType).toBe('application/vnd.ipld.car')
-    const [root] = await (await CarReader.fromBytes(sent[0].file)).getRoots()
-    expect(`ipfs://${root.toString()}`).toBe(ITEM.atomUri)
+    expect(sent[0].fields).toEqual({ cid_version: 'v1', network: 'public', name: ITEM.address })
+    expect(sent[0].fields.car).toBeUndefined()
+    expect(sent[0].fileType).toBe('application/json')
+    expect(new TextDecoder().decode(sent[0].file)).toBe(toolThingDocument(ITEM.url))
+    expect(Array.from(sent[0].file)).toEqual(Array.from(bytesOf(ITEM.url)))
   })
 
   it('a Pinata that answers with a different CID is refused: mismatch, never "pinned"', async () => {
     const { sent, fetchImpl } = pinata(() => ({ body: { data: { cid: WRAPPED } } }))
     const got = await pinItemDocument(item, { PINATA_JWT: 'j' }, fetchImpl)
-    expect(got).toEqual({ status: 'mismatch', uri: `ipfs://${WRAPPED}`, expected: ITEM.atomUri, via: 'pinata', method: 'car' })
-    expect(sent.map((s) => s.fields.car ?? s.fields.cid_version)).toEqual(['true', 'v1']) // both were asked; neither pinned the derived CID
+    expect(got).toEqual({ status: 'mismatch', uri: `ipfs://${WRAPPED}`, expected: ITEM.atomUri, via: 'pinata', method: 'file-v1' })
+    expect(sent.map((s) => s.fields.cid_version)).toEqual(['v1'])
 
     const tested = await testPinning({ env: { PINATA_JWT: 'j' }, seedAtomIds: async () => new Set<string>(), pin: (i, e) => pinItemDocument(i, e, fetchImpl), seeds: SEED_ENTRIES.filter((s) => s.item.address === ITEM.address) })
     expect(tested).toMatchObject({ status: 'mismatch', address: ITEM.address, uri: `ipfs://${WRAPPED}`, expected: ITEM.atomUri })
@@ -126,29 +84,18 @@ describe('Pinata is sent the CAR first (lib/item-pin.ts)', () => {
     }
   })
 
-  it('the CAR refused (a plan without CAR uploads): the plain file with cid_version v1 is sent, and its CID is compared the same way', async () => {
-    const answer = (cid: string) => (s: Sent) => (s.fields.car ? { status: 403, body: { error: 'paid plan required' } } : { body: { data: { cid } } })
-    const ok = pinata(answer(ITEM.atomUri.slice(7)))
-    expect(await pinItemDocument(item, { PINATA_JWT: 'j' }, ok.fetchImpl)).toEqual({ status: 'pinned', uri: ITEM.atomUri, via: 'pinata', method: 'file-v1' })
-    expect(ok.sent[1].fields).toEqual({ cid_version: 'v1', network: 'public', name: ITEM.address })
-    expect(new TextDecoder().decode(ok.sent[1].file)).toBe(toolThingDocument(ITEM.url)) // the document's own bytes
-
-    const wrapped = pinata(answer(WRAPPED))
-    expect(await pinItemDocument(item, { PINATA_JWT: 'j' }, wrapped.fetchImpl)).toEqual({ status: 'mismatch', uri: `ipfs://${WRAPPED}`, expected: ITEM.atomUri, via: 'pinata', method: 'file-v1' })
-  })
-
   it('nothing pinned: each request and its HTTP status, and never the body', async () => {
-    const { fetchImpl } = pinata((s) => ({ status: s.fields.car ? 403 : 401, body: { error: 'SECRET-BODY' } }))
+    const { fetchImpl } = pinata(() => ({ status: 401, body: { error: 'SECRET-BODY' } }))
     const got = await pinItemDocument(item, { PINATA_JWT: 'j' }, fetchImpl)
-    expect(got).toEqual({ status: 'unavailable', why: 'failed', tried: [{ via: 'pinata', method: 'car', http: 403 }, { via: 'pinata', method: 'file-v1', http: 401 }] })
+    expect(got).toEqual({ status: 'unavailable', why: 'failed', tried: [{ via: 'pinata', method: 'file-v1', http: 401 }] })
     const tested = await testPinning({ env: { PINATA_JWT: 'j' }, seedAtomIds: async () => new Set<string>(), pin: (i, e) => pinItemDocument(i, e, fetchImpl) })
     const line = pinTestLine(tested)
     expect(line.state).toBe('error')
-    expect(line.detail).toContain('Tried: PINATA_JWT with a CAR file holding the one raw block (POST /v3/files, car=true): HTTP 403; PINATA_JWT with a plain file upload with cid_version v1 (POST /v3/files): HTTP 401.')
+    expect(line.detail).toContain('Tried: PINATA_JWT with a plain file upload with cid_version v1 (POST /v3/files): HTTP 401.')
     expect(JSON.stringify([tested, line])).not.toContain('SECRET-BODY')
   })
 
-  it('an answer with no CID (a CAR still being processed) is not a pin', async () => {
+  it('an answer with no CID is not a pin', async () => {
     for (const body of [{}, { data: null }, { data: { cid: '' } }, { data: { cid: 5 } }]) {
       const got = await pinItemDocument(item, { PINATA_JWT: 'j' }, pinata(() => ({ body })).fetchImpl)
       expect(got.status).toBe('unavailable')
@@ -164,7 +111,7 @@ describe('Pinata is sent the CAR first (lib/item-pin.ts)', () => {
 
 describe('"Test pinning" says which method pinned it', () => {
   it('every method the pin code can name has words, and the line prints them', async () => {
-    const methods: Record<PinMethod, true> = { 'pin-tool': true, pinThing: true, car: true, 'file-v1': true }
+    const methods: Record<PinMethod, true> = { 'pin-tool': true, pinThing: true, 'file-v1': true }
     expect(Object.keys(PIN_METHOD_WORDS).sort()).toEqual(Object.keys(methods).sort())
     for (const method of Object.keys(methods) as PinMethod[]) {
       const line = pinTestLine({ status: 'match', address: ITEM.address, uri: ITEM.atomUri, via: 'PINATA_JWT', method })
@@ -173,20 +120,19 @@ describe('"Test pinning" says which method pinned it', () => {
     }
   })
 
-  it('through the real pin code: the CAR, then the file', async () => {
+  it('through the real pin code: the file', async () => {
     const seeds = SEED_ENTRIES.filter((s) => s.item.address === ITEM.address)
     expect(seeds).toHaveLength(1)
     const run = (fetchImpl: Parameters<typeof pinItemDocument>[2]) =>
       testPinning({ env: { PINATA_JWT: 'j' }, seedAtomIds: async () => new Set<string>(), pin: (i, e) => pinItemDocument(i, e, fetchImpl), seeds })
     const cid = ITEM.atomUri.slice(7)
-    expect(await run(pinata(() => ({ body: { data: { cid } } })).fetchImpl)).toEqual({ status: 'match', address: ITEM.address, uri: ITEM.atomUri, via: 'PINATA_JWT', method: 'car' })
-    expect(await run(pinata((s) => (s.fields.car ? { status: 403 } : { body: { data: { cid } } })).fetchImpl)).toMatchObject({ status: 'match', method: 'file-v1' })
+    expect(await run(pinata(() => ({ body: { data: { cid } } })).fetchImpl)).toEqual({ status: 'match', address: ITEM.address, uri: ITEM.atomUri, via: 'PINATA_JWT', method: 'file-v1' })
   })
 
   it('a method or an attempt the page does not know prints none of its own words', () => {
     const line = pinTestLine({ status: 'match', address: 'a', uri: 'u', via: 'PINATA_JWT', method: '<b>x</b>' as never })
     expect(line.detail).toBe('a: PINATA_JWT pinned u, the derived URI.')
-    const failed = pinTestLine({ status: 'error', error: 'pin-failed', tried: [{ via: 'EVIL' as never, method: 'car', http: 403 }, { via: 'PINATA_JWT', method: 'evil' as never, http: 1 }, { via: 'PINATA_JWT', method: 'car', http: 'x' as never }] })
-    expect(failed.detail).toBe('The pin service did not answer with a URI. Tried: PINATA_JWT with a CAR file holding the one raw block (POST /v3/files, car=true): no usable answer.')
+    const failed = pinTestLine({ status: 'error', error: 'pin-failed', tried: [{ via: 'EVIL' as never, method: 'file-v1', http: 403 }, { via: 'PINATA_JWT', method: 'evil' as never, http: 1 }, { via: 'PINATA_JWT', method: 'car' as never, http: 403 }, { via: 'PINATA_JWT', method: 'file-v1', http: 'x' as never }] })
+    expect(failed.detail).toBe('The pin service did not answer with a URI. Tried: PINATA_JWT with a plain file upload with cid_version v1 (POST /v3/files): no usable answer.')
   })
 })

@@ -85,9 +85,9 @@ function getEventIcon(event: TimelineEvent): { Icon: LucideIcon; color: string }
     case 'staker_joined':    return { Icon: TrendingUp,   color: '#2ECC71' }
     case 'staker_opposed':   return { Icon: TrendingDown, color: '#EF4444' }
     case 'staker_left':      return { Icon: LogOut,       color: '#7A838D' }
-    case 'skill_added':      return { Icon: Zap,          color: '#2EE6D6' }
+    case 'skill_added':      return { Icon: Zap,          color: '#C8963C' }
     case 'domain_attested':  return { Icon: ShieldCheck,  color: '#2ECC71' }
-    case 'a2a_ready':        return { Icon: Wifi,         color: '#2EE6D6' }
+    case 'a2a_ready':        return { Icon: Wifi,         color: '#C8963C' }
     case 'evaluator_staked':
       return tier === 'Sage'
         ? { Icon: Crown,    color: '#2ECC71' }
@@ -95,7 +95,7 @@ function getEventIcon(event: TimelineEvent): { Icon: LucideIcon; color: string }
     case 'tier_upgrade':
       if (metaTier === 'Verified') return { Icon: Star,         color: '#C8963C' }
       if (metaTier === 'Trusted')  return { Icon: ShieldCheck,  color: '#2ECC71' }
-      return { Icon: Shield, color: '#38B6FF' }
+      return { Icon: Shield, color: '#7A838D' }
     default:
       return { Icon: Bot, color: '#7A838D' }
   }

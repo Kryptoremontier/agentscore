@@ -13,7 +13,7 @@
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import {
-  OVER_TIME_EVENT, OVER_TIME_FEW, OVER_TIME_CHART_LABEL, OVER_TIME_OPEN, OVER_TIME_UNREAD, FIRST_TRUST_NOTE,
+  OVER_TIME_EVENT, OVER_TIME_EVERY, OVER_TIME_CHART_LABEL, OVER_TIME_OPEN, OVER_TIME_UNREAD, FIRST_TRUST_NOTE,
   overTimeShowing, peopleTrustItRest, peopleAgainst, trustEventsCount, tierNote, STORY_SECTIONS, TIER_UNREAD,
 } from '@/lib/people-copy'
 import { curveGeometry, eventDate, isFirstTrust, shouldDrawCurve, sortEvents, type FirstTrust, type TrustEvent } from '@/lib/trust-events-view'
@@ -92,7 +92,8 @@ export function TrustOverTimeCard({
     >
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="eyebrow text-[#7A838D]">{STORY_SECTIONS.overTime.label}</p>
+          {/* Etap 12f: under 3 events there is no curve; the heading says what follows (every event so far). */}
+          <p className="eyebrow text-[#7A838D]" data-testid="trust-over-time-heading">{curve ? STORY_SECTIONS.overTime.label : OVER_TIME_EVERY}</p>
           <h3 className={`mt-1.5 font-display font-black uppercase tracking-[-0.02em] text-white break-words ${compact ? 'text-xl' : 'text-2xl sm:text-3xl'}`}>{agentName}</h3>
         </div>
         {openHref && (
@@ -103,12 +104,8 @@ export function TrustOverTimeCard({
         )}
       </header>
 
-      <div className={`mt-6 grid gap-6 ${compact ? '' : 'md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10'}`}>
-        {curve ? (
-          <Curve events={sorted} now={now} label={OVER_TIME_CHART_LABEL(agentName, sorted.length)} />
-        ) : (
-          <p className="text-sm text-[#7A838D] self-start" data-testid="trust-curve-none">{OVER_TIME_FEW}</p>
-        )}
+      <div className={`mt-6 grid gap-6 ${compact || !curve ? '' : 'md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10'}`}>
+        {curve && <Curve events={sorted} now={now} label={OVER_TIME_CHART_LABEL(agentName, sorted.length)} />}
 
         <div className="min-w-0">
           <ol className="divide-y divide-white/[0.07]" data-testid="trust-events">

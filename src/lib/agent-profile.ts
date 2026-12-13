@@ -209,7 +209,7 @@ export function aggregateBackers(
  *
  * An agent's distinct-attester count (thesis §4, the sybil-safe measure) is
  * this function's `.length`, across all of its domains. The modal stat row
- * (computeModalStatSummary) and the AttestedDomains header read it. Per-domain
+ * (computeModalStatSummary) and the People block read it. Per-domain
  * rows print `entry.distinctAttesters`, which aggregateAttestations computes.
  * Both counts use the same predicate, isLivePosition: a wallet that sold out is
  * not an attester. aggregateAttestations already drops 0-share rows. The check
@@ -402,7 +402,7 @@ export interface ModalStatSummary {
  * secondary Backers line (vault stakers/stake). Pure so the hierarchy the
  * modal renders is a tested rule, not a per-surface accident (same
  * principle as profileSections below). No new data fetches — every input
- * here is already fetched for AttestedDomains/ReportsSection/the vault
+ * here is already fetched for the People block/ReportsSection/the vault
  * stats grid; this only re-derives display numbers from those same rows.
  */
 export function computeModalStatSummary(input: {

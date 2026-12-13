@@ -219,6 +219,37 @@ export const bothSidesFor = (areaLabels: readonly string[]) => `on both sides ${
 /** The people list's own heading and its accessible name. */
 export const WHO_SAID_WHAT = 'Who said what'
 
+// ─── The People block (Etap 12f): one way to show people on every surface ─────
+
+/** The block's heading, on the agent page, the /agents modal, /check and an item's card. */
+export const PEOPLE_HEADING = 'People'
+/** The other side of the people line when nobody is there. */
+export const NO_ONE_AGAINST = 'no one is against it'
+export const NO_ONE_TRUSTS = 'No one trusts it'
+/**
+ * The line under "People", from the counts (everyone live, as every display count):
+ *  - "1 person trusts it · no one is against it"
+ *  - "3 people trust it · 1 person is against it"
+ *  - "No one trusts it · 1 person is against it"
+ *  - nobody on either side: "Nobody has said anything about this yet." (ITEM_NOBODY); with a wallet on
+ *    both sides only (counted on neither), "No one trusts it · no one is against it".
+ */
+export const peopleBlockLine = (nFor: number, nAgainst: number, bothSides = 0) =>
+  nFor === 0 && nAgainst === 0 && bothSides === 0 ? ITEM_NOBODY
+    : `${nFor === 0 ? NO_ONE_TRUSTS : peopleVouch(nFor)} · ${nAgainst === 0 ? NO_ONE_AGAINST : peopleAgainst(nAgainst)}`
+/**
+ * The small line under a trust context's names: what the people put in, never larger than a count.
+ * One side: "0.0307 tTRUST put in"; both: "Trust: 0.0307 tTRUST put in · Against: 0.0100 tTRUST put in".
+ */
+export const putInLine = (trust: string | null, against: string | null) =>
+  trust !== null && against !== null ? `${WORDS.trust}: ${trust} tTRUST put in · ${WORDS.against}: ${against} tTRUST put in`
+    : `${trust ?? against} tTRUST put in`
+/** More names than are shown in one trust context. */
+export const showAllPeople = (n: number) => `Show all ${n}`
+export const SHOW_FEWER_PEOPLE = 'Show fewer'
+/** The phone's bar at the bottom of an agent page and the modal: the question, then Trust and Against. */
+export const SAY_BAR_ASK = 'Used it?'
+
 /** The tier chip's subtitle under Verified: "1 of 3 people needed to verify"; "—" while loading. */
 export const tierProgress = (n: number | null, needed: number) => `${n ?? '—'} of ${needed} people needed to verify`
 export const TIER_UNREAD = 'Tier unavailable — couldn’t read who trusts it'
@@ -309,21 +340,18 @@ export const SAYS_IT_DOES_HEADING = 'Says it does'
 export const SAYS_IT_DOES_NOTE = '— self-declared, nobody has trusted it for this yet'
 export const SAYS_IT_DOES_UNREAD = 'Couldn’t read what it says it does right now — this is not an empty record.'
 
-export const PEOPLE_WHO_VOUCH_HEADING = 'People who trust it'
-export const PEOPLE_WHO_VOUCH_NOTE = 'for a trust context · with tTRUST'
-export const PEOPLE_WHO_VOUCH_EMPTY = 'Nobody has trusted this agent for any trust context yet.'
-
 export const BACKERS_HEADING = 'Backers'
 /** Backing, in one line (Etap 8a): what it is and what it never does. */
 export const BACKING_EXPLAINER = 'Capital on the agent itself. It never changes the tier.'
 export const BACKERS_NOTE = 'capital on the agent itself · never changes the tier'
+/** Details of a backing (Etap 12f): the vault's shares and the wallets holding them, never "stakes" / "stakers". */
+export const BACKING_SHARES = 'Shares'
+export const BACKING_WALLETS = 'Wallets'
+/** The Backers panel's count line: wallets and their deposits and redemptions (never "profiles · signals"). */
+export const backersCountLine = (wallets: number | null, events: number | null) =>
+  `${wallets == null ? '—' : count(wallets, 'wallet', 'wallets')} · ${events == null ? '—' : count(events, 'deposit or redemption', 'deposits and redemptions')}`
 export const BACKERS_UNREAD = 'Couldn’t read backers right now — this is not an empty record.'
 export const BACKERS_EMPTY = 'Nobody has backed this agent with tTRUST yet.'
-
-/** The modal tab holding people who trust it and backers. */
-export const PEOPLE_TAB = 'People'
-/** The profile tab: the same two lists. */
-export const PEOPLE_AND_BACKERS_TAB = 'Who trusts it & backers'
 
 export const BACKING_IS_NOT_VOUCHING = `Put tTRUST behind this agent. ${BACKING_EXPLAINER}`
 
@@ -344,11 +372,12 @@ export const STAT_ROW_TOOLTIP =
   `Backing: ${BACKING_EXPLAINER} Only trust counts toward the tier.`
 
 /**
- * "Backed with 0.3351 tTRUST by 1 wallet · 16 signals". `backers` null = not read ("—", never a
+ * "Backed with 0.3351 tTRUST by 1 wallet · 16 deposits and redemptions". `backers` null = not read ("—", never a
  * 0 it didn't measure); a read of nobody says so. Signals: null or 0 → no segment.
  */
 export function backedLine(backers: { count: number; atomVaultWei: bigint } | null, signals: number | null): string {
-  const sig = signals != null && signals > 0 ? ` · ${count(signals, 'signal', 'signals')}` : ''
+  // Etap 12f: the indexer's "signals" are the deposits and redemptions on the agent's own vaults; on screen, those words.
+  const sig = signals != null && signals > 0 ? ` · ${count(signals, 'deposit or redemption', 'deposits and redemptions')}` : ''
   if (!backers) return `Backed with — by —${sig}`
   if (backers.count === 0) return `No tTRUST backing yet${sig}`
   return `Backed with ${formatTTrust(backers.atomVaultWei)} by ${count(backers.count, 'wallet', 'wallets')}${sig}`
@@ -650,7 +679,7 @@ export const yourPlaceAgainst = (place: number, of: number) => `You were ${ordin
 export const ARP_REPORT_LABEL = 'Agents report (ARP)'
 export const ARP_REPORT_NOTHING = 'nothing yet'
 export const ARP_REPORT_UNREAD = 'couldn’t read right now'
-export const ARP_REPORT_NOTE = 'A separate signal from agents’ own reports. It does not count as people.'
+export const ARP_REPORT_NOTE = 'What agents’ own software reported, apart from people. It does not count as people.'
 /** "5 worked · 2 failed · most common reason: missing-key" — the words after the label. */
 export const arpReportLine = (u: { worked: number; failed: number; topReason: string | null }) =>
   u.worked === 0 && u.failed === 0
@@ -715,8 +744,8 @@ export const NO_POSITIONS_NOTE = 'Agents and skills you’ve backed with tTRUST 
 
 // ─── Seals: the path to Verified (Etap 6) ─────────────────────────────────────
 
-/** An empty seal slot — a place for the next person who trusts it. */
-export const SEAL_OPEN = 'Open'
+/** An empty seal slot — a place for the next person who trusts it; the "?" (EXPLAINERS.seat) says the tier it leads to. */
+export const SEAL_OPEN = 'Open seat'
 /** More people than slots: "and 2 more". */
 export const sealsMore = (n: number) => `and ${n} more`
 /** The row's name for screen readers: "1 person trusts it. Verified takes 3 people." */
@@ -729,7 +758,7 @@ export const sealAreas = (areaLabels: readonly string[]) => areaLabels.join(' ·
 // One short answer per word a newcomer doesn't know, on a small "?" next to its first use on the
 // modal, the profile and the landing (components/shared/Explainer) — never a separate FAQ page.
 
-export type ExplainerTerm = 'vouch' | 'tiers' | 'backing' | 'ttrust'
+export type ExplainerTerm = 'vouch' | 'tiers' | 'backing' | 'ttrust' | 'amount' | 'seat'
 export const EXPLAINERS: Record<ExplainerTerm, { label: string; text: string; link?: { text: string; href: string } }> = {
   vouch: {
     label: 'What does it mean to trust an agent?',
@@ -742,6 +771,14 @@ export const EXPLAINERS: Record<ExplainerTerm, { label: string; text: string; li
   backing: {
     label: 'What is the backing score?',
     text: `${BACKING_EXPLAINER} It is how much tTRUST sits on the agent, not who trusts it.`,
+  },
+  amount: {
+    label: 'What does the amount decide?',
+    text: 'No: people count, not tTRUST. From 0.01 tTRUST put in, a person counts as one, whatever they put in, once they have trusted it for 7 days. The amount is shown so nothing is hidden. The tier also needs a little tTRUST behind the people who count: 0.05 for Established, 0.1 for Verified.',
+  },
+  seat: {
+    label: 'What is an open seat?',
+    text: 'A place for the next person who trusts it. Two people who count make it Established; three make it Verified. A seat is taken by a person, never by a larger amount.',
   },
   ttrust: {
     label: 'What is tTRUST?',
@@ -872,7 +909,8 @@ export const STORY_STEPS = [
 export const OVER_TIME_HEADING = 'Every bit of trust has a name and a date.'
 export const OVER_TIME_EVENT = { trusted: 'trusted', for: 'for' } as const
 export const FIRST_TRUST_NOTE = 'First trust in AgentScore’s history'
-export const OVER_TIME_FEW = 'Fewer than 3 trust events: no curve, just each one.'
+/** The card's heading with fewer than 3 events (Etap 12f): no curve, the list follows. */
+export const OVER_TIME_EVERY = 'Every trust event so far'
 export const OVER_TIME_CHART_LABEL = (agent: string, n: number) => `${agent}: ${count(n, 'trust event', 'trust events')} over time`
 export const OVER_TIME_UNREAD = 'Couldn’t read who trusts this agent, and when, right now. This is not an empty record.'
 export const OVER_TIME_NONE = 'No one trusts an agent here yet.'

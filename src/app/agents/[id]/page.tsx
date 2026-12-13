@@ -34,11 +34,11 @@ import { ERC8004_ABOUT, NOT_SCORED_TIP, SEE_BACKING, SEE_BACKING_NOTE } from '@/
 import { fetchAgentModalData } from '@/lib/agents-page-client'
 import { MODAL_HEADER_PARTS, type AgentModalPayload } from '@/lib/agents-page-types'
 import { AttestStickyBar } from '@/components/attest/AttestStickyBar'
-import { AttestedDomains } from '@/components/profile/AttestedDomains'
+import { AgentPeople } from '@/components/profile/AgentPeople'
 import { YourTrust } from '@/components/trust/YourTrust'
 import { DeclaredDomains } from '@/components/profile/DeclaredDomains'
 import { ReportsSection } from '@/components/profile/ReportsSection'
-import { AttestersAndBackers } from '@/components/profile/AttestersAndBackers'
+import { BackersList } from '@/components/profile/BackersList'
 import { Button } from '@/components/ui/button'
 import { PageHeaderSkeleton, LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { apiToAgent } from '@/lib/profile-agent'
@@ -230,7 +230,7 @@ export default function AgentDetailPage() {
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <h1 className="text-2xl font-extrabold tracking-display leading-display">{name}</h1>
-                  {cohortMatch && <span className="text-xs text-[#8B5CF6] bg-[#8B5CF6]/10 px-2 py-0.5 rounded-full">ERC-8004</span>}
+                  {cohortMatch && <span className="text-xs text-[#B5BDC6] bg-white/[0.06] border border-white/10 px-2 py-0.5 rounded-full">ERC-8004</span>}
                   <AgentTierChip tier={agentTier} loading={profileLoading} />
                   <Explainer term="tiers" />
                 </div>
@@ -250,7 +250,7 @@ export default function AgentDetailPage() {
               </div>
 
               {/* ATTESTED > DECLARED > REPORTS (thesis §5 hierarchy) */}
-              <AttestedDomains entries={vector.attested} loading={profileLoading} agentId={agentId} agentName={name} />
+              <AgentPeople entries={vector.attested} loading={profileLoading} agentId={agentId} agentName={name} />
               <YourTrust agentId={agentId} onChanged={onTrustChanged} />
               {/* Trust over time (Etap 8b Run B): the landing's card, for this agent. */}
               <AgentTrustOverTime agentId={agentId} agentName={name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} compact />
@@ -263,7 +263,7 @@ export default function AgentDetailPage() {
               {/* Atom ID and the ERC-8004 id — collapsed; not the story a person reads first (Etap 5b). */}
               <AgentDetails termId={agentId} caipIdentity={cohortMatch?.caipIdentity} backing={<BackingScore variant="line" value={null} tip={NOT_SCORED_TIP} />} />
 
-              <AttestersAndBackers attesters={attesters} backers={backers} loading={profileLoading} className="pt-2" />
+              <BackersList backers={backers} loading={profileLoading} className="pt-2" />
             </motion.div>
           </div>
         </div>
@@ -358,8 +358,8 @@ export default function AgentDetailPage() {
         </motion.div>
 
         <div className="space-y-6">
-          {/* Header. The page's one attest CTA lives in the Attested section (desktop) or the
-              sticky bar (phone) — Etap 5a: one CTA per page, not one per section. */}
+          {/* Header. The page's one Trust / Against pair lives in the People block's header (desktop) or
+              the bar at the bottom (phone) — Etap 5a: one per page, not one per section. */}
           <AgentHeader
             agent={agent}
             tier={agentTier}
@@ -373,10 +373,9 @@ export default function AgentDetailPage() {
             }
           />
 
-          {/* ETAP 3 — profile hierarchy (thesis §5): ATTESTED (headline) >
-              DECLARED (cohort only) > REPORTS (collapsed) > score context below.
-              Zero attestations renders AttestEmptyState (thesis §6). */}
-          <AttestedDomains entries={vector.attested} loading={profileLoading} agentId={agent.id} agentName={agent.name} />
+          {/* ETAP 3 — profile hierarchy (thesis §5): PEOPLE (headline; Etap 12f: the one People block,
+              both sides per trust context) > DECLARED (cohort only) > REPORTS (collapsed) > score context below. */}
+          <AgentPeople entries={vector.attested} loading={profileLoading} agentId={agent.id} agentName={agent.name} />
           <YourTrust agentId={agent.id} onChanged={onTrustChanged} />
           {/* Trust over time (Etap 8b Run B): the landing's card, for this agent — same reader, same <3-events rule. */}
           <AgentTrustOverTime agentId={agent.id} agentName={agent.name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} />
@@ -395,7 +394,6 @@ export default function AgentDetailPage() {
 
           <AgentTabs
             agent={agent}
-            attesters={attesters}
             backers={backers}
             profileLoading={profileLoading}
             legacySkillClaimCount={legacySkillClaimCount}
@@ -404,7 +402,7 @@ export default function AgentDetailPage() {
         </div>
       </div>
 
-      {/* Mobile: Attest always in viewport, above the bottom nav */}
+      {/* Phone: "Used it?" Trust · Against, always in view, on the bottom nav (Etap 12f) */}
       <AttestStickyBar agentId={agent.id} agentName={agent.name} />
     </PageBackground>
   )

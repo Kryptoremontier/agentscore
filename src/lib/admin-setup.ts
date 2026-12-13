@@ -48,7 +48,6 @@ export type PinTestAnswer =
 export const PIN_METHOD_WORDS = {
   'pin-tool': 'its pin-tool route',
   pinThing: 'the pinThing mutation',
-  car: 'a CAR file holding the one raw block (POST /v3/files, car=true)',
   'file-v1': 'a plain file upload with cid_version v1 (POST /v3/files)',
 } as const
 export type PinTestMethod = keyof typeof PIN_METHOD_WORDS
@@ -161,7 +160,7 @@ function methodWords(method: unknown): string {
   return words ? ` Method: ${words}.` : ''
 }
 
-/** " Tried: PINATA_JWT with a CAR file… (HTTP 403); …" Only known names and whole-number statuses are printed. */
+/** " Tried: PINATA_JWT with a plain file upload… (HTTP 403); …" Only known names and whole-number statuses are printed. */
 function triedWords(tried: unknown): string {
   if (!Array.isArray(tried)) return ''
   const parts = tried.flatMap((t: Partial<PinTestAttempt> | null) => {

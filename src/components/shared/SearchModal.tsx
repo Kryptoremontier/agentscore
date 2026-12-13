@@ -369,13 +369,13 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                             idx === activeIndex ? 'bg-white/10' : 'hover:bg-white/5'
                           )}
                         >
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-accent-cyan flex items-center justify-center shrink-0">
-                            <Shield className="w-5 h-5 text-white" />
+                          <div className="w-10 h-10 rounded-full bg-[#171A1D] border border-[#C8963C]/25 flex items-center justify-center shrink-0">
+                            <Shield className="w-5 h-5 text-[#C8963C]" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="font-medium text-white truncate">{name}</div>
                             <div className="text-sm text-slate-400 truncate">
-                              {creator ? `by ${creator}` : 'unknown'}{stakers > 0 ? ` · ${pluralize(stakers, 'staker')}` : ''}
+                              {creator ? `by ${creator}` : 'unknown'}{stakers > 0 ? ` · backed by ${pluralize(stakers, 'wallet')}` : ''}
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -418,13 +418,13 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                             idx === activeIndex ? 'bg-white/10' : 'hover:bg-white/5'
                           )}
                         >
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-violet-500 to-cyan-500 flex items-center justify-center shrink-0">
-                            <Zap className="w-5 h-5 text-white" />
+                          <div className="w-10 h-10 rounded-full bg-[#171A1D] border border-[#C8963C]/25 flex items-center justify-center shrink-0">
+                            <Zap className="w-5 h-5 text-[#C8963C]" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="font-medium text-white truncate">{name}</div>
                             <div className="text-sm text-slate-400 truncate">
-                              {creator ? `by ${creator}` : 'unknown'}{stakers > 0 ? ` · ${pluralize(stakers, 'staker')}` : ''}
+                              {creator ? `by ${creator}` : 'unknown'}{stakers > 0 ? ` · backed by ${pluralize(stakers, 'wallet')}` : ''}
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -467,14 +467,14 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                             idx === activeIndex ? 'bg-white/10' : 'hover:bg-white/5'
                           )}
                         >
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-orange-500 to-purple-500 flex items-center justify-center shrink-0 text-base">
-                            💬
+                          <div className="w-10 h-10 rounded-full bg-[#171A1D] border border-[#C8963C]/25 flex items-center justify-center shrink-0">
+                            <MessageSquare className="w-5 h-5 text-[#C8963C]" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="font-medium text-white truncate text-sm">
-                              <span className="text-indigo-400">{subjName}</span>
+                              <span className="text-white">{subjName}</span>
                               <span className="text-slate-500 mx-1">{predLabel}</span>
-                              <span className="text-emerald-400">{objName}</span>
+                              <span className="text-white">{objName}</span>
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">

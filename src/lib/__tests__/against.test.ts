@@ -427,7 +427,7 @@ describe('the dialog asks which side', () => {
     expect(copy.TRUST_MEANS).toBe('Trust: it worked for me')
     expect(copy.AGAINST_MEANS).toBe('Against: it didn’t work for me')
     expect(dialog).toMatch(/data-testid="side-pick" data-side=\{side\}>\s*<p[^>]*>\{SIDE_QUESTION\}<\/p>/)
-    expect(dialog).toMatch(/\[\['trust', TRUST_MEANS, '#8B5CF6'\], \['against', AGAINST_MEANS, '#F97316'\]\]/)
+    expect(dialog).toMatch(/\[\['trust', TRUST_MEANS, SIDE_COLOR\.trust\], \['against', AGAINST_MEANS, SIDE_COLOR\.against\]\]/)
     // One checkbox for both sides, and switching sides unticks it: the declaration is about the statement being made.
     expect(dialog.match(/data-testid="used-it-box"/g)).toHaveLength(1)
     expect(dialog).toMatch(/function pickSide\(next: Side\) \{[\s\S]*?setUsedIt\(false\)[\s\S]*?\n  \}/)

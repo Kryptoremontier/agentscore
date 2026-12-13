@@ -101,7 +101,7 @@ const SHOTS: Shot[] = [
   // chain, added in this browser only, with numbers from a read-only simulation): a curve-1 and a
   // curve-2 position side by side in "Your early Trust", and a person who does not count yet.
   { name: 'standin-early-trust-two-curves', url: ROUTES.agentProfile(AGENTS.luda), prepare: (page) => showStandIn(page), target: yourTrustBlock, check: standInTwoCurves },
-  { name: 'standin-counts-from', url: ROUTES.agentProfile(AGENTS.luda), prepare: async (page) => { await showStandIn(page); await openStandInPeople(page) }, target: async (page) => visible(page, 'attested-section'), check: standInCountsFrom },
+  { name: 'standin-counts-from', url: ROUTES.agentProfile(AGENTS.luda), prepare: async (page) => { await showStandIn(page); await openStandInPeople(page) }, target: async (page) => visible(page, 'people-block'), check: standInCountsFrom },
   { name: 'admin-fees', url: ROUTES.adminFees, prepare: (page) => showAdminFees(page), check: adminFeesChecks },
   { name: 'admin-fees-unread', url: ROUTES.adminFees, prepare: (page) => showAdminFees(page, { feeReadFails: true }), check: adminFeesUnread },
   // Etap 9d: after a change 0.02 → 0 (simulated in this browser: nothing signed, nothing sent), undo says 0.02.
@@ -147,7 +147,7 @@ const SHOTS: Shot[] = [
   // on chain; testnet has no Against position on anything we read). The card with both sides, its
   // "on both sides" wallet, the Disputed card, and the gate's page about each.
   { name: 'standin-card-both-sides', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, check: standInBothSides },
-  { name: 'standin-both-sides-wallet', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, target: async (page) => withoutFixedChrome(page.getByTestId('who-said-what')), check: standInBothSidesWallet },
+  { name: 'standin-both-sides-wallet', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, target: async (page) => withoutFixedChrome(page.getByTestId('people-block')), check: standInBothSidesWallet },
   { name: 'standin-card-disputed', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed), prepare: standInCardReady, check: standInDisputed },
   { name: 'standin-gate-disputed', url: GATE_SHOTS.standInDisputed, prepare: standInGateReady, check: standInGateDisputed },
   { name: 'standin-gate-max-against', url: GATE_SHOTS.standInMaxAgainst, prepare: standInGateReady, check: standInGateMaxAgainst },
@@ -213,6 +213,7 @@ const SHOTS: Shot[] = [
     target: unfixModal,
     check: async (page, project) => {
       await oneAttestCta(page)
+      await sayPair(page, project)
       await modalFitsPhone(page, project)
       if (key === 'openclaw') { await backingReady(page); await backingLineChecks(page) }
     },
@@ -278,6 +279,7 @@ const SHOTS: Shot[] = [
     prepare: profileReady,
     check: async (page, project) => {
       await oneAttestCta(page)
+      await sayPair(page, project)
       await profileFitsPhone(page, project)
       await statRowMatchesModal(page, key)
     },
@@ -732,8 +734,6 @@ async function landingFirstScreen(page: Page, project: string) {
 }
 
 // Etap 5b copy (lib/people-copy.ts), spelled out here so the harness checks the words a person reads.
-const WHO_VOUCHES = 'Who trusts it, and for what'
-const NOBODY_VOUCHES = 'Unverified — nobody trusts it yet'
 const TIER_READ = /\d+ of \d+ people needed to verify|Verified/
 /** The backing line once read: an amount and wallets, or nobody — never "Backed with — by —". */
 const BACKING_READ = /^(Backed with \d|No tTRUST backing yet)/
@@ -754,11 +754,8 @@ async function modalReady(page: Page) {
   await expect(modal.getByTestId('agent-tier-chip').getByText(TIER_READ).first()).toBeVisible({ timeout: WAIT_CAP })
   // The four primary stat boxes print "—" only while their data loads.
   await expect(modal.locator('p.text-lg.font-bold.text-white', { hasText: /^—$/ })).toHaveCount(0, { timeout: WAIT_CAP })
-  await expect(
-    modal.getByText(WHO_VOUCHES, { exact: true })
-      .or(modal.getByText(NOBODY_VOUCHES, { exact: true }))
-      .first(),
-  ).toBeVisible({ timeout: WAIT_CAP })
+  // Etap 12f: the People block answered (somebody, nobody, or its honest "couldn't read").
+  await expect(modal.locator('[data-testid="people-block"]:not([data-state="loading"])')).toBeVisible({ timeout: WAIT_CAP })
   await trustCardSettled(page)
 }
 
@@ -771,11 +768,7 @@ async function modalReady(page: Page) {
 async function profileReady(page: Page) {
   await expect(page.getByText('Agent Not Found', { exact: true })).toHaveCount(0)
   await expect(page.getByTestId('agent-tier-chip').getByText(TIER_READ).first()).toBeVisible({ timeout: WAIT_CAP })
-  await expect(
-    page.getByText(WHO_VOUCHES, { exact: true })
-      .or(page.getByText(NOBODY_VOUCHES, { exact: true }))
-      .first(),
-  ).toBeVisible({ timeout: WAIT_CAP })
+  await expect(page.locator('[data-testid="people-block"]:not([data-state="loading"])')).toBeVisible({ timeout: WAIT_CAP })
   // The header's stat row (the modal's, Etap 5a) answered: no "—" box, a backing read.
   await expect(page.getByTestId('backers-line')).toHaveText(BACKING_READ, { timeout: WAIT_CAP })
   await expect(page.locator('[data-testid="stat-box"] p', { hasText: /^—$/ })).toHaveCount(0, { timeout: WAIT_CAP })
@@ -794,6 +787,9 @@ async function trustCardSettled(page: Page) {
     await expect(card.getByTestId('data-age')).toHaveText(/^Updated /)
     const events = Number(await card.getAttribute('data-events'))
     await expect(card.getByTestId('trust-curve')).toHaveCount(events >= 3 ? 1 : 0)
+    // Etap 12f: under 3 events the heading says what follows, and no sentence about the curve.
+    if (events < 3) await expect(card.getByTestId('trust-over-time-heading')).toHaveText('Every trust event so far')
+    await expect(card).not.toContainText(/Fewer than 3|no curve/)
   }
 }
 
@@ -833,7 +829,7 @@ async function contextRankingChecks(page: Page) {
 async function checkCardReady(page: Page) {
   const card = page.getByTestId('check-result')
   await card.waitFor({ timeout: WAIT_CAP })
-  await expect(card.getByTestId('check-people')).toHaveText(/trusts? it/i, { timeout: WAIT_CAP })
+  await expect(card.getByTestId('people-line')).toHaveText(/trusts? it|against it|Nobody has said anything/i, { timeout: WAIT_CAP })
   await expect(card.getByTestId('check-age')).toHaveText(/^Updated /, { timeout: WAIT_CAP })
   // Etap 8b Run B: the compact trust-over-time card under it (server-rendered).
   await trustCardSettled(page)
@@ -844,7 +840,7 @@ async function itemCardReady(page: Page) {
   const card = page.getByTestId('check-result')
   await card.waitFor({ timeout: WAIT_CAP * 2 })
   await expect(card).toHaveAttribute('data-origin', 'item')
-  await expect(card.getByTestId('check-people')).toHaveText(/Nobody has said anything about this yet\.|trusts? it/i, { timeout: WAIT_CAP })
+  await expect(card.getByTestId('people-line')).toHaveText(/Nobody has said anything about this yet\.|trusts? it|against it/i, { timeout: WAIT_CAP })
   await expect(card.getByTestId('check-age')).toHaveText(/^Updated /, { timeout: WAIT_CAP })
 }
 
@@ -870,7 +866,7 @@ async function itemCardChecks(page: Page, address: string, atom: boolean) {
   if (atom) await expect(page).toHaveURL(/\/check\/0x[0-9a-f]{64}$/)
   else {
     await expect(page).toHaveURL(/\/check\?q=/)
-    await expect(card.getByTestId('check-people')).toHaveAttribute('data-state', 'nobody')
+    await expect(card.getByTestId('people-block')).toHaveAttribute('data-state', 'nobody')
     await expect(card).toContainText('That is not a yes and not a no.')
   }
   // The builder's block: the trust link and the badge are by address, so they work before the atom exists.
@@ -1073,9 +1069,9 @@ async function markStandIn(el: Locator) {
 }
 async function standInCardReady(page: Page) {
   await itemCardReady(page)
-  await page.getByTestId('who-said-what').waitFor({ timeout: WAIT_CAP })
+  await page.locator('[data-testid="people-block"][data-state="some"]').waitFor({ timeout: WAIT_CAP })
   await markStandIn(page.getByTestId('check-result'))
-  await markStandIn(page.getByTestId('who-said-what'))
+  await markStandIn(page.getByTestId('people-block'))
 }
 async function standInGateReady(page: Page) {
   await gateReady(page)
@@ -1093,15 +1089,16 @@ async function standInBothSides(page: Page) {
   await expect(card.getByTestId('check-name')).toHaveText(STAND_IN_ITEMS.bothSides)
   await expect(card).toHaveAttribute('data-against', '1')
   await expect(card).toHaveAttribute('data-disputed', 'false')
-  await expect(card.getByTestId('check-people')).toHaveText('3 people trust it for AI / Coding · 1 person is against it')
+  await expect(card.getByTestId('people-line')).toHaveText('3 people trust it · 1 person is against it')
   await expect(card.getByTestId('agent-tier-chip').first()).toContainText('Established')
-  const trust = card.getByTestId('side-trust')
-  const against = card.getByTestId('side-against')
-  await expect(trust).toContainText('Trust: it worked for me')
-  await expect(against).toContainText('Against: it didn’t work for me')
-  await expect(trust.getByTestId('side-person')).toHaveCount(3)
-  await expect(against.getByTestId('side-person')).toHaveCount(1)
-  await expect(trust.getByTestId('side-label').first()).toHaveText('Trust')
+  // Etap 12f: one group per trust context, the side by each name (Trust first, then Against).
+  await expect(card.getByTestId('people-group')).toHaveCount(1)
+  await expect(card.getByTestId('people-group')).toHaveAttribute('data-context', 'AI / Coding')
+  const trust = card.locator('[data-testid="side-person"][data-side="trust"]')
+  const against = card.locator('[data-testid="side-person"][data-side="against"]')
+  await expect(trust).toHaveCount(3)
+  await expect(against).toHaveCount(1)
+  await expect(trust.first().getByTestId('side-label')).toHaveText('Trust')
   await expect(against.getByTestId('side-label')).toHaveText('Against')
   // Earliest first, each with their place and the day they came; the one who came 2 days ago does not count yet.
   await expect(trust.getByTestId('side-since').first()).toHaveText(/^1st · since \w+ \d+, \d{4}$/)
@@ -1113,15 +1110,17 @@ async function standInBothSides(page: Page) {
   await expect(card.getByTestId('attest-cta').first()).toBeVisible()
   await expect(card.getByTestId('against-cta').first()).toHaveText('Against')
   await expect(card.getByTestId('against-means').first()).toHaveText('Against: it didn’t work for me')
-  // People, never money: no amount anywhere in the list of who said what.
-  await expect(card.getByTestId('who-said-what')).not.toContainText(/tTRUST|\$\d/)
-  console.log(`STAND-IN, both sides: ${(await card.getByTestId('check-people').innerText())} || ${(await card.getByTestId('who-said-what').innerText()).replace(/\s+/g, ' ')}`)
+  // People first: the amount is one small line per trust context, never next to a name and never larger than a count.
+  for (const row of await card.getByTestId('side-person').allInnerTexts()) expect(row, 'no amount by a name').not.toMatch(/tTRUST|\$\d/)
+  await expect(card.getByTestId('people-amount')).toHaveText(/^Trust: [\d.]+ tTRUST put in · Against: [\d.]+ tTRUST put in/)
+  await amountSmallerThanCounts(card)
+  console.log(`STAND-IN, both sides: ${(await card.getByTestId('people-block').innerText()).replace(/\s+/g, ' ')}`)
   await pageFitsViewport(page)
 }
 
 /** STAND-IN. One wallet, one side: the wallet on both sides is named, on neither list, and the card says why. */
 async function standInBothSidesWallet(page: Page) {
-  const list = page.getByTestId('who-said-what')
+  const list = page.getByTestId('people-block')
   const both = list.getByTestId('both-sides')
   await expect(both).toContainText('On both sides')
   await expect(both.getByTestId('both-sides-person')).toHaveCount(1)
@@ -1140,15 +1139,15 @@ async function standInDisputed(page: Page) {
   await expect(page).toHaveURL(/\/check\/0xe699cbbb27bbf06a9195cbd8592bba39d04d1504288d6a5a89febc83da4951bf$/)
   await expect(card).toHaveAttribute('data-against', '2')
   await expect(card).toHaveAttribute('data-disputed', 'true')
-  await expect(card.getByTestId('check-people')).toHaveText('3 people trust it for AI / Coding · 2 people are against it')
+  await expect(card.getByTestId('people-line')).toHaveText('3 people trust it · 2 people are against it')
   const chip = card.getByTestId('agent-tier-chip').first()
   await expect(chip).toContainText('Disputed')
   await expect(chip).not.toContainText(/Established|Verified/)
-  await expect(card.getByTestId('side-trust').getByTestId('side-person')).toHaveCount(3)
-  await expect(card.getByTestId('side-against').getByTestId('side-person')).toHaveCount(2)
+  await expect(card.locator('[data-testid="side-person"][data-side="trust"]')).toHaveCount(3)
+  await expect(card.locator('[data-testid="side-person"][data-side="against"]')).toHaveCount(2)
   await expect(card.getByTestId('both-sides')).toHaveCount(0)
   await expect(card.getByTestId('against-cta').first()).toBeVisible()
-  console.log(`STAND-IN, disputed: ${(await card.getByTestId('check-people').innerText())} || chip: ${(await chip.innerText()).replace(/\s+/g, ' ')}`)
+  console.log(`STAND-IN, disputed: ${(await card.getByTestId('people-line').innerText())} || chip: ${(await chip.innerText()).replace(/\s+/g, ' ')}`)
   await pageFitsViewport(page)
 }
 
@@ -1254,6 +1253,20 @@ async function phoneEndOfPage(page: Page, above?: Locator) {
     const nav = document.querySelector<HTMLElement>('[data-testid="bottom-nav"]')
     if (!nav) return ['no bottom nav']
     const navTop = nav.getBoundingClientRect().top
+    // Etap 12f: an agent page and the modal have a third bar, "Used it?" Trust · Against, standing on the nav.
+    // It is a bar only if it sits right on the nav, across the screen, on an opaque ground (no page text shows
+    // through); then the page ends at its top instead of the nav's.
+    const sayBar = document.querySelector<HTMLElement>('[data-testid="say-bar"]')
+    let barTop = navTop
+    if (sayBar) {
+      const r = sayBar.getBoundingClientRect()
+      const ground = getComputedStyle(sayBar).backgroundColor
+      const alpha = /^rgba\(/.test(ground) ? Number(ground.replace(/^rgba\(|\)$/g, '').split(',')[3]) : /^rgb\(/.test(ground) ? 1 : 0
+      if (Math.abs(r.bottom - navTop) > 1) problems.push(`the Trust / Against bar (${Math.round(r.top)}–${Math.round(r.bottom)}) does not stand on the nav (${Math.round(navTop)})`)
+      if (r.width < window.innerWidth - 1) problems.push(`the Trust / Against bar is ${Math.round(r.width)} px wide`)
+      if (alpha < 1) problems.push(`the Trust / Against bar's ground lets the page show through (${ground})`)
+      barTop = r.top
+    }
     const say = (el: Element) => `<${el.tagName.toLowerCase()}> "${(el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)}"`
     const fixedOver = (el: Element | null): HTMLElement | null => {
       for (let n = el as HTMLElement | null; n && n !== document.body; n = n.parentElement) {
@@ -1273,7 +1286,7 @@ async function phoneEndOfPage(page: Page, above?: Locator) {
       if (getComputedStyle(el).position !== 'fixed' || !shown(el)) continue
       if (el.parentElement && fixedOver(el.parentElement)) continue
       const r = el.getBoundingClientRect()
-      if (el === nav) continue
+      if (el === nav || el === sayBar) continue
       if (r.height >= window.innerHeight - 1 && getComputedStyle(el).pointerEvents === 'none') continue
       if (r.top <= 0 && r.width >= window.innerWidth - 1 && r.bottom < window.innerHeight / 2) { headerBottom = Math.max(headerBottom, r.bottom); continue }
       problems.push(`floats over the page: ${say(el)} at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`)
@@ -1292,7 +1305,7 @@ async function phoneEndOfPage(page: Page, above?: Locator) {
       const r = el.getBoundingClientRect()
       const own = fixedOver(el)
       // A control of the page counts while it is whole between the two bars; a bar's own control, wherever the bar is.
-      if (!own && (r.top < headerBottom || r.bottom > navTop)) continue
+      if (!own && (r.top < headerBottom || r.bottom > barTop)) continue
       if (own && (r.bottom <= 0 || r.top >= window.innerHeight)) continue
       const y = r.top + r.height / 2
       for (const x of [r.left + Math.min(8, r.width / 2), r.left + r.width / 2, r.right - Math.min(8, r.width / 2)]) {
@@ -1308,13 +1321,13 @@ async function phoneEndOfPage(page: Page, above?: Locator) {
       if (!last) problems.push('no last line in the footer')
       else {
         const r = last.getBoundingClientRect()
-        if (r.bottom > navTop || r.top < headerBottom) problems.push(`the footer's last line (${Math.round(r.top)}–${Math.round(r.bottom)}) is not whole above the nav (${Math.round(navTop)})`)
+        if (r.bottom > barTop || r.top < headerBottom) problems.push(`the footer's last line (${Math.round(r.top)}–${Math.round(r.bottom)}) is not whole above the bottom bars (${Math.round(barTop)})`)
         const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
         if (!top || !(last.contains(top) || top.contains(last))) problems.push('the footer\'s last line is covered')
       }
       for (const link of document.querySelectorAll<HTMLElement>('[data-testid="site-footer"] a, [data-testid="site-footer"] button')) {
         const r = link.getBoundingClientRect()
-        if (r.top < window.innerHeight && r.bottom > navTop) problems.push(`${say(link)} in the footer is under the nav`)
+        if (r.top < window.innerHeight && r.bottom > barTop) problems.push(`${say(link)} in the footer is under the nav`)
       }
     }
     return problems
@@ -1523,10 +1536,10 @@ async function visible(page: Page, testId: string): Promise<Locator> {
   return all.first()
 }
 async function openStandInPeople(page: Page) {
-  const section = await visible(page, 'attested-section')
+  // Etap 12f: the People block names everyone at once (up to 5 per trust context): nothing to open.
+  const section = await visible(page, 'people-block')
   await section.scrollIntoViewIfNeeded()
-  const row = section.getByTestId('attested-row').filter({ hasText: 'Knowledge / Productivity' })
-  await clickUntil(row, () => expect(section.getByTestId('counts-from')).toBeVisible({ timeout: 2_000 }))
+  await expect(section.getByTestId('counts-from')).toBeVisible({ timeout: WAIT_CAP })
 }
 async function standInTwoCurves(page: Page) {
   const block = await visible(page, 'your-trust')
@@ -1544,8 +1557,8 @@ async function standInTwoCurves(page: Page) {
   console.log(`STAND-IN, your early trust: ${(await block.getByTestId('your-trust-row').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`)
 }
 async function standInCountsFrom(page: Page) {
-  const section = await visible(page, 'attested-section')
-  const row = section.locator('div.rounded-xl').filter({ hasText: 'Knowledge / Productivity' }).first()
+  const section = await visible(page, 'people-block')
+  const row = section.locator('[data-testid="people-group"][data-context="Knowledge / Productivity"]')
   await expect(row.getByTestId('row-not-counted')).toHaveText('1 person not counted yet')
   // 2 days old → counts 5 days from now: the date, never a guess.
   const from = new Date(Date.now() + 5 * 86_400_000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -1807,6 +1820,34 @@ async function oneAttestCta(page: Page) {
 }
 
 /**
+ * Etap 12f: on an agent page and the modal the pair is Trust and Against — in the People block's header on
+ * desktop, in the bar at the bottom on a phone ("Used it?" first, an opaque ground, standing on the nav).
+ */
+async function sayPair(page: Page, project: string) {
+  const against = page.locator('[data-testid="against-cta"]')
+  await expect(against, 'Against CTAs in the DOM').toHaveCount(1)
+  await expect(page.getByTestId('attest-cta')).toHaveText('Trust')
+  await expect(against).toHaveText('Against')
+  if (project === 'mobile') {
+    const bar = page.getByTestId('say-bar')
+    await expect(bar.getByTestId('say-bar-ask')).toHaveText('Used it?')
+    await expect(bar.getByTestId('attest-cta')).toBeVisible()
+    await expect(bar.getByTestId('against-cta')).toBeVisible()
+    const fit = await bar.evaluate((el) => {
+      const nav = document.querySelector('[data-testid="bottom-nav"]')!.getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      return { gap: Math.round(nav.top - r.bottom), ground: getComputedStyle(el).backgroundColor }
+    })
+    expect(fit.gap, 'the bar stands on the nav').toBe(0)
+    expect(fit.ground, 'an opaque ground: no page text shows through').toMatch(/^rgb\(/)
+  } else {
+    const head = page.locator('[data-testid="people-block"] [data-testid="people-say"]')
+    await expect(head.getByTestId('attest-cta')).toBeVisible()
+    await expect(head.getByTestId('against-cta')).toBeVisible()
+  }
+}
+
+/**
  * Etap 5a: the profile tells the modal's story — its stat row (attesters, domains, tTRUST attested,
  * reports) and Backers line read exactly as the /agents modal's for the same agent. Runs on the
  * profile, then opens the modal in the same page.
@@ -1940,9 +1981,10 @@ async function modalTitleClearsHeader(page: Page) {
  * Etap 5a, phones: inside the ATTESTED section no text overlaps other text (the domain icon ran
  * into the attester count: "⛓1attester"), and every domain name shows — not truncated to nothing.
  */
-async function attestedTextNoOverlap(scope: Locator) {
-  const section = scope.getByTestId('attested-section')
-  if ((await section.count()) === 0) return // no attestations: the empty state
+async function peopleTextNoOverlap(scope: Locator) {
+  // Etap 12f: the People block (it replaced the ATTESTED section) — the same rule, and nothing cut.
+  const section = scope.getByTestId('people-block')
+  if ((await section.count()) === 0) return
   const problems = await section.first().evaluate((root) => {
     const boxes: Array<{ t: string; r: DOMRect }> = []
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -1962,13 +2004,46 @@ async function attestedTextNoOverlap(scope: Locator) {
         if (ox > 1 && oy > 1) out.push(`"${boxes[i].t}" overlaps "${boxes[j].t}"`)
       }
     }
-    for (const row of root.querySelectorAll('[data-testid="attested-row"]')) {
-      const name = row.querySelector<HTMLElement>('span.font-semibold')
-      if (!name || name.getBoundingClientRect().width < 20 || name.scrollWidth > name.clientWidth + 1) out.push(`domain name cut: "${name?.textContent ?? ''}"`)
+    for (const name of root.querySelectorAll<HTMLElement>('[data-testid="people-context"], [data-testid="person-name"]')) {
+      if (name.getBoundingClientRect().width < 20 || name.scrollWidth > name.clientWidth + 1) out.push(`cut: "${name.textContent ?? ''}"`)
     }
     return out.slice(0, 8)
   })
-  expect(problems, 'ATTESTED section: overlapping or cut text').toEqual([])
+  expect(problems, 'People block: overlapping or cut text').toEqual([])
+  await amountSmallerThanCounts(section.first())
+}
+
+/**
+ * Etap 12f: a tTRUST amount is never drawn larger than a people count — the amount line is smaller than the
+ * people line and every trust context's count, and it is muted.
+ */
+async function amountSmallerThanCounts(scope: Locator) {
+  const sizes = await scope.evaluate((root) => {
+    const px = (el: Element) => parseFloat(getComputedStyle(el).fontSize)
+    const all = (id: string) => [...root.querySelectorAll(`[data-testid="${id}"]`)].map(px)
+    const own = (id: string) => (root.matches(`[data-testid="${id}"]`) ? [px(root)] : [])
+    return { line: [...all('people-line'), ...own('people-line')], counts: all('people-group-count'), amounts: all('people-amount') }
+  })
+  const smallestCount = Math.min(...sizes.line, ...sizes.counts)
+  for (const a of sizes.amounts) expect(a, `an amount (${a}px) drawn as large as a people count (${smallestCount}px)`).toBeLessThan(smallestCount)
+}
+
+/**
+ * Etap 12f: a seal shows the whole name and the whole trust context — nothing in it is cut with "…" (an
+ * ellipsis by CSS, or text wider than its box). The short address's own "…" is the address, not a cut.
+ */
+async function sealsWhole(scope: Locator) {
+  const row = scope.locator('[data-testid="seal-row"][data-size="lg"]').first()
+  if ((await row.count()) === 0) return
+  const cut = await row.evaluate((root) => {
+    const out: string[] = []
+    for (const el of root.querySelectorAll<HTMLElement>('[data-testid="person-name"], [data-testid="seal-contexts"] span, [data-testid="seal-open"]')) {
+      const cs = getComputedStyle(el)
+      if (cs.textOverflow === 'ellipsis' || el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) out.push(el.textContent ?? '')
+    }
+    return out
+  })
+  expect(cut, 'a seal cuts a name or a trust context').toEqual([])
 }
 
 /** Etap 5a, phones: the profile never scrolls sideways, nothing in it reaches past the viewport, ATTESTED reads clean. */
@@ -1998,7 +2073,10 @@ async function profileFitsPhone(page: Page, project: string) {
     return out.slice(0, 8)
   })
   expect(visiblyPast, `elements past the ${width} px viewport`).toEqual([])
-  await attestedTextNoOverlap(page.locator('main'))
+  await peopleTextNoOverlap(page.locator('main'))
+  await sealsWhole(page.locator('main'))
+  // Etap 12f: the bar at the bottom ("Used it?" Trust · Against) is held to the Etap 12b rule, to the end of the page.
+  await phoneEndOfPage(page)
 }
 
 /**
@@ -2008,7 +2086,8 @@ async function profileFitsPhone(page: Page, project: string) {
 async function modalFitsPhone(page: Page, project: string) {
   if (project !== 'mobile') return
   const modal = modalLocator(page)
-  await attestedTextNoOverlap(modal)
+  await peopleTextNoOverlap(modal)
+  await sealsWhole(modal)
   const width = page.viewportSize()!.width
   const tabs = modal.getByRole('tab')
   await expect(tabs).toHaveCount(4)
@@ -2147,7 +2226,7 @@ async function standInWarningsCard(page: Page) {
   const text = (await lines.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
   expect(text.some((t) => /The share price is 12% below its peak: early holders have redeemed\./.test(t)), text.join(' | ')).toBe(true)
   expect(text.some((t) => /One wallet holds 72% of this side\./.test(t)), text.join(' | ')).toBe(true)
-  await expect(page.getByTestId('check-people')).toHaveText('3 people trust it for AI / Coding · 2 people are against it')
+  await expect(page.getByTestId('people-line')).toHaveText('3 people trust it · 2 people are against it')
   console.log(`STAND-IN, warnings on the card: ${text.join(' | ')}`)
 }
 
@@ -2332,7 +2411,7 @@ async function blockUnreadYourTrust(page: Page) {
   await expect(block).toContainText('Couldn’t read your trust right now.')
   await expect(block).toContainText(BLOCK_UNREAD_NOTE)
   const card = page.getByTestId('check-result')
-  await expect(card.getByTestId('check-people')).toHaveText(/trusts? it/i)
+  await expect(card.getByTestId('people-line')).toHaveText(/trusts? it/i)
   await expect(card.getByTestId('attest-cta').first()).toBeVisible()
   await expect(card.getByTestId('against-cta').first()).toBeVisible()
   await expect(page.getByTestId('crash-screen')).toHaveCount(0)

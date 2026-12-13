@@ -21,14 +21,14 @@ import { decodeFromCache } from '@/lib/json-codec'
 import { updatedAgoLabel } from '@/lib/agents-page-types'
 import type { CheckCard } from '@/lib/check-agent'
 import {
-  originLabel, WHO_VOUCHES_UNREAD, DETAILS_HEADING, builderAsk,
-  ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA,
+  originLabel, DETAILS_HEADING, builderAsk,
+  ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA,
   ARP_REPORT_LABEL, ARP_REPORT_NOTE, ARP_REPORT_UNREAD, arpReportLine,
 } from '@/lib/people-copy'
 import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { SealRow } from '@/components/agents/SealRow'
-import { WhoSaidWhat } from '@/components/trust/WhoSaidWhat'
+import { PeopleBlock } from '@/components/trust/PeopleBlock'
 import { AgentTierChip } from '@/components/agents/AgentTierChip'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { Explainer } from '@/components/shared/Explainer'
@@ -102,24 +102,18 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
         </div>
       )}
 
-      {silent ? (
-        <div className="mt-4" data-testid="check-people" data-state="nobody">
-          <p className="text-base sm:text-lg text-white">{ITEM_NOBODY}</p>
-          <p className="mt-1 text-sm text-[#B5BDC6]">{ITEM_NOBODY_NOTE}</p>
-        </div>
-      ) : (
-        <p
-          className={`mt-3 text-base sm:text-lg ${card.line.kind === 'some' ? 'text-[#C8963C] font-medium' : 'text-[#B5BDC6]'}`}
-          data-testid="check-people"
-        >
-          {card.line.claim ?? WHO_VOUCHES_UNREAD}
-        </p>
-      )}
-
       {card.attesters && !silent && <SealRow attesters={card.attesters} size="lg" className="mt-4" />}
 
-      {/* Etap 11 — the people, with the side next to each name and the day: Trust, then Against. */}
-      {card.sides && spoken && <WhoSaidWhat sides={card.sides} className="mt-4" />}
+      {/* Etap 12f — People: the one block every surface draws (the agent page, the modal, this card). Both sides
+          per trust context, each person by name with the side and the day; the line under the heading is the
+          counts. An item nobody has spoken about says so here, with "not a yes and not a no". */}
+      <PeopleBlock
+        framed={false}
+        className="mt-4"
+        sides={card.attesters === null || card.against === null ? null : card.sides ?? { trust: [], against: [], bothSides: [] }}
+        count={card.attesters === null || card.against === null ? null : { for: card.attesters.length, against: card.against.length }}
+        nobodyNote={item ? <p className="mt-1 text-sm text-[#7A838D]" data-testid="people-nobody-note">{ITEM_NOBODY_NOTE}</p> : undefined}
+      />
 
       {/* Etap 12 — two honest warnings, each only when true; a failed read shows no line. */}
       {spoken && <HonestWarningLines warnings={warnings?.warnings} showWhere className="mt-4" />}

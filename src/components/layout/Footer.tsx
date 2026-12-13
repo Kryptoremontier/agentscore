@@ -51,8 +51,9 @@ export function Footer() {
       <div className="absolute inset-0 bg-[#0C0E11]" />
 
       {/* Etap 12b: on the phone the fixed bottom nav sits over the end of every page; the footer keeps
-          the nav's whole height (safe-area inset included) free under its last line. */}
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-[var(--bottom-nav-height)] md:pb-0">
+          the nav's whole height (safe-area inset included) free under its last line, and (Etap 12f) the
+          height of the Trust / Against bar above it while an agent page or modal draws one. */}
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-[calc(var(--bottom-nav-height)+var(--say-bar-height,0px))] md:pb-0">
         <div className="py-14 grid grid-cols-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)] gap-10">
           <div className="col-span-2 md:col-span-1 flex flex-col gap-4">
             <Link href="/" className="inline-flex items-center gap-2.5 w-fit">

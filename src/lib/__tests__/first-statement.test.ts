@@ -208,18 +208,18 @@ describe('pinning (lib/item-pin.ts)', () => {
   it('a service that pinned other bytes is a mismatch; the next one may still pin the right ones', async () => {
     const wrong = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
     const one = await pinItemDocument(item, { PINATA_JWT: 'j' }, async () => reply({ data: { cid: wrong.slice(7) } }))
-    expect(one).toEqual({ status: 'mismatch', uri: wrong, expected: ITEM.atomUri, via: 'pinata', method: 'car' })
+    expect(one).toEqual({ status: 'mismatch', uri: wrong, expected: ITEM.atomUri, via: 'pinata', method: 'file-v1' })
     const two = await pinItemDocument(item, { ITEM_PIN_SPONSOR_URL: 'https://s.example', PINATA_JWT: 'j' },
       async (url) => (url.includes('pin-tool') ? reply({ uri: wrong }) : reply({ data: { cid: ITEM.atomUri.slice(7) } })))
-    expect(two).toEqual({ status: 'pinned', uri: ITEM.atomUri, via: 'pinata', method: 'car' })
+    expect(two).toEqual({ status: 'pinned', uri: ITEM.atomUri, via: 'pinata', method: 'file-v1' })
   })
 
   it('a failing service is "unavailable", never a URI', async () => {
     expect(await pinItemDocument(item, { PINATA_JWT: 'j' }, async () => reply({}, 500))).toEqual({
-      status: 'unavailable', why: 'failed', tried: [{ via: 'pinata', method: 'car', http: 500 }, { via: 'pinata', method: 'file-v1', http: 500 }],
+      status: 'unavailable', why: 'failed', tried: [{ via: 'pinata', method: 'file-v1', http: 500 }],
     })
     expect(await pinItemDocument(item, { PINATA_JWT: 'j' }, async () => { throw new Error('down') })).toEqual({
-      status: 'unavailable', why: 'failed', tried: [{ via: 'pinata', method: 'car', http: 0 }, { via: 'pinata', method: 'file-v1', http: 0 }],
+      status: 'unavailable', why: 'failed', tried: [{ via: 'pinata', method: 'file-v1', http: 0 }],
     })
   })
 })

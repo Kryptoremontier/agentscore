@@ -23,8 +23,8 @@ export function DeclaredDomains({ declaredDomains, className }: DeclaredDomainsP
   const view = declaredDomainsView(declaredDomains)
   if (view.kind === 'unread') {
     return (
-      <div className={`bg-[#171A1D] border border-dashed border-[#8B5CF6]/25 rounded-xl p-4 ${className ?? ''}`}>
-        <p className="text-[#8B5CF6] text-xs font-semibold uppercase tracking-wider mb-1">{SAYS_IT_DOES_HEADING}</p>
+      <div className={`bg-[#171A1D] border border-dashed border-white/15 rounded-xl p-4 ${className ?? ''}`}>
+        <p className="text-[#B5BDC6] text-xs font-semibold uppercase tracking-wider mb-1">{SAYS_IT_DOES_HEADING}</p>
         <p className="text-xs text-[#7A838D]" data-testid="declared-failed">{SAYS_IT_DOES_UNREAD}</p>
       </div>
     )
@@ -32,14 +32,14 @@ export function DeclaredDomains({ declaredDomains, className }: DeclaredDomainsP
   if (view.kind === 'hidden') return null
   const { buckets } = view
   return (
-    <div className={`bg-[#171A1D] border border-dashed border-[#8B5CF6]/25 rounded-xl p-4 ${className ?? ''}`}>
+    <div className={`bg-[#171A1D] border border-dashed border-white/15 rounded-xl p-4 ${className ?? ''}`}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-3">
-        <p className="text-[#8B5CF6] text-xs font-semibold uppercase tracking-wider">{SAYS_IT_DOES_HEADING}</p>
+        <p className="text-[#B5BDC6] text-xs font-semibold uppercase tracking-wider">{SAYS_IT_DOES_HEADING}</p>
         <span className="text-[10px] text-[#7A838D]">{SAYS_IT_DOES_NOTE}</span>
       </div>
       <div className="flex flex-wrap gap-2">
         {buckets.map((bucket) => (
-          <span key={bucket} className="text-xs text-[#B5BDC6] bg-[#8B5CF6]/10 border border-[#8B5CF6]/20 px-2.5 py-1 rounded-full">
+          <span key={bucket} className="text-xs text-[#B5BDC6] bg-white/[0.04] border border-white/10 px-2.5 py-1 rounded-full">
             {bucket}
           </span>
         ))}
