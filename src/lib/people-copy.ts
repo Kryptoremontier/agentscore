@@ -1108,6 +1108,24 @@ export const youTruncated = (n: number) => `Showing the first ${n} positions. Th
 export const youAgainstWord = 'against'
 
 /** Etap 14: the line under a page's h1 that says what the page is for (where the page had none). */
+/** A person's public record (Etap 14, /profile/[address]): what a wallet said, and when. No amount, no rank. */
+export const RECORD_TITLE = 'Public record'
+export const RECORD_PURPOSE = 'What this person has said about agents and tools, and when.'
+export const RECORD_NOT_RANK = 'This is a record, not a rank.'
+export const RECORD_UNREAD = 'Couldn’t read this record right now.'
+export const RECORD_EMPTY = 'This wallet hasn’t said anything about an agent or a tool yet.'
+export const RECORD_EMPTY_LINK = 'See what people use and trust'
+export const RECORD_INVALID = 'That isn’t a wallet address.'
+export const RECORD_INVALID_LINK = 'Check before you use'
+export const RECORD_OWN = 'This is you. What you hold, and Redeem, are on You.'
+export const RECORD_OWN_LINK = 'Open You'
+export const recordSince = (ms: number) => `since ${dayYearOf(ms)}`
+export const recordRedeemedOn = (ms: number) => `redeemed on ${dayYearOf(ms)}`
+export const RECORD_DATES_UNREAD = 'dates couldn’t be read'
+export const RECORD_COUNTS = 'counts'
+/** "3 statements": how many lines the record has (never a score). */
+export const recordCount = (n: number) => `${n} ${n === 1 ? 'statement' : 'statements'}`
+
 export const PAGE_PURPOSE = {
   agent: 'Who trusts this agent, who is against it, and for what.',
   forgeProject: 'One IntuForge project (archive): what it is, and the positions on it.',

@@ -43,7 +43,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/check/[id]/og` | What does a shared card link preview as? | Link previews (chat apps, X) | the card's page metadata (`src/app/check/[id]/page.tsx`) |
 | `/agents/[id]` | Everything about one agent: its people, its backing, its record | Anyone about to use an agent, a tool or a skill | an agent card (`src/components/agents/AgentCard.tsx`) |
 | `/gate/og` | What does a shared gate link preview as? | Link previews (chat apps, X) | the gate page's metadata (`src/lib/gate-page.ts`) |
-| `/profile/[address]` | What has this person said, and when? | Anyone about to use an agent, a tool or a skill | the Backers tab of an agent (`src/components/profile/BackersList.tsx`) |
+| `/profile/[address]` | What has this person said, and when? | Anyone about to use an agent, a tool or a skill | every name in a People block (`src/components/trust/PeopleBlock.tsx`); You: your public record (`src/components/you/YouPage.tsx`); the Backers tab of an agent (`src/components/profile/BackersList.tsx`) |
 
 ## For developers and agents
 

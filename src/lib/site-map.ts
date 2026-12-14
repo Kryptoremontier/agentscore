@@ -121,7 +121,7 @@ export const SITE_MAP: readonly MapEntry[] = [
   },
   {
     route: '/profile/[address]', question: 'What has this person said, and when?', who: VISITOR, group: 'page', kind: 'page',
-    linkedFrom: [{ where: 'the Backers tab of an agent', file: 'src/components/profile/BackersList.tsx', needle: '`/profile/${' }],
+    linkedFrom: [{ where: 'every name in a People block', file: 'src/components/trust/PeopleBlock.tsx', needle: 'href={`/profile/${p.wallet}`}' }, { where: 'You: your public record', file: 'src/components/you/YouPage.tsx', needle: 'href={`/profile/${p.address}`}' }, { where: 'the Backers tab of an agent', file: 'src/components/profile/BackersList.tsx', needle: '`/profile/${' }],
   },
   {
     route: '/archive', question: 'Where did the older sections go?', who: 'Anyone who used them before', group: 'archive', kind: 'page',

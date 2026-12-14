@@ -300,6 +300,11 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   the rest of Intuition). Shares are the chain's (`getShares`, multicall), every amount is `previewRedeem`; a row
   the chain says is empty is gone, a failed read shows no number and its Redeem is off. Redeem is direct on
   MultiVault. The menu shows "You" under More only with a wallet connected (`moreNavFor`).
+- **`/profile/[address]` is a person's public record** (`src/lib/public-record.ts`, `components/people/PublicRecord.tsx`):
+  the wallet's deposits and redemptions on "is skilled in" statements, replayed per side (every curve together):
+  the agent or tool, the context, Trust or Against, since, "counts from" while pending, "redeemed on". "This is
+  a record, not a rank.": no amount, no gain, no score, no place, and no tier, gate or weight reads it (a test).
+  Every name in a People block links here. "How it held up" and `Known:` are in `docs/BACKLOG.md`.
 
 ## GraphQL quirks (Intuition Hasura)
 
