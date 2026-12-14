@@ -5,6 +5,7 @@ import { checkLookup } from '@/lib/check-data'
 import type { CheckResolution } from '@/lib/check-agent'
 import { redirect } from 'next/navigation'
 import { CheckBox } from '@/components/check/CheckBox'
+import { AddWhatYouUse } from '@/components/check/AddWhatYouUse'
 import { CheckResultCard } from '@/components/check/CheckResultCard'
 import { BuilderDoor } from '@/components/check/BuilderDoor'
 import { checkPermalink, BUILDER_ANCHOR } from '@/components/check/CheckShare'
@@ -79,6 +80,8 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
             </p>
           )}
         </div>
+
+        <AddWhatYouUse id="check-add" className="mt-10" />
       </main>
     </PageBackground>
   )

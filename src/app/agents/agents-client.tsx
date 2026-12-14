@@ -51,6 +51,7 @@ import { BlockBoundary, BlockUnread, DrawInside } from '@/components/shared/Bloc
 import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, summarizeAgainst, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
+import { AddWhatYouUse } from '@/components/check/AddWhatYouUse'
 import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
@@ -1667,6 +1668,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 "updated N min ago"); the breakdown and the hidden count in its popover (Etap 6). */}
             <AgentsStatusLine {...corpusCounts} freshness={pageView ? feedFreshnessLabel(pageView.parts, AGENTS_LIVE, nowTick) : null} />
           </motion.div>
+
+          {/* Etap 14 — one door: an agent, a tool or a skill, by its address (the /check box). */}
+          <AddWhatYouUse id="list-add" className="mb-6" />
 
           {/* Search + Filter Bar */}
           <motion.div

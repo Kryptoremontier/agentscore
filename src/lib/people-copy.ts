@@ -1108,6 +1108,26 @@ export const youTruncated = (n: number) => `Showing the first ${n} positions. Th
 export const youAgainstWord = 'against'
 
 /** Etap 14: the line under a page's h1 that says what the page is for (where the page had none). */
+/**
+ * "Add what you use" (Etap 14): one door for an agent, a tool or a skill. The box is /check's own
+ * (a GET to /check): an address nobody has spoken about opens its card, where the person can be the first.
+ * The skill form is ARP's (`?skill=<name>`), read on a real testnet atom on 2026-12-14
+ * (github.com/anthropics/skills?skill=pdf, 0x9b3a3cc6…): no other form is printed.
+ */
+export const ADD_TITLE = 'Add what you use'
+export const ADD_SENTENCE = 'Paste its address. If nobody has spoken about it yet, you can be the first.'
+export const ADD_LABEL = 'The address of an agent, a tool or a skill'
+export const ADD_PLACEHOLDER = 'github.com/owner/repo'
+export const ADD_BUTTON = 'Open its card'
+export const ADD_SKILL_EXAMPLE = 'github.com/anthropics/skills?skill=pdf'
+export const ADD_LINES: ReadonlyArray<{ kind: 'agent' | 'tool' | 'skill'; label: string; line: string }> = [
+  { kind: 'agent', label: 'Agent', line: 'its repository, its website or its ERC-8004 id.' },
+  { kind: 'tool', label: 'Tool', line: 'the MCP server’s URL, its npm or PyPI package, or its repository.' },
+  { kind: 'skill', label: 'Skill', line: `its address in the repository that holds it, like ${ADD_SKILL_EXAMPLE}.` },
+]
+/** On the card of an address nobody has spoken about, that is not one of the tools listed anyway. */
+export const ADD_NOT_LISTED_YET = 'It appears in the list once someone says something about it.'
+
 /** A person's public record (Etap 14, /profile/[address]): what a wallet said, and when. No amount, no rank. */
 export const RECORD_TITLE = 'Public record'
 export const RECORD_PURPOSE = 'What this person has said about agents and tools, and when.'

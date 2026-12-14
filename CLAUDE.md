@@ -305,6 +305,10 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   the agent or tool, the context, Trust or Against, since, "counts from" while pending, "redeemed on". "This is
   a record, not a rank.": no amount, no gain, no score, no place, and no tier, gate or weight reads it (a test).
   Every name in a People block links here. "How it held up" and `Known:` are in `docs/BACKLOG.md`.
+- **"Add what you use"** (`components/check/AddWhatYouUse.tsx`): one door on `/check` and at the top of the list,
+  the `/check` GET box with one sentence and three lines (agent, tool, skill). The skill form printed is ARP's
+  `github.com/<owner>/<repo>?skill=<name>`, read on a real atom (`github.com/anthropics/skills?skill=pdf`). A card
+  nobody has spoken about that is not a seed says "It appears in the list once someone says something about it."
 
 ## GraphQL quirks (Intuition Hasura)
 
