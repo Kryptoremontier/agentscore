@@ -4,7 +4,10 @@
  * component; the anchor the hero's "How it works ↓" scrolls to.
  */
 
-import { STORY_SECTIONS, STORY_STEPS } from '@/lib/people-copy'
+import Link from 'next/link'
+import { ArrowRight } from 'lucide-react'
+import { STORY_SECTIONS, STORY_STEPS, HOW_ALL_QUESTIONS } from '@/lib/people-copy'
+import { HOW_IT_WORKS_HREF } from '@/components/layout/nav-items'
 import { Explainer } from '@/components/shared/Explainer'
 import { StorySection } from './story-parts'
 
@@ -31,6 +34,13 @@ export function HowItWorks() {
           </li>
         ))}
       </ol>
+      {/* Etap 14 Run B: the rest of the answers are on /how. */}
+      <p className="mt-6">
+        <Link href={HOW_IT_WORKS_HREF} className="group inline-flex items-center gap-1.5 min-h-[44px] text-accent font-semibold hover:text-[#ffc35a]" data-testid="how-all-questions">
+          {HOW_ALL_QUESTIONS}
+          <ArrowRight aria-hidden className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+        </Link>
+      </p>
     </StorySection>
   )
 }

@@ -322,6 +322,12 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   are what an agent says about itself, never counted (`src/lib/declared-topics.ts`; no rule imports it). Small,
   under Details on both agent surfaces (`DeclaredTopics`), and on `/archive/topics` (the old `/domains` client). The API's
   `domains` (`/api/v1/domains`, MCP `list_domains`, stats `domains` / `topDomain`) count these, names and values unchanged.
+- **`/how` (Etap 14 Run B)**: the questions people ask, six groups (`HOW_GROUPS`, `HOW_QUESTIONS` in `people-copy.ts`).
+  Each answer is a template that takes its numbers as parameters: `src/lib/how-questions.ts` passes the rule constants
+  (the ladder, `DISPUTED_RULE`, the dust floor, `COUNTS_AFTER_DAYS`, `DEFAULT_TRUST_AMOUNT`, `OPENING_DEPOSIT_WEI`,
+  `GATE_PEOPLE_MAX`, …) and the FeeProxy's fee read live (`readHowFee`; failed → said, never a number). No number is
+  typed in the copy (a test renders every answer with words in place of the numbers). Every "?" explainer links to its
+  answer (`EXPLAINER_HOW`); More, the footer and the landing's How it works link to `/how` (`HOW_IT_WORKS_HREF`).
 
 ## GraphQL quirks (Intuition Hasura)
 

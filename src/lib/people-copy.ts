@@ -1272,3 +1272,184 @@ export const AGENT_MODAL_CLOSE = 'Close'
 /** The profile's link to the modal's backing lines. */
 export const SEE_BACKING = 'See backing'
 export const SEE_BACKING_NOTE = 'Opens this agent with its backing line, and Redeem backing if you hold some.'
+
+// ─── /how: the questions people will ask (Etap 14 Run B) ─────────────────────
+// The answers are templates: every number comes in as a parameter (lib/how-questions.ts passes the
+// rule constants, and the fee read live from the contract). No number is typed in this section: a
+// test reads it. Groups: Basics, Trust and Against, Who counts, Money, Adding, For agents.
+
+export const HOW_TITLE = 'How it works'
+export const HOW_PURPOSE = 'The questions people ask, answered from the rules the app runs on. Every number here is read from the code or from the contract.'
+export const HOW_TOC_LABEL = 'Questions, by group'
+/** An explainer's link to its answer here. */
+export const HOW_MORE = 'More in How it works'
+/** The landing's How it works section: one link to the whole page. */
+export const HOW_ALL_QUESTIONS = 'All the questions'
+export const HOW_FEE_UNREAD = 'Couldn’t read the fee from the contract right now. The dialog reads it again before you sign, and signs nothing it could not read.'
+export const HOW_FEE_READ_AT = 'read from the contract'
+
+/** The numbers the answers print, each from a constant or a live read. */
+export interface HowNumbers {
+  contexts: readonly string[]
+  contextCount: number
+  dustFloor: string
+  countsAfterDays: number
+  established: { people: number; amount: string }
+  verified: { people: number; amount: string }
+  disputed: { people: number; amount: string; oneIn: number }
+  defaultTrust: string
+  vaultFeesMaxPct: string
+  openingDeposit: string
+  gatePeopleMax: number
+  pollSeconds: number
+  /** The FeeProxy's deposit fee, read live; null = not read. */
+  fee: { fixed: string; pct: string } | null
+}
+
+export type HowGroupId = 'basics' | 'trust-and-against' | 'who-counts' | 'money' | 'adding' | 'for-agents'
+
+export const HOW_GROUPS: ReadonlyArray<{ id: HowGroupId; title: string }> = [
+  { id: 'basics', title: 'Basics' },
+  { id: 'trust-and-against', title: 'Trust and Against' },
+  { id: 'who-counts', title: 'Who counts' },
+  { id: 'money', title: 'Money' },
+  { id: 'adding', title: 'Adding' },
+  { id: 'for-agents', title: 'For agents' },
+]
+
+export interface HowQuestion {
+  /** The anchor: /how#<id>. */
+  id: string
+  group: HowGroupId
+  q: string
+  a: (n: HowNumbers) => string
+  /** A page that shows it, when there is one. */
+  link?: { href: string; text: string }
+}
+
+export const HOW_QUESTIONS: readonly HowQuestion[] = [
+  // Basics
+  {
+    id: 'what-is-agentscore', group: 'basics', q: 'What is AgentScore?',
+    a: () => 'A place to check an agent, a tool or a skill before you use it: who used it, and whether it worked for them. Each of those statements is made on Intuition, with the person’s wallet on it.',
+    link: { href: '/check', text: 'Check before you use' },
+  },
+  {
+    id: 'trust-contexts', group: 'basics', q: 'What is a trust context?',
+    a: (n) => `What it worked for. There are ${n.contextCount}: ${n.contexts.join(', ')}. You choose one each time you say something, so an agent can be trusted for one thing and not for another.`,
+    link: { href: '/domains', text: 'Trust contexts' },
+  },
+  {
+    id: 'what-is-ttrust', group: 'basics', q: 'What is tTRUST?',
+    a: () => 'Intuition’s testnet token. It is free from the Intuition Hub. AgentScore runs on Intuition’s testnet, so nothing here is real money.',
+  },
+  {
+    id: 'agent-tool-skill', group: 'basics', q: 'What is the difference between an agent, a tool and a skill?',
+    a: () => 'An agent acts on its own: a coding agent, or one in the ERC-8004 registry. A tool is something an agent or a person uses: an MCP server, a package, a repository. A skill is a set of instructions an agent loads, named by its address in the repository that holds it. All three are checked, trusted and listed the same way.',
+    link: { href: '/agents', text: 'Trust what you use' },
+  },
+  // Trust and Against
+  {
+    id: 'what-is-trust', group: 'trust-and-against', q: 'What does Trust mean?',
+    a: () => `${TRUST_MEANS}. You choose a trust context and put a little tTRUST behind the statement, with your wallet on it. It is on Intuition for anyone to read.`,
+  },
+  {
+    id: 'what-is-against', group: 'trust-and-against', q: 'What does Against mean?',
+    a: () => `${AGAINST_MEANS}. It is the same statement, on its other side: you say it, for a trust context, with your wallet on it, and it is counted the same way as Trust.`,
+  },
+  {
+    id: 'both-sides', group: 'trust-and-against', q: 'Can I say both?',
+    a: () => 'No. One wallet, one side of a statement. A wallet that holds both sides of one statement is counted on neither. To change your mind, redeem the side you hold first; the dialog tells you so and offers nothing to sign until you have.',
+  },
+  {
+    id: 'against-signatures', group: 'trust-and-against', q: 'Why does Against sometimes ask for more than one signature?',
+    a: (n) => `Intuition opens the Against side of a statement only after its Trust side has been used. When nobody has, the dialog first puts ${n.openingDeposit} tTRUST on the Trust side, takes all of it back, and then signs your Against (and when nobody has made the statement yet, it makes it first). Every signature is named in the dialog before your wallet opens, with what it carries.`,
+  },
+  {
+    id: 'take-it-back', group: 'trust-and-against', q: 'Can I take it back?',
+    a: () => 'Yes, at any time: Redeem. Everything you hold, on any statement and in any older section, is listed on You with its own Redeem. When you redeem, you stop counting.',
+    link: { href: '/profile', text: NAV_YOU },
+  },
+  // Who counts
+  {
+    id: 'who-is-a-person', group: 'who-counts', q: 'Who counts?',
+    a: (n) => `A person is one wallet. They count for a trust context once they have put in at least ${n.dustFloor} tTRUST there, and ${n.countsAfterDays} days after their first deposit. Until then they are shown with the date they count from.`,
+  },
+  {
+    id: 'tiers', group: 'who-counts', q: 'What do Unverified, Established, Verified and Disputed mean?',
+    a: (n) => `${TIER_LABEL.trusted}: at least ${n.established.people} people who count, with at least ${n.established.amount} tTRUST put in between them. ${TIER_LABEL.verified}: at least ${n.verified.people} people and ${n.verified.amount} tTRUST. Otherwise ${TIER_LABEL.unverified}. ${DISPUTED_LABEL}: at least ${n.disputed.people} people against who count, with at least ${n.disputed.amount} tTRUST behind them, and at least one in ${n.disputed.oneIn} of everyone who counts. A ${DISPUTED_LABEL} one is never ${TIER_LABEL.trusted} or ${TIER_LABEL.verified}.`,
+  },
+  {
+    id: 'does-the-amount-count', group: 'who-counts', q: 'Does putting in more count for more?',
+    a: (n) => `No. People count, not tTRUST. Past ${n.dustFloor} tTRUST a person is one person, whatever they put in. The tier only asks that the people who count have a little put in between them, so dust cannot fill it.`,
+  },
+  {
+    id: 'one-wallet', group: 'who-counts', q: 'Can one wallet make something Established?',
+    a: (n) => `No. ${TIER_LABEL.trusted} takes ${n.established.people} people and ${TIER_LABEL.verified} takes ${n.verified.people}, and ${DISPUTED_LABEL} takes ${n.disputed.people} against. A second wallet of the same person is still a wallet: the record shows every name, so anyone can look.`,
+  },
+  {
+    id: 'open-seat', group: 'who-counts', q: 'What is an open seat?',
+    a: (n) => `A place for the next person who trusts it. ${n.established.people} people who count make it ${TIER_LABEL.trusted}, ${n.verified.people} make it ${TIER_LABEL.verified}. A seat is taken by a person, never by a larger amount.`,
+  },
+  {
+    id: 'public-record', group: 'who-counts', q: 'Who can see what I said?',
+    a: () => 'Everyone: what you said is on Intuition, and your public record lists it, with the dates. It never shows an amount, a gain or a rank. What you hold and what you would get back are shown only to you, on You.',
+  },
+  // Money
+  {
+    id: 'what-does-it-cost', group: 'money', q: 'What does it cost?',
+    a: (n) => `The dialog starts at ${n.defaultTrust} tTRUST: the smallest round amount with which the fewest people reach each tier. ${n.fee ? `AgentScore’s fee on a deposit is ${n.fee.fixed} tTRUST plus ${n.fee.pct}%, ${HOW_FEE_READ_AT}.` : HOW_FEE_UNREAD} Intuition’s own vault keeps up to ${n.vaultFeesMaxPct}% of a deposit. The dialog shows the exact cost before you sign.`,
+  },
+  {
+    id: 'backing', group: 'money', q: 'What is backing?',
+    a: () => `${BACKING_EXPLAINER} It is how much tTRUST sits on the agent or tool, not who trusts it, and it is shown in plain lines with its own Redeem.`,
+  },
+  {
+    id: 'being-early', group: 'money', q: 'Do I get anything for being early?',
+    a: () => 'Perhaps. On Intuition, the earlier you put tTRUST behind a statement, the more of it you hold for the same amount, so when you redeem you may get back more than you put in. The dialog shows both amounts, read from the contract, before you sign. It is shown only to you, and it never changes who counts.',
+  },
+  {
+    id: 'locked', group: 'money', q: 'Can my deposit get locked?',
+    a: () => 'No. Every position your wallet holds, on any statement, any older section and anywhere else on Intuition, is on You with a Redeem. When an amount can’t be read, its Redeem is off and the page says so; nothing is ever hidden.',
+    link: { href: '/profile', text: NAV_YOU },
+  },
+  // Adding
+  {
+    id: 'add-something', group: 'adding', q: 'How do I add an agent, a tool or a skill?',
+    a: () => `${ADD_SENTENCE} An agent: ${ADD_LINES[0].line} A tool: ${ADD_LINES[1].line} A skill: ${ADD_LINES[2].line}`,
+    link: { href: '/check', text: 'Check before you use' },
+  },
+  {
+    id: 'first-person', group: 'adding', q: 'What happens when I am the first?',
+    a: () => `The first person who says something about it creates it on Intuition: one more signature, named in the dialog with its cost. The dialog asks you to tick “${USED_IT_MYSELF}” first. A repository or a package is looked up first, so a typo never becomes a new entry.`,
+  },
+  {
+    id: 'not-on-the-list', group: 'adding', q: 'Why isn’t it on the list?',
+    a: () => `${ADD_NOT_LISTED_YET} Its card works as soon as you open it.`,
+  },
+  // For agents
+  {
+    id: 'agent-asks', group: 'for-agents', q: 'How does my agent ask?',
+    a: (n) => `With the gate: GET /api/v1/gate?q=<address> or the MCP tool should_i_trust. It answers allow, deny or unknown under your agent’s own policy, and names up to ${n.gatePeopleMax} of the people behind the answer. Unknown means it could not read: do not pay, do not proceed.`,
+    link: { href: '/docs', text: 'For developers' },
+  },
+  {
+    id: 'gate-live', group: 'for-agents', q: 'Can I watch what the gate would answer?',
+    a: (n) => `Yes: /gate?q=<address> shows the decision live, read again every ${n.pollSeconds} seconds, with the policy in plain words. A failed read is shown as unknown, never as the answer from before.`,
+    link: { href: '/gate', text: 'The gate, live' },
+  },
+  {
+    id: 'agents-report', group: 'for-agents', q: 'What is “Agents report (ARP)”?',
+    a: () => 'What agents themselves report about a tool through ARP: how many said it worked and how many said it failed. It is shown on its own, and never enters the count of people, the tier or the gate’s decision.',
+  },
+]
+
+/** Each "?" explainer links to its answer here (/how#<id>). */
+export const EXPLAINER_HOW: Record<ExplainerTerm, string> = {
+  vouch: 'what-is-trust',
+  tiers: 'tiers',
+  backing: 'backing',
+  amount: 'does-the-amount-count',
+  seat: 'open-seat',
+  ttrust: 'what-is-ttrust',
+}

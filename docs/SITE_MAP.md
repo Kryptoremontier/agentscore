@@ -15,7 +15,7 @@ archive and admin has no link from the menu, the footer or another page.
 | How does my agent ask? | /docs, /gate | Start: For developers |
 | Trusted for what? | /domains | More: Trust contexts |
 | What did I say, and what do I hold? | /profile | More: You (with a wallet connected) |
-| How does it work? | /how (Etap 14, run B) | More: How it works |
+| How does it work? | /how | More: How it works |
 | Older sections | /archive | footer |
 
 ## Start (the menu)
@@ -33,6 +33,7 @@ archive and admin has no link from the menu, the footer or another page.
 | Route | Question | For | Linked from |
 |---|---|---|---|
 | `/domains` | Trusted for what? | Anyone about to use an agent, a tool or a skill | the menu: More, Trust contexts (`src/components/layout/nav-items.ts`) |
+| `/how` | How does it work? | Anyone about to use an agent, a tool or a skill | the menu: More, How it works; the footer (`src/components/layout/nav-items.ts`); the landing's How it works (`src/components/landing/HowItWorks.tsx`); every "?" explainer (`src/components/shared/Explainer.tsx`) |
 | `/profile` | What did I say, and what do I hold? | The person whose wallet is connected | the menu: More, You (with a wallet connected) (`src/components/layout/nav-items.ts`); the wallet button in the top bar (`src/components/wallet/WalletButton.tsx`) |
 
 ## Pages reached from other pages

@@ -13,9 +13,9 @@
  * one word (Etap 12b: Check · Trust · Developers · More), its full name is its accessible name.
  */
 
-import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, Settings, UserRound, type LucideIcon } from 'lucide-react'
+import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, Settings, UserRound, HelpCircle, type LucideIcon } from 'lucide-react'
 import {
-  DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, NAV_CHECK_SHORT, NAV_TRUST_SHORT, NAV_DEVELOPERS_SHORT, ARCHIVE_TITLE, NAV_YOU,
+  DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, NAV_CHECK_SHORT, NAV_TRUST_SHORT, NAV_DEVELOPERS_SHORT, ARCHIVE_TITLE, NAV_YOU, HOW_TITLE,
 } from '@/lib/people-copy'
 
 export interface NavItem {
@@ -32,7 +32,8 @@ export interface NavItem {
   exact?: boolean
 }
 
-export const HOW_IT_WORKS_HREF = '/#how-it-works'
+/** Etap 14 Run B: How it works is its own page, the questions people ask (it was the landing's section). */
+export const HOW_IT_WORKS_HREF = '/how'
 
 /** The active item's colour — the accent (Etap 6b, globals.css --accent), whatever the item's own colour. */
 export const ACCENT = 'rgb(var(--accent))'
@@ -53,6 +54,7 @@ export const ADMIN_LABEL = 'Admin'
  */
 export const MORE_NAV: readonly NavItem[] = [
   { href: '/domains', label: DOMAINS_TITLE, icon: Trophy, color: '#8B5CF6' },
+  { href: HOW_IT_WORKS_HREF, label: HOW_TITLE, icon: HelpCircle, color: '#C8963C' },
   { href: '/profile', label: NAV_YOU, icon: UserRound, color: '#C8963C', wallet: true, exact: true },
 ]
 
@@ -112,17 +114,15 @@ export const ARCHIVE_HREF = '/archive'
  * Create claim) are on the Archive page, not here.
  */
 export const FOOTER_MORE: ReadonlyArray<{ href: string; label: string }> = [
-  { href: HOW_IT_WORKS_HREF, label: 'How it works' },
+  { href: HOW_IT_WORKS_HREF, label: HOW_TITLE },
   { href: '/domains', label: DOMAINS_TITLE },
   { href: ARCHIVE_HREF, label: ARCHIVE_TITLE },
 ]
 
 /**
- * Is this nav item the current page? `/#how-it-works` is the landing's section: active on `/`.
- * Query-string items (`/register?tab=skill`) match their own query only.
+ * Is this nav item the current page? Query-string items (`/register?tab=skill`) match their own query only.
  */
 export function isNavActive(href: string, pathname: string, search = ''): boolean {
-  if (href === HOW_IT_WORKS_HREF) return pathname === '/'
   const [path, query] = href.split('?')
   if (query) return pathname === path && new URLSearchParams(search).toString().includes(query)
   if (path === '/register' && new URLSearchParams(search).get('tab') === 'skill') return false

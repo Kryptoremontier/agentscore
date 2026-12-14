@@ -65,7 +65,7 @@ export const THE_MAP: ReadonlyArray<{ question: string; place: string; menu: str
   { question: 'How does my agent ask?', place: '/docs, /gate', menu: 'Start: For developers' },
   { question: 'Trusted for what?', place: '/domains', menu: 'More: Trust contexts' },
   { question: 'What did I say, and what do I hold?', place: '/profile', menu: 'More: You (with a wallet connected)' },
-  { question: 'How does it work?', place: '/how (Etap 14, run B)', menu: 'More: How it works' },
+  { question: 'How does it work?', place: '/how', menu: 'More: How it works' },
   { question: 'Older sections', place: '/archive', menu: 'footer' },
 ]
 
@@ -114,6 +114,14 @@ export const SITE_MAP: readonly MapEntry[] = [
   {
     route: '/domains', question: 'Trusted for what?', who: VISITOR, group: 'more', kind: 'page',
     linkedFrom: [{ where: 'the menu: More, Trust contexts', file: NAV, needle: "href: '/domains'" }],
+  },
+  {
+    route: '/how', question: 'How does it work?', who: VISITOR, group: 'more', kind: 'page',
+    linkedFrom: [
+      { where: 'the menu: More, How it works; the footer', file: NAV, needle: "HOW_IT_WORKS_HREF = '/how'" },
+      { where: 'the landing\'s How it works', file: 'src/components/landing/HowItWorks.tsx', needle: 'href={HOW_IT_WORKS_HREF}' },
+      { where: 'every "?" explainer', file: 'src/components/shared/Explainer.tsx', needle: 'href={`/how#${EXPLAINER_HOW[term]}`}' },
+    ],
   },
   {
     route: '/profile', question: 'What did I say, and what do I hold?', who: 'The person whose wallet is connected', group: 'more', kind: 'page',

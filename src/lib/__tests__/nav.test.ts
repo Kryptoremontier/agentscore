@@ -30,11 +30,11 @@ describe('the nav model', () => {
     ])
   })
 
-  it('"More": Trust contexts, and You with a wallet connected (Etap 14); none is one of the three', () => {
+  it('"More": Trust contexts, How it works, and You with a wallet connected (Etap 14); none is one of the three', () => {
     expect(MORE_LABEL).toBe('More')
-    expect(MORE_NAV.map((i) => i.label)).toEqual(['Trust contexts', 'You'])
-    expect(moreNavFor(false).map((i) => i.label)).toEqual(['Trust contexts'])
-    expect(moreNavFor(true).map((i) => [i.label, i.href])).toEqual([['Trust contexts', '/domains'], ['You', '/profile']])
+    expect(MORE_NAV.map((i) => i.label)).toEqual(['Trust contexts', 'How it works', 'You'])
+    expect(moreNavFor(false).map((i) => i.label)).toEqual(['Trust contexts', 'How it works'])
+    expect(moreNavFor(true).map((i) => [i.label, i.href])).toEqual([['Trust contexts', '/domains'], ['How it works', '/how'], ['You', '/profile']])
     // "You" is the connected wallet's page, not every person's record under it.
     const you = MORE_NAV.find((i) => i.label === 'You')!
     expect(isItemActive(you, '/profile')).toBe(true)
@@ -135,7 +135,10 @@ describe('the nav model', () => {
     expect(isNavActive('/agents', '/agents')).toBe(true)
     expect(isNavActive('/agents', '/agents/0xabc')).toBe(true)
     expect(isNavActive('/agents', '/agentsfoo')).toBe(false)
-    expect(isNavActive(HOW_IT_WORKS_HREF, '/')).toBe(true)
+    // Etap 14 Run B: How it works is its own page, /how (it was the landing's section).
+    expect(HOW_IT_WORKS_HREF).toBe('/how')
+    expect(isNavActive(HOW_IT_WORKS_HREF, '/how')).toBe(true)
+    expect(isNavActive(HOW_IT_WORKS_HREF, '/')).toBe(false)
     expect(isNavActive(HOW_IT_WORKS_HREF, '/agents')).toBe(false)
     expect(isNavActive('/check', '/check/0xabc')).toBe(true)
     expect(isNavActive('/docs', '/domains')).toBe(false)
