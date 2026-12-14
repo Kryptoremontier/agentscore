@@ -1,18 +1,17 @@
 import { PageBackground } from '@/components/shared/PageBackground'
 import { ContextRanking } from '@/components/trust/ContextRanking'
-import { TrustContextsBody } from '@/components/landing/TrustContexts'
+import { ContextsOverview } from '@/components/trust/ContextsOverview'
 import { getTrustContexts } from '@/lib/landing-data'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { CONTEXT_UNKNOWN } from '@/lib/people-copy'
-import { DomainsClient } from './domains-client'
 
 /**
  * /domains (Etap 8b Run B) — the same route, two views.
  *
  * - `/domains?context=<slug>`: one trust context's ranked list — "Agents people trust for X", distinct
  *   people first, then the existing tie-break chain (components/trust/ContextRanking).
- * - `/domains`: the trust contexts grid from the landing's §04 (featured list + all 8 contexts), then
- *   everything that was here before, below it (./domains-client).
+ * - `/domains`: the eight trust contexts, explained (Etap 14 Run B, components/trust/ContextsOverview).
+ *   The free-text topics that used to be listed below are declared topics, on /archive/topics.
  *
  * Read on the server from what /agents and the landing already read (lib/landing-data.ts
  * getTrustContexts); each view prints its data's age, and a failed read says so.
@@ -38,13 +37,15 @@ export default async function DomainsPage({ searchParams }: { searchParams: { co
   }
 
   return (
-    <DomainsClient
-      top={
-        <>
-          {slug && <p className="mb-4 text-sm text-[#B5BDC6]" data-testid="context-unknown">{CONTEXT_UNKNOWN(slug)}</p>}
-          <TrustContextsBody contexts={contexts} />
-        </>
-      }
-    />
+    <PageBackground>
+      <div className="pt-24 pb-28 lg:pb-16 min-h-screen">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <ContextsOverview
+            contexts={contexts}
+            notice={slug ? <p className="mt-4 text-sm text-[#B5BDC6]" data-testid="context-unknown">{CONTEXT_UNKNOWN(slug)}</p> : null}
+          />
+        </div>
+      </div>
+    </PageBackground>
   )
 }

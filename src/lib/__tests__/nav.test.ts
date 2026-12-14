@@ -113,7 +113,7 @@ describe('the nav model', () => {
 
   it('the Archive page lists every frozen section, one line and one link each', () => {
     const names = ARCHIVE_SECTIONS.map((s) => s.name)
-    expect(names).toEqual(['Skills', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent or a skill'])
+    expect(names).toEqual(['Skills', 'Declared topics', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent or a skill'])
     for (const s of ARCHIVE_SECTIONS) {
       expect(s.line.length, s.name).toBeGreaterThan(0)
       expect(s.href.startsWith('/'), s.name).toBe(true)

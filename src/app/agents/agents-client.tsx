@@ -35,15 +35,13 @@ import { APP_CONFIG } from '@/lib/app-config'
 import { AGENT_WHERE_STR } from '@/lib/gql-filters'
 import { calculateSkillBreakdown, type SkillBreakdownResult } from '@/lib/skill-trust'
 import { effectiveLabel } from '@/lib/api-data'
-import { SkillBreakdown } from '@/components/SkillBreakdown'
 import { TrustSparkline } from '@/components/TrustSparkline'
-import { AgentRadar } from '@/components/AgentRadar'
 import { buildAgentTimeline } from '@/lib/trust-timeline'
 import { useNotice } from '@/components/shared/NoticeProvider'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
 import { intuitionTestnet } from '@0xintuition/protocol'
 import { txFailureNotice } from '@/lib/user-notice'
-import { DeclaredDomains } from '@/components/profile/DeclaredDomains'
+import { DeclaredTopics } from '@/components/profile/DeclaredTopics'
 import { ReportsSection } from '@/components/profile/ReportsSection'
 import { lookupInList } from '@/lib/agent-lookup'
 import { CouldNotRead } from '@/components/shared/CouldNotRead'
@@ -54,7 +52,7 @@ import { AgentDetails } from '@/components/profile/AgentDetails'
 import { AddWhatYouUseOnList } from '@/components/check/AddWhatYouUse'
 import { KIND_FILTERS, parseKindFilter, kindFilterSearch, registryRowsShown, tilesOfKind, type KindFilter } from '@/lib/shown-kind'
 import { KIND_FILTER_LABEL, KIND_FILTER_ARIA, KIND_FILTER_ALL, kindFilterNone, kindResultsLine, kindUseHeading, SHOWN_KIND_LABEL } from '@/lib/people-copy'
-import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
+import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { fetchVaultBackers, sortPositions, sumSharesByVault, type VaultPositionWithMeta } from '@/lib/vault-positions'
@@ -2368,9 +2366,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                   compact
                 />
               </div>
-              {selectedAgent.origin === 'erc8004' && (
-                <DeclaredDomains declaredDomains={cohortIdentity === undefined ? undefined : cohortIdentity === null ? null : cohortIdentity.declaredDomains} className="mb-3" />
-              )}
               <ReportsSection reports={profileVector.reports} loading={!profileLoaded} className="mb-3 px-1" />
 
               {/* === BACKING — two plain lines (Etap 12, plan §8): "Backing: X tTRUST by N wallets" and,
@@ -2433,6 +2428,11 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     { label: 'Price Retention', value: compositeTrust.breakdown.priceScore, weight: Math.round(COMPOSITE_WEIGHTS.PRICE_RETENTION * 100) },
                   ] : null,
                 }} />
+                {/* Etap 14 Run B: what it says about itself, small, here only (never trusted, never counted). */}
+                <DeclaredTopics
+                  categories={selectedAgent.origin === 'erc8004' ? (cohortIdentity === undefined ? undefined : cohortIdentity === null ? null : cohortIdentity.declaredDomains) : undefined}
+                  skills={modalSkillTriples?.status === 'failed' ? null : modalSkillTriples?.status === 'ok' ? (skillBreakdown?.skills.map((k) => k.skillName) ?? []) : undefined}
+                />
               </AgentDetails>
 
               {/* === AGENT CARD (metadata) === */}
@@ -2700,26 +2700,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                       </div>
                     </div>
 
-                    {/* Legacy skill claims — pre-canonical hasAgentSkill / isTrustedFor
-                        triples with real stake (9 on testnet). Kept and labeled honestly,
-                        demoted below ATTESTED (which now lives in the header). The old
-                        empty state pointed users at the dead predicate — removed. */}
-                    {skillBreakdown && (
-                      <SkillBreakdown
-                        skills={skillBreakdown.skills}
-                        overallScore={skillBreakdown.overallScore}
-                        title="Legacy skill claims"
-                        subtitle={LEGACY_CLAIMS_NOTE}
-                      />
-                    )}
-
-                    {/* Agent Radar — skill spider chart (3+ skills only) */}
-                    {skillBreakdown && skillBreakdown.skills.length >= 3 && (
-                      <AgentRadar skills={skillBreakdown.skills} />
-                    )}
-
-                    {/* Declared domains moved to the modal header (ETAP 3 hierarchy:
-                        directly under ATTESTED) — see <DeclaredDomains /> above the tabs. */}
+                    {/* Etap 14 Run B: the older free-text skill claims and the declared domains are
+                        declared topics, small, under Details (<DeclaredTopics /> there). */}
 
                     {/* Etap 12: no curve charts on agent surfaces (plan §8); backing is two plain lines above. */}
 

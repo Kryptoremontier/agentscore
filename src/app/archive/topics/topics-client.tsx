@@ -1,9 +1,8 @@
 'use client'
 
-import { ContextIcon } from '@/components/trust/ContextIcon'
 import { useState, useEffect, useMemo, useCallback, Suspense } from 'react'
 import { motion } from 'framer-motion'
-import { Layers, Search, Trophy, RefreshCw, BadgeCheck, ChevronDown, ChevronRight } from 'lucide-react'
+import { Layers, Search, Trophy, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
 import { PageBackground } from '@/components/shared/PageBackground'
 import { APP_CONFIG } from '@/lib/app-config'
@@ -22,18 +21,14 @@ import {
   UNCATEGORIZED,
   type SkillBucketStatus,
 } from '@/lib/skill-domain-map'
-import { fetchAttestations, withPeopleFor, type AttestedEntry } from '@/lib/attestation-reader'
 import { fetchVaultPositions, vaultStakeStats } from '@/lib/vault-positions'
 import { fetchAllRows, SERVER_ROW_CAP } from '@/lib/gql-pager'
 
 // Our ceiling on the domain-claim triples read (the pager reports it; live 2026-09-26: 75).
 const DOMAIN_TRIPLES_MAX = 5_000
-import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
-import { PersonName } from '@/components/shared/PersonName'
 import { pluralize } from '@/lib/plural'
 import {
-  DOMAINS_TITLE, DOMAINS_TOPICS, DOMAINS_INTRO, DOMAINS_VOUCHED_HEADING, DOMAINS_VOUCHED_NOTE, DOMAINS_NOBODY_YET, DOMAINS_TAGS_HEADING, DOMAINS_TAGS_NOTE,
-  WHO, WHO_VOUCHES_UNREAD, people,
+  DOMAINS_TOPICS, DOMAINS_TAGS_NOTE, DECLARED_TOPICS_TITLE, DECLARED_TOPICS_PURPOSE, DECLARED_TOPICS_HEADING, DECLARED_TOPICS_CONTEXTS_LINK,
 } from '@/lib/people-copy'
 
 const GRAPHQL_URL = APP_CONFIG.GRAPHQL_URL
@@ -146,152 +141,6 @@ async function fetchDomainTriples(): Promise<{ triples: DomainTripleData[]; junk
 }
 
 // ─── Attested tier (ETAP 2a) ─────────────────────────────────────────────────
-
-/** BigInt wei → display tTRUST (CLAUDE.md convention: Number(x) / 1e18). */
-function formatStake(wei: bigint): string {
-  const t = Number(wei) / 1e18
-  if (t === 0) return '0'
-  if (t < 0.001) return t.toFixed(4)
-  return t.toFixed(3)
-}
-
-function AttestedEntryRow({ entry }: { entry: AttestedEntry }) {
-  const [expanded, setExpanded] = useState(false)
-
-  return (
-    <div
-      className="rounded-xl px-4 py-2.5"
-      style={{ background: 'rgba(255,255,255,0.03)' }}
-    >
-      <div className="flex items-center gap-3">
-        <BadgeCheck className="w-4 h-4 flex-shrink-0" style={{ color: '#C8963C' }} />
-        <Link
-          href={`/agents?open=${entry.agentId}`}
-          className="text-sm font-semibold text-white break-words min-w-0 hover:underline"
-        >
-          {entry.agentName}
-        </Link>
-        <div className="flex-1" />
-        <span className="text-xs tabular-nums flex-shrink-0 text-[#B5BDC6]">
-          {people(entry.distinctAttesters)}
-        </span>
-        {/* Etap 12f: the amount smaller and quieter than the count of people. */}
-        <span className="text-[10px] tabular-nums flex-shrink-0" style={{ color: 'rgba(255,255,255,0.35)' }}>
-          {formatStake(entry.totalStake)} tTRUST
-        </span>
-        <button
-          onClick={() => setExpanded(e => !e)}
-          className="flex items-center gap-1 text-xs font-medium flex-shrink-0 transition-colors"
-          style={{ color: '#C8963C' }}
-        >
-          {WHO}
-          {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-        </button>
-      </div>
-      {expanded && (
-        <div className="mt-2 ml-7 flex flex-wrap gap-1.5">
-          {entry.attesters.map(wallet => (
-            <span
-              key={wallet}
-              className="text-xs font-mono px-2 py-0.5 rounded-md"
-              style={{ background: 'rgba(200,150,60,0.10)', color: 'rgba(255,255,255,0.6)' }}
-            >
-              <PersonName wallet={wallet} />
-            </span>
-          ))}
-          {entry.opposeStake > 0n && (
-            <span className="text-xs px-2 py-0.5 rounded-md" style={{ color: '#B5BDC6', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(200,150,60,0.20)' }}>
-              {formatStake(entry.opposeStake)} tTRUST opposed
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** `entries` null = the attestation read failed — shown as unavailable, never as "nobody vouched". */
-function AttestedSection({ entries, loading }: { entries: AttestedEntry[] | null; loading: boolean }) {
-  const byDomain = useMemo(() => {
-    const m = new Map<string, AttestedEntry[]>()
-    // The ranking lists who people trust for a context (Etap 11: an entry with people only against is not listed here).
-    for (const e of withPeopleFor(entries ?? [])) {
-      const arr = m.get(e.domain.termId)
-      if (arr) arr.push(e)
-      else m.set(e.domain.termId, [e])
-    }
-    return m
-  }, [entries])
-
-  if (loading) {
-    return (
-      <div className="mb-6 rounded-2xl p-4 animate-pulse" style={{ background: 'rgba(255,255,255,0.03)' }}>
-        <div className="h-5 w-40 bg-white/10 rounded mb-3" />
-        <div className="h-10 bg-white/5 rounded-xl" />
-      </div>
-    )
-  }
-
-  if (entries == null) {
-    return (
-      <div className="mb-6 rounded-2xl p-5" style={{ background: 'rgba(17,19,24,0.9)', border: '1px solid rgba(200,150,60,0.2)' }} data-testid="attested-failed">
-        <div className="flex items-center gap-2 mb-1">
-          <BadgeCheck className="w-5 h-5" style={{ color: '#C8963C' }} />
-          <h2 className="text-base font-bold text-white">{DOMAINS_VOUCHED_HEADING}</h2>
-        </div>
-        <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>{WHO_VOUCHES_UNREAD}</p>
-      </div>
-    )
-  }
-
-  return (
-    <div
-      className="mb-6 rounded-2xl p-5"
-      style={{ background: 'rgba(17,19,24,0.9)', border: '1px solid rgba(200,150,60,0.2)' }}
-    >
-      <div className="flex items-center gap-2 mb-1">
-        <BadgeCheck className="w-5 h-5" style={{ color: '#C8963C' }} />
-        <h2 className="text-base font-bold text-white">{DOMAINS_VOUCHED_HEADING}</h2>
-      </div>
-      <p className="text-xs mb-4" style={{ color: 'rgba(255,255,255,0.4)' }}>{DOMAINS_VOUCHED_NOTE}</p>
-
-      <div className="space-y-3">
-        {CANONICAL_DOMAINS_REGISTRY.map(domain => {
-          const domainEntries = byDomain.get(domain.termId) ?? []
-          return (
-            <div key={domain.termId}>
-              <div className="flex items-center gap-1.5 px-1 pb-1">
-                <ContextIcon label={domain.label} className="w-3.5 h-3.5 text-accent" />
-                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'rgba(255,255,255,0.45)' }}>
-                  {domain.label}
-                </p>
-                {domainEntries.length > 0 && (
-                  <span className="text-[11px] tabular-nums" style={{ color: 'rgba(255,255,255,0.25)' }}>
-                    {domainEntries.length}
-                  </span>
-                )}
-              </div>
-              {domainEntries.length > 0 ? (
-                <div className="space-y-1.5">
-                  {domainEntries.map(e => (
-                    <AttestedEntryRow key={`${e.agentId}:${e.domain.termId}`} entry={e} />
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs px-1" style={{ color: 'rgba(255,255,255,0.25)' }}>
-                  {DOMAINS_NOBODY_YET}{' '}
-                  <Link href="/agents" className="underline" style={{ color: '#C8963C' }}>
-                    be the first
-                  </Link>
-                </p>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
 
 // ─── Subcomponents ───────────────────────────────────────────────────────────
 
@@ -440,7 +289,7 @@ function AgentRankRow({ agent, index }: { agent: DomainAgent; index: number }) {
  * app/domains/page.tsx). `top`: what the server read and rendered — the trust contexts grid — placed
  * under the header, above what was here before.
  */
-export function DomainsClient({ top }: { top?: React.ReactNode }) {
+export function TopicsClient() {
   return (
     <Suspense fallback={
       <PageBackground>
@@ -454,15 +303,13 @@ export function DomainsClient({ top }: { top?: React.ReactNode }) {
         </div>
       </PageBackground>
     }>
-      <DomainsPageContent top={top} />
+      <TopicsPageContent />
     </Suspense>
   )
 }
 
-function DomainsPageContent({ top }: { top?: React.ReactNode }) {
+function TopicsPageContent() {
   const [allTriples, setAllTriples] = useState<DomainTripleData[]>([])
-  // null = the attestation read failed (its own state — the ecosystem signals still render).
-  const [attested, setAttested] = useState<AttestedEntry[] | null>([])
   const [junkCount, setJunkCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -473,11 +320,10 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
   const load = useCallback(() => {
     setLoading(true)
     setError(null)
-    Promise.all([fetchDomainTriples(), fetchAttestations().catch(() => null)])
-      .then(([{ triples, junkCount }, attestedEntries]) => {
+    fetchDomainTriples()
+      .then(({ triples, junkCount }) => {
         setAllTriples(triples)
         setJunkCount(junkCount)
-        setAttested(attestedEntries)
         setLoading(false)
       })
       .catch(e => {
@@ -553,7 +399,7 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
             <div className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-3">
                 <Layers className="w-6 h-6" style={{ color: '#C8963C' }} />
-                <h1 className="text-2xl text-white font-extrabold tracking-display leading-display">{DOMAINS_TITLE}</h1>
+                <h1 className="text-2xl text-white font-extrabold tracking-display leading-display">{DECLARED_TOPICS_TITLE}</h1>
               </div>
               <button
                 onClick={load}
@@ -566,18 +412,12 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
                 {loading ? 'Loading...' : 'Refresh'}
               </button>
             </div>
-            {/* Etap 5b Run 2: a plain intro instead of jargon counts (active domains, ranked agents,
-                total stakers, "N attested · N skills shown · N junk filtered"). */}
-            <p className="text-sm" style={{ color: 'rgba(255,255,255,0.5)' }} data-page-purpose data-testid="domains-intro">
-              {DOMAINS_INTRO}
+            {/* Etap 14 Run B: what these are, in one line; the trust contexts are on /domains. */}
+            <p className="text-sm" style={{ color: 'rgba(255,255,255,0.5)' }} data-page-purpose data-testid="topics-intro">
+              {DECLARED_TOPICS_PURPOSE}{' '}
+              <Link href="/domains" className="text-accent hover:text-[#ffc35a]">{DECLARED_TOPICS_CONTEXTS_LINK}</Link>
             </p>
           </div>
-
-          {/* Etap 8b Run B: the trust contexts grid (server-rendered, the landing's §04), then what was here before. */}
-          {top && <div className="mb-8">{top}</div>}
-
-          {/* ── Attested tier (ETAP 2a) ── */}
-          <AttestedSection entries={attested} loading={loading} />
 
           {/* Error */}
           {error && (
@@ -591,7 +431,7 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
           <div className="flex items-center gap-2 mb-2">
             <Layers className="w-4 h-4" style={{ color: 'rgba(255,255,255,0.35)' }} />
             <h2 className="text-sm font-semibold" style={{ color: 'rgba(255,255,255,0.5)' }}>
-              {DOMAINS_TAGS_HEADING}
+              {DECLARED_TOPICS_HEADING}
             </h2>
             <span className="text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>{DOMAINS_TAGS_NOTE}</span>
           </div>

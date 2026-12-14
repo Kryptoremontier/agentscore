@@ -15,7 +15,7 @@
  *   and does not fail with it.
  */
 
-import { getAgentsPageData } from './agents-page-data'
+import { getAgentsListData, getAgentsPageData } from './agents-page-data'
 import { agentsPageView, type AgentsPagePayload, type AgentsPageView } from './agents-page-types'
 import { checkCardOf, type CheckCard } from './check-agent'
 import { agentsByPeople, contextSummaries, featuredContext, pickStoryAgent, topByPeople, type ContextSummary } from './landing-story'
@@ -107,10 +107,26 @@ function contextsPart(payload: AgentsPagePayload, view: AgentsPageView): Landing
     : { status: 'failed' }
 }
 
-/** The trust contexts alone — /domains and /domains?context=<slug> (Etap 8b Run B). */
+/**
+ * The trust contexts alone — /domains and /domains?context=<slug> (Etap 8b Run B). Etap 14: with the
+ * list's tools and skills (getAgentsListData, its items part). The items are their own part: when
+ * that read fails, the agents are still there and each context says the tools and skills could not
+ * be read. The landing keeps getAgentsPageData (agents only).
+ */
 export async function getTrustContexts(): Promise<LandingData['contexts']> {
-  const list = await readList()
-  return list.status === 'ok' ? contextsPart(list.value.payload, list.value.view) : { status: 'failed' }
+  const list = await attempt('agents-list', async () => {
+    const payload = await getAgentsListData()
+    const view = agentsPageView(payload)
+    if (view.unreachable) throw new Error('list unreachable')
+    return { payload, view }
+  })
+  if (list.status !== 'ok') return { status: 'failed' }
+  const { payload, view } = list.value
+  const items = payload.items?.status === 'ok' ? payload.items.value : null
+  const summaries = contextSummaries(view, items)
+  return summaries
+    ? { status: 'ok', value: { summaries, featured: featuredContext(summaries), dataReadAt: listReadAt(payload) ?? new Date().toISOString() } }
+    : { status: 'failed' }
 }
 
 /** 03: what the gate answers about LANDING_GATE_ADDRESS, people and all. */

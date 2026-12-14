@@ -6,24 +6,25 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { DOMAINS_INTRO, EVALUATOR_LEGEND, evaluatorCappedTip, evaluatorVouchedTip } from '../people-copy'
+import { DECLARED_TOPICS_PURPOSE, EVALUATOR_LEGEND, evaluatorCappedTip, evaluatorVouchedTip } from '../people-copy'
 
 const SRC = path.join(__dirname, '..', '..')
 const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
-describe('/domains', () => {
-  const page = code('app/domains/domains-client.tsx') // the overview's client part (Etap 8b Run B)
-  it('a plain intro, the spec\'s words', () => {
-    expect(DOMAINS_INTRO).toBe('The trust contexts people trust agents for. Below them, topics agents tag themselves with — self-declared, not trusted.')
-    expect(page).toMatch(/data-testid="domains-intro">\s*\{DOMAINS_INTRO\}/)
+describe('/archive/topics (was the lower half of /domains; Etap 14 Run B)', () => {
+  const page = code('app/archive/topics/topics-client.tsx')
+  it('a plain intro: what declared topics are, and a link to the trust contexts', () => {
+    expect(DECLARED_TOPICS_PURPOSE).toBe('What agents say about themselves on Intuition. Nobody trusts an agent for a declared topic, and none of them changes a count.')
+    expect(page).toMatch(/data-testid="topics-intro">\s*\{DECLARED_TOPICS_PURPOSE\}/)
+    expect(page).toMatch(/href="\/domains"/)
   })
   it('no jargon header counts (active domains, ranked agents, total stakers, "attested · skills shown · junk filtered")', () => {
     expect(page).not.toMatch(/Active Domains|Ranked Agents|Total Stakers|junk filtered|skills shown/)
   })
-  it('vouch vocabulary in its sections', () => {
+  it('no trust-context section: that is /domains', () => {
     expect(page).not.toMatch(/>Attested<|attested by|Community attestations|No attested agents yet|Ecosystem signals|'attester'/)
-    expect(page).toMatch(/\{DOMAINS_VOUCHED_HEADING\}/)
-    expect(page).toMatch(/\{DOMAINS_TAGS_HEADING\}/)
+    expect(page).not.toMatch(/AttestedSection|DOMAINS_VOUCHED_HEADING/)
+    expect(page).toMatch(/\{DECLARED_TOPICS_HEADING\}/)
   })
 })
 

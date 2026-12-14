@@ -38,7 +38,7 @@ import { MODAL_HEADER_PARTS, type AgentModalPayload } from '@/lib/agents-page-ty
 import { AttestStickyBar } from '@/components/attest/AttestStickyBar'
 import { AgentPeople } from '@/components/profile/AgentPeople'
 import { YourTrust } from '@/components/trust/YourTrust'
-import { DeclaredDomains } from '@/components/profile/DeclaredDomains'
+import { DeclaredTopics } from '@/components/profile/DeclaredTopics'
 import { ReportsSection } from '@/components/profile/ReportsSection'
 import { BackersList } from '@/components/profile/BackersList'
 import { Button } from '@/components/ui/button'
@@ -71,7 +71,8 @@ export default function AgentDetailPage() {
   const agentId = params['id'] as string
   const [loading, setLoading] = useState(true)
   const [agent, setAgent] = useState<Agent | null>(null)
-  const [legacySkillClaimCount, setLegacySkillClaimCount] = useState(0)
+  // Etap 14 Run B: the free-text topics of its older skill triples, shown as declared topics under Details.
+  const [legacySkillNames, setLegacySkillNames] = useState<string[]>([])
   const [minimalAtom, setMinimalAtom] = useState<ProfileAtom | null>(null)
   const [cohortMatch, setCohortMatch] = useState<CohortAgent | null>(null)
   // The ERC-8004 identity read failed: unknown — never shown as "not a cohort agent".
@@ -132,7 +133,7 @@ export default function AgentDetailPage() {
           if (!(data.success && data.data)) throw new Error('Invalid response format')
           const api = data.data as AgentDetailApiItem
           setAgent(apiToAgent(api))
-          setLegacySkillClaimCount(api.skillBreakdown?.length ?? 0)
+          setLegacySkillNames((api.skillBreakdown ?? []).map((k) => k.skillName))
         } else if (atom) {
           setMinimalAtom(atom)
           // ONE agent's ERC-8004 identity + declarations (lib/cohort-reader.ts fetchCohortAgent) —
@@ -257,14 +258,15 @@ export default function AgentDetailPage() {
               <YourTrust agentId={agentId} onChanged={onTrustChanged} />
               {/* Trust over time (Etap 8b Run B): the landing's card, for this agent. */}
               <AgentTrustOverTime agentId={agentId} agentName={name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} compact />
-              <DeclaredDomains declaredDomains={cohortFailed ? null : cohortMatch?.declaredDomains} />
               <ReportsSection reports={vector.reports} loading={profileLoading} />
 
               {/* A cohort agent has an atom vault the /agents modal can back (it lists the cohort). */}
               {cohortMatch && <BackWithTTrust agentId={agentId} />}
 
               {/* Atom ID and the ERC-8004 id — collapsed; not the story a person reads first (Etap 5b). */}
-              <AgentDetails termId={agentId} caipIdentity={cohortMatch?.caipIdentity} backing={<BackingScore variant="line" value={null} tip={NOT_SCORED_TIP} />} />
+              <AgentDetails termId={agentId} caipIdentity={cohortMatch?.caipIdentity} backing={<BackingScore variant="line" value={null} tip={NOT_SCORED_TIP} />}>
+                <DeclaredTopics categories={cohortFailed ? null : cohortMatch?.declaredDomains} />
+              </AgentDetails>
 
               <BackersList backers={backers} loading={profileLoading} className="pt-2" />
             </motion.div>
@@ -382,7 +384,6 @@ export default function AgentDetailPage() {
           <YourTrust agentId={agent.id} onChanged={onTrustChanged} />
           {/* Trust over time (Etap 8b Run B): the landing's card, for this agent — same reader, same <3-events rule. */}
           <AgentTrustOverTime agentId={agent.id} agentName={agent.name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} />
-          <DeclaredDomains declaredDomains={cohortMatch?.declaredDomains} />
           <ReportsSection reports={vector.reports} loading={profileLoading} />
 
           {/* Backing — secondary, collapsed, the modal's section and copy (Etap 5a). The old gold
@@ -393,13 +394,13 @@ export default function AgentDetailPage() {
               "Trust Score" card and its Stake Breakdown live here now, as the modal's do. */}
           <AgentDetails termId={agent.id} backing={<BackingScore variant="line" value={backingScore} tip={NO_STAKE_TOOLTIP} />}>
             <ScoreParts view={scorePartsOf(agent)} />
+            <DeclaredTopics categories={cohortMatch?.declaredDomains} skills={legacySkillNames} />
           </AgentDetails>
 
           <AgentTabs
             agent={agent}
             backers={backers}
             profileLoading={profileLoading}
-            legacySkillClaimCount={legacySkillClaimCount}
           />
         </div>
         </div>

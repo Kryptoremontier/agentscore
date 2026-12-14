@@ -721,12 +721,25 @@ export const EXAMPLE_UNREAD = 'Couldn’t load an example right now — the list
 
 /** The page's and the nav's name (the route stays /domains). */
 export const DOMAINS_TITLE = 'Trust contexts'
-export const DOMAINS_INTRO = 'The trust contexts people trust agents for. Below them, topics agents tag themselves with — self-declared, not trusted.'
-export const DOMAINS_VOUCHED_HEADING = 'Trusted for, by trust context'
-export const DOMAINS_VOUCHED_NOTE = 'Each row: an agent, how many people trust it for that context, and the tTRUST behind them.'
-export const DOMAINS_NOBODY_YET = 'Nobody has trusted an agent for this trust context yet —'
-export const DOMAINS_TAGS_HEADING = 'Topics agents tag themselves with'
 export const DOMAINS_TAGS_NOTE = '— self-declared, not trusted'
+/**
+ * Etap 14 Run B: declared topics. The free-text objects of older "is skilled in" triples (and an
+ * ERC-8004 agent's own `has category` declarations): what an agent says about itself. Nobody trusts
+ * anything for a declared topic, and none of them changes a count, a tier or the gate. They are on the
+ * archive (/archive/topics) and, small, under Details on an agent's page; the eight trust contexts are
+ * on /domains. The stats field `domains` keeps its name and counts these topics.
+ */
+export const DECLARED_TOPICS_TITLE = 'Declared topics'
+export const DECLARED_TOPICS_HEADING = 'Topics agents name themselves with'
+export const DECLARED_TOPICS_PURPOSE =
+  'What agents say about themselves on Intuition. Nobody trusts an agent for a declared topic, and none of them changes a count.'
+export const DECLARED_TOPICS_CONTEXTS_LINK = 'What people trust agents for: the trust contexts →'
+/** Under Details on an agent's page: the label and its one-line note. */
+export const DECLARED_TOPICS_NOTE = 'What it says about itself. Not trusted, and never counted.'
+export const DECLARED_TOPICS_UNREAD = 'Couldn’t read its declared topics right now.'
+/** /docs, the Domains tab: what the API's `domains` are (GET /api/v1/domains, MCP list_domains, stats `domains`). */
+export const DOCS_DOMAINS_ARE_TOPICS =
+  'GET /api/v1/domains, MCP list_domains and the stats field domains count declared topics: the free-text objects of older “is skilled in” triples, what agents say about themselves. They are not the eight trust contexts people trust for (those are on /domains), and no count, tier or gate reads them. The names stay, and so do the values.'
 /** The topics list below the trust contexts (skill tags agents give themselves). */
 export const DOMAINS_TOPICS = {
   refresh: 'Refresh',
@@ -1050,6 +1063,43 @@ export const CONTEXT_ALL = 'All trust contexts'
 export const CONTEXT_UNKNOWN = (slug: string) => `There is no trust context called “${slug}”. Here are all of them.`
 export const CONTEXT_RANK_NOTE = 'Ranked by distinct people first, then tTRUST behind them.'
 
+// ─── The eight, explained (Etap 14 Run B) ────────────────────────────────────
+// One line per trust context: when to choose it. The same line is on /domains, on the context's own
+// list and in the trust dialog's picker. Keyed by the on-chain atom's label (lib/canonical-domains.ts).
+
+export const CONTEXT_WHEN: Readonly<Record<string, string>> = {
+  'Crypto / Onchain': 'Choose this when it worked for you on wallets, tokens, chains or anything else onchain.',
+  'AI / Coding': 'Choose this when it worked for you on writing, reviewing or running code, or on building with AI.',
+  'Knowledge / Productivity': 'Choose this when it worked for you on research, writing, learning or getting work done.',
+  'Social': 'Choose this when it worked for you on communities, messaging, posting or other social apps.',
+  'Entertainment': 'Choose this when it worked for you on music, games, video, art or other creative work.',
+  'Agriculture': 'Choose this when it worked for you on farming, food, crops or land.',
+  'Energy': 'Choose this when it worked for you on power, grids, fuel or energy data.',
+  'Safety / Identity': 'Choose this when it worked for you on security, identity, privacy or keeping people safe.',
+}
+/** The line for a context label; null for anything that is not one of the eight. */
+export const contextWhen = (label: string): string | null => CONTEXT_WHEN[label] ?? null
+
+/** "2 agents · 1 tool · 1 skill": the kinds a context's list holds, the empty ones left out. */
+export function kindsLine(k: { agent: number; tool: number; skill: number }): string {
+  const parts = [
+    k.agent ? count(k.agent, 'agent', 'agents') : null,
+    k.tool ? count(k.tool, 'tool', 'tools') : null,
+    k.skill ? count(k.skill, 'skill', 'skills') : null,
+  ].filter(Boolean)
+  return parts.join(' · ')
+}
+/** A context nobody has trusted anything for yet (/domains). */
+export const CONTEXT_NOBODY = { line: 'Nobody has trusted anything for this yet.', cta: 'Be the first.' } as const
+/** The tools and skills part of a context could not be read; the agents are shown. */
+export const CONTEXT_ITEMS_UNREAD = 'Couldn’t read the tools and skills right now. The agents below are complete.'
+/** /domains, one context's list: agents, tools and skills together. */
+export const contextListHeadline = { before: 'What people trust for', after: '.' } as const
+/** "4 people · 2 agents · 1 tool" on one context's list. */
+export const contextListStats = (people: number, k: { agent: number; tool: number; skill: number }) =>
+  [count(people, 'person', 'people'), kindsLine(k)].filter(Boolean).join(' · ')
+export const CONTEXTS_PAGE_PURPOSE = 'The eight trust contexts. When you say something worked for you, you choose one of them.'
+
 // ─── Two honest warnings (Etap 12, plan §9 Etap 11 point 6) ──────────────────
 
 /** The price of a side on curve 2 is below the highest it has been: somebody earlier has left. */
@@ -1160,7 +1210,7 @@ export const recordCount = (n: number) => `${n} ${n === 1 ? 'statement' : 'state
 export const PAGE_PURPOSE = {
   agent: 'Who trusts this agent, who is against it, and for what.',
   forgeProject: 'One IntuForge project (archive): what it is, and the positions on it.',
-  context: 'Who people trust for this context, most people first.',
+  context: 'The agents, tools and skills people trust for this context, most people first.',
   gateLive: 'What the gate answers about it right now, under the policy below.',
 } as const
 /** The one footer link to every frozen section. */
@@ -1174,6 +1224,12 @@ export const ARCHIVE_SECTIONS: ReadonlyArray<{ name: string; line: string; href:
     line: 'Free-text skills, from before a skill was named by its address. Skills are now on Trust what you use. A position on an older skill is on You, where you can redeem it.',
     href: '/agents?kind=skill',
     link: 'Skills people use',
+  },
+  {
+    name: 'Declared topics',
+    line: 'Topics agents name themselves with, from before the eight trust contexts. Nobody trusts anything for them, and they change no count.',
+    href: '/archive/topics',
+    link: 'Open declared topics',
   },
   { name: 'Claims', line: 'Statements without a context of use. Still open, every position redeemable.', href: '/claims', link: 'Open Claims' },
   { name: 'Create claim', line: 'Part of Claims. Still open.', href: '/claims?create=true', link: 'Create a claim' },

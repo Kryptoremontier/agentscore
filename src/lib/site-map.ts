@@ -241,6 +241,11 @@ export const SITE_MAP: readonly MapEntry[] = [
   },
   // ── Archive ──────────────────────────────────────────────────────────────────────────────────
   {
+    route: '/archive/topics', question: 'What do agents say about themselves? (declared topics, older)', who: 'Anyone who used them before', group: 'archive', kind: 'page',
+    note: 'Etap 14 Run B: the free-text topics that were under the trust contexts on /domains. They change no count.',
+    linkedFrom: [{ where: '/archive', file: ARCHIVE_COPY, needle: "href: '/archive/topics'" }],
+  },
+  {
     route: '/claims', question: 'Statements without a context of use (older)', who: 'Anyone who used them before', group: 'archive', kind: 'page',
     linkedFrom: [{ where: '/archive', file: ARCHIVE_COPY, needle: "href: '/claims'" }],
   },

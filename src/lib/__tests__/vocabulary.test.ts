@@ -135,12 +135,12 @@ describe('the consistency pass of Etap 12f', () => {
   it('no stake word is printed on the list, the modal, a trust context or the timeline', () => {
     const texts = (f: string) => code(f).match(/'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|>[^<>{}]+</g) ?? []
     const STAKE_ON_SCREEN = /\bstak(e|es|er|ers)\b|\bsignals?\b/i
-    for (const f of ['app/agents/agents-client.tsx', 'app/domains/domains-client.tsx']) {
+    for (const f of ['app/agents/agents-client.tsx', 'app/archive/topics/topics-client.tsx']) {
       const hits = texts(f).filter((t) => /^>[^()=;]+<$/.test(t) && STAKE_ON_SCREEN.test(t)) // JSX text, not generics
       expect(hits, f).toEqual([])
     }
     expect(code('app/agents/agents-client.tsx')).not.toMatch(/'Stakers'|\bStakes:|\bStakers:/)
-    expect(code('app/domains/domains-client.tsx')).not.toMatch(/'staker'/)
+    expect(code('app/archive/topics/topics-client.tsx')).not.toMatch(/'staker'/)
     expect(code('lib/trust-timeline.ts')).not.toMatch(/A new staker/)
   })
 

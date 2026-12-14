@@ -95,6 +95,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/v1/forge/projects/[id]/trust` | One IntuForge project's trust (deprecated) | Builders and their agents | IntuForge (`src/lib/forge/constants.ts`) |
 | `/api/v1/forge/leaderboard` | The IntuForge leaderboard (deprecated) | Builders and their agents | IntuForge (`src/lib/forge/constants.ts`) |
 | `/api/v1/forge/stats` | IntuForge numbers (deprecated) | Builders and their agents | IntuForge (`src/lib/forge/constants.ts`) |
+| `/archive/topics` | What do agents say about themselves? (declared topics, older). Etap 14 Run B: the free-text topics that were under the trust contexts on /domains. They change no count. | Anyone who used them before | /archive (`src/lib/people-copy.ts`) |
 | `/claims` | Statements without a context of use (older) | Anyone who used them before | /archive (`src/lib/people-copy.ts`) |
 | `/evaluators` | Evaluator records (older) | Anyone who used them before | /archive (`src/lib/people-copy.ts`) |
 | `/explore/intuforge` | The project launchpad (older) | Anyone who used it before | /archive (`src/lib/people-copy.ts`) |
