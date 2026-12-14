@@ -56,8 +56,8 @@ function todaysView(): AgentsPageView {
   ] as never
   return {
     agentScore: { status: 'ok', rows, junk: 4, fetched: 6, total: 6, truncated: false },
-    cohort: { status: 'ok', agents: [{ termId: '0xccc', label: 'Captain Dackie', createdAt: BORN }], total: 1, truncated: false },
-    attestations: new Map([[LUDA, [entry(LUDA, [[OWNER, 30]])]], ['0xaaa', []], ['0xccc', []]]),
+    cohort: { status: 'ok', agents: [{ termId: '0xccc', label: 'Captain Dackie', createdAt: BORN }, { termId: '0xddd', label: 'Quiet Agent', createdAt: BORN }], total: 2, truncated: false },
+    attestations: new Map([[LUDA, [entry(LUDA, [[OWNER, 30]])]], ['0xaaa', []], ['0xccc', [entry('0xccc', [[OWNER, 90]])]], ['0xddd', []]]),
     items: [tile('github.com/modelcontextprotocol/servers', 0), tile('github.com/intuition-box/ARP', 1, null), tile('npmjs.com/package/x', 0)],
     parts: [],
     unreachable: false,
@@ -119,13 +119,21 @@ describe('2. "by" is the registrant, never the FeeProxy', () => {
 })
 
 describe('3. the empty query: People have spoken, then Tools people use', () => {
-  it('today: Luda and ARP first, in the people order; fewer than 3, so the seed tools follow', () => {
+  it('today (2026-12-14): the list\'s three, Luda first, then Captain Dackie and ARP in the list\'s order; no tools section', () => {
     const s = searchSections(searchEntriesOf(todaysView()), '')
-    expect(s.spoken.map((e) => e.name).sort()).toEqual(['Luda', 'github.com/intuition-box/ARP'].sort())
+    expect(s.spoken.map((e) => e.name)).toEqual(['Luda', 'Captain Dackie', 'github.com/intuition-box/ARP'])
+    expect(s.tools).toEqual([])
+    expect([SEARCH_SPOKEN, SEARCH_TOOLS]).toEqual(['People have spoken', 'Tools people use'])
+  })
+
+  it('fewer than 3 who have spoken: the seed tools nobody has spoken about follow, within the cap', () => {
+    const v = todaysView()
+    v.attestations = new Map([[LUDA, [entry(LUDA, [[OWNER, 30]])]], ['0xaaa', []], ['0xccc', []], ['0xddd', []]])
+    const s = searchSections(searchEntriesOf(v), '')
+    expect(s.spoken.map((e) => e.name)).toEqual(['Luda', 'github.com/intuition-box/ARP'])
     expect(s.tools.map((e) => e.name)).toEqual(['github.com/modelcontextprotocol/servers', 'npmjs.com/package/x'])
     expect(s.tools.every((e) => e.kind === 'tool' && e.seed && !e.spoken)).toBe(true)
     expect(s.spoken.length + s.tools.length).toBeLessThanOrEqual(SEARCH_ROWS_MAX)
-    expect([SEARCH_SPOKEN, SEARCH_TOOLS]).toEqual(['People have spoken', 'Tools people use'])
   })
 
   it('three or more who have spoken: no tools section', () => {

@@ -2636,8 +2636,14 @@ async function searchChecks(page: Page) {
   const headings = await modal.getByTestId('search-section-heading').allInnerTexts()
   expect(headings[0]?.toLowerCase()).toBe('people have spoken')
   const spoken = (await modal.getByTestId('search-section-spoken').getByTestId('search-row-name').allInnerTexts()).map((n) => n.trim())
-  expect(spoken.slice(0, 2).sort(), 'Luda and ARP first').toEqual(['Luda', 'github.com/intuition-box/ARP'].sort())
+  // The list's own "People have spoken (N)" under the search: the same rows, Luda first (most people, then the list's order).
+  const listHeading = await page.getByText(/^People have spoken \(\d+\)$/).first().innerText()
+  const listCount = Number(listHeading.match(/\((\d+)\)/)![1])
+  expect(spoken.length, `as many as the list's "${listHeading}"`).toBe(Math.min(listCount, 8))
+  expect(spoken[0], 'Luda first').toBe('Luda')
+  expect(spoken, 'ARP among them').toContain('github.com/intuition-box/ARP')
   if (spoken.length < 3) expect(headings[1]?.toLowerCase(), 'fewer than 3: the seed tools follow').toBe('tools people use')
+  else expect(headings, '3 or more: no tools section').not.toContain('Tools people use')
   const lines = await modal.getByTestId('search-people').allInnerTexts()
   expect(lines.length, 'a people line next to the names').toBeGreaterThan(0)
   // Luda's registrant is a person, never the FeeProxy.

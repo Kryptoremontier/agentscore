@@ -265,6 +265,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
               {/* Search input row */}
               <div className="flex items-center gap-2 sm:gap-3 p-3 sm:p-4 border-b border-white/10">
                 <Search className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 shrink-0" />
+                {/* Typed text stays 16 px on a phone (no zoom on focus); the placeholder is 15 px there so it fits whole at 390 px. */}
                 <input
                   ref={inputRef}
                   type="text"
@@ -273,7 +274,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                   placeholder={SEARCH_PLACEHOLDER}
                   aria-label={SEARCH_PLACEHOLDER}
                   data-testid="search-input"
-                  className="flex-1 min-w-0 bg-transparent text-base sm:text-lg outline-none placeholder:text-slate-500"
+                  className="flex-1 min-w-0 bg-transparent text-base sm:text-lg outline-none placeholder:text-slate-500 placeholder:text-[15px] sm:placeholder:text-lg"
                 />
                 <button
                   onClick={query ? () => { setQuery(''); inputRef.current?.focus() } : onClose}
