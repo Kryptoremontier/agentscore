@@ -85,7 +85,7 @@ const SHOTS: Shot[] = [
   // the default amount with the live fee, below the default with its warning, and the fee read failed.
   { name: 'trust-dialog-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: trustDialog, check: trustDialogDefault },
   // Etap 14 Run B: the dialog's context picker, each context with its line on when to choose it.
-  { name: 'trust-dialog-picker', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: async (page) => page.getByTestId('context-picker'), check: pickerChecks },
+  { name: 'trust-dialog-picker', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: async (page) => page.getByTestId('context-picker').locator('..'), check: pickerChecks },
   { name: 'trust-dialog-below-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: async (page) => { await openTrustDialog(page); await belowDefault(page) }, target: trustDialog, check: trustDialogBelowDefault },
   { name: 'trust-dialog-fee-unread', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page, { feeReadFails: true }), target: trustDialog, check: trustDialogFeeUnread },
   // Etap 9c: "Your trust" (Etap 10a: "Your early Trust") — the harness wallet presents the owner's test wallet (read-only: it signs
@@ -157,7 +157,7 @@ const SHOTS: Shot[] = [
   // Etap 12, the two honest warnings, with STAND-IN data (the Disputed stand-in also carries both: testnet has no
   // real case on 2026-12-09). On the card, and in the dialog before signing.
   { name: 'standin-warnings-card', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed), prepare: standInWarningsCardReady, target: async (page) => withoutFixedChrome(page.getByTestId('check-result')), check: standInWarningsCard },
-  { name: 'standin-warnings-dialog', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed, 'ai-coding'), prepare: openStandInTrustDialog, target: standInTrustDialog, check: standInWarningsDialog },
+  { name: 'standin-warnings-dialog', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed, 'ai-coding'), prepare: openStandInTrustDialog, target: standInWarningsTarget, check: standInWarningsDialog },
   // Etap 10b: the list's second section on its own — the seeds nobody has spoken about.
   { name: 'agents-list-tools', url: ROUTES.agents, prepare: agentsListReady, target: async (page) => withoutFixedChrome(page.getByTestId('items-quiet')), check: toolsSectionChecks },
   // Etap 14: agents, tools and skills in one list. Each kind filter from the URL (the same list read).
@@ -2306,6 +2306,16 @@ async function openStandInTrustDialog(page: Page) {
 async function standInTrustDialog(page: Page): Promise<Locator> {
   return page.locator('.glass-card').filter({ hasText: `Trust ${STAND_IN_ITEMS.disputed}` }).first()
 }
+/**
+ * The dialog scrolls inside itself, and since Etap 14 Run B its picker carries a line per context, so the
+ * warnings sit below the first screen of it. Scroll the dialog (never the page) so they are in the middle
+ * of the capture, right before it is taken.
+ */
+async function standInWarningsTarget(page: Page): Promise<Locator> {
+  const dialog = await standInTrustDialog(page)
+  await dialog.getByTestId('honest-warnings').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  return dialog
+}
 /** STAND-IN. The dialog before signing: the warnings of the side and context being signed, nothing more. */
 async function standInWarningsDialog(page: Page) {
   const dialog = await standInTrustDialog(page)
@@ -2890,9 +2900,13 @@ async function howGroupOpen(page: Page) {
 async function pickerChecks(page: Page) {
   const options = page.getByTestId('context-option')
   await expect(options).toHaveCount(8)
-  const lines = (await page.getByTestId('context-option-when').allInnerTexts()).map((t) => t.trim())
-  for (const l of lines) expect(l).toMatch(/^Choose this when it worked for you on .+\.$/)
-  await expect(page.locator('[data-testid="context-option"][aria-pressed="true"]')).toHaveCount(1) // ?for=social chose one
+  // Each option carries its line (title); the chosen one's is printed under the grid.
+  const whens = await options.evaluateAll((els) => els.map((el) => el.getAttribute('title') ?? ''))
+  for (const w of whens) expect(w).toMatch(/^Choose this when it worked for you on .+\.$/)
+  expect(new Set(whens).size).toBe(8)
+  const chosen = page.locator('[data-testid="context-option"][aria-pressed="true"]')
+  await expect(chosen).toHaveCount(1) // ?for=social chose one
+  await expect(page.getByTestId('context-option-when')).toHaveText((await chosen.getAttribute('title')) ?? '')
 }
 
 /** The list's own search, typed with something nothing is called. */

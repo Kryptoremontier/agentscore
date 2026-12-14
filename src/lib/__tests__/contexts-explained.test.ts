@@ -82,9 +82,10 @@ describe('one line per context: when to choose it', () => {
     expect(Object.keys(CONTEXT_WHEN).sort()).toEqual(TRUST_CONTEXTS.map((c) => c.label).sort())
     expect(contextWhen('TypeScript')).toBeNull() // a declared topic is not a context
   })
-  it('the trust dialog\'s picker prints the same line under each context', () => {
+  it('the trust dialog\'s picker carries the same line: on each option, and the chosen one under the grid', () => {
     const dialog = code('components/attest/AttestButton.tsx')
-    expect(dialog).toMatch(/CANONICAL_DOMAINS_REGISTRY\.map\(d => \([\s\S]*?data-testid="context-option"[\s\S]*?\{contextWhen\(d\.label\)\}/)
+    expect(dialog).toMatch(/CANONICAL_DOMAINS_REGISTRY\.map\(d => \([\s\S]*?title=\{contextWhen\(d\.label\)[\s\S]*?data-testid="context-option"/)
+    expect(dialog).toMatch(/data-testid="context-option-when">\{contextWhen\(domain\.label\)\}/)
   })
   it('the kinds line leaves the empty kinds out', () => {
     expect(kindsLine({ agent: 2, tool: 1, skill: 0 })).toBe('2 agents · 1 tool')
