@@ -1,0 +1,85 @@
+/**
+ * /domains (Etap 14 Run B): the eight trust contexts, explained. Each tile: its icon, its name, one
+ * line on when to choose it (CONTEXT_WHEN, the same line the trust dialog's picker prints), how many
+ * people trust anything for it, and how many agents, tools and skills that is. Each links to its
+ * ranked list (/domains?context=<slug>). An empty context says so and invites; a failed read says so
+ * and draws no tile with a zero.
+ *
+ * The older free-text topics that used to be listed under the grid are declared topics: they are on
+ * the archive (/archive/topics) and under Details on an agent's page, never here.
+ */
+
+import Link from 'next/link'
+import { ArrowRight, Layers } from 'lucide-react'
+import {
+  DOMAINS_TITLE, CONTEXTS_PAGE_PURPOSE, CONTEXTS_UNREAD, CONTEXTS_GRID_LABEL, CONTEXT_NOBODY, CONTEXT_ITEMS_UNREAD,
+  contextWhen, kindsLine, people as peopleCount,
+} from '@/lib/people-copy'
+import type { LandingData } from '@/lib/landing-data'
+import { kindCounts } from '@/lib/landing-story'
+import { contextHref } from '@/lib/trust-contexts'
+import { DataAge } from '@/components/shared/DataAge'
+import { PagePurpose } from '@/components/shared/PagePurpose'
+import { ContextIcon } from './ContextIcon'
+import { GLASS } from '@/components/landing/story-parts'
+
+export function ContextsOverview({ contexts, notice }: { contexts: LandingData['contexts']; notice?: React.ReactNode }) {
+  const ok = contexts.status === 'ok' ? contexts.value : null
+  const itemsUnread = ok?.summaries.some((s) => s.itemsUnread) ?? false
+  return (
+    <section data-section="contexts-overview" className="max-w-5xl">
+      <div className="flex items-center gap-3">
+        <Layers aria-hidden className="w-6 h-6 text-accent" />
+        <h1 className="text-2xl sm:text-3xl text-white font-extrabold tracking-display leading-display">{DOMAINS_TITLE}</h1>
+      </div>
+      <PagePurpose className="mt-2 text-sm sm:text-base text-[#B5BDC6]">{CONTEXTS_PAGE_PURPOSE}</PagePurpose>
+      {notice}
+
+      {!ok ? (
+        <p className="mt-8 text-[#B5BDC6]" data-testid="trust-contexts" data-state="failed">{CONTEXTS_UNREAD}</p>
+      ) : (
+        <div className="mt-8" data-testid="trust-contexts" data-state="ok">
+          {itemsUnread && <p className="mb-4 text-sm text-[#B5BDC6]" data-testid="context-items-unread">{CONTEXT_ITEMS_UNREAD}</p>}
+          <nav aria-label={CONTEXTS_GRID_LABEL}>
+            <ul className="grid grid-cols-1 md:grid-cols-2 gap-3" data-testid="context-grid" data-shown={ok.summaries.length} data-open={0}>
+              {ok.summaries.map((s) => {
+                const kinds = kindsLine(kindCounts(s.agents))
+                return (
+                  <li key={s.context.slug}>
+                    <Link
+                      href={contextHref(s.context)}
+                      className={`${GLASS} group flex items-start gap-3 p-4 sm:p-5 h-full hover:border-accent/40 transition-colors`}
+                      data-testid="context-tile"
+                      data-context={s.context.slug}
+                      data-people={s.people}
+                    >
+                      <span className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-white/[0.05] text-accent flex-shrink-0">
+                        <ContextIcon label={s.context.label} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold text-white">{s.context.label}</span>
+                        <span className="mt-1 block text-sm text-[#B5BDC6]" data-testid="context-when">{contextWhen(s.context.label)}</span>
+                        {s.people > 0 ? (
+                          <span className="mt-2 block text-xs text-[#7A838D]" data-testid="context-kinds">
+                            <span className="text-white font-semibold">{peopleCount(s.people)}</span>
+                            {kinds && <> · {kinds}</>}
+                          </span>
+                        ) : (
+                          <span className="mt-2 block text-xs text-[#7A838D]" data-testid="context-kinds">
+                            {CONTEXT_NOBODY.line} <span className="text-accent font-semibold">{CONTEXT_NOBODY.cta}</span>
+                          </span>
+                        )}
+                      </span>
+                      <ArrowRight aria-hidden className="mt-3 w-4 h-4 text-[#7A838D] group-hover:text-accent transition-colors flex-shrink-0" />
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+          <p className="mt-4 text-xs text-[#7A838D]"><DataAge readAt={ok.dataReadAt} /></p>
+        </div>
+      )}
+    </section>
+  )
+}

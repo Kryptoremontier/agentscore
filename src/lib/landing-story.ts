@@ -16,6 +16,8 @@ import type { AgentsPageView } from './agents-page-types'
 import { effectiveLabel } from './api-data'
 import { cleanAtomName } from '@/types/claim'
 import { TRUST_CONTEXTS, type TrustContext } from './trust-contexts'
+import type { ItemsRead } from './item-tiles'
+import { kindOfItem, type ShownKind } from './shown-kind'
 
 export interface RankedAgent {
   id: string
@@ -27,6 +29,19 @@ export interface RankedAgent {
   stakeWei: bigint
   /** The attestation score (lib/attestation-reader.ts): distinct people first, then stake points. */
   score: number
+  /** Etap 14 — agent, tool or skill (lib/shown-kind.ts). Left out: an agent (the landing reads agents only). */
+  kind?: ShownKind
+}
+
+/** Where a ranked entry opens: an agent in the list's modal, a tool or skill on its /check card. */
+export const rankedHref = (r: Pick<RankedAgent, 'id' | 'kind'>) =>
+  (r.kind ?? 'agent') === 'agent' ? `/agents?open=${r.id}` : `/check/${r.id}`
+
+/** Etap 14 — how many agents, tools and skills a context's list holds. */
+export function kindCounts(ranked: readonly Pick<RankedAgent, 'kind'>[]): Record<ShownKind, number> {
+  const out: Record<ShownKind, number> = { agent: 0, tool: 0, skill: 0 }
+  for (const r of ranked) out[r.kind ?? 'agent']++
+  return out
 }
 
 export interface ContextSummary {
@@ -35,6 +50,11 @@ export interface ContextSummary {
   people: number
   agents: RankedAgent[]
   stakeWei: bigint
+  /**
+   * Etap 14 — true when tools and skills were asked for and their read failed: the agents are shown,
+   * and the page says the tools and skills could not be read (never that there are none).
+   */
+  itemsUnread?: boolean
 }
 
 /** The agents the list shows (post-junk corpus + the ERC-8004 cohort), by id → display name. */
@@ -53,15 +73,18 @@ export function compareRanked(a: RankedAgent, b: RankedAgent): number {
 /**
  * One summary per trust context, in registry order — empty contexts included (never hidden).
  * null = the attestations couldn't be read: nobody can say who trusts what.
+ *
+ * Etap 14: with `items` (the list's own items read, /domains only), the tools and skills people trust
+ * for a context are ranked in the same list as the agents, by the same order (people first). An item
+ * that is also a listed agent is counted once, as the agent. `items: null` = asked and not read: the
+ * agents are still there and `itemsUnread` says so. Left out (the landing): agents only, as before.
  */
-export function contextSummaries(view: AgentsPageView): ContextSummary[] | null {
+export function contextSummaries(view: AgentsPageView, items?: ItemsRead | null): ContextSummary[] | null {
   if (!view.attestations) return null
   const names = listedAgents(view)
   const byContext = new Map<string, { agents: RankedAgent[]; wallets: Set<string>; stakeWei: bigint }>()
   for (const c of TRUST_CONTEXTS) byContext.set(c.termId.toLowerCase(), { agents: [], wallets: new Set(), stakeWei: 0n })
-  for (const [id, entries] of view.attestations) {
-    const name = names.get(id)
-    if (name == null) continue // not an agent the list shows (junk-filtered)
+  const add = (id: string, name: string, kind: ShownKind, entries: readonly AttestedEntry[]) => {
     for (const e of entries) {
       const slot = byContext.get(e.domain.termId.toLowerCase())
       if (!slot) continue
@@ -70,12 +93,28 @@ export function contextSummaries(view: AgentsPageView): ContextSummary[] | null 
       for (const s of live) slot.wallets.add(s.wallet.toLowerCase())
       const stakeWei = live.reduce((sum, s) => sum + s.totalStake, 0n)
       slot.stakeWei += stakeWei
-      slot.agents.push({ id, name, people: live.length, against: summarizeAgainst([e]).length, stakeWei, score: e.score })
+      slot.agents.push({ id, name, people: live.length, against: summarizeAgainst([e]).length, stakeWei, score: e.score, ...(items !== undefined ? { kind } : {}) })
+    }
+  }
+  for (const [id, entries] of view.attestations) {
+    const name = names.get(id)
+    if (name == null) continue // not an agent the list shows (junk-filtered)
+    add(id, name, 'agent', entries)
+  }
+  if (items) {
+    const agentIds = new Set([...names.keys()].map((id) => id.toLowerCase()))
+    for (const item of items.items) {
+      if (agentIds.has(item.id.toLowerCase())) continue
+      const entries = items.attestations[item.id] ?? items.attestations[item.id.toLowerCase()] ?? []
+      add(item.id, item.address, kindOfItem(item), entries)
     }
   }
   return TRUST_CONTEXTS.map((context) => {
     const slot = byContext.get(context.termId.toLowerCase())!
-    return { context, people: slot.wallets.size, agents: [...slot.agents].sort(compareRanked), stakeWei: slot.stakeWei }
+    return {
+      context, people: slot.wallets.size, agents: [...slot.agents].sort(compareRanked), stakeWei: slot.stakeWei,
+      ...(items === null ? { itemsUnread: true } : {}),
+    }
   })
 }
 

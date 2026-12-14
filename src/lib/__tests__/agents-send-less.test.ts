@@ -61,7 +61,8 @@ describe('a cohort agent\'s identity link and declarations come with its modal',
 
   it('on its way → nothing drawn; failed → "couldn\'t read" (null), never "declares nothing"', () => {
     expect(client).toMatch(/if \(!part\) return undefined\s*return part\.status === 'ok' \? part\.value : null/)
-    expect(client).toMatch(/<DeclaredDomains declaredDomains=\{cohortIdentity === undefined \? undefined : cohortIdentity === null \? null : cohortIdentity\.declaredDomains\}/)
+    // Etap 14 Run B: the declarations are declared topics, under Details.
+    expect(client).toMatch(/<DeclaredTopics\s+categories=\{selectedAgent\.origin === 'erc8004' \? \(cohortIdentity === undefined \? undefined : cohortIdentity === null \? null : cohortIdentity\.declaredDomains\) : undefined\}/)
     expect(client).toMatch(/caipIdentity=\{cohortIdentity\?\.caipIdentity\}/)
   })
 

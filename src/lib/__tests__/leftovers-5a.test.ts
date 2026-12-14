@@ -26,10 +26,10 @@ describe('the profile has no flag button; reports stay in the modal flow', () =>
 })
 
 describe('the /agents empty state links somewhere that exists', () => {
-  it('no link to /test-intuition anywhere; the empty state points at /docs', () => {
+  it('no link to /test-intuition anywhere; the empty state points somewhere that exists (Etap 14 Run B: /check)', () => {
     const hits = files(SRC).filter((f) => /\/test-intuition/.test(readFileSync(f, 'utf8')))
     expect(hits.map((f) => path.relative(SRC, f))).toEqual([])
-    expect(code('app/agents/agents-client.tsx')).toMatch(/<Link href="\/docs">\s*How to register an agent →/)
+    expect(code('app/agents/agents-client.tsx')).toMatch(/<EmptyNext copy=\{EMPTY_AGENTS_NONE\}/)
   })
 })
 

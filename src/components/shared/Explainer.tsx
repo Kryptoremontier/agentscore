@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { EXPLAINERS, type ExplainerTerm } from '@/lib/people-copy'
+import { EXPLAINERS, EXPLAINER_HOW, HOW_MORE, type ExplainerTerm } from '@/lib/people-copy'
 
 const PANEL_W = 288
 const GAP = 6
@@ -161,6 +161,10 @@ export function Explainer({ term, className = '' }: { term: ExplainerTerm; class
         </a>
       )}
       {after}
+      {/* Etap 14 Run B: every explainer links to its answer on /how. */}
+      <a href={`/how#${EXPLAINER_HOW[term]}`} className="mt-2 block text-[#C8963C] underline underline-offset-2 hover:text-[#E8B84B]" data-testid="explainer-how">
+        {HOW_MORE} →
+      </a>
     </InfoPopover>
   )
 }

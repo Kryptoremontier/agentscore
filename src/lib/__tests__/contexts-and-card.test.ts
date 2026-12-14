@@ -16,7 +16,7 @@ import { ContextRanking } from '../../components/trust/ContextRanking'
 import { contextBySlug, TRUST_CONTEXTS } from '../trust-contexts'
 import type { ContextSummary } from '../landing-story'
 import { MODAL_NAMED_PARTS, MODAL_PARTS, MODAL_REST_PARTS, MODAL_HEADER_PARTS } from '../agents-page-types'
-import { CONTEXT_EMPTY, CONTEXTS_UNREAD, contextStats, CONTEXT_UNKNOWN, OVER_TIME_NOBODY } from '../people-copy'
+import { CONTEXT_NOBODY, CONTEXTS_UNREAD, contextStats, contextListStats, CONTEXT_UNKNOWN, OVER_TIME_NOBODY, CONTEXT_WHEN } from '../people-copy'
 
 const SRC = path.join(__dirname, '..', '..')
 const read = (f: string) => readFileSync(path.join(SRC, f), 'utf8')
@@ -37,10 +37,13 @@ describe('1 — /domains?context=<slug>: one ranked list per trust context', () 
   }
   it('the header: eyebrow, the big headline with the context on the accent block, "N agents · M people" and its age', () => {
     const html = renderToStaticMarkup(createElement(ContextRanking, { context: KNOWLEDGE, summary, readAt: '2026-11-15T10:00:00.000Z' }))
-    expect(html).toMatch(/data-testid="context-headline">Agents people trust for <span[^>]*data-testid="accent-block">Knowledge \/ Productivity<\/span>\./)
+    // Etap 14 Run B: agents, tools and skills together; the context's own line on when to choose it.
+    expect(html).toMatch(/data-testid="context-headline">What people trust for <span[^>]*data-testid="accent-block">Knowledge \/ Productivity<\/span>\./)
     expect(html).toContain('Trust context')
-    expect(contextStats(2, 3)).toBe('2 agents · 3 people')
-    expect(html).toContain('2 agents · 3 people')
+    expect(contextStats(2, 3)).toBe('2 agents · 3 people') // the landing's line, unchanged
+    expect(contextListStats(3, { agent: 2, tool: 0, skill: 0 })).toBe('3 people · 2 agents')
+    expect(html).toContain('3 people · 2 agents')
+    expect(html).toContain(CONTEXT_WHEN['Knowledge / Productivity'])
     expect(html).toContain('data-testid="data-age"')
     expect(html).toContain('href="/domains"') // back to all trust contexts
   })
@@ -55,9 +58,10 @@ describe('1 — /domains?context=<slug>: one ranked list per trust context', () 
   it('an empty context says so and invites — never a bare empty list', () => {
     const html = renderToStaticMarkup(createElement(ContextRanking, { context: contextBySlug('energy')!, summary: { context: contextBySlug('energy')!, people: 0, stakeWei: 0n, agents: [] }, readAt: null }))
     expect(html).toContain('data-state="empty"')
-    expect(html).toContain(CONTEXT_EMPTY.line)
-    expect(html).toContain(CONTEXT_EMPTY.cta)
-    expect(html).toContain('0 agents · 0 people')
+    expect(html).toContain(CONTEXT_NOBODY.line)
+    expect(html).toContain(CONTEXT_NOBODY.cta)
+    expect(html).toContain('href="/check"')
+    expect(html).toContain('0 people')
   })
   it('a failed read says so — no "0 agents" invented', () => {
     const html = renderToStaticMarkup(createElement(ContextRanking, { context: KNOWLEDGE, summary: null, readAt: null }))
@@ -65,15 +69,16 @@ describe('1 — /domains?context=<slug>: one ranked list per trust context', () 
     expect(html).toContain(CONTEXTS_UNREAD)
     expect(html).not.toContain('0 agents')
   })
-  it('the page: same route, server-rendered, the context from ?context=; the overview is the grid, then what was there', () => {
+  it('the page: same route, server-rendered, the context from ?context=; the overview is the eight, explained (Etap 14)', () => {
     const page = code('app/domains/page.tsx')
     expect(page).toMatch(/export const dynamic = 'force-dynamic'/)
     expect(page).toMatch(/contextBySlug\(slug\)/)
     expect(page).toMatch(/await getTrustContexts\(\)/)
     expect(page).toMatch(/<ContextRanking context=\{context\}/)
-    expect(page).toMatch(/<DomainsClient\s+top=\{[\s\S]*<TrustContextsBody contexts=\{contexts\} \/>/)
-    expect(read('app/domains/domains-client.tsx')).toMatch(/^'use client'/)
-    expect(code('app/domains/domains-client.tsx')).toMatch(/\{top && <div className="mb-8">\{top\}<\/div>\}[\s\S]*<AttestedSection/)
+    expect(page).toMatch(/<ContextsOverview\s+contexts=\{contexts\}/)
+    expect(page).not.toMatch(/DomainsClient|TopicsClient/) // declared topics are on /archive/topics
+    expect(read('app/archive/topics/topics-client.tsx')).toMatch(/^'use client'/)
+    expect(code('app/archive/topics/topics-client.tsx')).not.toMatch(/AttestedSection|fetchAttestations/)
     expect(CONTEXT_UNKNOWN('nope')).toBe('There is no trust context called “nope”. Here are all of them.')
   })
   it('every landing tile links to a slug this page knows', () => {

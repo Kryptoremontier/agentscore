@@ -14,7 +14,7 @@ import { BackersList } from '@/components/profile/BackersList'
 import { formatDate } from '@/lib/format'
 import type { Agent } from '@/types/agent'
 import type { Backer } from '@/lib/agent-profile'
-import { BACKERS_HEADING, LEGACY_CLAIMS_COUNTED } from '@/lib/people-copy'
+import { BACKERS_HEADING } from '@/lib/people-copy'
 
 // The former Activity tab rendered generateMockActivities (fabricated
 // wallets/amounts/timestamps) — retired. The /agents modal's Activity tab
@@ -25,11 +25,9 @@ interface AgentTabsProps {
   /** null = that read failed (shown as unavailable, never as empty). */
   backers: Backer[] | null
   profileLoading: boolean
-  /** Count of pre-canonical skill claims (hasAgentSkill / isTrustedFor) — surfaced, not hidden. */
-  legacySkillClaimCount?: number
 }
 
-export function AgentTabs({ agent, backers, profileLoading, legacySkillClaimCount = 0 }: AgentTabsProps) {
+export function AgentTabs({ agent, backers, profileLoading }: AgentTabsProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -71,12 +69,7 @@ export function AgentTabs({ agent, backers, profileLoading, legacySkillClaimCoun
                   <p className="font-medium text-text-primary">{formatDate(agent.createdAt)}</p>
                 </div>
               </div>
-              {legacySkillClaimCount > 0 && (
-                <p className="text-xs text-text-muted pt-2 border-t border-white/10">
-                  {legacySkillClaimCount} legacy skill claim{legacySkillClaimCount !== 1 ? 's' : ''} on-chain
-                  (pre-canonical <code className="font-mono">hasAgentSkill</code> {LEGACY_CLAIMS_COUNTED}
-                </p>
-              )}
+              {/* Etap 14 Run B: its older free-text skill topics are declared topics, under Details. */}
             </div>
           </div>
         </TabsContent>

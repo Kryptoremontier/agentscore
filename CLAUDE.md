@@ -202,8 +202,8 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   Simulation, nothing sent: `scripts/simulate-first-statement.ts`.
 - **The list** (`/agents`, `agents-client.tsx`): "People have spoken" (agents and items with anybody live) ·
   "Tools people use" (seeds nobody has spoken about) · "Registry agents: nobody has spoken yet" (collapsed).
-  The items part is `getAgentsListData()` (`agents-page-data.ts`), used ONLY by the `/agents` page and
-  `/api/v1/agents/page`. The resolver, the gate, the landing and the stats tiers keep `getAgentsPageData()`:
+  The items part is `getAgentsListData()` (`agents-page-data.ts`), used ONLY by the `/agents` page,
+  `/api/v1/agents/page` and `/domains` (Etap 14, `getTrustContexts`; a failed items part is its own line there). The resolver, the gate, the landing and the stats tiers keep `getAgentsPageData()`:
   a failed items read must never make their answers incomplete.
 - **Stats** (additions only): `items` = listed agents + item tiles that are not already agents; `itemsWithPeople` =
   those with a person counted or pending past the dust floor; `itemsEstablished` / `itemsVerified` (Etap 13) =
@@ -253,7 +253,7 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   far", with no curve sentence.
 - **Screen words**: "Shares", "Wallets", "Backers", "position", "deposits and redemptions" on backing lines;
   never "Stakes", "Stakers", "staker", "signal" outside the developer docs and the Archive (a test reads
-  `agents-client.tsx`, `domains-client.tsx`, `trust-timeline.ts`). The bottom nav and the sidebar are opaque.
+  `agents-client.tsx`, `archive/topics/topics-client.tsx`, `trust-timeline.ts`). The bottom nav and the sidebar are opaque.
 
 ## Green and red are the two sides (Etap 12g)
 
@@ -314,6 +314,23 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `coding-agents` seeds are agents, the `skills` seeds and ARP's skill form are skills, anything else is a tool.
   Every card has a small kind label (`kind-label`); the header's counts stay the full totals. `/skills` →
   `/agents?kind=skill`. On screen: agent, tool or skill; "item" stays an internal word.
+- **The eight, explained (Etap 14 Run B)**: `/domains` is the eight trust contexts (`ContextsOverview`): icon, name,
+  one line on when to choose it (`CONTEXT_WHEN`, the same line in the trust dialog's picker and on the context's
+  list), people, and how many agents, tools and skills. A context's list (`/domains?context=`) ranks agents, tools
+  and skills together by people (`contextSummaries(view, items)`; the landing passes no items and stays agents only).
+- **Declared topics**: the free-text objects of older "is skilled in" triples (and an ERC-8004 agent's `has category`)
+  are what an agent says about itself, never counted (`src/lib/declared-topics.ts`; no rule imports it). Small,
+  under Details on both agent surfaces (`DeclaredTopics`), and on `/archive/topics` (the old `/domains` client). The API's
+  `domains` (`/api/v1/domains`, MCP `list_domains`, stats `domains` / `topDomain`) count these, names and values unchanged.
+- **`/how` (Etap 14 Run B)**: the questions people ask, six groups (`HOW_GROUPS`, `HOW_QUESTIONS` in `people-copy.ts`).
+  Each answer is a template that takes its numbers as parameters: `src/lib/how-questions.ts` passes the rule constants
+  (the ladder, `DISPUTED_RULE`, the dust floor, `COUNTS_AFTER_DAYS`, `DEFAULT_TRUST_AMOUNT`, `OPENING_DEPOSIT_WEI`,
+  `GATE_PEOPLE_MAX`, …) and the FeeProxy's fee read live (`readHowFee`; failed → said, never a number). No number is
+  typed in the copy (a test renders every answer with words in place of the numbers). Every "?" explainer links to its
+  answer (`EXPLAINER_HOW`); More, the footer and the landing's How it works link to `/how` (`HOW_IT_WORKS_HREF`).
+- **Every empty page says what to do next (Etap 14 Run B)**: one sentence and one way forward (`EmptyNextCopy` in
+  `people-copy.ts`, drawn by `components/shared/EmptyNext.tsx`): a link, or one button that clears the page's own
+  filter. A search that finds nothing leads to `/check?q=<it>`. Never "No data"; a failed read is never drawn as empty.
 
 ## GraphQL quirks (Intuition Hasura)
 

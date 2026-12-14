@@ -59,9 +59,9 @@ describe('2. backing is neutral in the modal (Etap 12g)', () => {
   })
 })
 
-describe('3. /domains: a backing score is a plain muted number (Etap 12g)', () => {
+describe('3. /archive/topics (was /domains): a backing score is a plain muted number (Etap 12g)', () => {
   it('no green-to-red scale, no score bar, one muted colour', () => {
-    const d = code('app/domains/domains-client.tsx')
+    const d = code('app/archive/topics/topics-client.tsx')
     expect(d.match(GREEN_OR_RED)).toBeNull()
     expect(d).not.toMatch(/function scoreColor|function levelColor/)
     expect(d).toMatch(/const BACKING_NUMBER = '#7A838D'/)

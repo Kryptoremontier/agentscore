@@ -76,7 +76,7 @@ import { useConnectModal } from '@/components/wallet/ConnectModal'
 import { ContextIcon } from '@/components/trust/ContextIcon'
 import { SIDE_COLOR } from '@/lib/people-block'
 import { BlockBoundary } from '@/components/shared/BlockBoundary'
-import { TRUST_BUTTONS_UNREAD } from '@/lib/people-copy'
+import { TRUST_BUTTONS_UNREAD, contextWhen } from '@/lib/people-copy'
 import {
   VOUCH_CTA, vouchFor, connectToVouch, VOUCH_WRONG_NETWORK, VOUCH_AREA_LABEL, VOUCH_PICK_AREA, vouchIn,
   firstVouchNote, VOUCH_SUCCESS, VOUCH_INDEXING, VOUCHED_FOR, VOUCHED_FOR_CONTEXT, NEED_TTRUST, trustBelowDefault,
@@ -602,12 +602,20 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                       {/* Domain picker — constrained to the 8 canonical buckets */}
                       <div>
                         <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>{VOUCH_AREA_LABEL}</p>
-                        <div className="grid grid-cols-2 gap-1.5">
+                        {/* Etap 14 Run B: the line on when to choose a context (CONTEXT_WHEN, as on /domains) is each
+                            option's title, and the chosen one's is printed under the grid: the dialog keeps the amounts
+                            and the button on the first screen. */}
+                        <div className="grid grid-cols-2 gap-1.5" data-testid="context-picker">
                           {CANONICAL_DOMAINS_REGISTRY.map(d => (
                             <button
                               key={d.termId}
+                              type="button"
                               onClick={() => { setDomain(d); setStatus('preview'); setErrorMsg('') }}
-                              className="px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-all truncate"
+                              className="px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-all"
+                              aria-pressed={domain?.termId === d.termId}
+                              title={contextWhen(d.label) ?? undefined}
+                              data-testid="context-option"
+                              data-when={contextWhen(d.label) ?? undefined}
                               style={domain?.termId === d.termId
                                 ? { background: 'rgba(200,150,60,0.12)', border: '1px solid rgba(200,150,60,0.45)', color: '#C8963C' }
                                 : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.6)' }}
@@ -616,6 +624,9 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                             </button>
                           ))}
                         </div>
+                        {domain && contextWhen(domain.label) && (
+                          <p className="mt-2 text-[11px] leading-snug" style={{ color: 'rgba(255,255,255,0.5)' }} data-testid="context-option-when">{contextWhen(domain.label)}</p>
+                        )}
                       </div>
 
                       {/* One wallet, one side: the side this wallet holds is redeemed before the other one opens. */}

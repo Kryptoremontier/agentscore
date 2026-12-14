@@ -136,7 +136,7 @@ describe('source guards — same components on both surfaces, no tier-sounding s
     expect(profile.match(/<AgentDetails [^\n]*backing=\{<BackingScore variant="line" /g)).toHaveLength(2)
     expect(modal).toMatch(/backing=\{<BackingScore variant="line" value=\{modalBackingScore\}/)
     expect(profile).toMatch(/fetchAgentModalData\(agentId, MODAL_HEADER_PARTS\)/) // the modal's own answer, its header's parts
-    expect(profile).toMatch(/<AgentDetails termId=\{agentId\} caipIdentity=\{cohortMatch\?\.caipIdentity\} backing=\{<BackingScore variant="line" value=\{null\} tip=\{NOT_SCORED_TIP\} \/>\} \/>/)
+    expect(profile).toMatch(/<AgentDetails termId=\{agentId\} caipIdentity=\{cohortMatch\?\.caipIdentity\} backing=\{<BackingScore variant="line" value=\{null\} tip=\{NOT_SCORED_TIP\} \/>\}>\s*<DeclaredTopics categories=\{cohortFailed \? null : cohortMatch\?\.declaredDomains\} \/>/)
     expect(profile).toMatch(/<AgentDetails termId=\{agent\.id\}/)
     expect(profile).not.toMatch(/<AtomIdLine /)
     const header = code('components/agents/AgentHeader.tsx')

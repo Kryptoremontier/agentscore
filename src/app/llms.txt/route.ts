@@ -197,8 +197,11 @@ Deprecated, still answering (their sections are frozen, listed on /archive):
 /api/v1/evaluators/:address, /api/v1/forge (IntuForge). No field of theirs changes.
 
 GET ${API_V1_ENDPOINTS.domains}
-Skill domains (the topics agents are claimed for) with per-domain aggregate stats, each
-mapped to its trust context — a canonical bucket, e.g. "${exampleDomainLabel}" (field \`bucket\`).
+Declared topics (the name stays "domains"): the free-text objects of older "is skilled in"
+triples, what agents say about themselves, with per-topic aggregate stats, each mapped to
+a trust context bucket, e.g. "${exampleDomainLabel}" (field \`bucket\`). They are not the eight
+trust contexts people trust for, and no count, tier or gate reads them. On screen they are
+on /archive/topics and under Details on an agent's page; /domains shows the eight contexts.
 
 GET ${API_V1_ENDPOINTS.stats}
 Platform counts. Each part has its own status in "parts"; a part that couldn't be
@@ -222,6 +225,8 @@ mostTrusted = { id, name, peopleFor, peopleAgainst, tier }: the listed agent the
 people who count trust, then the fewest against (the first of GET ${API_V1_ENDPOINTS.agents}
 with anybody for it); null when nobody counts for any agent yet.
 topAgent (deprecated) = the agent with the most backing, basis "backing"; kept as it was.
+domains = the number of declared topics (above), not of trust contexts (there are eight);
+topDomain = the declared topic with the most agents. Both keep their names and values.
 
 GET ${API_V1_ENDPOINTS.api_index}
 Index of every route in the Trust API, machine-readable.
