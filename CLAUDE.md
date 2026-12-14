@@ -271,6 +271,22 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   draws no line, never a zero.
 - The evaluator tier colours on `/docs` stay as they are (Archive; the owner's decision, `docs/BACKLOG.md`).
 
+## The search lists what /agents lists (Etap 12h)
+
+- **The search (⌘K) reads the list's own answer** (`fetchAgentsPage` → `agentsPageView` → `searchEntriesOf` in
+  `src/lib/search-list.ts`): the junk filter, the fold and the "hidden" rule are the list's, so the Etap 4a fixtures
+  (SchemaTest-001/2/3, XYZ) never appear. Skills and claims on a typed query go through `visibleSkills` /
+  `visibleClaims` (the same filters). The search sends no agent query of its own to the indexer.
+- **Empty query**: "People have spoken" (items and agents with at least one person, counted or pending, either side),
+  in the people order (`compareByPeople`), at most `SEARCH_ROWS_MAX` (8); with fewer than `SEARCH_SPOKEN_MIN` (3),
+  "Tools people use" (seeds nobody spoke about) below. No backing anywhere. A failed read is "Couldn't read the list
+  right now.", never an empty list or a zero.
+- **The registrant is never `creator_id`** (it is the FeeProxy for every atom we write): `registrantOf` = the
+  position on the atom vault created with the atom, not the FeeProxy; unread → no "by" at all. Same rule on the
+  `/agents` and `/skills?open=` CREATOR badge, IntuForge's registrant, and a report's "by" (`AgentReport.reporter`
+  is null rather than the FeeProxy). The claim picker's "Created by" is gone.
+- **Rows wrap, never "…"** at 390 px (no `truncate` in `SearchModal`); placeholder `SEARCH_PLACEHOLDER` fits on a phone.
+
 ## GraphQL quirks (Intuition Hasura)
 
 - Use `creator { id }` not `account { address }`
