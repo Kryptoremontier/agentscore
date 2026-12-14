@@ -1,67 +1,40 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+/**
+ * The search (⌘K). Etap 12h: it lists what the /agents list lists, from the list's own answer
+ * (`fetchAgentsPage` → `agentsPageView` → lib/search-list.ts), so the list's hidden rule holds here too:
+ * no test fixture, no folded duplicate. An empty query is "People have spoken" (somebody counted or
+ * pending, in the people order), then "Tools people use" when that is short. A typed query matches a
+ * name or an address; skills and claims read in the browser pass the same junk filter and fold.
+ * Every row: the people line (Etap 12g) and "by" the registrant, never the FeeProxy; nothing known → no "by".
+ * Rows wrap: no "…" at 390 px. No backing anywhere.
+ */
+
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Search, X, ArrowRight, Shield, Zap, MessageSquare } from 'lucide-react'
+import { Search, X, ArrowRight, Shield, Zap, MessageSquare, Package } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/cn'
 
 import { APP_CONFIG } from '@/lib/app-config'
-import { AGENT_WHERE_STR, TRIPLE_SUBJECT_OR_STR, TRIPLE_OBJECT_OR_STR } from '@/lib/gql-filters'
+import { TRIPLE_SUBJECT_OR_STR, TRIPLE_OBJECT_OR_STR } from '@/lib/gql-filters'
 import { formatPredicateLabel } from '@/lib/predicate-display'
 import { fetchSearchPeople, searchPeopleText, type SearchPeople } from '@/lib/search-people'
+import { searchEntriesOf, searchSections, visibleClaims, visibleSkills, type SearchEntry, type SearchRegistrant } from '@/lib/search-list'
+import { fetchAgentsPage } from '@/lib/agents-page-client'
+import { agentsPageView } from '@/lib/agents-page-types'
+import {
+  SEARCH_BY, SEARCH_CLAIMS, SEARCH_NOBODY_YET, SEARCH_PLACEHOLDER, SEARCH_SKILLS, SEARCH_SPOKEN, SEARCH_TOOLS, SEARCH_UNREAD, searchNoResults,
+} from '@/lib/people-copy'
+import { PersonName } from '@/components/shared/PersonName'
 
 const GRAPHQL_URL = APP_CONFIG.GRAPHQL_URL
 
-interface AgentResult {
+interface SkillResult {
   term_id: string
   label: string
-  creator?: { label: string } | null
-  /**
-   * Etap 12g: who has spoken, by the People block's reader (lib/search-people.ts). null = the read
-   * failed (no line is drawn, never a zero).
-   */
+  /** Who has spoken, by the People block's reader; null = the read failed (no line). */
   people?: SearchPeople | null
-}
-
-/** The same people read for every row of one list. */
-async function withPeople(atoms: AgentResult[]): Promise<AgentResult[]> {
-  const people = await fetchSearchPeople(atoms.map(a => a.term_id))
-  return atoms.map(a => ({ ...a, people: people?.get(a.term_id) ?? null }))
-}
-
-async function fetchFromIntuition(search: string): Promise<AgentResult[]> {
-  const whereConditions = [AGENT_WHERE_STR]
-  if (search.trim()) {
-    whereConditions.push(`{ label: { _ilike: "%${search.trim()}%" } }`)
-  }
-  const where = `{ _and: [${whereConditions.join(', ')}] }`
-
-  const res = await fetch(GRAPHQL_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      query: `
-        query SearchAgents {
-          atoms(
-            where: ${where}
-            order_by: { created_at: desc }
-            limit: 6
-          ) {
-            term_id
-            label
-            creator { label }
-          }
-        }
-      `,
-    }),
-  })
-  const data = await res.json()
-  if (data.errors) {
-    console.error('[SearchModal] GraphQL errors (agents):', data.errors)
-    return []
-  }
-  return withPeople(data.data?.atoms ?? [])
 }
 
 interface ClaimResult {
@@ -71,26 +44,41 @@ interface ClaimResult {
   object: { term_id: string; label: string }
 }
 
-async function fetchClaimsFromIntuition(search: string): Promise<ClaimResult[]> {
-  const searchFilter = search.trim()
-    ? `, subject: { label: { _ilike: "%${search.trim()}%" } }`
-    : ''
+async function fetchSkillsFromIntuition(search: string): Promise<SkillResult[]> {
   const res = await fetch(GRAPHQL_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       query: `
-        query SearchClaims {
+        query SearchSkills($q: String!) {
+          atoms(
+            where: { _and: [{ label: { _ilike: "Skill:%" } }, { label: { _ilike: $q } }] }
+            order_by: { created_at: desc }
+            limit: 12
+          ) { term_id label }
+        }
+      `,
+      variables: { q: `%${search.trim()}%` },
+    }),
+  })
+  const data = await res.json()
+  if (data.errors) return []
+  const skills = visibleSkills<SkillResult>(data.data?.atoms ?? []).slice(0, 6)
+  const people = await fetchSearchPeople(skills.map(s => s.term_id))
+  return skills.map(s => ({ ...s, people: people?.get(s.term_id) ?? null }))
+}
+
+async function fetchClaimsFromIntuition(search: string): Promise<ClaimResult[]> {
+  const res = await fetch(GRAPHQL_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      query: `
+        query SearchClaims($q: String!) {
           triples(
-            where: {
-              _and: [
-                { ${TRIPLE_SUBJECT_OR_STR} }
-                { ${TRIPLE_OBJECT_OR_STR} }
-              ]
-              ${searchFilter}
-            }
+            where: { _and: [{ ${TRIPLE_SUBJECT_OR_STR} }, { ${TRIPLE_OBJECT_OR_STR} }], subject: { label: { _ilike: $q } } }
             order_by: { block_number: desc }
-            limit: 5
+            limit: 12
           ) {
             term_id
             subject { term_id label }
@@ -99,50 +87,12 @@ async function fetchClaimsFromIntuition(search: string): Promise<ClaimResult[]> 
           }
         }
       `,
+      variables: { q: `%${search.trim()}%` },
     }),
   })
   const data = await res.json()
   if (data.errors) return []
-  return data.data?.triples ?? []
-}
-
-async function fetchSkillsFromIntuition(search: string): Promise<AgentResult[]> {
-  const whereConditions = [`{ label: { _ilike: "Skill:%" } }`]
-  if (search.trim()) {
-    whereConditions.push(`{ label: { _ilike: "%${search.trim()}%" } }`)
-  }
-  const where = `{ _and: [${whereConditions.join(', ')}] }`
-
-  const res = await fetch(GRAPHQL_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      query: `
-        query SearchSkills {
-          atoms(
-            where: ${where}
-            order_by: { created_at: desc }
-            limit: 6
-          ) {
-            term_id
-            label
-            creator { label }
-          }
-        }
-      `,
-    }),
-  })
-  const data = await res.json()
-  if (data.errors) {
-    console.error('[SearchModal] GraphQL errors (skills):', data.errors)
-    return []
-  }
-  return withPeople(data.data?.atoms ?? [])
-}
-
-function agentName(label: string | null | undefined) {
-  if (!label || typeof label !== 'string') return 'Unnamed'
-  return label.replace(/^Agent:(?:\w+:)?\s*/i, '').split(' - ')[0].trim()
+  return visibleClaims<ClaimResult>(data.data?.triples ?? []).slice(0, 5)
 }
 
 function skillName(label: string | null | undefined) {
@@ -150,15 +100,18 @@ function skillName(label: string | null | undefined) {
   return label.replace(/^Skill:(?:\w+:)?\s*/i, '').split(' - ')[0].trim()
 }
 
-/** The row's second line: who has spoken (nothing when the read failed), then who registered it. */
-function RowLine({ item }: { item: AgentResult }) {
-  const creator = item.creator?.label?.replace('.eth', '') || null
-  const people = searchPeopleText(item.people)
+/** The row's lines under the name: who has spoken (nothing when unread), then who registered it (nothing when unknown). Both wrap. */
+function RowLines({ people, registrant }: { people: SearchPeople | null | undefined; registrant: SearchRegistrant | null }) {
+  const line = searchPeopleText(people)
+  if (!line && !registrant) return null
   return (
-    <div className="text-sm text-slate-400 truncate">
-      {people && <span className="text-[#B5BDC6]" data-testid="search-people">{people}</span>}
-      {people && ' · '}
-      {creator ? `by ${creator}` : 'unknown'}
+    <div className="text-sm text-slate-400 break-words" data-testid="search-row-lines">
+      {line && <div className="text-[#B5BDC6]" data-testid="search-people">{line}</div>}
+      {registrant && (
+        <div data-testid="search-by">
+          {SEARCH_BY} <PersonName wallet={registrant.wallet} label={registrant.label} />
+        </div>
+      )}
     </div>
   )
 }
@@ -168,41 +121,38 @@ interface SearchModalProps {
   onClose: () => void
 }
 
+type Hit =
+  | { type: 'entry'; item: SearchEntry }
+  | { type: 'skill'; item: SkillResult }
+  | { type: 'claim'; item: ClaimResult }
+
 export function SearchModal({ open, onClose }: SearchModalProps) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
 
   const [query, setQuery] = useState('')
-  const [agentResults, setAgentResults] = useState<AgentResult[]>([])
-  const [skillResults, setSkillResults] = useState<AgentResult[]>([])
+  /** The list's rows; undefined = reading, null = the read failed. */
+  const [entries, setEntries] = useState<SearchEntry[] | null | undefined>(undefined)
+  const [skillResults, setSkillResults] = useState<SkillResult[]>([])
   const [claimResults, setClaimResults] = useState<ClaimResult[]>([])
-  const [popularAgents, setPopularAgents] = useState<AgentResult[]>([])
-  const [popularSkills, setPopularSkills] = useState<AgentResult[]>([])
-  const [popularClaims, setPopularClaims] = useState<ClaimResult[]>([])
   const [loading, setLoading] = useState(false)
-  const [searched, setSearched] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
 
-  // Reset + focus on open; pre-load popular
+  // Reset + focus on open; read the list's answer (the same request the list makes, shared and cached).
   useEffect(() => {
     if (!open) return
+    let cancelled = false
     setQuery('')
-    setAgentResults([])
     setSkillResults([])
     setClaimResults([])
-    setSearched(false)
     setActiveIndex(0)
     setTimeout(() => inputRef.current?.focus(), 50)
-
-    if (popularAgents.length === 0) {
-      fetchFromIntuition('').then(setPopularAgents).catch(() => {})
-    }
-    if (popularSkills.length === 0) {
-      fetchSkillsFromIntuition('').then(setPopularSkills).catch(() => {})
-    }
-    if (popularClaims.length === 0) {
-      fetchClaimsFromIntuition('').then(setPopularClaims).catch(() => {})
-    }
+    fetchAgentsPage().then((payload) => {
+      if (cancelled) return
+      const view = agentsPageView(payload)
+      setEntries(view.unreachable && !view.items ? null : searchEntriesOf(view))
+    }).catch(() => { if (!cancelled) setEntries(null) })
+    return () => { cancelled = true }
   }, [open])
 
   // Lock body scroll
@@ -211,50 +161,56 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     return () => { document.body.style.overflow = '' }
   }, [open])
 
-  // Debounced search on query change
+  // A typed query: the skills and claims are read in the browser (debounced); agents and tools come from the list.
   useEffect(() => {
     if (!open) return
     if (!query.trim()) {
-      setAgentResults([])
       setSkillResults([])
       setClaimResults([])
-      setSearched(false)
+      setLoading(false)
       return
     }
-
+    let cancelled = false
     setLoading(true)
     const t = setTimeout(async () => {
       try {
-        const [agents, skills, claims] = await Promise.all([
-          fetchFromIntuition(query),
-          fetchSkillsFromIntuition(query),
-          fetchClaimsFromIntuition(query),
-        ])
-        setAgentResults(agents)
+        const [skills, claims] = await Promise.all([fetchSkillsFromIntuition(query), fetchClaimsFromIntuition(query)])
+        if (cancelled) return
         setSkillResults(skills)
         setClaimResults(claims)
         setActiveIndex(0)
       } catch {
-        setAgentResults([])
+        if (cancelled) return
         setSkillResults([])
         setClaimResults([])
       } finally {
-        setLoading(false)
-        setSearched(true)
+        if (!cancelled) setLoading(false)
       }
     }, 250)
-    return () => clearTimeout(t)
+    return () => { cancelled = true; clearTimeout(t) }
   }, [query, open])
 
-  // Combined list for keyboard navigation
-  const displayAgents = query.trim() ? agentResults : popularAgents
-  const displaySkills = query.trim() ? skillResults : popularSkills
-  const displayClaims = query.trim() ? claimResults : popularClaims
-  const combinedList = [
-    ...displayAgents.map(a => ({ item: a, type: 'agent' as const })),
-    ...displaySkills.map(s => ({ item: s, type: 'skill' as const })),
-    ...displayClaims.map(c => ({ item: c, type: 'claim' as const })),
-  ]
+  const typed = query.trim()
+  const sections = useMemo(() => (entries ? searchSections(entries, typed) : null), [entries, typed])
+
+  const groups: Array<{ key: string; heading: string; icon: typeof Shield; hits: Hit[] }> = []
+  if (sections) {
+    if (sections.spoken.length) groups.push({ key: 'spoken', heading: SEARCH_SPOKEN, icon: Shield, hits: sections.spoken.map(item => ({ type: 'entry', item })) })
+    if (sections.tools.length) groups.push({ key: 'tools', heading: SEARCH_TOOLS, icon: Package, hits: sections.tools.map(item => ({ type: 'entry', item })) })
+    if (sections.others.length) groups.push({ key: 'others', heading: SEARCH_NOBODY_YET, icon: Shield, hits: sections.others.map(item => ({ type: 'entry', item })) })
+  }
+  if (typed && !loading) {
+    if (skillResults.length) groups.push({ key: 'skills', heading: SEARCH_SKILLS, icon: Zap, hits: skillResults.map(item => ({ type: 'skill', item })) })
+    if (claimResults.length) groups.push({ key: 'claims', heading: SEARCH_CLAIMS, icon: MessageSquare, hits: claimResults.map(item => ({ type: 'claim', item })) })
+  }
+  const combinedList = groups.flatMap(g => g.hits)
+
+  function go(hit: Hit) {
+    onClose()
+    if (hit.type === 'entry') router.push(hit.item.href)
+    else if (hit.type === 'claim') router.push(`/claims?open=${hit.item.term_id}`)
+    else router.push(`/skills?open=${hit.item.term_id}`)
+  }
 
   // Keyboard: arrows + enter + esc
   useEffect(() => {
@@ -267,27 +223,21 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
       if (e.key === 'Enter') {
         e.preventDefault()
         const hit = combinedList[activeIndex]
-        if (hit) {
-          if (hit.type === 'claim') navigate((hit.item as ClaimResult).term_id, 'claim')
-          else navigate((hit.item as AgentResult).term_id, hit.type as 'agent' | 'skill')
-        }
+        if (hit) go(hit)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, combinedList, activeIndex, query])
+  }, [open, combinedList, activeIndex])
 
-  function navigate(termId: string, type: 'agent' | 'skill' | 'claim') {
-    onClose()
-    if (type === 'claim') router.push(`/claims?open=${termId}`)
-    else router.push(`/${type === 'agent' ? 'agents' : 'skills'}?open=${termId}`)
-  }
+  const noResults = !!typed && !loading && entries !== undefined && combinedList.length === 0
 
-  const hasResults = displayAgents.length > 0 || displaySkills.length > 0 || displayClaims.length > 0
-  const noResults = searched && !loading && agentResults.length === 0 && skillResults.length === 0 && claimResults.length === 0 && query.trim()
-
-  // Track combined index offsets
   let globalIndex = 0
+  const rowClass = (idx: number) => cn(
+    'w-full flex items-start gap-3 sm:gap-4 px-3 py-3 rounded-xl transition-colors text-left group',
+    idx === activeIndex ? 'bg-white/10' : 'hover:bg-white/5',
+  )
+  const iconBox = 'w-10 h-10 rounded-full bg-[#171A1D] border border-[#C8963C]/25 flex items-center justify-center shrink-0'
 
   return (
     <AnimatePresence>
@@ -308,168 +258,100 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: -20 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-x-4 top-[10%] md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-2xl z-50"
+            className="fixed inset-x-3 sm:inset-x-4 top-[10%] md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-2xl z-50"
           >
-            <div className="glass-card overflow-hidden" data-testid="search-modal">
+            <div className="glass-card overflow-hidden" data-testid="search-modal" data-state={entries === undefined ? 'loading' : entries === null ? 'unread' : 'ok'}>
 
               {/* Search input row */}
-              <div className="flex items-center gap-4 p-4 border-b border-white/10">
-                <Search className="w-5 h-5 text-slate-400 shrink-0" />
+              <div className="flex items-center gap-2 sm:gap-3 p-3 sm:p-4 border-b border-white/10">
+                <Search className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 shrink-0" />
                 <input
                   ref={inputRef}
                   type="text"
                   value={query}
                   onChange={e => { setQuery(e.target.value); setActiveIndex(0) }}
-                  placeholder="Search agents, skills, addresses..."
-                  className="flex-1 bg-transparent text-lg outline-none placeholder:text-slate-500"
+                  placeholder={SEARCH_PLACEHOLDER}
+                  aria-label={SEARCH_PLACEHOLDER}
+                  data-testid="search-input"
+                  className="flex-1 min-w-0 bg-transparent text-base sm:text-lg outline-none placeholder:text-slate-500"
                 />
-                {query ? (
-                  <button
-                    onClick={() => { setQuery(''); setAgentResults([]); setSkillResults([]); setSearched(false); inputRef.current?.focus() }}
-                    className="p-1.5 rounded-lg hover:bg-white/10 transition-colors"
-                  >
-                    <X className="w-5 h-5 text-slate-400" />
-                  </button>
-                ) : (
-                  <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/10 transition-colors">
-                    <X className="w-5 h-5 text-slate-400" />
-                  </button>
-                )}
+                <button
+                  onClick={query ? () => { setQuery(''); inputRef.current?.focus() } : onClose}
+                  className="p-1.5 rounded-lg hover:bg-white/10 transition-colors shrink-0"
+                  aria-label={query ? 'Clear' : 'Close'}
+                >
+                  <X className="w-5 h-5 text-slate-400" />
+                </button>
               </div>
 
               {/* Results area */}
               <div className="max-h-[60vh] overflow-y-auto p-2">
 
-                {/* Loading */}
-                {loading && (
+                {(entries === undefined || loading) && (
                   <div className="px-3 py-2 text-xs text-slate-500">Searching...</div>
                 )}
 
-                {/* No results */}
+                {entries === null && (
+                  <div className="px-3 py-4 text-sm text-[#B5BDC6]" data-testid="search-unread">{SEARCH_UNREAD}</div>
+                )}
+
                 {noResults && (
-                  <div className="px-3 py-6 text-center text-slate-500 text-sm">
-                    No results for &ldquo;{query}&rdquo;
-                  </div>
+                  <div className="px-3 py-6 text-center text-slate-500 text-sm break-words">{searchNoResults(typed)}</div>
                 )}
 
-                {/* Agents section */}
-                {!loading && displayAgents.length > 0 && (
-                  <div className="p-2">
+                {groups.map((g) => (
+                  <div className="p-2" key={g.key} data-testid={`search-section-${g.key}`}>
                     <div className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-slate-500 uppercase tracking-wider">
-                      <Shield className="w-3 h-3" />
-                      {query.trim() ? 'Agents' : 'Popular Agents'}
+                      <g.icon className="w-3 h-3" />
+                      <span data-testid="search-section-heading">{g.heading}</span>
                     </div>
-
-                    {displayAgents.map((agent) => {
+                    {g.hits.map((hit) => {
                       const idx = globalIndex++
-                      const name    = agentName(agent.label)
-
-                      return (
-                        <button
-                          key={agent.term_id}
-                          onClick={() => navigate(agent.term_id, 'agent')}
-                          onMouseEnter={() => setActiveIndex(idx)}
-                          className={cn(
-                            'w-full flex items-center gap-4 px-3 py-3 rounded-xl transition-colors text-left group',
-                            idx === activeIndex ? 'bg-white/10' : 'hover:bg-white/5'
-                          )}
-                        >
-                          <div className="w-10 h-10 rounded-full bg-[#171A1D] border border-[#C8963C]/25 flex items-center justify-center shrink-0">
-                            <Shield className="w-5 h-5 text-[#C8963C]" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="font-medium text-white truncate">{name}</div>
-                            <RowLine item={agent} />
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <ArrowRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {/* Skills section */}
-                {!loading && displaySkills.length > 0 && (
-                  <div className="p-2">
-                    <div className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-slate-500 uppercase tracking-wider">
-                      <Zap className="w-3 h-3" />
-                      {query.trim() ? 'Skills' : 'Popular Skills'}
-                    </div>
-
-                    {displaySkills.map((skill) => {
-                      const idx = globalIndex++
-                      const name    = skillName(skill.label)
-
-                      return (
-                        <button
-                          key={skill.term_id}
-                          onClick={() => navigate(skill.term_id, 'skill')}
-                          onMouseEnter={() => setActiveIndex(idx)}
-                          className={cn(
-                            'w-full flex items-center gap-4 px-3 py-3 rounded-xl transition-colors text-left group',
-                            idx === activeIndex ? 'bg-white/10' : 'hover:bg-white/5'
-                          )}
-                        >
-                          <div className="w-10 h-10 rounded-full bg-[#171A1D] border border-[#C8963C]/25 flex items-center justify-center shrink-0">
-                            <Zap className="w-5 h-5 text-[#C8963C]" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="font-medium text-white truncate">{name}</div>
-                            <RowLine item={skill} />
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <ArrowRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-
-                {/* Claims section */}
-                {!loading && displayClaims.length > 0 && (
-                  <div className="p-2">
-                    <div className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-slate-500 uppercase tracking-wider">
-                      <MessageSquare className="w-3 h-3" />
-                      {query.trim() ? 'Claims' : 'Recent Claims'}
-                    </div>
-                    {displayClaims.map((claim) => {
-                      const idx = globalIndex++
-                      const subjName = (claim.subject?.label || '').replace(/^(Agent|Skill):\s*/i, '').split(' - ')[0].trim() || 'Unnamed'
-                      const objName  = (claim.object?.label || '').replace(/^(Agent|Skill):\s*/i, '').split(' - ')[0].trim() || 'Unnamed'
-                      const predLabel = formatPredicateLabel(claim.predicate?.label)
-
-                      return (
-                        <button
-                          key={claim.term_id}
-                          onClick={() => navigate(claim.term_id, 'claim')}
-                          onMouseEnter={() => setActiveIndex(idx)}
-                          className={cn(
-                            'w-full flex items-center gap-4 px-3 py-3 rounded-xl transition-colors text-left group',
-                            idx === activeIndex ? 'bg-white/10' : 'hover:bg-white/5'
-                          )}
-                        >
-                          <div className="w-10 h-10 rounded-full bg-[#171A1D] border border-[#C8963C]/25 flex items-center justify-center shrink-0">
-                            <MessageSquare className="w-5 h-5 text-[#C8963C]" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="font-medium text-white truncate text-sm">
-                              <span className="text-white">{subjName}</span>
-                              <span className="text-slate-500 mx-1">{predLabel}</span>
-                              <span className="text-white">{objName}</span>
+                      if (hit.type === 'entry') {
+                        const e = hit.item
+                        const Icon = e.kind === 'tool' ? Package : Shield
+                        return (
+                          <button key={e.id} onClick={() => go(hit)} onMouseEnter={() => setActiveIndex(idx)} className={rowClass(idx)} data-testid="search-row" data-kind={e.kind}>
+                            <div className={iconBox}><Icon className="w-5 h-5 text-[#C8963C]" /></div>
+                            <div className="flex-1 min-w-0">
+                              <div className="font-medium text-white break-words" data-testid="search-row-name">{e.name}</div>
+                              <RowLines people={e.people} registrant={e.registrant} />
                             </div>
+                            <ArrowRight className="w-4 h-4 mt-3 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                          </button>
+                        )
+                      }
+                      if (hit.type === 'skill') {
+                        const s = hit.item
+                        return (
+                          <button key={s.term_id} onClick={() => go(hit)} onMouseEnter={() => setActiveIndex(idx)} className={rowClass(idx)} data-testid="search-row" data-kind="skill">
+                            <div className={iconBox}><Zap className="w-5 h-5 text-[#C8963C]" /></div>
+                            <div className="flex-1 min-w-0">
+                              <div className="font-medium text-white break-words" data-testid="search-row-name">{skillName(s.label)}</div>
+                              <RowLines people={s.people} registrant={null} />
+                            </div>
+                            <ArrowRight className="w-4 h-4 mt-3 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                          </button>
+                        )
+                      }
+                      const c = hit.item
+                      const subjName = (c.subject?.label || '').replace(/^(Agent|Skill):\s*/i, '').split(' - ')[0].trim() || 'Unnamed'
+                      const objName  = (c.object?.label || '').replace(/^(Agent|Skill):\s*/i, '').split(' - ')[0].trim() || 'Unnamed'
+                      return (
+                        <button key={c.term_id} onClick={() => go(hit)} onMouseEnter={() => setActiveIndex(idx)} className={rowClass(idx)} data-testid="search-row" data-kind="claim">
+                          <div className={iconBox}><MessageSquare className="w-5 h-5 text-[#C8963C]" /></div>
+                          <div className="flex-1 min-w-0 font-medium text-sm break-words" data-testid="search-row-name">
+                            <span className="text-white">{subjName}</span>
+                            <span className="text-slate-500 mx-1">{formatPredicateLabel(c.predicate?.label)}</span>
+                            <span className="text-white">{objName}</span>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <ArrowRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
+                          <ArrowRight className="w-4 h-4 mt-3 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                         </button>
                       )
                     })}
                   </div>
-                )}
+                ))}
+              </div>
 
               {/* Footer */}
               <div className="flex items-center justify-between px-4 py-3 border-t border-white/10 text-xs text-slate-500">

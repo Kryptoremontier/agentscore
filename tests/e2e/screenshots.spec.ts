@@ -297,9 +297,11 @@ const SHOTS: Shot[] = [
   // Etap 8b Run B: the overview (the landing's contexts grid, then what was there) and one context's ranked list.
   { name: 'domains', url: ROUTES.domains, prepare: domainsGridReady, check: async (page) => { await domainsGridChecks(page); await domainsPlainNumbers(page) } },
   { name: 'domains-context-crypto-onchain', url: `${ROUTES.domains}?context=crypto-onchain`, prepare: contextRankingReady, check: async (page) => { await contextRankingChecks(page); await domainsPlainNumbers(page) } },
-  // Etap 12g: the search (⌘K) shows people next to a name, never a backing score; a failed people read shows no line.
+  // Etap 12g/12h: the search (⌘K) lists what /agents lists: "People have spoken" first, people next to a name, the
+  // registrant as "by" (never the FeeProxy); a typed query the fixtures would match; the list's read failing.
   { name: 'search', url: ROUTES.agents, prepare: (page) => openSearch(page), target: async (page) => page.getByTestId('search-modal'), check: searchChecks },
-  { name: 'search-people-unread', url: ROUTES.agents, prepare: (page) => openSearch(page, { peopleReadFails: true }), target: async (page) => page.getByTestId('search-modal'), check: searchUnreadChecks },
+  { name: 'search-typed-schema', url: ROUTES.agents, prepare: (page) => openSearch(page, { query: 'Schema' }), target: async (page) => page.getByTestId('search-modal'), check: searchTypedChecks },
+  { name: 'search-unread', url: ROUTES.agents, prepare: (page) => openSearch(page, { listReadFails: true }), target: async (page) => page.getByTestId('search-modal'), check: searchUnreadChecks },
   // Etap 12: the frozen sections still work (no link in the menu or the footer, listed on /archive)...
   { name: 'evaluators', url: ROUTES.evaluators },
   { name: 'claims', url: ROUTES.claims },
@@ -2568,45 +2570,89 @@ async function domainsPlainNumbers(page: Page) {
   await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), '/domains')
 }
 
-/** The search's people read failing: the two attestation queries answer 503 (the harness's failure, nothing else is touched). */
-async function failPeopleRead(page: Page) {
-  await page.route('**/v1/graphql', async (route) => {
-    const body = route.request().postData() ?? ''
-    if (/GetAttestationTriples|GetAttestationTripleCount/.test(body)) return route.fulfill({ status: 503, body: 'harness: people read fails' })
-    return route.fallback()
-  })
+/** The list's answer failing for the search: `/api/v1/agents/page` answers 503 from here on (the harness's failure). */
+async function failListRead(page: Page) {
+  await page.route('**/api/v1/agents/page', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"success":false,"error":"harness: list read fails"}' }))
 }
 
-/** ⌘K on the list, after it is interactive; ready when every agent row has its people line (or, failing, none). */
-async function openSearch(page: Page, opts: { peopleReadFails?: boolean } = {}) {
+/**
+ * ⌘K on the list, after it is interactive; ready when the search has the list's answer (or says it couldn't
+ * read it), and, with a query typed, when its skill and claim reads answered.
+ */
+async function openSearch(page: Page, opts: { listReadFails?: boolean; query?: string } = {}) {
   await agentsListReady(page)
-  if (opts.peopleReadFails) await failPeopleRead(page)
+  if (opts.listReadFails) await failListRead(page)
   const modal = page.getByTestId('search-modal')
   // The shortcut, not a click: a click on the list could open a card's modal.
   await expect(async () => {
     await page.keyboard.press('Control+k')
     await expect(modal).toBeVisible({ timeout: 2_000 })
   }).toPass({ timeout: WAIT_CAP * 2 })
-  // The popular agents are listed (the first read), then their people lines arrive with them.
-  await expect(modal.getByText(/^Popular Agents$/i)).toBeVisible({ timeout: WAIT_CAP })
+  await expect(page.locator('[data-testid="search-modal"]:not([data-state="loading"])')).toBeVisible({ timeout: WAIT_CAP })
+  if (opts.query) {
+    await page.getByTestId('search-input').fill(opts.query)
+    await page.waitForTimeout(400) // the 250 ms debounce
+  }
   await expect(modal.getByText('Searching...')).toHaveCount(0, { timeout: WAIT_CAP })
 }
 
 const SEARCH_PEOPLE = /^(Nobody has said anything yet|(\d+ (person trusts it|people trust it)|No one trusts it)( · \d+ against)?|No one trusts it · no one is against it)$/
+/** Etap 4a's fixtures: /agents hides them, so the search does. */
+const FIXTURE_NAMES = /^(SchemaTest-\d+|XYZ|Trust Test Agent.*)$/i
+const FEE_PROXY_SHORT = /0x2f76/i
 
+/** What every search shot holds to: no fixture, no FeeProxy as an author, the people wording, nothing cut, the placeholder whole. */
+async function searchRowsChecks(page: Page) {
+  const modal = page.getByTestId('search-modal')
+  const names = (await modal.getByTestId('search-row-name').allInnerTexts()).map((n) => n.trim())
+  for (const n of names) expect(n, 'a fixture /agents hides').not.toMatch(FIXTURE_NAMES)
+  for (const by of await modal.getByTestId('search-by').allInnerTexts()) expect(by, 'the FeeProxy is nobody\'s author').not.toMatch(FEE_PROXY_SHORT)
+  await expect(modal, 'the FeeProxy is nobody\'s author').not.toContainText(FEE_PROXY_SHORT)
+  for (const l of await modal.getByTestId('search-people').allInnerTexts()) expect(l, 'the 12f wording').toMatch(SEARCH_PEOPLE)
+  // No backing score: no number beside a name.
+  await expect(modal.locator('button .font-mono'), 'no backing score beside a name').toHaveCount(0)
+  // Nothing ends in "…": no text in a row is clipped (it wraps), and the placeholder fits its box.
+  const clipped = await modal.locator('[data-testid="search-row"] *').evaluateAll((els) => els
+    .filter((el) => { const cs = getComputedStyle(el); return cs.textOverflow === 'ellipsis' || (el.scrollWidth > el.clientWidth + 1 && cs.overflowX !== 'visible') })
+    .map((el) => (el.textContent ?? '').trim().slice(0, 40)))
+  expect(clipped, 'a row\'s text is cut').toEqual([])
+  const fits = await page.getByTestId('search-input').evaluate((el) => {
+    const input = el as HTMLInputElement
+    const cs = getComputedStyle(input, '::placeholder')
+    const ctx = document.createElement('canvas').getContext('2d')!
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    const own = getComputedStyle(input)
+    const room = input.clientWidth - parseFloat(own.paddingLeft) - parseFloat(own.paddingRight)
+    return { text: input.placeholder, width: ctx.measureText(input.placeholder).width, room }
+  })
+  expect(fits.text).toBe('Search an agent, a tool or an address')
+  expect(fits.width, `the placeholder fits (${Math.round(fits.width)} of ${Math.round(fits.room)} px)`).toBeLessThanOrEqual(fits.room)
+  await onlySideWordsAreGreenOrRed(page, modal, 'the search')
+}
+
+/** The empty query, on today's data: "People have spoken" with Luda and ARP first. */
 async function searchChecks(page: Page) {
   const modal = page.getByTestId('search-modal')
+  const headings = await modal.getByTestId('search-section-heading').allInnerTexts()
+  expect(headings[0]?.toLowerCase()).toBe('people have spoken')
+  const spoken = (await modal.getByTestId('search-section-spoken').getByTestId('search-row-name').allInnerTexts()).map((n) => n.trim())
+  expect(spoken.slice(0, 2).sort(), 'Luda and ARP first').toEqual(['Luda', 'github.com/intuition-box/ARP'].sort())
+  if (spoken.length < 3) expect(headings[1]?.toLowerCase(), 'fewer than 3: the seed tools follow').toBe('tools people use')
   const lines = await modal.getByTestId('search-people').allInnerTexts()
   expect(lines.length, 'a people line next to the names').toBeGreaterThan(0)
-  for (const l of lines) expect(l, 'the 12f wording').toMatch(SEARCH_PEOPLE)
-  // No backing score: the rows' right-hand number is gone (it was a bold mono number beside each name).
-  await expect(modal.locator('button .font-mono'), 'no backing score beside a name').toHaveCount(0)
-  await onlySideWordsAreGreenOrRed(page, modal, 'the search')
+  // Luda's registrant is a person, never the FeeProxy.
+  await expect(modal.getByTestId('search-section-spoken').getByTestId('search-by').first()).toBeVisible()
+  await searchRowsChecks(page)
+}
+
+/** A typed query that only Etap 4a's fixtures would match: nothing of them is listed. */
+async function searchTypedChecks(page: Page) {
+  await searchRowsChecks(page)
 }
 
 async function searchUnreadChecks(page: Page) {
   const modal = page.getByTestId('search-modal')
-  await expect(modal.getByText(/^Popular Agents$/i)).toBeVisible()
-  await expect(modal.getByTestId('search-people'), 'a failed read draws no line').toHaveCount(0)
+  await expect(modal.getByTestId('search-unread')).toHaveText('Couldn’t read the list right now.')
+  await expect(modal.getByTestId('search-row'), 'nothing is listed as if it were the list').toHaveCount(0)
   await expect(modal, 'never a zero').not.toContainText(/\b0 (people|person)\b|Nobody has said/)
 }

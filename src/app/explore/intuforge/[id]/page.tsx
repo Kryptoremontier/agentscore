@@ -545,7 +545,8 @@ export default async function ProjectProfilePage({ params, searchParams: _search
             style={{ background: 'rgba(255,255,255,0.015)', borderColor: 'rgba(255,255,255,0.06)' }}
           >
             <p className="text-xs text-white/25 mb-1">Registered by</p>
-            <p className="text-xs font-mono text-white/40">{truncateAddress(project.registrantAddress)}</p>
+            {/* Never the FeeProxy; not known → no address (Etap 12h). */}
+            {project.registrantAddress && <p className="text-xs font-mono text-white/40">{truncateAddress(project.registrantAddress)}</p>}
             <p className="text-[10px] text-white/20 mt-0.5">{formatDate(project.registeredAt)}</p>
           </div>
 

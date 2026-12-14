@@ -237,6 +237,17 @@ export const NO_ONE_TRUSTS = 'No one trusts it'
 export const peopleBlockLine = (nFor: number, nAgainst: number, bothSides = 0) =>
   nFor === 0 && nAgainst === 0 && bothSides === 0 ? ITEM_NOBODY
     : `${nFor === 0 ? NO_ONE_TRUSTS : peopleVouch(nFor)} · ${nAgainst === 0 ? NO_ONE_AGAINST : peopleAgainst(nAgainst)}`
+/** The search (⌘K), Etap 12h: its box, its sections and its two honest states. */
+export const SEARCH_PLACEHOLDER = 'Search an agent, a tool or an address'
+export const SEARCH_SPOKEN = 'People have spoken'
+export const SEARCH_TOOLS = 'Tools people use'
+export const SEARCH_NOBODY_YET = 'Nobody has spoken yet'
+export const SEARCH_SKILLS = 'Skills'
+export const SEARCH_CLAIMS = 'Claims'
+export const SEARCH_UNREAD = 'Couldn’t read the list right now.'
+export const searchNoResults = (q: string) => `Nothing matches “${q}”`
+/** A row's "by": the wallet that registered it (never the FeeProxy). */
+export const SEARCH_BY = 'by'
 /** The search (⌘K) with nobody on either side (Etap 12g). */
 export const SEARCH_NOBODY = 'Nobody has said anything yet'
 /**

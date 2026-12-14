@@ -87,6 +87,7 @@ import {
 import { formatTTrust, formatDate, formatDateShort } from '@/lib/format'
 import { PersonName } from '@/components/shared/PersonName'
 import { BACKING_SHADE, BACKING_CHIP, BACKING_INK } from '@/lib/backing-colors'
+import { registrantOf } from '@/lib/search-list'
 
 const GRAPHQL_URL = APP_CONFIG.GRAPHQL_URL
 const debugLog = (...args: unknown[]) => {
@@ -1508,6 +1509,11 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
   }, [selectedAgent?.term_id])
 
   // ─── Pozycje posortowane chronologicznie z rank ───
+  // Who registered the open agent: its position opened with the atom (lib/search-list.ts registrantOf), Etap 12h.
+  const modalRegistrant = useMemo(
+    () => (selectedAgent ? registrantOf(selectedAgent.term_id, selectedAgent.created_at, allPositions ?? null) : null),
+    [selectedAgent, allPositions],
+  )
   const enrichedPositions = useMemo(() => {
     try {
       if (!allPositions || allPositions.length === 0) return []
@@ -2719,8 +2725,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                                   const isOppose = agentTriple.counterTermId && pos.term_id === agentTriple.counterTermId
                                   let shares = 0n; try { shares = BigInt(pos.shares || '0') } catch { shares = 0n }
                                   const pct = totalShares > 0n ? Number((shares * 10000n) / totalShares) / 100 : 0
-                                  const isCreator = selectedAgent.creator?.id &&
-                                    pos.account_id?.toLowerCase() === selectedAgent.creator.id.toLowerCase()
+                                  // The registrant, never creator_id (the FeeProxy for every atom we write), Etap 12h.
+                                  const isCreator = !!modalRegistrant && pos.term_id === selectedAgent.term_id &&
+                                    pos.account_id?.toLowerCase() === modalRegistrant.wallet.toLowerCase()
 
                                   return (
                                     <tr key={`${pos.account_id}-${pos.term_id}-${i}`} className="border-b border-[#C8963C]/12/50 hover:bg-[#0F1113]">
@@ -3289,11 +3296,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                           </span>
                         )}
                       </div>
-                      {claim.creator && (
-                        <p className="text-[#B5BDC6] text-xs">
-                          Created by {claim.creator.label?.replace('.eth', '') || 'unknown'}
-                        </p>
-                      )}
                       {claim.positions_aggregate?.aggregate?.count > 0 && (
                         <p className="text-[#B5BDC6] text-xs mt-1">
                           {claim.positions_aggregate.aggregate.count} position{claim.positions_aggregate.aggregate.count === 1 ? '' : 's'}

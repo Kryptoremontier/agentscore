@@ -18,7 +18,7 @@
 
 import { APP_CONFIG } from './app-config'
 import { AGENT_WHERE_STR } from './gql-filters'
-import { TRUST_PREDICATE_TERM_ID } from './intuition'
+import { TRUST_PREDICATE_TERM_ID, FEE_PROXY_ADDRESS } from './intuition'
 import { fetchAttestations, isLivePosition, withPeopleFor, type AttestedEntry } from './attestation-reader'
 import { isPastDustFloor, calculateAgentTier, type AgentTierResult } from './agent-tier'
 import { countsAt, countsFromOf } from './trust-age'
@@ -39,7 +39,8 @@ export interface AgentReport {
   /** Safety category, e.g. "Scam" / "Phishing" — from the object atom (canonical) or the legacy predicate suffix. */
   category: string
   /** Reporter wallet: first support position on the report triple, falling back to creator (FeeProxy-routed triples have creator = proxy). */
-  reporter: string
+  /** Who filed it: the first live holder of the report's vault; null = not known (never creator_id when that is the FeeProxy, Etap 12h). */
+  reporter: string | null
   reporterLabel: string | null
   /** Total support stake on the report triple (wei). */
   stakeWei: bigint
@@ -160,7 +161,7 @@ export function aggregateReports(rows: readonly RawReportRow[], positions: reado
     out.push({
       tripleId: r.term_id,
       category: resolveReportCategory(r.predicate?.label, r.object?.label),
-      reporter: first?.account_id ?? r.creator_id ?? 'unknown',
+      reporter: first?.account_id ?? (r.creator_id && r.creator_id.toLowerCase() !== FEE_PROXY_ADDRESS.toLowerCase() ? r.creator_id : null),
       reporterLabel: first?.account?.label ?? null,
       stakeWei,
       createdAt: r.created_at,

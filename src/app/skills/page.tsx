@@ -43,6 +43,7 @@ import { useNotice } from '@/components/shared/NoticeProvider'
 import { txFailureNotice } from '@/lib/user-notice'
 import { pluralize } from '@/lib/plural'
 import { STAKERS_TAB, STAKERS_HEADING, NO_STAKERS_YET, REPORT_COST_NOTE, CLAIM_PICK } from '@/lib/people-copy'
+import { registrantOf, FEE_PROXY_LC } from '@/lib/search-list'
 
 const GRAPHQL_URL = APP_CONFIG.GRAPHQL_URL
 const debugLog = (...args: unknown[]) => {
@@ -1411,7 +1412,6 @@ function SkillsPageContent() {
                     : cardTrust.level === 'low' ? '#F97316' : '#EF4444'
                   const stakes = formatTTrust(skill.positions_aggregate?.aggregate?.sum?.shares ?? 0n)
                   const name = getSkillName(skill.label)
-                  const creator = skill.creator?.label || 'unknown'
 
                   return (
                     <motion.div
@@ -1483,7 +1483,6 @@ function SkillsPageContent() {
                     : cardTrust.level === 'low' ? '#F97316' : '#EF4444'
                   const stakes = formatTTrust(skill.positions_aggregate?.aggregate?.sum?.shares ?? 0n)
                   const name = getSkillName(skill.label)
-                  const creator = skill.creator?.label || 'unknown'
 
                   return (
                     <motion.div
@@ -2552,8 +2551,10 @@ function SkillsPageContent() {
                                     : walletLabel?.length > 14
                                       ? walletLabel.slice(0, 8) + '...' + walletLabel.slice(-4)
                                       : walletLabel
-                                  const isCreator = selectedSkill.creator?.id &&
-                                    pos.account_id?.toLowerCase() === selectedSkill.creator.id.toLowerCase()
+                                  // The registrant, never creator_id (the FeeProxy for every atom we write), Etap 12h.
+                                  const skillRegistrant = registrantOf(selectedSkill.term_id, selectedSkill.created_at, allPositions)
+                                  const isCreator = !!skillRegistrant && pos.term_id === selectedSkill.term_id &&
+                                    pos.account_id?.toLowerCase() === skillRegistrant.wallet.toLowerCase()
                                   return (
                                     <tr key={`${pos.account_id}-${pos.term_id}-${i}`} className="border-b border-[#C8963C]/12/50 hover:bg-[#0F1113]">
                                       <td className="py-2">
@@ -2692,7 +2693,9 @@ function SkillsPageContent() {
                               ? (report.object?.label || 'unknown')
                               : (report.predicate?.label || '').replace('reported_for_', '').replace(/_/g, ' ')
                             const reason = isMainnetReport ? '' : (report.object?.label || '')
-                            const reporter = report.creator?.label || report.creator?.id?.slice(0, 10) || '?'
+                            // creator_id is the FeeProxy for a report written through it: then nobody is named (Etap 12h).
+                            const byProxy = report.creator?.id?.toLowerCase() === FEE_PROXY_LC
+                            const reporter = byProxy ? '' : (report.creator?.label || report.creator?.id?.slice(0, 10) || '')
                             const isENS = reporter.includes('.eth')
                             const displayReporter = isENS
                               ? reporter
@@ -2711,7 +2714,7 @@ function SkillsPageContent() {
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <span className="text-[#f97316] text-[10px] font-bold uppercase">{predLabel}</span>
                                     <span className="text-[#30363d]">·</span>
-                                    {report.creator?.id ? (
+                                    {!reporter ? null : report.creator?.id ? (
                                       <Link href={`/profile/${report.creator.id}`} className="text-[#C8963C] text-[10px] hover:underline">
                                         by {displayReporter}
                                       </Link>
@@ -3224,11 +3227,6 @@ function SkillsPageContent() {
                           </span>
                         )}
                       </div>
-                      {claim.creator && (
-                        <p className="text-[#B5BDC6] text-xs">
-                          Created by {claim.creator.label?.replace('.eth', '') || 'unknown'}
-                        </p>
-                      )}
                       {claim.positions_aggregate?.aggregate?.count > 0 && (
                         <p className="text-[#B5BDC6] text-xs mt-1">
                           {claim.positions_aggregate.aggregate.count} attestations

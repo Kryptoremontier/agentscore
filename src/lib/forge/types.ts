@@ -77,7 +77,8 @@ export interface ForgeProject {
   id: string
   atomId: string
   registeredAt: string
-  registrantAddress: string
+  /** Who registered it; null = not known (never the FeeProxy). */
+  registrantAddress: string | null
 
   // Basic info
   name: string
