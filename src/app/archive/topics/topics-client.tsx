@@ -5,6 +5,7 @@ import { motion } from 'framer-motion'
 import { Layers, Search, Trophy, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
 import { PageBackground } from '@/components/shared/PageBackground'
+import { EmptyNext } from '@/components/shared/EmptyNext'
 import { APP_CONFIG } from '@/lib/app-config'
 import {
   aggregateDomains,
@@ -28,7 +29,7 @@ import { fetchAllRows, SERVER_ROW_CAP } from '@/lib/gql-pager'
 const DOMAIN_TRIPLES_MAX = 5_000
 import { pluralize } from '@/lib/plural'
 import {
-  DOMAINS_TOPICS, DOMAINS_TAGS_NOTE, DECLARED_TOPICS_TITLE, DECLARED_TOPICS_PURPOSE, DECLARED_TOPICS_HEADING, DECLARED_TOPICS_CONTEXTS_LINK,
+  DOMAINS_TOPICS, DOMAINS_TAGS_NOTE, EMPTY_TOPICS_NONE, EMPTY_TOPIC_AGENTS, emptyTopicsSearch, DECLARED_TOPICS_TITLE, DECLARED_TOPICS_PURPOSE, DECLARED_TOPICS_HEADING, DECLARED_TOPICS_CONTEXTS_LINK,
 } from '@/lib/people-copy'
 
 const GRAPHQL_URL = APP_CONFIG.GRAPHQL_URL
@@ -486,20 +487,11 @@ function TopicsPageContent() {
                   </div>
                 )}
 
-                {!loading && filteredDomains.length === 0 && (
+                {/* A failed read is its error above, never "no topics" (Etap 14 Run B). */}
+                {!loading && !error && filteredDomains.length === 0 && (
                   <div className="py-12 text-center px-4">
                     <Layers className="w-8 h-8 mx-auto mb-3" style={{ color: 'rgba(255,255,255,0.15)' }} />
-                    <p className="text-sm font-medium" style={{ color: 'rgba(255,255,255,0.4)' }}>
-                      {searchTerm ? DOMAINS_TOPICS.noneFound : DOMAINS_TOPICS.noneYet}
-                    </p>
-                    {!searchTerm && (
-                      <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.25)' }}>
-                        Create a claim{' '}
-                        <Link href="/claims?create=true" className="underline" style={{ color: '#C8963C' }}>
-                          [Agent] [hasAgentSkill] [Skill]
-                        </Link>
-                      </p>
-                    )}
+                    <EmptyNext copy={searchTerm ? emptyTopicsSearch(searchTerm) : EMPTY_TOPICS_NONE} testId="topics-none" />
                   </div>
                 )}
 
@@ -578,9 +570,7 @@ function TopicsPageContent() {
                   {/* Agent ranking */}
                   {domainAgents.length === 0 ? (
                     <div className="py-12 text-center">
-                      <p className="text-sm" style={{ color: 'rgba(255,255,255,0.3)' }}>
-                        {DOMAINS_TOPICS.noAgents}
-                      </p>
+                      <EmptyNext copy={EMPTY_TOPIC_AGENTS} testId="topic-agents-none" />
                     </div>
                   ) : (
                     <div className="space-y-2">

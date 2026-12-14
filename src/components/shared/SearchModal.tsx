@@ -24,7 +24,7 @@ import { searchEntriesOf, searchSections, visibleClaims, visibleSkills, type Sea
 import { fetchAgentsPage } from '@/lib/agents-page-client'
 import { agentsPageView } from '@/lib/agents-page-types'
 import {
-  SEARCH_BY, SEARCH_CLAIMS, SEARCH_NOBODY_YET, SEARCH_PLACEHOLDER, SEARCH_SKILLS, SEARCH_SPOKEN, SEARCH_TOOLS, SEARCH_UNREAD, searchNoResults,
+  SEARCH_BY, SEARCH_CLAIMS, SEARCH_NOBODY_YET, SEARCH_PLACEHOLDER, SEARCH_SKILLS, SEARCH_SPOKEN, SEARCH_TOOLS, SEARCH_UNREAD, searchNoResults, SEARCH_CHECK_LINK,
 } from '@/lib/people-copy'
 import { PersonName } from '@/components/shared/PersonName'
 
@@ -297,7 +297,17 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                 )}
 
                 {noResults && (
-                  <div className="px-3 py-6 text-center text-slate-500 text-sm break-words">{searchNoResults(typed)}</div>
+                  <div className="px-3 py-6 text-center text-sm break-words text-[#B5BDC6]" data-testid="search-none" data-empty-next>
+                    {searchNoResults(typed)}{' '}
+                    <button
+                      type="button"
+                      onClick={() => { onClose(); router.push(`/check?q=${encodeURIComponent(typed)}`) }}
+                      className="font-semibold text-accent hover:text-[#ffc35a] whitespace-nowrap"
+                      data-testid="search-check-link"
+                    >
+                      {SEARCH_CHECK_LINK} →
+                    </button>
+                  </div>
                 )}
 
                 {groups.map((g) => (

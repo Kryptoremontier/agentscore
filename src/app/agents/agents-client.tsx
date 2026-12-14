@@ -51,7 +51,8 @@ import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
 import { AddWhatYouUseOnList } from '@/components/check/AddWhatYouUse'
 import { KIND_FILTERS, parseKindFilter, kindFilterSearch, registryRowsShown, tilesOfKind, type KindFilter } from '@/lib/shown-kind'
-import { KIND_FILTER_LABEL, KIND_FILTER_ARIA, KIND_FILTER_ALL, kindFilterNone, kindResultsLine, kindUseHeading, SHOWN_KIND_LABEL } from '@/lib/people-copy'
+import { KIND_FILTER_LABEL, KIND_FILTER_ARIA, kindResultsLine, kindUseHeading, SHOWN_KIND_LABEL, EMPTY_AGENTS_NONE, emptyListSearch, emptyListFilter } from '@/lib/people-copy'
+import { EmptyNext } from '@/components/shared/EmptyNext'
 import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
@@ -1837,21 +1838,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               animate={{ opacity: 1, y: 0 }}
               className="text-center py-20"
             >
-              <div className="glass rounded-2xl p-12 max-w-2xl mx-auto">
+              <div className="glass rounded-2xl p-8 sm:p-12 max-w-2xl mx-auto">
                 <Bot aria-hidden className="w-14 h-14 mx-auto mb-6 text-[#C8963C]" />
-                <h3 className="text-3xl font-bold mb-4">No agents registered yet</h3>
-                <p className="text-xl text-text-secondary mb-6">
-                  Be the first to register AI agents on AgentScore!
-                </p>
-                <p className="text-sm text-text-muted mb-8">
-                  Agents are loaded from Intuition testnet via GraphQL.
-                  The docs show how to register one — from the app, REST or MCP.
-                </p>
-                <Button size="lg" asChild>
-                  <Link href="/docs">
-                    How to register an agent →
-                  </Link>
-                </Button>
+                <EmptyNext copy={EMPTY_AGENTS_NONE} testId="agents-none" className="text-base" />
               </div>
             </motion.div>
           )}
@@ -1860,14 +1849,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
           {!loading && !error && (agents.length + cohortAgents.length) === 0 && searchTerm && (
             <div className="text-center py-20">
               <SearchX aria-hidden className="w-14 h-14 mx-auto mb-4 text-[#C8963C]" />
-              <h3 className="text-xl font-bold mb-2">No results for &quot;{searchTerm}&quot;</h3>
-              <p className="text-text-secondary mb-6">Try a different search term</p>
-              <button
-                onClick={() => setSearchTerm('')}
-                className="btn-primary"
-              >
-                Clear search
-              </button>
+              <EmptyNext copy={emptyListSearch(searchTerm)} testId="agents-search-none" className="text-base" />
             </div>
           )}
 
@@ -2152,16 +2134,11 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
 
               {sorted.length === 0 && itemsShown === 0 ? (
                 <div className="text-center py-16">
-                  <p className="text-[#7A838D] text-sm" data-testid="list-filter-none">
-                    {kindFilter !== 'all' ? kindFilterNone(KIND_FILTER_LABEL[kindFilter])
-                      : searchTerm ? <>No agents match &quot;{searchTerm}&quot;{qualityFilter !== 'all' ? ' in this filter' : ''}</> : 'No agents match this filter'}
-                  </p>
-                  <button
-                    onClick={() => { setListFilters({ quality: 'all', origin: 'all' }); setSearchTerm(''); chooseKind('all') }}
-                    className="mt-2 text-xs text-[#C8963C] hover:underline"
-                  >
-                    {KIND_FILTER_ALL}
-                  </button>
+                  <EmptyNext
+                    copy={searchTerm ? emptyListSearch(searchTerm) : emptyListFilter(kindFilter !== 'all' ? KIND_FILTER_LABEL[kindFilter] : null)}
+                    onAction={() => { setListFilters({ quality: 'all', origin: 'all' }); setSearchTerm(''); chooseKind('all') }}
+                    testId="list-filter-none"
+                  />
                 </div>
               ) : sections ? (
                 <>

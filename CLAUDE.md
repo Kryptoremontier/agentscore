@@ -328,6 +328,9 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `GATE_PEOPLE_MAX`, …) and the FeeProxy's fee read live (`readHowFee`; failed → said, never a number). No number is
   typed in the copy (a test renders every answer with words in place of the numbers). Every "?" explainer links to its
   answer (`EXPLAINER_HOW`); More, the footer and the landing's How it works link to `/how` (`HOW_IT_WORKS_HREF`).
+- **Every empty page says what to do next (Etap 14 Run B)**: one sentence and one way forward (`EmptyNextCopy` in
+  `people-copy.ts`, drawn by `components/shared/EmptyNext.tsx`): a link, or one button that clears the page's own
+  filter. A search that finds nothing leads to `/check?q=<it>`. Never "No data"; a failed read is never drawn as empty.
 
 ## GraphQL quirks (Intuition Hasura)
 

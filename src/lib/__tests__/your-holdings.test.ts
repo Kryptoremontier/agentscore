@@ -244,7 +244,7 @@ describe('the page (YouView)', () => {
     expect(html).toContain('data-testid="you-empty"')
     expect(html).toContain(copy.YOU_EMPTY.replace(/'/g, '&#x27;'))
     expect(html).toContain('href="/check"')
-    expect(copy.YOU_EMPTY).toBe('You haven’t said anything yet. Used an agent or a tool? Check it, then say whether it worked.')
+    expect(copy.YOU_EMPTY).toBe('You haven’t said anything yet: check something you used, then say whether it worked.') // one sentence (Etap 14 Run B)
   })
   it('a failed read says so and shows no number', () => {
     const html = render({ status: 'failed' })

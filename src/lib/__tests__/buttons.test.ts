@@ -82,8 +82,9 @@ describe('used everywhere a primary action is', () => {
     expect(read('components/wallet/WalletButton.tsx')).toMatch(/<Button onClick=\{\(\) => openConnectModal\(\)\} className="px-3 sm:px-6">/)
     expect(read('components/agents/RegisterAgentForm.tsx')).toMatch(/className="btn-primary w-full"/)
     const agents = read('app/agents/agents-client.tsx')
-    // Etap 12: the Buy/Sell button is gone (backing is two plain lines); the confirm dialog's button stays.
-    expect(agents.match(/className="btn-primary(?: w-full)?"/g)?.length).toBeGreaterThanOrEqual(1)
+    // Etap 12: the Buy/Sell button is gone (backing is two plain lines). Etap 14 Run B: "Clear search" is
+    // the empty state's one way forward (EmptyNext, a link to the card by its address), not a primary button.
+    expect(agents).toMatch(/<EmptyNext copy=\{emptyListSearch\(searchTerm\)\}/)
     expect(read('app/skills/page.tsx')).toMatch(/className="btn-primary"/)
   })
 

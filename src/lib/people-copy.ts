@@ -245,7 +245,9 @@ export const SEARCH_NOBODY_YET = 'Nobody has spoken yet'
 export const SEARCH_SKILLS = 'Skills'
 export const SEARCH_CLAIMS = 'Claims'
 export const SEARCH_UNREAD = 'Couldn’t read the list right now.'
-export const searchNoResults = (q: string) => `Nothing matches “${q}”`
+export const searchNoResults = (q: string) => `Nothing on the list matches “${q}”, but you can still check it by its address.`
+/** The search's way forward when nothing matches (Etap 14 Run B): the card by its address. */
+export const SEARCH_CHECK_LINK = 'Check it by its address'
 /** A row's "by": the wallet that registered it (never the FeeProxy). */
 export const SEARCH_BY = 'by'
 /** The search (⌘K) with nobody on either side (Etap 12g). */
@@ -744,10 +746,7 @@ export const DOCS_DOMAINS_ARE_TOPICS =
 export const DOMAINS_TOPICS = {
   refresh: 'Refresh',
   search: 'Search topics...',
-  noneFound: 'No topics found',
-  noneYet: 'No topics yet',
   select: 'Select a topic to see rankings',
-  noAgents: 'No agents ranked in this topic yet.',
 } as const
 
 // ─── /evaluators (Etap 5b Run 2) ──────────────────────────────────────────────
@@ -1135,7 +1134,7 @@ export const SHOWN_KIND_LABEL = { agent: 'Agent', tool: 'Tool', skill: 'Skill' }
 export const YOU_PURPOSE = 'What you said, and everything you hold, in one place. The amounts are shown only to you.'
 export const YOU_CONNECT = 'Connect a wallet to see what you said and everything you hold.'
 export const YOU_CONNECT_BUTTON = 'Connect wallet'
-export const YOU_EMPTY = 'You haven’t said anything yet. Used an agent or a tool? Check it, then say whether it worked.'
+export const YOU_EMPTY = 'You haven’t said anything yet: check something you used, then say whether it worked.'
 export const YOU_EMPTY_LINK = 'Check before you use'
 export const YOU_UNREAD = 'Couldn’t read what you hold right now. This is not an empty record.'
 export const YOU_AMOUNTS_UNREAD = 'Couldn’t read the amounts from the contract right now, so Redeem is off. This is not an empty record.'
@@ -1184,8 +1183,6 @@ export const ADD_NOT_LISTED_YET = 'It appears in the list once someone says some
 export const KIND_FILTER_LABEL = { all: 'All', agent: 'Agents', tool: 'Tools', skill: 'Skills' } as const
 export const KIND_FILTER_ARIA = 'Kind'
 /** A kind with nothing to show under the filters chosen: one sentence and one way on. */
-export const kindFilterNone = (label: string) => `Nothing to show under ${label} with these filters.`
-export const KIND_FILTER_ALL = 'Show everything'
 /** The results line under Tools or Skills: "12 tools", "1 skill". */
 export const kindResultsLine = (n: number, kind: 'agent' | 'tool' | 'skill') => `${n} ${kind}${n === 1 ? '' : 's'}`
 
@@ -1453,3 +1450,30 @@ export const EXPLAINER_HOW: Record<ExplainerTerm, string> = {
   seat: 'open-seat',
   ttrust: 'what-is-ttrust',
 }
+
+// ─── Every empty page says what to do next (Etap 14 Run B) ───────────────────
+// One sentence and one way forward: a link, or (for a filter on the page itself) one button that clears
+// it. Never "No data", and never an empty block where a read failed (those say "couldn’t read").
+
+export interface EmptyNextCopy {
+  /** One sentence. */
+  line: string
+  /** The link's (or the button's) words. */
+  link: string
+  /** Where the link goes; left out for a button that clears the page's own filter. */
+  href?: string
+}
+
+export const EMPTY_AGENTS_NONE: EmptyNextCopy = { line: 'Nobody has added an agent here yet, so start with the one you use.', link: 'Add what you use', href: '/check' }
+export const emptyListSearch = (q: string): EmptyNextCopy => ({
+  line: `Nothing on the list is called “${q}”, but you can still check it by its address.`,
+  link: SEARCH_CHECK_LINK,
+  href: `/check?q=${encodeURIComponent(q)}`,
+})
+export const emptyListFilter = (kindLabel: string | null): EmptyNextCopy => ({
+  line: kindLabel ? `Nothing to show under ${kindLabel} with these filters.` : 'Nothing on the list matches these filters.',
+  link: 'Show everything',
+})
+export const EMPTY_TOPICS_NONE: EmptyNextCopy = { line: 'No agent has declared a topic yet, and what people trust agents for is on the trust contexts.', link: 'Trust contexts', href: '/domains' }
+export const emptyTopicsSearch = (q: string): EmptyNextCopy => ({ line: `No declared topic is called “${q}”, and the trust contexts may hold what you need.`, link: 'Trust contexts', href: '/domains' })
+export const EMPTY_TOPIC_AGENTS: EmptyNextCopy = { line: 'No agent names this topic any more, so look at what people trust agents for instead.', link: 'Trust contexts', href: '/domains' }
