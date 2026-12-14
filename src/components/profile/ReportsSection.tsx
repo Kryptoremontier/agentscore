@@ -78,10 +78,15 @@ export function ReportsSection({ reports, loading, className }: ReportsSectionPr
             <div key={r.tripleId} className="flex items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="font-bold uppercase text-[10px]" style={{ color: '#f97316' }}>{r.category}</span>
-                <span className="text-[#30363d]">·</span>
-                <Link href={`/profile/${r.reporter}`} className="font-mono text-[#C8963C] hover:underline">
-                  by <PersonName wallet={r.reporter} label={r.reporterLabel} />
-                </Link>
+                {/* Who filed it; not known (the FeeProxy wrote it and nobody holds it) → no "by" (Etap 12h). */}
+                {r.reporter && (
+                  <>
+                    <span className="text-[#30363d]">·</span>
+                    <Link href={`/profile/${r.reporter}`} className="font-mono text-[#C8963C] hover:underline">
+                      by <PersonName wallet={r.reporter} label={r.reporterLabel} />
+                    </Link>
+                  </>
+                )}
                 <span className="text-[#30363d]">·</span>
                 <span className="text-[#7A838D]">{formatDate(r.createdAt)}</span>
               </div>

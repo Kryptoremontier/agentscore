@@ -18,6 +18,8 @@ import { filterForgeProjects } from '@/lib/agent-junk-filter'
 import { fetchVaultPositions, sumSharesByVault } from '@/lib/vault-positions'
 import { gqlRequest } from '@/lib/gql-pager'
 import { stakeReadingOf } from '@/lib/score-basis'
+import { registrantOf } from '@/lib/search-list'
+import { FEE_PROXY_ADDRESS } from '@/lib/intuition'
 
 const GRAPHQL_URL = APP_CONFIG.GRAPHQL_URL
 
@@ -188,6 +190,8 @@ export function forgeOpposeWei(ctid: string | null | undefined, sums: ReadonlyMa
 interface ForgePositionRow {
   address: string
   sharesWei: string
+  /** When the position was opened; null = not read. */
+  createdAt?: string | null
 }
 
 /**
@@ -210,13 +214,14 @@ async function fetchForgeProjectPositions(
       ) {
         account { id }
         shares
+        created_at
       }
     }
   `
 
-  const toRows = (data: { positions: Array<{ account: { id: string }; shares: string }> } | null): ForgePositionRow[] =>
+  const toRows = (data: { positions: Array<{ account: { id: string }; shares: string; created_at?: string }> } | null): ForgePositionRow[] =>
     (data?.positions ?? [])
-      .map(p => ({ address: p.account?.id ?? '', sharesWei: p.shares }))
+      .map(p => ({ address: p.account?.id ?? '', sharesWei: p.shares, createdAt: p.created_at ?? null }))
       .filter(p => p.address.length > 0)
 
   const [supportData, opposeData] = await Promise.all([
@@ -313,7 +318,11 @@ function atomToForgeProject(
     id:                atom.term_id,
     atomId:            atom.term_id,
     registeredAt:      atom.created_at,
-    registrantAddress: atom.creator?.id ?? '0x0000000000000000000000000000000000000000',
+    // Etap 12h: the registrant, never the FeeProxy (creator_id of every atom written through it). A direct
+    // write names its own creator; through the FeeProxy it is the position opened with the atom. Unknown: null.
+    registrantAddress: atom.creator?.id && atom.creator.id.toLowerCase() !== FEE_PROXY_ADDRESS.toLowerCase()
+      ? atom.creator.id
+      : registrantOf(atom.term_id, atom.created_at, (positions?.support ?? []).map((p) => ({ term_id: atom.term_id, account_id: p.address, created_at: p.createdAt })))?.wallet ?? null,
     name:              completenessInput.name,
     tagline:           completenessInput.tagline,
     description:       completenessInput.description,
