@@ -60,6 +60,9 @@ export const ROUTES = {
   /** Etap 14: You (the connected wallet) and a person's public record. */
   profile: '/profile',
   record: (address: string) => `/profile/${address}`,
+  /** Etap 14 Run B: the questions people ask, and the declared topics (archive). */
+  how: '/how',
+  topics: '/archive/topics',
   adminFees: '/admin/fees',
   /** Etap 12c: what is configured on this deployment, for the owner. */
   adminSetup: '/admin/setup',
@@ -90,6 +93,8 @@ export const ARP_ITEM_CARD = ROUTES.checkAddress(inQuery(ITEMS.arpReported))
  */
 export const WARMUP_PATHS: string[] = [
   ROUTES.landing,
+  ROUTES.how,
+  `${ROUTES.domains}?context=ai-coding`,
   ROUTES.agents,
   `${ROUTES.agents}?open=${AGENTS.dackie}`,
   ROUTES.agentProfile(AGENTS.dackie),

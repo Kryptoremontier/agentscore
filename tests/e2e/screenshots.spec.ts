@@ -84,6 +84,8 @@ const SHOTS: Shot[] = [
   // Etap 9b: the trust dialog with a harness wallet (tests/e2e/mock-wallet.ts — no key, signs nothing):
   // the default amount with the live fee, below the default with its warning, and the fee read failed.
   { name: 'trust-dialog-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: trustDialog, check: trustDialogDefault },
+  // Etap 14 Run B: the dialog's context picker, each context with its line on when to choose it.
+  { name: 'trust-dialog-picker', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: async (page) => page.getByTestId('context-picker'), check: pickerChecks },
   { name: 'trust-dialog-below-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: async (page) => { await openTrustDialog(page); await belowDefault(page) }, target: trustDialog, check: trustDialogBelowDefault },
   { name: 'trust-dialog-fee-unread', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page, { feeReadFails: true }), target: trustDialog, check: trustDialogFeeUnread },
   // Etap 9c: "Your trust" (Etap 10a: "Your early Trust") — the harness wallet presents the owner's test wallet (read-only: it signs
@@ -308,6 +310,16 @@ const SHOTS: Shot[] = [
   // Etap 8b Run B: the overview (the landing's contexts grid, then what was there) and one context's ranked list.
   { name: 'domains', url: ROUTES.domains, prepare: domainsGridReady, check: async (page) => { await domainsGridChecks(page); await domainsPlainNumbers(page) } },
   { name: 'domains-context-crypto-onchain', url: `${ROUTES.domains}?context=crypto-onchain`, prepare: contextRankingReady, check: async (page) => { await contextRankingChecks(page); await domainsPlainNumbers(page) } },
+  // Etap 14 Run B: the context where a tool stands with the agents (ARP, AI / Coding), and the declared topics, now in the archive.
+  { name: 'domains-context-ai-coding', url: `${ROUTES.domains}?context=ai-coding`, prepare: contextRankingReady, check: async (page) => { await contextRankingChecks(page); await aToolInTheList(page) } },
+  { name: 'archive-topics', url: ROUTES.topics, prepare: topicsReady, check: topicsChecks },
+  // Etap 14 Run B: the questions people ask, at the top and with one group open from a link.
+  { name: 'how', url: ROUTES.how, prepare: howReady, firstScreen: true, check: howChecks },
+  { name: 'how-tiers-open', url: `${ROUTES.how}#tiers`, prepare: howReady, target: async (page) => page.locator('details#who-counts'), check: howGroupOpen },
+  // Etap 14 Run B: three empty states, each one sentence and one way forward.
+  { name: 'empty-list-search', url: ROUTES.agents, prepare: listSearchNothing, check: emptyListSearchChecks },
+  { name: 'empty-search', url: ROUTES.agents, prepare: (page) => openSearch(page, { query: 'zq-nothing-here-xyz' }), target: async (page) => page.getByTestId('search-modal'), check: emptySearchChecks },
+  { name: 'empty-record', url: ROUTES.record(EVALUATOR_WALLET_12E), prepare: async (page) => { await page.getByTestId('record-empty').or(page.getByTestId('record-list')).or(page.getByTestId('record-unread')).first().waitFor({ timeout: WAIT_CAP * 2 }) }, check: emptyRecordChecks },
   // Etap 12g/12h: the search (⌘K) lists what /agents lists: "People have spoken" first, people next to a name, the
   // registrant as "by" (never the FeeProxy); a typed query the fixtures would match; the list's read failing.
   { name: 'search', url: ROUTES.agents, prepare: (page) => openSearch(page), target: async (page) => page.getByTestId('search-modal'), check: searchChecks },
@@ -538,7 +550,7 @@ async function navTarget(page: Page): Promise<Locator> {
 const FOOTER_MORE_LINKS = ['How it works', 'Trust contexts', 'Archive']
 const NAV_FULL = ['Check before you use', 'Trust what you use', 'For developers']
 const NAV_SHORT = ['Check', 'Trust', 'Developers']
-const MORE_LINKS = ['Trust contexts']
+const MORE_LINKS = ['Trust contexts', 'How it works'] // Etap 14 Run B: How it works is /how; You needs a wallet
 async function navWords(page: Page, project: string) {
   const nav = project === 'mobile' ? page.locator('nav.fixed.bottom-0') : page.locator('aside').first()
   const links = (await nav.locator('a').allInnerTexts()).map((t) => t.trim()).filter((t) => !/^0x/.test(t))
@@ -829,7 +841,16 @@ async function domainsGridChecks(page: Page) {
   if ((await page.getByTestId('trust-contexts').getAttribute('data-state')) === 'ok') {
     await expect(page.getByTestId('context-tile')).toHaveCount(8)
     await expect(page.locator('a[data-testid="context-tile"][href="/domains?context=crypto-onchain"]')).toHaveCount(1)
+    // Etap 14 Run B: each context says when to choose it, and how many people, agents, tools and skills.
+    const whens = (await page.getByTestId('context-when').allInnerTexts()).map((t) => t.trim())
+    expect(whens, 'one line per context').toHaveLength(8)
+    for (const w of whens) expect(w).toMatch(/^Choose this when it worked for you on .+\.$/)
+    const kinds = (await page.getByTestId('context-kinds').allInnerTexts()).map((t) => t.trim())
+    for (const k of kinds) expect(k).toMatch(/^(\d+ (person|people)( · \d+ (agents?|tools?|skills?))+|Nobody has trusted anything for this yet\. Be the first\.)$/)
+    console.log(`domains: ${kinds.join(' | ')}`)
   }
+  // Declared topics are on /archive/topics now, never here.
+  await expect(page.getByText('Topics agents name themselves with')).toHaveCount(0)
   await pageFitsViewport(page)
 }
 
@@ -839,9 +860,17 @@ async function contextRankingReady(page: Page) {
   await page.getByTestId('context-ranking').waitFor({ timeout: WAIT_CAP })
 }
 async function contextRankingChecks(page: Page) {
-  await expect(page.getByTestId('context-headline')).toHaveText(/Agents people trust for Crypto \/ Onchain\./)
+  await expect(page.getByTestId('context-headline')).toHaveText(/^What people trust for (.+)\.$/)
+  await expect(page.getByTestId('context-when')).toHaveText(/^Choose this when it worked for you on .+\.$/)
   const state = await page.getByTestId('context-ranking').getAttribute('data-state')
-  if (state !== 'failed') await expect(page.getByTestId('context-stats')).toHaveText(/^\d+ agents? · \d+ (person|people) · Updated /)
+  if (state !== 'failed') await expect(page.getByTestId('context-stats')).toHaveText(/^\d+ (person|people)( · \d+ (agents?|tools?|skills?))* · Updated /)
+  if (state === 'ok') {
+    // Etap 14 Run B: agents, tools and skills in one list, each with its kind; a tool or skill opens its card.
+    const rows = page.getByTestId('context-agent')
+    const kinds = await rows.evaluateAll((els) => els.map((e) => `${e.getAttribute('data-kind')} ${e.getAttribute('href')}`))
+    for (const k of kinds) expect(k).toMatch(/^(agent \/agents\?open=0x[0-9a-f]+|(tool|skill) \/check\/0x[0-9a-f]+)$/)
+    console.log(`context list: ${kinds.join(' | ')}`)
+  }
   if (state === 'ok') {
     const people = await page.getByTestId('context-agent').evaluateAll((rows) => rows.map((r) => Number((r.textContent ?? '').match(/(\d+) (person|people) trust/)?.[1] ?? 0)))
     expect(people, 'distinct people first').toEqual([...people].sort((a, b) => b - a))
@@ -2237,10 +2266,10 @@ async function redirectedTo(page: Page, url: RegExp, scrolledTo?: string) {
 /** /archive: every frozen section, one line and one link each; the footer's one "Archive" link opens it. */
 async function archiveChecks(page: Page) {
   const rows = page.getByTestId('archive-section')
-  await expect(rows).toHaveCount(7)
+  await expect(rows).toHaveCount(8)
   const names = await rows.locator('p.font-semibold').allInnerTexts()
-  expect(names).toEqual(['Skills', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent or a skill'])
-  for (let i = 0; i < 7; i++) await expect(rows.nth(i).locator('a')).toHaveCount(1)
+  expect(names).toEqual(['Skills', 'Declared topics', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent or a skill'])
+  for (let i = 0; i < 8; i++) await expect(rows.nth(i).locator('a')).toHaveCount(1)
   await expect(page.getByTestId('footer-more').getByRole('link', { name: 'Archive', exact: true })).toHaveAttribute('href', '/archive')
   await pageFitsViewport(page)
 }
@@ -2713,7 +2742,7 @@ async function youEvaluatorChecks(page: Page) {
     await expect(row.getByTestId('you-redeem-now')).toContainText(/\d+(\.\d+)? tTRUST/)
     await expect(row.getByTestId('you-redeem-open')).toBeEnabled()
   }
-  await expect(page.getByTestId('you-said-none')).toContainText('You haven’t said anything yet.')
+  await expect(page.getByTestId('you-said-none')).toContainText('You haven’t said anything yet:')
   await expect(page.getByTestId('you-public-record')).toHaveAttribute('href', /^\/profile\/0x/)
   for (const word of ['Buy', 'Sell', 'PnL', 'profit']) await expect(page.locator('main').getByText(new RegExp(`\\b${word}\\b`))).toHaveCount(0)
   console.log(`you (evaluator): ${(await page.getByTestId('you-blocks').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`)
@@ -2725,7 +2754,7 @@ async function youEvaluatorChecks(page: Page) {
 async function youEmptyChecks(page: Page) {
   await onePurposeLine(page)
   const empty = page.getByTestId('you-empty')
-  await expect(empty).toContainText('You haven’t said anything yet. Used an agent or a tool? Check it, then say whether it worked.')
+  await expect(empty).toContainText('You haven’t said anything yet: check something you used, then say whether it worked.')
   await expect(empty.getByTestId('you-empty-check')).toHaveAttribute('href', '/check')
   await expect(page.getByTestId('you-row')).toHaveCount(0)
   await pageFitsViewport(page)
@@ -2797,6 +2826,7 @@ const PURPOSE_PAGES = [
   ROUTES.landing, ROUTES.check, ROUTES.agents, '/docs', ROUTES.gate(), GATE_SHOTS.allow, ROUTES.domains, `${ROUTES.domains}?context=crypto-onchain`,
   ROUTES.profile, ROUTES.record(OWNER_WALLET_12E), ROUTES.checkCard(AGENTS.luda), ROUTES.agentProfile(AGENTS.luda),
   ROUTES.archive, ROUTES.claims, ROUTES.evaluators, ROUTES.intuforge, '/explore/intuforge/register',
+  ROUTES.how, ROUTES.topics, `${ROUTES.domains}?context=ai-coding`,
 ] as const
 test('page-purpose', async ({ page }) => {
   test.setTimeout(PURPOSE_PAGES.length * 60_000)
@@ -2810,3 +2840,89 @@ test('page-purpose', async ({ page }) => {
   }
   expect(missing, 'pages without one h1 and one purpose line').toEqual([])
 })
+
+// ─── Etap 14 Run B ────────────────────────────────────────────────────────────
+
+/** A context's list holds a tool (ARP has people for AI / Coding): its kind label and its card. */
+async function aToolInTheList(page: Page) {
+  if ((await page.getByTestId('context-ranking').getAttribute('data-state')) !== 'ok') return
+  const tool = page.locator('[data-testid="context-agent"][data-kind="tool"]').first()
+  await expect(tool, 'a tool in the list').toBeVisible()
+  await expect(tool.getByTestId('kind-label')).toHaveText('Tool')
+  await expect(tool).toHaveAttribute('href', /^\/check\/0x[0-9a-f]+$/)
+}
+
+async function topicsReady(page: Page) {
+  await page.getByTestId('topics-intro').waitFor({ timeout: WAIT_CAP })
+  await expect(page.getByText('Loading...')).toHaveCount(0, { timeout: WAIT_CAP })
+}
+/** Declared topics: what they are, a link to the trust contexts, and no trust-context section. */
+async function topicsChecks(page: Page) {
+  await expect(page.locator('h1')).toHaveText('Declared topics')
+  await expect(page.getByTestId('topics-intro').locator('a')).toHaveAttribute('href', '/domains')
+  await expect(page.getByText('Trusted for, by trust context')).toHaveCount(0)
+  await domainsPlainNumbers(page)
+}
+
+async function howReady(page: Page) {
+  await page.getByTestId('how-page').waitFor({ timeout: WAIT_CAP })
+}
+/** /how: one h1, one line, six groups listed and closed; every answer has its anchor; the fee said or read. */
+async function howChecks(page: Page) {
+  await expect(page.locator('h1')).toHaveText('How it works')
+  await expect(page.getByTestId('how-toc').locator('a')).toHaveCount(6)
+  await expect(page.getByTestId('how-group')).toHaveCount(6)
+  expect(await page.locator('details[data-testid="how-group"][open]').count(), 'groups closed at the top').toBe(0)
+  console.log(`how: fee ${await page.getByTestId('how-page').getAttribute('data-fee')}`)
+  await pageFitsViewport(page)
+}
+/** /how#tiers: the group that holds it opens, and the answer prints the ladder's numbers (never typed). */
+async function howGroupOpen(page: Page) {
+  const group = page.locator('details#who-counts')
+  await expect(group).toHaveAttribute('open', '')
+  const tiers = page.locator('section#tiers')
+  await expect(tiers).toBeVisible()
+  await expect(tiers).toContainText(/Established: at least \d+ people who count, with at least [\d.]+ tTRUST/)
+  await pageFitsViewport(page)
+}
+
+/** The trust dialog's picker: the eight, each with its line on when to choose it. */
+async function pickerChecks(page: Page) {
+  const options = page.getByTestId('context-option')
+  await expect(options).toHaveCount(8)
+  const lines = (await page.getByTestId('context-option-when').allInnerTexts()).map((t) => t.trim())
+  for (const l of lines) expect(l).toMatch(/^Choose this when it worked for you on .+\.$/)
+  await expect(page.locator('[data-testid="context-option"][aria-pressed="true"]')).toHaveCount(1) // ?for=social chose one
+}
+
+/** The list's own search, typed with something nothing is called. */
+async function listSearchNothing(page: Page) {
+  await agentsListReady(page)
+  const box = page.getByPlaceholder('Search agents, platforms, addresses...')
+  await box.fill('zq-nothing-here-xyz')
+  await expect(page.getByTestId('list-filter-none').or(page.getByTestId('agents-search-none')).first()).toBeVisible({ timeout: WAIT_CAP })
+}
+async function emptyNextShape(block: Locator, href: RegExp) {
+  const text = (await block.innerText()).trim()
+  expect(text, 'one sentence and its way forward').toMatch(/^[^.!?]+[.!?]\s+\S/)
+  await expect(block.locator('a')).toHaveCount(1)
+  await expect(block.locator('a')).toHaveAttribute('href', href)
+  expect(text).not.toMatch(/no data/i)
+}
+async function emptyListSearchChecks(page: Page) {
+  const block = page.getByTestId('list-filter-none').or(page.getByTestId('agents-search-none')).first()
+  await emptyNextShape(block, /^\/check\?q=zq-nothing-here-xyz$/)
+  await pageFitsViewport(page)
+}
+async function emptySearchChecks(page: Page) {
+  const none = page.getByTestId('search-none')
+  await expect(none).toBeVisible()
+  await expect(none).toContainText('Nothing on the list matches “zq-nothing-here-xyz”, but you can still check it by its address.')
+  await expect(none.getByTestId('search-check-link')).toHaveText('Check it by its address →')
+}
+async function emptyRecordChecks(page: Page) {
+  const record = page.getByTestId('record-empty')
+  await expect(record, 'the evaluator wallet has said nothing on an "is skilled in" statement').toBeVisible()
+  await emptyNextShape(record, /^\/agents$/)
+  await pageFitsViewport(page)
+}
