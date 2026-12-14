@@ -287,6 +287,20 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   is null rather than the FeeProxy). The claim picker's "Created by" is gone.
 - **Rows wrap, never "…"** at 390 px (no `truncate` in `SearchModal`); placeholder `SEARCH_PLACEHOLDER` fits on a phone.
 
+## Everything has its place (Etap 14)
+
+- **One question, one place**: `docs/SITE_MAP.md` (written by `npm run site-map` from `src/lib/site-map.ts`). Every
+  route under `src/app` is in the map with its question, who asks it and what links to it; a page outside the
+  archive and admin with no link fails `site-map.test.ts`. Each mapped page has one h1 and one line under it,
+  marked `data-page-purpose` (`PagePurpose`).
+- **`/profile` is "You"** (`components/you/YouPage.tsx`, reads in `src/lib/your-holdings.ts`): every live position
+  of the connected wallet, on any vault and curve, in exactly one block, each with Redeem: What you said (an
+  "is skilled in" statement of the eight contexts, Trust or Against), Backing you hold (an agent's or tool's own
+  atom, the older "is trustworthy" triple and its counter), From the archive (older skills, claims, IntuForge,
+  the rest of Intuition). Shares are the chain's (`getShares`, multicall), every amount is `previewRedeem`; a row
+  the chain says is empty is gone, a failed read shows no number and its Redeem is off. Redeem is direct on
+  MultiVault. The menu shows "You" under More only with a wallet connected (`moreNavFor`).
+
 ## GraphQL quirks (Intuition Hasura)
 
 - Use `creator { id }` not `account { address }`

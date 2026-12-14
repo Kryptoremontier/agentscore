@@ -1075,6 +1075,38 @@ export const NAV_DEVELOPERS_SHORT = 'Developers'
 /** Etap 14: More → You (with a wallet connected): what you said and everything you hold. */
 export const NAV_YOU = 'You'
 
+// ─── Etap 14: You (/profile): everything you said and everything you hold ──────
+
+export const YOU_TITLE = 'You'
+/** Etap 14: what the screen calls a thing. "Item" stays an internal word. */
+export const SHOWN_KIND_LABEL = { agent: 'Agent', tool: 'Tool', skill: 'Skill' } as const
+export const YOU_PURPOSE = 'What you said, and everything you hold, in one place. The amounts are shown only to you.'
+export const YOU_CONNECT = 'Connect a wallet to see what you said and everything you hold.'
+export const YOU_CONNECT_BUTTON = 'Connect wallet'
+export const YOU_EMPTY = 'You haven’t said anything yet. Used an agent or a tool? Check it, then say whether it worked.'
+export const YOU_EMPTY_LINK = 'Check before you use'
+export const YOU_UNREAD = 'Couldn’t read what you hold right now. This is not an empty record.'
+export const YOU_AMOUNTS_UNREAD = 'Couldn’t read the amounts from the contract right now, so Redeem is off. This is not an empty record.'
+export const YOU_ROW_UNREAD = 'Couldn’t read this one from the contract right now, so Redeem is off.'
+export const YOU_SAID_HEADING = 'What you said'
+export const YOU_BACKING_HEADING = 'Backing you hold'
+export const YOU_BACKING_NOTE = 'Capital on an agent or a tool itself. It never changes a tier, and you can redeem it at any time.'
+export const YOU_ARCHIVE_HEADING = 'From the archive'
+export const YOU_ARCHIVE_NOTE = 'Positions on older sections, and elsewhere on Intuition. Each one can be redeemed here.'
+export const YOU_ARCHIVE_KIND = { skill: 'Older skills', claim: 'Older claims', forge: 'IntuForge projects', other: 'Elsewhere on Intuition' } as const
+export const YOU_PUBLIC_RECORD = 'Your public record'
+export const YOU_REDEEM = 'Redeem'
+export const YOU_BACKING_VIA_TRUSTWORTHY = 'older “is trustworthy” statement'
+/** "Backing: X tTRUST" — what the contract pays for this backing now. */
+export const backingHeldLine = (amount: string, side: 'for' | 'against') => (side === 'against' ? `Backing against it: ${amount}` : `Backing: ${amount}`)
+/** An archive row: what the contract pays now. */
+export const archiveHeldLine = (amount: string) => `If you redeem now: ${amount}, after fees.`
+export const youRedeemSign = (label: string) => `Redeem my position on ${label}`
+export const youRedeemDone = (label: string) => `Done. You redeemed your position on ${label}.`
+export const YOU_REDEEM_COUNTING = 'Reading what you hold again…'
+export const youTruncated = (n: number) => `Showing the first ${n} positions. There are more than we read at once; redeem some, then come back.`
+export const youAgainstWord = 'against'
+
 /** Etap 14: the line under a page's h1 that says what the page is for (where the page had none). */
 export const PAGE_PURPOSE = {
   agent: 'Who trusts this agent, who is against it, and for what.',
