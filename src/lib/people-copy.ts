@@ -1072,6 +1072,16 @@ export const NAV_DEVELOPERS = 'For developers'
 export const NAV_CHECK_SHORT = 'Check'
 export const NAV_TRUST_SHORT = 'Trust'
 export const NAV_DEVELOPERS_SHORT = 'Developers'
+/** Etap 14: More → You (with a wallet connected): what you said and everything you hold. */
+export const NAV_YOU = 'You'
+
+/** Etap 14: the line under a page's h1 that says what the page is for (where the page had none). */
+export const PAGE_PURPOSE = {
+  agent: 'Who trusts this agent, who is against it, and for what.',
+  forgeProject: 'One IntuForge project (archive): what it is, and the positions on it.',
+  context: 'Who people trust for this context, most people first.',
+  gateLive: 'What the gate answers about it right now, under the policy below.',
+} as const
 /** The one footer link to every frozen section. */
 export const ARCHIVE_TITLE = 'Archive'
 export const ARCHIVE_INTRO =

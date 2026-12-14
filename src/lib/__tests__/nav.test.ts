@@ -12,7 +12,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   PRIMARY_NAV, MORE_NAV, ADMIN_NAV, START_LABEL, MORE_LABEL, MORE_OPEN_KEY, FOOTER_MORE, FOOTER_MORE_HEADING, HOW_IT_WORKS_HREF,
-  ARCHIVE_HREF, isNavActive, isUnderMore, readMoreOpen, writeMoreOpen,
+  ARCHIVE_HREF, isNavActive, isItemActive, moreNavFor, isUnderMore, readMoreOpen, writeMoreOpen,
 } from '../../components/layout/nav-items'
 import { ARCHIVE_SECTIONS, ARCHIVE_TITLE, WORDS_NOT_ON_AGENT_SCREENS } from '../people-copy'
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -30,9 +30,15 @@ describe('the nav model', () => {
     ])
   })
 
-  it('"More": Trust contexts only (People joins it in Etap 14); none is one of the three', () => {
+  it('"More": Trust contexts, and You with a wallet connected (Etap 14); none is one of the three', () => {
     expect(MORE_LABEL).toBe('More')
-    expect(MORE_NAV.map((i) => i.label)).toEqual(['Trust contexts'])
+    expect(MORE_NAV.map((i) => i.label)).toEqual(['Trust contexts', 'You'])
+    expect(moreNavFor(false).map((i) => i.label)).toEqual(['Trust contexts'])
+    expect(moreNavFor(true).map((i) => [i.label, i.href])).toEqual([['Trust contexts', '/domains'], ['You', '/profile']])
+    // "You" is the connected wallet's page, not every person's record under it.
+    const you = MORE_NAV.find((i) => i.label === 'You')!
+    expect(isItemActive(you, '/profile')).toBe(true)
+    expect(isItemActive(you, '/profile/0x139219107C1eBE569f543C581b3B807Cf6740006')).toBe(false)
     expect(MORE_NAV.find((i) => i.label === 'Trust contexts')?.href).toBe('/domains')
     expect(new Set(MORE_NAV.map((i) => i.href)).size).toBe(MORE_NAV.length)
     expect(MORE_NAV.filter((i) => PRIMARY_NAV.some((p) => p.href === i.href))).toEqual([])
@@ -146,21 +152,21 @@ describe('the surfaces render it', () => {
     const side = code('components/layout/Sidebar.tsx')
     expect(side).toMatch(/<GroupLabel label=\{START_LABEL\} first \/>\s*\{PRIMARY_NAV\.map/)
     expect(side).toMatch(/aria-expanded=\{moreOpen\}/)
-    expect(side).toMatch(/\{moreOpen && \([\s\S]*MORE_NAV\.map/)
+    expect(side).toMatch(/\{moreOpen && \([\s\S]*moreNavFor\(mounted && !!address\)\.map/)
     expect(side).toMatch(/readMoreOpen\(viewerStorage\(\)\)/)
     expect(side).toMatch(/writeMoreOpen\(viewerStorage\(\), !open\)/)
     expect(side).toMatch(/\{isAdmin && \([\s\S]*ADMIN_NAV\.map/)
     expect(side).toMatch(/const isAdmin = mounted && isAdminWallet\(address\)/)
     // Order on screen: Start, then More, then Admin.
-    expect(side.indexOf('PRIMARY_NAV.map')).toBeLessThan(side.indexOf('MORE_NAV.map'))
-    expect(side.indexOf('MORE_NAV.map')).toBeLessThan(side.indexOf('ADMIN_NAV.map'))
+    expect(side.indexOf('PRIMARY_NAV.map')).toBeLessThan(side.indexOf('moreNavFor('))
+    expect(side.indexOf('moreNavFor(')).toBeLessThan(side.indexOf('ADMIN_NAV.map'))
   })
   it('phone: the three tabs plus "More", a sheet with the same list (Admin only for the admin wallet)', () => {
     const mobile = code('components/layout/MobileNav.tsx')
     expect(mobile).toMatch(/grid grid-cols-4 h-\[var\(--bottom-nav-row\)\]/)
     expect(mobile).toMatch(/\{PRIMARY_NAV\.map\(tab => \{/)
     expect(mobile).toMatch(/data-testid="bottom-nav-more"/)
-    expect(mobile).toMatch(/\{ label: MORE_LABEL, items: MORE_NAV \}/)
+    expect(mobile).toMatch(/\{ label: MORE_LABEL, items: moreNavFor\(mounted && !!address\) \}/)
     expect(mobile).toMatch(/\.\.\.\(isAdmin \? \[\{ label: ADMIN_LABEL, items: ADMIN_NAV \}\] : \[\]\)/)
     expect(mobile).toMatch(/const isAdmin = mounted && isAdminWallet\(address\)/)
   })

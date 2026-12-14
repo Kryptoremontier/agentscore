@@ -32,8 +32,9 @@ import {
   GATE_PAGE_PAUSED, GATE_PAGE_PEOPLE, GATE_PAGE_POLICY, GATE_PAGE_POLICY_NOTE, GATE_PAGE_YOUR_PEOPLE,
   gatePageAge, gatePageCountsFrom, gatePageEvery, gatePageFailedAt, gatePageMore, gatePageSince, gatePolicyWords,
   SIDE_LABEL, DISPUTED_LABEL,
-  ITEM_NOT_AFFILIATED, ITEM_TRUST_CTA, ITEM_USED_IT,
+  ITEM_NOT_AFFILIATED, ITEM_TRUST_CTA, ITEM_USED_IT, PAGE_PURPOSE,
 } from '@/lib/people-copy'
+import { PagePurpose } from '@/components/shared/PagePurpose'
 
 const TONE = {
   // DENY is plain, not red: most of the time it means "nobody has spoken yet", which is not a warning.
@@ -134,6 +135,7 @@ export function GateLive({ q, policyQuery, policy, initial }: {
       <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold tracking-display leading-display text-white break-all" data-testid="gate-subject">
         {subject?.name ?? q}
       </h1>
+      <PagePurpose className="mt-1 text-sm text-[#7A838D]">{PAGE_PURPOSE.gateLive}</PagePurpose>
 
       <div className="mt-5 rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="gate-policy">
         <p className="text-xs uppercase tracking-wider text-[#7A838D]">{GATE_PAGE_POLICY}</p>

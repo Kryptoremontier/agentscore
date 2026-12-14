@@ -1,5 +1,7 @@
 'use client'
 
+import { PagePurpose } from '@/components/shared/PagePurpose'
+import { PAGE_PURPOSE } from '@/lib/people-copy'
 import type { ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { Shield, ExternalLink, Copy } from 'lucide-react'
@@ -57,6 +59,7 @@ export function AgentHeader({ agent, action, stats, tier, tierLoading }: AgentHe
                   <Explainer term="tiers" />
                 </span>
               </div>
+              <PagePurpose className="mb-2 text-sm text-[#7A838D]">{PAGE_PURPOSE.agent}</PagePurpose>
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-text-secondary">
                 <Badge variant="secondary">{agent.platform}</Badge>

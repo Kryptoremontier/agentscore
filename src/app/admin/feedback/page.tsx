@@ -24,7 +24,7 @@ export default function FeedbackAdminPage() {
               <Bug className="w-7 h-7" style={{ color: '#EF4444' }} />
               Bug Reports
             </h1>
-            <p className="text-white/40 text-sm">
+            <p className="text-white/40 text-sm" data-page-purpose>
               User-submitted bug reports from the in-app feedback form.
             </p>
           </div>

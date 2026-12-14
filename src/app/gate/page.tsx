@@ -92,7 +92,7 @@ export default async function GatePage({ searchParams }: { searchParams: PageSea
         ) : (
           <>
             <h1 className="text-4xl sm:text-5xl font-extrabold tracking-display leading-display text-white mt-2">{GATE_PAGE_TITLE}</h1>
-            <p className="text-[#B5BDC6] mt-2">{GATE_PAGE_SUB}</p>
+            <p className="text-[#B5BDC6] mt-2" data-page-purpose>{GATE_PAGE_SUB}</p>
             {read.status === 'refused' && (
               <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5" data-testid="gate-refused">
                 <p className="text-xs uppercase tracking-wider text-[#7A838D]">{GATE_PAGE_ASKED_ABOUT}</p>

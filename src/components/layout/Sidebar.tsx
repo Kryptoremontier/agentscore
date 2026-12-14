@@ -8,8 +8,8 @@ import { User, MoreHorizontal, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { isAdminWallet } from '@/lib/constants'
 import {
-  PRIMARY_NAV, MORE_NAV, ADMIN_NAV, START_LABEL, MORE_LABEL, ADMIN_LABEL, ACCENT,
-  isNavActive, isUnderMore, readMoreOpen, writeMoreOpen, viewerStorage,
+  PRIMARY_NAV, ADMIN_NAV, START_LABEL, MORE_LABEL, ADMIN_LABEL, ACCENT,
+  isNavActive, isItemActive, moreNavFor, isUnderMore, readMoreOpen, writeMoreOpen, viewerStorage,
 } from './nav-items'
 
 function GroupLabel({ label, first = false }: { label: string; first?: boolean }) {
@@ -117,8 +117,8 @@ export function Sidebar() {
         </button>
         {moreOpen && (
           <nav aria-label={MORE_LABEL} id="nav-more-items" data-testid="nav-more-items" className="space-y-0.5">
-            {MORE_NAV.map(item => (
-              <NavLink key={item.href} {...item} active={isNavActive(item.href, pathname)} />
+            {moreNavFor(mounted && !!address).map(item => (
+              <NavLink key={item.href} {...item} active={isItemActive(item, pathname)} />
             ))}
           </nav>
         )}

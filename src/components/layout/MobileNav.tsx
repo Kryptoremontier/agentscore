@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Menu, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { isAdminWallet } from '@/lib/constants'
-import { PRIMARY_NAV, MORE_NAV, ADMIN_NAV, MORE_LABEL, ADMIN_LABEL, ACCENT, isNavActive, isUnderMore, type NavItem } from './nav-items'
+import { PRIMARY_NAV, ADMIN_NAV, MORE_LABEL, ADMIN_LABEL, ACCENT, isNavActive, isItemActive, moreNavFor, isUnderMore, type NavItem } from './nav-items'
 
 /**
  * The phone's bottom nav (Etap 9c): the three jobs — Check an agent · Trust an agent · For
@@ -30,7 +30,7 @@ export function MobileBottomNav() {
   const isAdmin = mounted && isAdminWallet(address)
   const moreActive = sheetOpen || isUnderMore(pathname)
   const groups: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = [
-    { label: MORE_LABEL, items: MORE_NAV },
+    { label: MORE_LABEL, items: moreNavFor(mounted && !!address) },
     ...(isAdmin ? [{ label: ADMIN_LABEL, items: ADMIN_NAV }] : []),
   ]
 
@@ -128,7 +128,7 @@ export function MobileBottomNav() {
                     {gi > 0 && <p className="text-[10px] font-bold uppercase tracking-widest text-white/20 px-2 mb-1">{group.label}</p>}
                     <div className="space-y-0.5">
                       {group.items.map(item => {
-                        const active = isNavActive(item.href, pathname)
+                        const active = isItemActive(item, pathname)
                         return (
                           <Link
                             key={item.href}

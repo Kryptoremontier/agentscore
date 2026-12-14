@@ -177,7 +177,7 @@ export function EvaluatorsClient({ initialData: data }: { initialData: Evaluator
                 Evaluator Leaderboard
               </span>
             </h1>
-            <p className="text-[#7A838D] max-w-xl mx-auto text-sm leading-relaxed">
+            <p className="text-[#7A838D] max-w-xl mx-auto text-sm leading-relaxed" data-page-purpose>
               Your track record as a staker becomes your reputation. Evaluators who
               consistently back agents that maintain trust earn higher staking weight.
             </p>

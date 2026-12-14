@@ -887,7 +887,7 @@ export default function PredicatesAdminPage() {
               <ShieldAlert className="w-7 h-7 text-[#C8963C]" />
               Canonical Predicates Registry
             </h1>
-            <p className="text-[#B5BDC6] max-w-2xl">
+            <p className="text-[#B5BDC6] max-w-2xl" data-page-purpose>
               Testnet: register predicates for development. Mainnet: status tracker for the
               5 launch-scope predicates — registration is done manually on portal.
             </p>

@@ -1659,7 +1659,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             <h1 className="text-4xl md:text-5xl text-white mb-3 font-extrabold tracking-display leading-display">
               {AGENTS_PAGE_TITLE}
             </h1>
-            <p className="text-[#7A838D] text-lg max-w-2xl leading-relaxed">
+            <p className="text-[#7A838D] text-lg max-w-2xl leading-relaxed" data-page-purpose>
               {AGENTS_PAGE_SUB}
             </p>
 
