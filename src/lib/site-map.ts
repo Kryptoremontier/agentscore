@@ -1,0 +1,350 @@
+/**
+ * The site map (Etap 14): every route under `src/app`, the question it answers, who it is for, and
+ * where it is linked from. One question, one place (the owner's map, `docs/SITE_MAP.md`).
+ *
+ * `docs/SITE_MAP.md` is written from this file (`npm run site-map`), and a test fails when the two
+ * differ, when a route under `src/app` is missing here, or when a page outside the archive and admin
+ * has no link: every `linkedFrom` names a file and the exact text in it that links the route.
+ * Pure data: no I/O.
+ */
+
+export type MapGroup =
+  /** The menu's Start: the three jobs. */
+  | 'start'
+  /** The menu's More. */
+  | 'more'
+  /** A page reached from another page (a card, a record). */
+  | 'page'
+  /** For builders and agents: docs, machine-readable files, the API. */
+  | 'developer'
+  /** Routes the app's own pages call; not a page. */
+  | 'app'
+  /** Older sections: off the menu, still working (`/archive`). */
+  | 'archive'
+  /** The admin wallet's pages and their routes. */
+  | 'admin'
+
+export interface MapLink {
+  /** Where, in words. */
+  where: string
+  /** The file that holds the link (from the repository root). */
+  file: string
+  /** The exact text in that file that makes the link. */
+  needle: string
+}
+
+export interface MapEntry {
+  route: string
+  /** The question the route answers, in the visitor's words. */
+  question: string
+  /** Who it is for. */
+  who: string
+  group: MapGroup
+  /** A page (drawn for a person) or a route (an answer for a program, an image, a redirect). */
+  kind: 'page' | 'route' | 'redirect'
+  linkedFrom: MapLink[]
+  /** One more fact a reader needs (a redirect's target, a flag). */
+  note?: string
+}
+
+const NAV = 'src/components/layout/nav-items.ts'
+const FOOTER = 'src/components/layout/Footer.tsx'
+const ARCHIVE_COPY = 'src/lib/people-copy.ts'
+const ENDPOINTS = 'src/lib/api-endpoints.ts'
+const DOCS = 'src/app/docs/page.tsx'
+
+const VISITOR = 'Anyone about to use an agent, a tool or a skill'
+const PERSON = 'A person who used it'
+const BUILDER = 'Builders and their agents'
+const OWNER = 'The owner (admin wallet)'
+
+/** The owner's map: one question, one place (the brief of Etap 14, owner approved). */
+export const THE_MAP: ReadonlyArray<{ question: string; place: string; menu: string }> = [
+  { question: 'Can I trust this?', place: '/check', menu: 'Start: Check before you use' },
+  { question: 'What do people use and trust?', place: '/agents (the list)', menu: 'Start: Trust what you use' },
+  { question: 'How does my agent ask?', place: '/docs, /gate', menu: 'Start: For developers' },
+  { question: 'Trusted for what?', place: '/domains', menu: 'More: Trust contexts' },
+  { question: 'What did I say, and what do I hold?', place: '/profile', menu: 'More: You (with a wallet connected)' },
+  { question: 'How does it work?', place: '/how (Etap 14, run B)', menu: 'More: How it works' },
+  { question: 'Older sections', place: '/archive', menu: 'footer' },
+]
+
+export const SITE_MAP: readonly MapEntry[] = [
+  // ── Start ────────────────────────────────────────────────────────────────────────────────────
+  {
+    route: '/', question: 'What is AgentScore, and where do I start?', who: VISITOR, group: 'start', kind: 'page',
+    linkedFrom: [{ where: 'the logo in the top bar', file: 'src/components/layout/Navbar.tsx', needle: 'href="/"' }, { where: 'the footer', file: FOOTER, needle: 'href="/"' }],
+  },
+  {
+    route: '/check', question: 'Can I trust this?', who: VISITOR, group: 'start', kind: 'page',
+    linkedFrom: [{ where: 'the menu: Start, Check before you use', file: NAV, needle: "href: '/check'" }],
+  },
+  {
+    route: '/check/[id]', question: 'Who trusts this one, who is against it, and for what?', who: VISITOR, group: 'page', kind: 'page',
+    linkedFrom: [
+      { where: '/check, when the address has an atom', file: 'src/app/check/page.tsx', needle: 'checkPermalink' },
+      { where: 'a card\'s permalink', file: 'src/components/check/CheckShare.tsx', needle: '`/check/${id}`' },
+    ],
+  },
+  {
+    route: '/check/[id]/og', question: 'What does a shared card link preview as?', who: 'Link previews (chat apps, X)', group: 'page', kind: 'route',
+    linkedFrom: [{ where: 'the card\'s page metadata', file: 'src/app/check/[id]/page.tsx', needle: '/og' }],
+  },
+  {
+    route: '/agents', question: 'What do people use and trust?', who: VISITOR, group: 'start', kind: 'page',
+    linkedFrom: [{ where: 'the menu: Start, Trust what you use', file: NAV, needle: "href: '/agents'" }],
+  },
+  {
+    route: '/agents/[id]', question: 'Everything about one agent: its people, its backing, its record', who: VISITOR, group: 'page', kind: 'page',
+    linkedFrom: [{ where: 'an agent card', file: 'src/components/agents/AgentCard.tsx', needle: '`/agents/${' }],
+  },
+  {
+    route: '/docs', question: 'How does my agent ask?', who: BUILDER, group: 'start', kind: 'page',
+    linkedFrom: [{ where: 'the menu: Start, For developers', file: NAV, needle: "href: '/docs'" }, { where: 'the footer: Build, Docs', file: FOOTER, needle: "href: '/docs'" }],
+  },
+  {
+    route: '/gate', question: 'What would the gate answer about this, right now?', who: BUILDER, group: 'start', kind: 'page',
+    linkedFrom: [{ where: 'the landing\'s section 03 and every gate link', file: 'src/lib/gate-page.ts', needle: "'/gate" }],
+  },
+  {
+    route: '/gate/og', question: 'What does a shared gate link preview as?', who: 'Link previews (chat apps, X)', group: 'page', kind: 'route',
+    linkedFrom: [{ where: 'the gate page\'s metadata', file: 'src/lib/gate-page.ts', needle: 'gate/og' }],
+  },
+  // ── More ─────────────────────────────────────────────────────────────────────────────────────
+  {
+    route: '/domains', question: 'Trusted for what?', who: VISITOR, group: 'more', kind: 'page',
+    linkedFrom: [{ where: 'the menu: More, Trust contexts', file: NAV, needle: "href: '/domains'" }],
+  },
+  {
+    route: '/profile', question: 'What did I say, and what do I hold?', who: 'The person whose wallet is connected', group: 'more', kind: 'page',
+    linkedFrom: [{ where: 'the menu: More, You (with a wallet connected)', file: NAV, needle: "href: '/profile'" }, { where: 'the wallet button in the top bar', file: 'src/components/wallet/WalletButton.tsx', needle: 'href="/profile"' }],
+  },
+  {
+    route: '/profile/[address]', question: 'What has this person said, and when?', who: VISITOR, group: 'page', kind: 'page',
+    linkedFrom: [{ where: 'every name in a People block', file: 'src/components/trust/PeopleBlock.tsx', needle: 'href={`/profile/${p.wallet}`}' }, { where: 'You: your public record', file: 'src/components/you/YouPage.tsx', needle: 'href={`/profile/${p.address}`}' }, { where: 'the Backers tab of an agent', file: 'src/components/profile/BackersList.tsx', needle: '`/profile/${' }],
+  },
+  {
+    route: '/archive', question: 'Where did the older sections go?', who: 'Anyone who used them before', group: 'archive', kind: 'page',
+    linkedFrom: [{ where: 'the footer: Archive', file: NAV, needle: "ARCHIVE_HREF = '/archive'" }],
+  },
+  // ── For developers ───────────────────────────────────────────────────────────────────────────
+  {
+    route: '/llms.txt', question: 'What can an agent read about AgentScore in one file?', who: BUILDER, group: 'developer', kind: 'route',
+    linkedFrom: [{ where: 'the footer: Build, llms.txt', file: FOOTER, needle: "href: '/llms.txt'" }],
+  },
+  {
+    route: '/skill.md', question: 'What does an agent add to its skills to ask first?', who: BUILDER, group: 'developer', kind: 'route',
+    linkedFrom: [{ where: '/llms.txt', file: 'src/app/llms.txt/route.ts', needle: '/skill.md' }],
+  },
+  {
+    route: '/.well-known/agent.json', question: 'What is AgentScore, as an A2A agent card?', who: BUILDER, group: 'developer', kind: 'route',
+    linkedFrom: [{ where: '/llms.txt', file: 'src/app/llms.txt/route.ts', needle: '.well-known/agent.json' }],
+  },
+  {
+    route: '/badge/[id]', question: 'What does the README badge say about it?', who: 'Builders, in their README', group: 'developer', kind: 'route',
+    linkedFrom: [{ where: 'the builder\'s door on a card', file: 'src/components/check/BuilderDoor.tsx', needle: '/badge/' }],
+  },
+  {
+    route: '/api/mcp', question: 'The MCP server (12 tools)', who: BUILDER, group: 'developer', kind: 'route',
+    linkedFrom: [{ where: '/docs, the MCP section', file: DOCS, needle: '/api/mcp' }],
+  },
+  {
+    route: '/api/mcp/[transport]', question: 'The MCP server, by transport', who: BUILDER, group: 'developer', kind: 'route',
+    linkedFrom: [{ where: 'the add command builders paste', file: 'src/lib/gate-docs.ts', needle: '/api/mcp' }],
+  },
+  ...apiV1([
+    ['/api/v1', 'Which routes does the API have?', 'api_index'],
+    ['/api/v1/agents', 'Which agents are listed, by people?', 'agents'],
+    ['/api/v1/agents/[id]', 'One agent, with its people and backing', 'agent_detail'],
+    ['/api/v1/agents/[id]/trust', 'One agent\'s trust, in detail', 'agent_trust'],
+    ['/api/v1/agents/[id]/card', 'One agent\'s A2A card', 'agent_card'],
+    ['/api/v1/agents/[id]/timeline', 'One agent\'s trust events over time', 'agent_timeline'],
+    ['/api/v1/agents/[id]/gate', 'Should my agent use this agent? (the older gate route)', 'agent_gate'],
+    ['/api/v1/gate', 'Should my agent use this? (any address or id)', 'gate'],
+    ['/api/v1/skills', 'Skills (deprecated)', 'skills'],
+    ['/api/v1/skills/[id]', 'One skill (deprecated)', 'skill_detail'],
+    ['/api/v1/domains', 'Which trust contexts are there?', 'domains'],
+    ['/api/v1/domains/[id]/agents', 'Who is trusted for one context?', 'domain_agents'],
+    ['/api/v1/evaluators', 'Evaluators (deprecated)', 'evaluators'],
+    ['/api/v1/evaluators/[address]', 'One evaluator (deprecated)', 'evaluator_profile'],
+    ['/api/v1/trust/query', 'A trust query over several agents', 'trust_query'],
+    ['/api/v1/leaderboard', 'The leaderboard (deprecated)', 'leaderboard'],
+    ['/api/v1/stats', 'How many agents pass the gate? (the North Star)', 'stats'],
+  ]),
+  {
+    route: '/api/v1/forge/projects', question: 'IntuForge projects (deprecated)', who: BUILDER, group: 'archive', kind: 'route',
+    linkedFrom: [{ where: '/docs, the endpoint list', file: DOCS, needle: "path: '/api/v1/forge/projects'" }],
+  },
+  {
+    route: '/api/v1/forge/projects/[id]', question: 'One IntuForge project (deprecated)', who: BUILDER, group: 'archive', kind: 'route',
+    linkedFrom: [{ where: 'IntuForge', file: 'src/lib/forge/constants.ts', needle: "FORGE_API_BASE = '/api/v1/forge'" }],
+  },
+  {
+    route: '/api/v1/forge/projects/[id]/trust', question: 'One IntuForge project\'s trust (deprecated)', who: BUILDER, group: 'archive', kind: 'route',
+    linkedFrom: [{ where: 'IntuForge', file: 'src/lib/forge/constants.ts', needle: "FORGE_API_BASE = '/api/v1/forge'" }],
+  },
+  {
+    route: '/api/v1/forge/leaderboard', question: 'The IntuForge leaderboard (deprecated)', who: BUILDER, group: 'archive', kind: 'route',
+    linkedFrom: [{ where: 'IntuForge', file: 'src/lib/forge/constants.ts', needle: "FORGE_API_BASE = '/api/v1/forge'" }],
+  },
+  {
+    route: '/api/v1/forge/stats', question: 'IntuForge numbers (deprecated)', who: BUILDER, group: 'archive', kind: 'route',
+    linkedFrom: [{ where: 'IntuForge', file: 'src/lib/forge/constants.ts', needle: "FORGE_API_BASE = '/api/v1/forge'" }],
+  },
+  // ── Routes the app's pages call ──────────────────────────────────────────────────────────────
+  {
+    route: '/api/v1/agents/page', question: 'The list, as the /agents page and the search read it', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the list and the search', file: 'src/lib/search-list.ts', needle: '/api/v1/agents/page' }],
+  },
+  {
+    route: '/api/v1/agents/page/[id]', question: 'One agent\'s modal, as the list reads it', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the agent modal', file: 'src/app/agents/agents-client.tsx', needle: '/api/v1/agents/page/' }],
+  },
+  {
+    route: '/api/v1/refresh', question: 'Read this again now (after a transaction)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'after a signed transaction', file: 'src/lib/refresh-client.ts', needle: '/api/v1/refresh' }],
+  },
+  {
+    route: '/api/items/pin', question: 'Pin a new tool\'s record before its atom is made', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the first Trust on a new address', file: 'src/lib/attest-service.ts', needle: '/api/items/pin' }],
+  },
+  {
+    route: '/api/items/warnings', question: 'The two honest warnings for one statement', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the card and the trust dialog', file: 'src/components/attest/AttestButton.tsx', needle: '/api/items/warnings' }],
+  },
+  {
+    route: '/api/names', question: 'The names (ENS) of the wallets on a page', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'every People block', file: 'src/lib/person-names-client.ts', needle: '/api/names' }],
+  },
+  {
+    route: '/api/feedback', question: 'Send a bug report', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'Report a bug, in the footer', file: 'src/components/shared/BugReportModal.tsx', needle: '/api/feedback' }],
+  },
+  {
+    route: '/api/feedback/[id]', question: 'Mark a bug report done', who: OWNER, group: 'admin', kind: 'route',
+    linkedFrom: [{ where: '/admin/feedback', file: 'src/components/admin/FeedbackAdminClient.tsx', needle: '/api/feedback/' }],
+  },
+  // ── Admin ────────────────────────────────────────────────────────────────────────────────────
+  ...admin([
+    ['/admin/predicates', 'Which predicates does the app use?', "href: '/admin/predicates'"],
+    ['/admin/feedback', 'What bugs have people reported?', "href: '/admin/feedback'"],
+    ['/admin/fees', 'What fee does the FeeProxy take, and how do I change it?', "href: '/admin/fees'"],
+    ['/admin/setup', 'What is configured on this deployment?', "href: '/admin/setup'"],
+  ]),
+  {
+    route: '/api/admin/setup', question: 'What is configured on this deployment? (the setup page\'s read)', who: OWNER, group: 'admin', kind: 'route',
+    linkedFrom: [{ where: '/admin/setup', file: 'src/components/admin/SetupAdminClient.tsx', needle: "fetch('/api/admin/setup'" }],
+  },
+  {
+    route: '/api/admin/setup/test-pin', question: 'Does pinning work? (Test pinning)', who: OWNER, group: 'admin', kind: 'route',
+    linkedFrom: [{ where: '/admin/setup, Test pinning', file: 'src/components/admin/SetupAdminClient.tsx', needle: "fetch('/api/admin/setup/test-pin'" }],
+  },
+  // ── Archive ──────────────────────────────────────────────────────────────────────────────────
+  {
+    route: '/claims', question: 'Statements without a context of use (older)', who: 'Anyone who used them before', group: 'archive', kind: 'page',
+    linkedFrom: [{ where: '/archive', file: ARCHIVE_COPY, needle: "href: '/claims'" }],
+  },
+  {
+    route: '/evaluators', question: 'Evaluator records (older)', who: 'Anyone who used them before', group: 'archive', kind: 'page',
+    linkedFrom: [{ where: '/archive', file: ARCHIVE_COPY, needle: "href: '/evaluators'" }],
+  },
+  {
+    route: '/explore/intuforge', question: 'The project launchpad (older)', who: 'Anyone who used it before', group: 'archive', kind: 'page',
+    linkedFrom: [{ where: '/archive', file: ARCHIVE_COPY, needle: "href: '/explore/intuforge'" }],
+  },
+  {
+    route: '/explore/intuforge/[id]', question: 'One IntuForge project (older)', who: 'Anyone who used it before', group: 'archive', kind: 'page',
+    linkedFrom: [{ where: 'an IntuForge project card', file: 'src/components/intuforge/ProjectCard.tsx', needle: '`/explore/intuforge/${' }],
+  },
+  {
+    route: '/explore/intuforge/register', question: 'Register an IntuForge project (older)', who: 'Anyone who used it before', group: 'archive', kind: 'page',
+    linkedFrom: [{ where: 'IntuForge', file: 'src/app/explore/intuforge/page.tsx', needle: '/explore/intuforge/register' }],
+  },
+  {
+    route: '/skills', question: 'Skills (older): now the list with the Skills filter on', who: 'Anyone who used them before', group: 'archive', kind: 'redirect',
+    note: 'Redirects to /agents?kind=skill. /skills?open=<id> still opens an older skill position.',
+    linkedFrom: [{ where: '/archive', file: ARCHIVE_COPY, needle: "name: 'Skills'" }],
+  },
+  {
+    route: '/register', question: 'Register an agent or a skill (older): now one door on /check', who: 'Anyone with an old link', group: 'archive', kind: 'redirect',
+    note: 'Redirects to /check.', linkedFrom: [],
+  },
+  {
+    route: '/leaderboard', question: 'The leaderboard (retired: a ranking of people invites farming)', who: 'Anyone with an old link', group: 'archive', kind: 'redirect',
+    note: 'Redirects to /agents.', linkedFrom: [{ where: '/archive', file: ARCHIVE_COPY, needle: "name: 'Leaderboard'" }],
+  },
+  {
+    route: '/api/v1/agents/register', question: 'Register an agent from a program (older)', who: BUILDER, group: 'archive', kind: 'route',
+    note: 'Not linked: adding moved to one door on /check; kept so older callers keep working.', linkedFrom: [],
+  },
+  {
+    route: '/lab/poc', question: 'A working page (development only)', who: 'Developers of this repository', group: 'archive', kind: 'page',
+    note: 'Not linked on purpose: a working page.', linkedFrom: [],
+  },
+  {
+    route: '/test-intuition', question: 'A working page (development only)', who: 'Developers of this repository', group: 'archive', kind: 'page',
+    note: 'Not linked on purpose; it answers only with NEXT_PUBLIC_ENABLE_TEST_PAGE=true.', linkedFrom: [],
+  },
+]
+
+function apiV1(rows: ReadonlyArray<readonly [string, string, string]>): MapEntry[] {
+  return rows.map(([route, question, key]) => ({
+    route, question, who: BUILDER, group: 'developer' as const, kind: 'route' as const,
+    linkedFrom: [{ where: `the API index (\`${key}\`)`, file: ENDPOINTS, needle: `${key}: '` }],
+  }))
+}
+
+function admin(rows: ReadonlyArray<readonly [string, string, string]>): MapEntry[] {
+  return rows.map(([route, question, needle]) => ({
+    route, question, who: OWNER, group: 'admin' as const, kind: 'page' as const,
+    linkedFrom: [{ where: 'the menu: Admin (the admin wallet only)', file: NAV, needle }],
+  }))
+}
+
+/** Groups that need no link: the archive is reached from /archive, admin from the admin menu. */
+export const UNLINKED_ALLOWED: ReadonlySet<MapGroup> = new Set(['archive', 'admin'])
+
+const GROUP_TITLE: Record<MapGroup, string> = {
+  start: 'Start (the menu)',
+  more: 'More (the menu)',
+  page: 'Pages reached from other pages',
+  developer: 'For developers and agents',
+  app: 'Routes the app\'s own pages call',
+  archive: 'Archive (older sections, still working)',
+  admin: 'Admin',
+}
+const GROUP_ORDER: readonly MapGroup[] = ['start', 'more', 'page', 'developer', 'app', 'archive', 'admin']
+
+const cell = (s: string) => s.replace(/\|/g, '\\|')
+
+/** `docs/SITE_MAP.md`, from the map. */
+export function renderSiteMap(): string {
+  const lines: string[] = [
+    '# Site map',
+    '',
+    '<!-- Written by `npm run site-map` from `src/lib/site-map.ts`. Edit that file, not this one: a test compares them. -->',
+    '',
+    'Every route under `src/app`: the question it answers, who it is for, and where it is linked from.',
+    'A test (`src/lib/__tests__/site-map.test.ts`) fails when a route is missing here, or when a page outside the',
+    'archive and admin has no link from the menu, the footer or another page.',
+    '',
+    '## One question, one place',
+    '',
+    '| The visitor\'s question | Place | Menu |',
+    '|---|---|---|',
+    ...THE_MAP.map((m) => `| ${cell(m.question)} | ${cell(m.place)} | ${cell(m.menu)} |`),
+  ]
+  for (const group of GROUP_ORDER) {
+    const rows = SITE_MAP.filter((e) => e.group === group)
+    if (rows.length === 0) continue
+    lines.push('', `## ${GROUP_TITLE[group]}`, '', '| Route | Question | For | Linked from |', '|---|---|---|---|')
+    for (const e of rows) {
+      const from = e.linkedFrom.length > 0
+        ? e.linkedFrom.map((l) => `${l.where} (\`${l.file}\`)`).join('; ')
+        : '—'
+      const question = e.note ? `${e.question}. ${e.note}` : e.question
+      lines.push(`| \`${e.route}\` | ${cell(question)} | ${cell(e.who)} | ${cell(from)} |`)
+    }
+  }
+  return `${lines.join('\n')}\n`
+}

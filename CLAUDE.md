@@ -59,8 +59,8 @@ shows or returns one number about an item, it is people. Capital on an item's ow
   `src/lib/backing-lines.ts`): shares read with `getShares` on every curve and side, the amount = the contract's
   `previewRedeem`; a preview not read disables the button. Nobody is left with a locked deposit.
 - **One product (Etap 12)**: menu Start: Check before you use · Trust what you use · For developers; More: Trust
-  contexts; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=tool` (not with
-  `?open=`: My Profile opens skill positions there), `/register` → `/check`, `/leaderboard` → `/agents`
+  contexts; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=skill` (Etap 14; not with
+  `?open=`: You opens older skill positions there), `/register` → `/check`, `/leaderboard` → `/agents`
   (`next.config.js`, temporary). `/claims`, `/evaluators`, `/explore/intuforge` still work.
 - **Agent tier = attestations only, both sides** (thesis §6 "Agent tiers"): `agentTierOf(entries)` in
   `src/lib/agent-profile.ts` = `calculateAgentTier(summarizeAttesters(entries), summarizeAgainst(entries))`
@@ -286,6 +286,34 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `/agents` and `/skills?open=` CREATOR badge, IntuForge's registrant, and a report's "by" (`AgentReport.reporter`
   is null rather than the FeeProxy). The claim picker's "Created by" is gone.
 - **Rows wrap, never "…"** at 390 px (no `truncate` in `SearchModal`); placeholder `SEARCH_PLACEHOLDER` fits on a phone.
+
+## Everything has its place (Etap 14)
+
+- **One question, one place**: `docs/SITE_MAP.md` (written by `npm run site-map` from `src/lib/site-map.ts`). Every
+  route under `src/app` is in the map with its question, who asks it and what links to it; a page outside the
+  archive and admin with no link fails `site-map.test.ts`. Each mapped page has one h1 and one line under it,
+  marked `data-page-purpose` (`PagePurpose`).
+- **`/profile` is "You"** (`components/you/YouPage.tsx`, reads in `src/lib/your-holdings.ts`): every live position
+  of the connected wallet, on any vault and curve, in exactly one block, each with Redeem: What you said (an
+  "is skilled in" statement of the eight contexts, Trust or Against), Backing you hold (an agent's or tool's own
+  atom, the older "is trustworthy" triple and its counter), From the archive (older skills, claims, IntuForge,
+  the rest of Intuition). Shares are the chain's (`getShares`, multicall), every amount is `previewRedeem`; a row
+  the chain says is empty is gone, a failed read shows no number and its Redeem is off. Redeem is direct on
+  MultiVault. The menu shows "You" under More only with a wallet connected (`moreNavFor`).
+- **`/profile/[address]` is a person's public record** (`src/lib/public-record.ts`, `components/people/PublicRecord.tsx`):
+  the wallet's deposits and redemptions on "is skilled in" statements, replayed per side (every curve together):
+  the agent or tool, the context, Trust or Against, since, "counts from" while pending, "redeemed on". "This is
+  a record, not a rank.": no amount, no gain, no score, no place, and no tier, gate or weight reads it (a test).
+  Every name in a People block links here. "How it held up" and `Known:` are in `docs/BACKLOG.md`.
+- **"Add what you use"** (`components/check/AddWhatYouUse.tsx`): one door on `/check` and at the top of the list,
+  the `/check` GET box with one sentence and three lines (agent, tool, skill). The skill form printed is ARP's
+  `github.com/<owner>/<repo>?skill=<name>`, read on a real atom (`github.com/anthropics/skills?skill=pdf`). A card
+  nobody has spoken about that is not a seed says "It appears in the list once someone says something about it."
+- **Agents, tools and skills in one list**: the three sections stay; `?kind=agent|tool|skill` (All · Agents · Tools ·
+  Skills, `src/lib/shown-kind.ts`) narrows them. Kind = the existing detection: registry agents and the
+  `coding-agents` seeds are agents, the `skills` seeds and ARP's skill form are skills, anything else is a tool.
+  Every card has a small kind label (`kind-label`); the header's counts stay the full totals. `/skills` →
+  `/agents?kind=skill`. On screen: agent, tool or skill; "item" stays an internal word.
 
 ## GraphQL quirks (Intuition Hasura)
 

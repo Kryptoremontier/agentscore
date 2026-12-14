@@ -568,7 +568,7 @@ function DomainsPageContent({ top }: { top?: React.ReactNode }) {
             </div>
             {/* Etap 5b Run 2: a plain intro instead of jargon counts (active domains, ranked agents,
                 total stakers, "N attested · N skills shown · N junk filtered"). */}
-            <p className="text-sm" style={{ color: 'rgba(255,255,255,0.5)' }} data-testid="domains-intro">
+            <p className="text-sm" style={{ color: 'rgba(255,255,255,0.5)' }} data-page-purpose data-testid="domains-intro">
               {DOMAINS_INTRO}
             </p>
           </div>

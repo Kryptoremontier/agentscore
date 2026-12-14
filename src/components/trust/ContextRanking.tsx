@@ -17,6 +17,8 @@ import { formatTTrust } from '@/lib/format'
 import { AccentBlock, DISPLAY, GLASS, StoryEyebrow } from '@/components/landing/story-parts'
 import { DataAge } from '@/components/shared/DataAge'
 import { ContextIcon } from './ContextIcon'
+import { PagePurpose } from '@/components/shared/PagePurpose'
+import { PAGE_PURPOSE } from '@/lib/people-copy'
 import { InitialsTile } from './InitialsTile'
 
 export function ContextRanking({ context, summary, readAt }: {
@@ -38,6 +40,7 @@ export function ContextRanking({ context, summary, readAt }: {
         <h1 className={`mt-4 text-4xl sm:text-6xl ${DISPLAY}`} data-testid="context-headline">
           {contextHeadline.before} <AccentBlock>{context.label}</AccentBlock>{contextHeadline.after}
         </h1>
+        <PagePurpose className="mt-3 text-base text-[#B5BDC6]">{PAGE_PURPOSE.context}</PagePurpose>
         {summary && (
           <p className="mt-5 text-lg text-[#B5BDC6]" data-testid="context-stats">
             <span className="text-white font-semibold">{contextStats(summary.agents.length, summary.people)}</span>

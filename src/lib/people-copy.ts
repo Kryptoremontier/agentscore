@@ -898,6 +898,8 @@ export const showMoreAgents = (n: number) => `Show ${n} more`
  */
 export const agentsTrustedHeading = (n: number) => `People have spoken (${n})`
 export const toolsHeading = (n: number) => `Tools people use (${n})`
+/** The same section under the kind filter (Etap 14): "Skills people use (12)", "Agents people use (3)". */
+export const kindUseHeading = (n: number, kind: 'agent' | 'tool' | 'skill') => kind === 'tool' ? toolsHeading(n) : `${kind === 'agent' ? 'Agents' : 'Skills'} people use (${n})`
 export const TOOLS_NOTE = 'Nobody has said anything about these yet. Used one? Open it and say so.'
 export const agentsUntrustedHeading = (n: number) => `Registry agents: nobody has spoken yet (${n})`
 export const AGENTS_TRUSTED_NONE = 'Nobody has spoken in this view yet. Open one below and be the first.'
@@ -1072,6 +1074,95 @@ export const NAV_DEVELOPERS = 'For developers'
 export const NAV_CHECK_SHORT = 'Check'
 export const NAV_TRUST_SHORT = 'Trust'
 export const NAV_DEVELOPERS_SHORT = 'Developers'
+/** Etap 14: More → You (with a wallet connected): what you said and everything you hold. */
+export const NAV_YOU = 'You'
+
+// ─── Etap 14: You (/profile): everything you said and everything you hold ──────
+
+export const YOU_TITLE = 'You'
+/** Etap 14: what the screen calls a thing. "Item" stays an internal word. */
+export const SHOWN_KIND_LABEL = { agent: 'Agent', tool: 'Tool', skill: 'Skill' } as const
+export const YOU_PURPOSE = 'What you said, and everything you hold, in one place. The amounts are shown only to you.'
+export const YOU_CONNECT = 'Connect a wallet to see what you said and everything you hold.'
+export const YOU_CONNECT_BUTTON = 'Connect wallet'
+export const YOU_EMPTY = 'You haven’t said anything yet. Used an agent or a tool? Check it, then say whether it worked.'
+export const YOU_EMPTY_LINK = 'Check before you use'
+export const YOU_UNREAD = 'Couldn’t read what you hold right now. This is not an empty record.'
+export const YOU_AMOUNTS_UNREAD = 'Couldn’t read the amounts from the contract right now, so Redeem is off. This is not an empty record.'
+export const YOU_ROW_UNREAD = 'Couldn’t read this one from the contract right now, so Redeem is off.'
+export const YOU_SAID_HEADING = 'What you said'
+export const YOU_BACKING_HEADING = 'Backing you hold'
+export const YOU_BACKING_NOTE = 'Capital on an agent or a tool itself. It never changes a tier, and you can redeem it at any time.'
+export const YOU_ARCHIVE_HEADING = 'From the archive'
+export const YOU_ARCHIVE_NOTE = 'Positions on older sections, and elsewhere on Intuition. Each one can be redeemed here.'
+export const YOU_ARCHIVE_KIND = { skill: 'Older skills', claim: 'Older claims', forge: 'IntuForge projects', other: 'Elsewhere on Intuition' } as const
+export const YOU_PUBLIC_RECORD = 'Your public record'
+export const YOU_REDEEM = 'Redeem'
+export const YOU_BACKING_VIA_TRUSTWORTHY = 'older “is trustworthy” statement'
+/** "Backing: X tTRUST" — what the contract pays for this backing now. */
+export const backingHeldLine = (amount: string, side: 'for' | 'against') => (side === 'against' ? `Backing against it: ${amount}` : `Backing: ${amount}`)
+/** An archive row: what the contract pays now. */
+export const archiveHeldLine = (amount: string) => `If you redeem now: ${amount}, after fees.`
+export const youRedeemSign = (label: string) => `Redeem my position on ${label}`
+export const youRedeemDone = (label: string) => `Done. You redeemed your position on ${label}.`
+export const YOU_REDEEM_COUNTING = 'Reading what you hold again…'
+export const youTruncated = (n: number) => `Showing the first ${n} positions. There are more than we read at once; redeem some, then come back.`
+export const youAgainstWord = 'against'
+
+/** Etap 14: the line under a page's h1 that says what the page is for (where the page had none). */
+/**
+ * "Add what you use" (Etap 14): one door for an agent, a tool or a skill. The box is /check's own
+ * (a GET to /check): an address nobody has spoken about opens its card, where the person can be the first.
+ * The skill form is ARP's (`?skill=<name>`), read on a real testnet atom on 2026-12-14
+ * (github.com/anthropics/skills?skill=pdf, 0x9b3a3cc6…): no other form is printed.
+ */
+export const ADD_TITLE = 'Add what you use'
+export const ADD_SENTENCE = 'Paste its address. If nobody has spoken about it yet, you can be the first.'
+export const ADD_LABEL = 'The address of an agent, a tool or a skill'
+export const ADD_PLACEHOLDER = 'github.com/owner/repo'
+export const ADD_BUTTON = 'Open its card'
+export const ADD_SKILL_EXAMPLE = 'github.com/anthropics/skills?skill=pdf'
+export const ADD_LINES: ReadonlyArray<{ kind: 'agent' | 'tool' | 'skill'; label: string; line: string }> = [
+  { kind: 'agent', label: 'Agent', line: 'its repository, its website or its ERC-8004 id.' },
+  { kind: 'tool', label: 'Tool', line: 'the MCP server’s URL, its npm or PyPI package, or its repository.' },
+  { kind: 'skill', label: 'Skill', line: `its address in the repository that holds it, like ${ADD_SKILL_EXAMPLE}.` },
+]
+/** On the card of an address nobody has spoken about, that is not one of the tools listed anyway. */
+export const ADD_NOT_LISTED_YET = 'It appears in the list once someone says something about it.'
+
+/** The list's kind filter (Etap 14): All · Agents · Tools · Skills. The header's counts stay the full totals. */
+export const KIND_FILTER_LABEL = { all: 'All', agent: 'Agents', tool: 'Tools', skill: 'Skills' } as const
+export const KIND_FILTER_ARIA = 'Kind'
+/** A kind with nothing to show under the filters chosen: one sentence and one way on. */
+export const kindFilterNone = (label: string) => `Nothing to show under ${label} with these filters.`
+export const KIND_FILTER_ALL = 'Show everything'
+/** The results line under Tools or Skills: "12 tools", "1 skill". */
+export const kindResultsLine = (n: number, kind: 'agent' | 'tool' | 'skill') => `${n} ${kind}${n === 1 ? '' : 's'}`
+
+/** A person's public record (Etap 14, /profile/[address]): what a wallet said, and when. No amount, no rank. */
+export const RECORD_TITLE = 'Public record'
+export const RECORD_PURPOSE = 'What this person has said about agents and tools, and when.'
+export const RECORD_NOT_RANK = 'This is a record, not a rank.'
+export const RECORD_UNREAD = 'Couldn’t read this record right now.'
+export const RECORD_EMPTY = 'This wallet hasn’t said anything about an agent or a tool yet.'
+export const RECORD_EMPTY_LINK = 'See what people use and trust'
+export const RECORD_INVALID = 'That isn’t a wallet address.'
+export const RECORD_INVALID_LINK = 'Check before you use'
+export const RECORD_OWN = 'This is you. What you hold, and Redeem, are on You.'
+export const RECORD_OWN_LINK = 'Open You'
+export const recordSince = (ms: number) => `since ${dayYearOf(ms)}`
+export const recordRedeemedOn = (ms: number) => `redeemed on ${dayYearOf(ms)}`
+export const RECORD_DATES_UNREAD = 'dates couldn’t be read'
+export const RECORD_COUNTS = 'counts'
+/** "3 statements": how many lines the record has (never a score). */
+export const recordCount = (n: number) => `${n} ${n === 1 ? 'statement' : 'statements'}`
+
+export const PAGE_PURPOSE = {
+  agent: 'Who trusts this agent, who is against it, and for what.',
+  forgeProject: 'One IntuForge project (archive): what it is, and the positions on it.',
+  context: 'Who people trust for this context, most people first.',
+  gateLive: 'What the gate answers about it right now, under the policy below.',
+} as const
 /** The one footer link to every frozen section. */
 export const ARCHIVE_TITLE = 'Archive'
 export const ARCHIVE_INTRO =
@@ -1080,9 +1171,9 @@ export const ARCHIVE_INTRO =
 export const ARCHIVE_SECTIONS: ReadonlyArray<{ name: string; line: string; href: string; link: string }> = [
   {
     name: 'Skills',
-    line: 'Free-text skills, not tools. Tools are now on Trust what you use. A skill position opens from My Profile, where you can redeem it.',
-    href: '/agents?kind=tool',
-    link: 'Tools people use',
+    line: 'Free-text skills, from before a skill was named by its address. Skills are now on Trust what you use. A position on an older skill is on You, where you can redeem it.',
+    href: '/agents?kind=skill',
+    link: 'Skills people use',
   },
   { name: 'Claims', line: 'Statements without a context of use. Still open, every position redeemable.', href: '/claims', link: 'Open Claims' },
   { name: 'Create claim', line: 'Part of Claims. Still open.', href: '/claims?create=true', link: 'Create a claim' },

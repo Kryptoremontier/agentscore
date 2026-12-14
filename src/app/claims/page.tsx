@@ -838,7 +838,7 @@ function ClaimsPageContent() {
                     {' '}Registry
                   </span>
                 </h1>
-                <p className="text-[#7A838D] text-lg max-w-2xl leading-relaxed">
+                <p className="text-[#7A838D] text-lg max-w-2xl leading-relaxed" data-page-purpose>
                   On-chain relationship claims between Agents and Skills.
                   Stake <span className="text-[#B5BDC6] font-medium">tTRUST</span> to signal confidence.
                 </p>

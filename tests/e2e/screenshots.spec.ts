@@ -20,7 +20,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import path from 'node:path'
 import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES, STAND_IN_ITEMS } from './shots-routes'
-import { installMockWallet, type MockWalletOptions } from './mock-wallet'
+import { installMockWallet, MOCK_ACCOUNT, type MockWalletOptions } from './mock-wallet'
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 import { paceIndexer } from './indexer-pace'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
@@ -158,6 +158,10 @@ const SHOTS: Shot[] = [
   { name: 'standin-warnings-dialog', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed, 'ai-coding'), prepare: openStandInTrustDialog, target: standInTrustDialog, check: standInWarningsDialog },
   // Etap 10b: the list's second section on its own — the seeds nobody has spoken about.
   { name: 'agents-list-tools', url: ROUTES.agents, prepare: agentsListReady, target: async (page) => withoutFixedChrome(page.getByTestId('items-quiet')), check: toolsSectionChecks },
+  // Etap 14: agents, tools and skills in one list. Each kind filter from the URL (the same list read).
+  ...(['agent', 'tool', 'skill'] as const).map((k): Shot => ({ name: `agents-kind-${k}`, url: `${ROUTES.agents}?kind=${k}`, prepare: (page) => kindListReady(page, k), check: (page) => kindListChecks(page, k) })),
+  // Etap 14: one door. "Add what you use" on /check (its box, its sentence, its three lines).
+  { name: 'check-add-what-you-use', url: ROUTES.check, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, target: async (page) => withoutFixedChrome(page.getByTestId('add-what-you-use')), check: addWhatYouUseChecks },
   // Etap 9c: the nav — Start (the three jobs) and a closed "More"; the phone's bottom nav (first screen).
   { name: 'nav', url: ROUTES.landing, prepare: navReady, target: navTarget, firstScreen: true, check: navWords },
   // Etap 9c: "More" opened — the sidebar's list (remembered across a reload), the phone's sheet.
@@ -242,6 +246,13 @@ const SHOTS: Shot[] = [
     { name: `wallet-${w.key}-check-arp`, url: ROUTES.checkAddress(ITEMS.withAtom), prepare: (page) => withWallet(page, w.account, itemCardReady), check: (page) => walletPageChecks(page, 'check') },
     { name: `wallet-${w.key}-modal`, url: `${ROUTES.agents}?open=${w.modal}`, prepare: (page) => withWallet(page, w.account, modalReady), firstScreen: true, check: (page) => walletPageChecks(page, 'modal') },
   ]),
+  // Etap 14: You (/profile) — everything a wallet said and everything it holds, each with Redeem. The evaluator
+  // wallet of Etap 12e (read-only, signs nothing): its five old rows, each in its block or correctly absent. A
+  // wallet that holds nothing: the sentence and the way to /check. Then a person's public record (the owner's
+  // test wallet: four statements), a record, not a rank. Right after the wallet shots: the same wallets' reads.
+  { name: 'you-evaluator', url: ROUTES.profile, prepare: (page) => withWallet(page, EVALUATOR_WALLET_12E, youPageOpen).then(() => youReady(page)), check: youEvaluatorChecks },
+  { name: 'you-empty-wallet', url: ROUTES.profile, prepare: (page) => withWallet(page, MOCK_ACCOUNT, youPageOpen).then(() => youReady(page)), check: youEmptyChecks },
+  { name: 'record-owner', url: ROUTES.record(OWNER_WALLET_12E), prepare: async (page) => { await page.getByTestId('record-page').waitFor({ timeout: WAIT_CAP * 2 }) }, check: recordChecks },
   // Etap 12e: what a real render error leaves on the page. The harness trips a wire inside a boundary (development
   // builds only: components/shared/BlockBoundary.tsx Tripwire). One block: its place says "couldn't read" and the
   // rest is drawn. The page itself: the friendly screen, with what was caught small under its buttons.
@@ -307,7 +318,7 @@ const SHOTS: Shot[] = [
   { name: 'claims', url: ROUTES.claims },
   { name: 'intuforge', url: ROUTES.intuforge },
   // ...and the three that moved redirect: no route returns 404.
-  { name: 'redirect-skills', url: ROUTES.skills, prepare: agentsListReady, check: (page) => redirectedTo(page, /\/agents\?kind=tool$/, 'items-quiet') },
+  { name: 'redirect-skills', url: ROUTES.skills, prepare: (page) => kindListReady(page, 'skill'), check: (page) => redirectedTo(page, /\/agents\?kind=skill$/, 'items-quiet') },
   { name: 'redirect-leaderboard', url: ROUTES.leaderboard, prepare: agentsListReady, firstScreen: true, check: (page) => redirectedTo(page, /\/agents$/) },
   { name: 'redirect-register', url: ROUTES.register, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, firstScreen: true, check: (page) => redirectedTo(page, /\/check$/) },
   { name: 'archive', url: ROUTES.archive, prepare: async (page) => { await page.getByTestId('archive-page').waitFor({ timeout: WAIT_CAP }) }, check: archiveChecks },
@@ -496,6 +507,8 @@ async function gateRefused(page: Page) {
 async function arpReportChecks(page: Page) {
   const card = page.getByTestId('check-result')
   await expect(card.getByTestId('check-name')).toHaveText(ITEMS.arpReported)
+  // Etap 14: nobody has spoken about it and it is not one of the listed tools: it says when it is listed.
+  await expect(card.getByTestId('item-not-listed-yet')).toHaveText('It appears in the list once someone says something about it.')
   const report = card.getByTestId('arp-report')
   await expect(report).toHaveAttribute('data-state', /^(some|nothing)$/)
   await expect(report.getByTestId('arp-link')).toHaveText('Agents report (ARP)')
@@ -1682,6 +1695,7 @@ async function showAdminSetup(page: Page) {
   }
 }
 async function adminSetupChecks(page: Page) {
+  await onePurposeLine(page)
   const lines: string[] = []
   for (const name of ['pinger', 'upstash', 'pinning', 'walletconnect']) {
     const state = page.getByTestId(`setup-${name}-state`)
@@ -2186,7 +2200,7 @@ async function originTabsMatchHeader(page: Page, _project: string) {
   const e = await status.getAttribute('data-erc8004')
   expect(await status.getAttribute('data-total'), 'status line total = AgentScore + ERC-8004').toBe(String(Number(a) + Number(e)))
   expect(await status.innerText()).toMatch(new RegExp(`^${Number(a) + Number(e)} agents, `))
-  const count = async (name: RegExp) => (await page.getByRole('tab', { name }).innerText()).match(/(\d+)\s*$/)?.[1]
+  const count = async (name: RegExp) => (await page.getByRole('tablist', { name: 'Origin' }).getByRole('tab', { name }).innerText()).match(/(\d+)\s*$/)?.[1]
   expect(await count(/^AgentScore/), 'AgentScore tab = header').toBe(a)
   expect(await count(/^ERC-8004/), 'ERC-8004 tab = header').toBe(e)
   expect(await count(/^All/), 'All tab = AgentScore + ERC-8004').toBe(String(Number(a) + Number(e)))
@@ -2662,3 +2676,137 @@ async function searchUnreadChecks(page: Page) {
   await expect(modal.getByTestId('search-row'), 'nothing is listed as if it were the list').toHaveCount(0)
   await expect(modal, 'never a zero').not.toContainText(/\b0 (people|person)\b|Nobody has said/)
 }
+
+
+// ─── Etap 14 ─────────────────────────────────────────────────────────────────────────────────────
+
+/** /profile before a wallet: its h1 and the connect prompt. */
+async function youPageOpen(page: Page) {
+  await page.getByTestId('you-page').waitFor({ timeout: WAIT_CAP })
+}
+/** /profile with the wallet connected: its blocks (or the empty sentence) drawn, every amount read or unread. */
+async function youReady(page: Page) {
+  await page.getByTestId('you-blocks').waitFor({ timeout: WAIT_CAP * 2 })
+  await expect(page.locator('[data-testid="you-row"][data-state="reading"]')).toHaveCount(0, { timeout: WAIT_CAP * 2 })
+  await settle(page)
+}
+/**
+ * The evaluator wallet's five rows of Etap 12e: A, B and D were fully redeemed (absent); C, Code Helper AI's
+ * own vault, is backing an agent; E, against "Code Helper AI include Web Search Tool", is an older claim.
+ * Every amount read from the contract, every Redeem on. Nothing said yet: the sentence and its link.
+ */
+async function youEvaluatorChecks(page: Page) {
+  await onePurposeLine(page)
+  const rows = page.getByTestId('you-row')
+  await expect(rows).toHaveCount(2)
+  const backing = page.locator('[data-testid="you-row"][data-block="backing"]')
+  await expect(backing).toHaveCount(1)
+  await expect(backing).toHaveAttribute('data-vault', '0x60b8fa47d7165f07a475321a86a16f8e00e7d65c743647f6baa27f70f63df025')
+  await expect(backing).toContainText('Code Helper AI')
+  const archive = page.locator('[data-testid="you-row"][data-block="archive"]')
+  await expect(archive).toHaveCount(1)
+  await expect(archive).toHaveAttribute('data-side', 'against')
+  await expect(archive).toHaveAttribute('data-vault', '0x88224a38ab619dd868bcda92658ee5770b3ad5e8490431eea4eb70f743509751')
+  for (const row of [backing, archive]) {
+    await expect(row).toHaveAttribute('data-state', 'ok')
+    await expect(row.getByTestId('you-redeem-now')).toHaveAttribute('data-state', 'ok')
+    await expect(row.getByTestId('you-redeem-now')).toContainText(/\d+(\.\d+)? tTRUST/)
+    await expect(row.getByTestId('you-redeem-open')).toBeEnabled()
+  }
+  await expect(page.getByTestId('you-said-none')).toContainText('You haven’t said anything yet.')
+  await expect(page.getByTestId('you-public-record')).toHaveAttribute('href', /^\/profile\/0x/)
+  for (const word of ['Buy', 'Sell', 'PnL', 'profit']) await expect(page.locator('main').getByText(new RegExp(`\\b${word}\\b`))).toHaveCount(0)
+  console.log(`you (evaluator): ${(await page.getByTestId('you-blocks').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`)
+  await pageFitsViewport(page)
+  await phoneEndOfPage(page)
+  await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'You')
+}
+/** A wallet that holds nothing: the sentence, the way to /check, and no block. */
+async function youEmptyChecks(page: Page) {
+  await onePurposeLine(page)
+  const empty = page.getByTestId('you-empty')
+  await expect(empty).toContainText('You haven’t said anything yet. Used an agent or a tool? Check it, then say whether it worked.')
+  await expect(empty.getByTestId('you-empty-check')).toHaveAttribute('href', '/check')
+  await expect(page.getByTestId('you-row')).toHaveCount(0)
+  await pageFitsViewport(page)
+  await phoneEndOfPage(page)
+}
+/** A person's public record: what they said and when; a record, not a rank; no amount anywhere. */
+async function recordChecks(page: Page) {
+  await onePurposeLine(page)
+  await expect(page.getByTestId('record-not-rank')).toHaveText('This is a record, not a rank.')
+  const lines = page.getByTestId('record-line')
+  expect(await lines.count(), 'the owner\'s test wallet has said something').toBeGreaterThan(0)
+  for (const t of await lines.allInnerTexts()) expect(t).toMatch(/(Trust|Against)/)
+  for (const t of await page.getByTestId('record-when').allInnerTexts()) expect(t).toMatch(/^since [A-Z][a-z]{2} \d{1,2}, \d{4}/)
+  await expect(page.locator('main').first()).not.toContainText(/tTRUST|\b\d+(st|nd|rd|th) of\b|score/i)
+  console.log(`record: ${(await page.getByTestId('record-list').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`)
+  await pageFitsViewport(page)
+  await phoneEndOfPage(page)
+  await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'the public record')
+}
+
+/** The list under a kind filter: its tab selected, and the results line says how many of that kind. */
+async function kindListReady(page: Page, kind: 'agent' | 'tool' | 'skill') {
+  const tab = page.getByTestId('kind-filter').locator(`[data-kind="${kind}"]`)
+  await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: WAIT_CAP })
+  if (kind === 'agent') await agentsListReady(page)
+  else await expect(page.getByTestId('results-line')).toHaveText(new RegExp(`^\\d+ ${kind}s?$`), { timeout: WAIT_CAP })
+}
+/** Every card on the list says its kind, and it is the filter's; registry agents only under All and Agents. The header keeps the totals. */
+async function kindListChecks(page: Page, kind: 'agent' | 'tool' | 'skill') {
+  const labels = page.getByTestId('kind-label')
+  expect(await labels.count(), `something is listed under ${kind}`).toBeGreaterThan(0)
+  for (const k of await labels.evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))) expect(k).toBe(kind)
+  if (kind !== 'agent') await expect(page.locator('[data-term-id]')).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: /^All \d+/ })).toBeVisible() // the origin tab keeps the full total
+  await expect(page).toHaveURL(new RegExp(`[?&]kind=${kind}\\b`))
+  await pageFitsViewport(page)
+}
+/** "Add what you use": one box that asks /check, one sentence, three lines; the skill line names a form a real atom has. */
+async function addWhatYouUseChecks(page: Page) {
+  const add = page.getByTestId('add-what-you-use')
+  await expect(add.locator('h2')).toHaveText('Add what you use')
+  await expect(add).toContainText('Paste its address. If nobody has spoken about it yet, you can be the first.')
+  await expect(add.getByTestId('add-form')).toHaveAttribute('action', '/check')
+  await expect(add.getByTestId('add-line')).toHaveCount(3)
+  await expect(add.locator('[data-kind="skill"]')).toContainText('github.com/anthropics/skills?skill=pdf')
+  await pageFitsViewport(page)
+}
+
+/**
+ * Each mapped page: exactly one h1 a person can see, and the line saying what the page is for
+ * (`data-page-purpose`) after it (docs/SITE_MAP.md).
+ */
+async function onePurposeLine(page: Page) {
+  const r = await page.evaluate(() => {
+    const shown = (el: Element) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== 'hidden' }
+    const h1 = [...document.querySelectorAll('h1')].filter(shown)
+    const purpose = [...document.querySelectorAll('[data-page-purpose]')].filter(shown)
+    const after = h1.length === 1 && purpose.length === 1 ? !!(h1[0].compareDocumentPosition(purpose[0]) & Node.DOCUMENT_POSITION_FOLLOWING) : false
+    return { h1: h1.length, purpose: purpose.length, after, text: purpose[0]?.textContent?.trim() ?? '' }
+  })
+  expect(r.h1, 'one h1').toBe(1)
+  expect(r.purpose, 'one line saying what the page is for').toBe(1)
+  expect(r.after, 'the line is under the h1').toBe(true)
+  expect(r.text.length, 'the line says something').toBeGreaterThan(10)
+}
+
+/** The mapped pages, one visit each: one h1, one purpose line (no picture; the pages' reads are the shots'). */
+const PURPOSE_PAGES = [
+  ROUTES.landing, ROUTES.check, ROUTES.agents, '/docs', ROUTES.gate(), GATE_SHOTS.allow, ROUTES.domains, `${ROUTES.domains}?context=crypto-onchain`,
+  ROUTES.profile, ROUTES.record(OWNER_WALLET_12E), ROUTES.checkCard(AGENTS.luda), ROUTES.agentProfile(AGENTS.luda),
+  ROUTES.archive, ROUTES.claims, ROUTES.evaluators, ROUTES.intuforge, '/explore/intuforge/register',
+] as const
+test('page-purpose', async ({ page }) => {
+  test.setTimeout(PURPOSE_PAGES.length * 60_000)
+  await paceIndexer(page)
+  const missing: string[] = []
+  for (const url of PURPOSE_PAGES) {
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await hydrated(page)
+    await page.locator('h1').first().waitFor({ timeout: WAIT_CAP })
+    await onePurposeLine(page).catch((e) => { missing.push(`${url}: ${(e as Error).message.split('\n')[0]}`) })
+  }
+  expect(missing, 'pages without one h1 and one purpose line').toEqual([])
+})

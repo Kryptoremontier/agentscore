@@ -11,8 +11,11 @@ When an item is built, delete its line in the same pull request.
 - "People you trust" is a list the caller passes (`trustedWallets`); deriving it from the caller's
   own Intuition graph, as the recon found possible. (PR #46, "Later it could be filled from the
   caller's own follows, if the owner wants that")
-- Etap 14, the person's profile: `/profile/[address]` with what they said, how it held up, `Known:`,
-  "This is a record, not a rank." (`docs/NEW_CORE_PLAN.md` §9 Etap 14)
+- The rest of the person's profile: `/profile/[address]` shows what they said, with dates, "redeemed on"
+  and "This is a record, not a rank." (Etap 14). Not built: "How it held up" (how often 2 or more others
+  later said the same, or the opposite), the `Known:` line (distinct wallets that said something about
+  this person), the place on each line ("2nd of 4"), `/evaluators` as a list of people, and
+  `stats.peopleWithRecord`. (`docs/NEW_CORE_PLAN.md` §9 Etap 14, points 1 to 3, 6 and 7)
 - Etap 15: sybil v1, tier thresholds at scale, the curve-2 exit dynamics, the mainnet decision.
   (`docs/NEW_CORE_PLAN.md` §9 Etap 15)
 - The North Star counts listed agents only (`agentsEstablished + agentsVerified`); the tools' counts

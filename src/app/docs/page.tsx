@@ -1627,7 +1627,7 @@ export default function DocsPage() {
               </span>{' '}
               Works
             </h1>
-            <p className="text-[#7A838D] text-xl max-w-2xl leading-relaxed">
+            <p className="text-[#7A838D] text-xl max-w-2xl leading-relaxed" data-page-purpose>
               A decentralized trust and reputation layer for AI agents and skills,
               built on top of the Intuition Protocol on Ethereum.
             </p>

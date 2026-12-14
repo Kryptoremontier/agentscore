@@ -22,10 +22,11 @@ import { updatedAgoLabel } from '@/lib/agents-page-types'
 import type { CheckCard } from '@/lib/check-agent'
 import {
   originLabel, DETAILS_HEADING, builderAsk,
-  ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA,
+  ADD_NOT_LISTED_YET, ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA,
   ARP_REPORT_LABEL, ARP_REPORT_NOTE, ARP_REPORT_UNREAD, arpReportLine,
 } from '@/lib/people-copy'
 import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
+import { SEED_BY_ATOM_ID } from '@/lib/seed-items'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { SealRow } from '@/components/agents/SealRow'
 import { PeopleBlock } from '@/components/trust/PeopleBlock'
@@ -117,6 +118,10 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
 
       {/* Etap 12 — two honest warnings, each only when true; a failed read shows no line. */}
       {spoken && <HonestWarningLines warnings={warnings?.warnings} showWhere className="mt-4" />}
+
+      {silent && !SEED_BY_ATOM_ID.has(card.id.toLowerCase()) && (
+        <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="item-not-listed-yet">{ADD_NOT_LISTED_YET}</p>
+      )}
 
       {item && !item.atom && !lookedUp && (
         <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="item-not-looked-up">{ITEM_NOT_LOOKED_UP}</p>

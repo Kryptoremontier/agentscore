@@ -13,9 +13,9 @@
  * one word (Etap 12b: Check · Trust · Developers · More), its full name is its accessible name.
  */
 
-import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, Settings, type LucideIcon } from 'lucide-react'
+import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, Settings, UserRound, type LucideIcon } from 'lucide-react'
 import {
-  DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, NAV_CHECK_SHORT, NAV_TRUST_SHORT, NAV_DEVELOPERS_SHORT, ARCHIVE_TITLE,
+  DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, NAV_CHECK_SHORT, NAV_TRUST_SHORT, NAV_DEVELOPERS_SHORT, ARCHIVE_TITLE, NAV_YOU,
 } from '@/lib/people-copy'
 
 export interface NavItem {
@@ -26,6 +26,10 @@ export interface NavItem {
   icon: LucideIcon
   color: string
   badge?: string
+  /** Etap 14: shown only with a wallet connected ("You"). */
+  wallet?: boolean
+  /** Etap 14: active on this path only, not on the paths under it ("You" is /profile, not a person's record). */
+  exact?: boolean
 }
 
 export const HOW_IT_WORKS_HREF = '/#how-it-works'
@@ -43,10 +47,24 @@ export const START_LABEL = 'Start'
 export const MORE_LABEL = 'More'
 export const ADMIN_LABEL = 'Admin'
 
-/** Under "More" (Etap 12): Trust contexts. People joins it in Etap 14. */
+/**
+ * Under "More" (Etap 12): Trust contexts. Etap 14 (the owner's map, docs/SITE_MAP.md): You, with a
+ * wallet connected: what you said and everything you hold (/profile).
+ */
 export const MORE_NAV: readonly NavItem[] = [
   { href: '/domains', label: DOMAINS_TITLE, icon: Trophy, color: '#8B5CF6' },
+  { href: '/profile', label: NAV_YOU, icon: UserRound, color: '#C8963C', wallet: true, exact: true },
 ]
+
+/** More's items for this viewer: "You" only with a wallet connected. */
+export function moreNavFor(connected: boolean): readonly NavItem[] {
+  return MORE_NAV.filter((i) => !i.wallet || connected)
+}
+
+/** Is this item the current page? An `exact` item only on its own path. */
+export function isItemActive(item: Pick<NavItem, 'href' | 'exact'>, pathname: string, search = ''): boolean {
+  return item.exact ? pathname === item.href : isNavActive(item.href, pathname, search)
+}
 
 /** The admin wallet's pages (rendered only for it; the pages themselves sit behind AdminGuard). */
 export const ADMIN_NAV: readonly NavItem[] = [
@@ -58,7 +76,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
 
 /** Is the current page one of More's? Then the sidebar opens More, so the page's item is visible. */
 export function isUnderMore(pathname: string, search = ''): boolean {
-  return MORE_NAV.some((i) => isNavActive(i.href, pathname, search))
+  return MORE_NAV.some((i) => isItemActive(i, pathname, search))
 }
 
 /** Where a viewer's "More" open/closed choice is kept (this browser only). */

@@ -57,6 +57,9 @@ export const ROUTES = {
   /** The card by address: redirects to the permalink when the atom exists, else draws it here. */
   checkAddress: (address: string, slug?: string) => `/check?q=${address}${slug ? `&for=${slug}` : ''}`,
   badge: (id: string) => `/badge/${id}.svg`,
+  /** Etap 14: You (the connected wallet) and a person's public record. */
+  profile: '/profile',
+  record: (address: string) => `/profile/${address}`,
   adminFees: '/admin/fees',
   /** Etap 12c: what is configured on this deployment, for the owner. */
   adminSetup: '/admin/setup',
@@ -105,7 +108,12 @@ export const WARMUP_PATHS: string[] = [
   ROUTES.checkAddress(ITEMS.noAtom),
   // Etap 12: the Archive page and where the redirects land.
   ROUTES.archive,
-  '/agents?kind=tool',
+  '/agents?kind=skill',
+  // Etap 14: You, a public record (the owner's test wallet), and the pages the purpose check visits.
+  ROUTES.profile,
+  ROUTES.record('0x139219107C1eBE569f543C581b3B807Cf6740006'),
+  '/docs',
+  '/explore/intuforge/register',
   // Every agent and item a shot opens: its own server reads (the profile's header parts, the card's
   // attestations) are then in the cache before the first shot, so a cap measures a warm read.
   ROUTES.agentProfile(AGENTS.openclaw),

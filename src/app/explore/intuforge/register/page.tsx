@@ -23,7 +23,7 @@ export default function RegisterProjectPage() {
           <span className="text-2xl">🏗️</span>
           <h1 className="text-xl text-white font-extrabold tracking-display leading-display">List Your Project on IntuForge</h1>
         </div>
-        <p className="text-sm text-white/40 leading-relaxed">
+        <p className="text-sm text-white/40 leading-relaxed" data-page-purpose>
           Registration is <span className="text-emerald-400 font-medium">free</span> — only protocol gas.
           Community staking carries a 2.5% fee that supports the ecosystem.
         </p>

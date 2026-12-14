@@ -24,7 +24,7 @@ export default function SetupAdminPage() {
               <Settings className="w-7 h-7" style={{ color: '#C8963C' }} />
               {SETUP_COPY.title}
             </h1>
-            <p className="text-white/40 text-sm">{SETUP_COPY.lead}</p>
+            <p className="text-white/40 text-sm" data-page-purpose>{SETUP_COPY.lead}</p>
           </div>
 
           <SetupAdminClient />

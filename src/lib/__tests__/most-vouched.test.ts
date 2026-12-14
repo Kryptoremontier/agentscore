@@ -56,7 +56,7 @@ describe('one order for /agents (source guards)', () => {
   it('/agents: sort from the URL (default "Most vouched"), rows through listEntryOf, ordered by orderAgents', () => {
     const page = read('app/agents/agents-client.tsx')
     expect(page).toMatch(/useState<AgentListSortBy>\(\(\) => parseListFilters\(searchParams\)\.sort\)/)
-    expect(page).toMatch(/const sorted = orderAgents\(filtered, attestationViewBySubject, sortBy\)/)
+    expect(page).toMatch(/const sorted = registryRowsShown\(kindFilter\) \? orderAgents\(filtered, attestationViewBySubject, sortBy\) : \[\]/)
     expect(page).toMatch(/\{SORT_OPTIONS\.map\(o => <option key=\{o\.id\} value=\{o\.id\}>\{o\.label\}<\/option>\)\}/)
     expect(page).toMatch(/onChange=\{\(e\) => setListFilters\(\{ sort: parseSort\(e\.target\.value\) \}\)\}/)
   })

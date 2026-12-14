@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import type { ItemTile } from '@/lib/item-tiles'
 import { checkPermalink, itemTrustLink } from '@/components/check/CheckShare'
-import { ITEM_KIND_LABEL, ITEM_USED_IT, itemTileName, twoSidesLine, DISPUTED_LABEL } from '@/lib/people-copy'
+import { kindOfItem } from '@/lib/shown-kind'
+import { SHOWN_KIND_LABEL, ITEM_KIND_LABEL, ITEM_USED_IT, itemTileName, twoSidesLine, DISPUTED_LABEL } from '@/lib/people-copy'
 
 /**
  * The list's item tiles (Etap 10b): a tool or agent named by its address. Name and address only —
@@ -34,7 +35,10 @@ export function ItemTiles({ tiles, testId }: { tiles: readonly ItemTile[]; testI
           >
             <span className="min-w-0">
               <span className="flex items-center justify-between gap-2 text-[11px] text-[#7A838D]">
-                {ITEM_KIND_LABEL[tile.kind]}
+                <span>
+                  <span className="font-medium text-[#B5BDC6]" data-testid="kind-label" data-kind={kindOfItem(tile)}>{SHOWN_KIND_LABEL[kindOfItem(tile)]}</span>
+                  {' · '}{ITEM_KIND_LABEL[tile.kind]}
+                </span>
                 {tile.disputed && <span className="rounded-full border border-[#EF6B6B]/40 px-1.5 py-px font-medium text-[#EF6B6B]" data-testid="item-tile-disputed">{DISPUTED_LABEL}</span>}
               </span>
               <span className="mt-0.5 block break-words font-mono text-sm font-medium text-white">{itemTileName(tile.address)}</span>

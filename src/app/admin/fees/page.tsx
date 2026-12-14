@@ -23,7 +23,7 @@ export default function FeesAdminPage() {
               <Coins className="w-7 h-7" style={{ color: '#C8963C' }} />
               Fees
             </h1>
-            <p className="text-white/40 text-sm">
+            <p className="text-white/40 text-sm" data-page-purpose>
               The FeeProxy&apos;s deposit fee, read live from the contract. Changing it is one transaction from a whitelisted admin wallet.
             </p>
           </div>

@@ -64,7 +64,7 @@ export default async function IntuforgePage() {
               Alpha
             </span>
           </div>
-          <p className="text-sm text-white/40 max-w-md leading-relaxed">
+          <p className="text-sm text-white/40 max-w-md leading-relaxed" data-page-purpose>
             The Intuition Project Launchpad — discover, back, and build trust for projects in the
             Intuition ecosystem.
           </p>

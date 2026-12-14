@@ -1,4 +1,6 @@
 import { notFound } from 'next/navigation'
+import { PagePurpose } from '@/components/shared/PagePurpose'
+import { PAGE_PURPOSE } from '@/lib/people-copy'
 import Link from 'next/link'
 import { ChevronRight, Github, Globe, Twitter, MessageSquare, Play, TrendingUp, TrendingDown, Minus } from 'lucide-react'
 import { PROJECT_STAGE_COLORS, PROJECT_STAGE_DOT_COLORS } from '@/lib/forge/constants'
@@ -221,6 +223,7 @@ export default async function ProjectProfilePage({ params, searchParams: _search
               {/* Fix 5: tier badge */}
               {tierCfg && <TrustTierBadge tier={tierCfg} size="sm" />}
             </div>
+            <PagePurpose className="text-sm text-white/40">{PAGE_PURPOSE.forgeProject}</PagePurpose>
 
             {/* Links row */}
             <div className="flex flex-wrap items-center gap-3 mt-2">

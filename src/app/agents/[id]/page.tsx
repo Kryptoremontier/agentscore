@@ -13,6 +13,8 @@
  * 404-then-fallback console noise from 2c is gone (Task 4).
  */
 
+import { PagePurpose } from '@/components/shared/PagePurpose'
+import { PAGE_PURPOSE } from '@/lib/people-copy'
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -234,6 +236,7 @@ export default function AgentDetailPage() {
                   <AgentTierChip tier={agentTier} loading={profileLoading} />
                   <Explainer term="tiers" />
                 </div>
+                <PagePurpose className="mb-2 text-sm text-[#7A838D]">{PAGE_PURPOSE.agent}</PagePurpose>
                 <p className="text-text-muted text-sm">
                   {cohortMatch
                     ? ERC8004_ABOUT

@@ -30,7 +30,7 @@ export function Hero() {
         <h1 className={`mt-5 text-[2.6rem] sm:text-7xl lg:text-[6.25rem] max-w-5xl ${DISPLAY}`} data-testid="story-headline">
           {STORY_HEADLINE.before} <AccentBlock>{STORY_HEADLINE.accent}</AccentBlock>{STORY_HEADLINE.after}
         </h1>
-        <p className="mt-6 text-base sm:text-xl text-slate-300 max-w-2xl leading-relaxed">{STORY_SUB}</p>
+        <p className="mt-6 text-base sm:text-xl text-slate-300 max-w-2xl leading-relaxed" data-page-purpose>{STORY_SUB}</p>
         <div className="mt-8 flex flex-col sm:flex-row gap-3">
           <Link href="/check" className="btn-primary group w-full sm:w-auto" data-testid="story-check">
             {LANDING_CTA_CHECK}
