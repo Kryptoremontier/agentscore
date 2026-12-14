@@ -15,10 +15,10 @@ const keepCompiledRoutes = process.env.SHOTS_KEEP_ROUTES === '1'
 
 // Etap 12, one product (plan §8): routes that left the menu redirect, and no route returns 404.
 // Temporary (307): the owner may keep today's menu. `/skills?open=<id>` is NOT redirected: it is
-// where My Profile opens a skill position, and every position must stay redeemable from the UI.
+// where You (/profile) opens an older skill position, and every position must stay redeemable from the UI.
 // /claims, /evaluators and /explore/intuforge still work as they are (linked from /archive).
 const FROZEN_REDIRECTS = [
-  { source: '/skills', missing: [{ type: 'query', key: 'open' }], destination: '/agents?kind=tool', permanent: false },
+  { source: '/skills', missing: [{ type: 'query', key: 'open' }], destination: '/agents?kind=skill', permanent: false },
   { source: '/register', destination: '/check', permanent: false },
   { source: '/leaderboard', destination: '/agents', permanent: false },
 ]

@@ -898,6 +898,8 @@ export const showMoreAgents = (n: number) => `Show ${n} more`
  */
 export const agentsTrustedHeading = (n: number) => `People have spoken (${n})`
 export const toolsHeading = (n: number) => `Tools people use (${n})`
+/** The same section under the kind filter (Etap 14): "Skills people use (12)", "Agents people use (3)". */
+export const kindUseHeading = (n: number, kind: 'agent' | 'tool' | 'skill') => kind === 'tool' ? toolsHeading(n) : `${kind === 'agent' ? 'Agents' : 'Skills'} people use (${n})`
 export const TOOLS_NOTE = 'Nobody has said anything about these yet. Used one? Open it and say so.'
 export const agentsUntrustedHeading = (n: number) => `Registry agents: nobody has spoken yet (${n})`
 export const AGENTS_TRUSTED_NONE = 'Nobody has spoken in this view yet. Open one below and be the first.'
@@ -1128,6 +1130,15 @@ export const ADD_LINES: ReadonlyArray<{ kind: 'agent' | 'tool' | 'skill'; label:
 /** On the card of an address nobody has spoken about, that is not one of the tools listed anyway. */
 export const ADD_NOT_LISTED_YET = 'It appears in the list once someone says something about it.'
 
+/** The list's kind filter (Etap 14): All · Agents · Tools · Skills. The header's counts stay the full totals. */
+export const KIND_FILTER_LABEL = { all: 'All', agent: 'Agents', tool: 'Tools', skill: 'Skills' } as const
+export const KIND_FILTER_ARIA = 'Kind'
+/** A kind with nothing to show under the filters chosen: one sentence and one way on. */
+export const kindFilterNone = (label: string) => `Nothing to show under ${label} with these filters.`
+export const KIND_FILTER_ALL = 'Show everything'
+/** The results line under Tools or Skills: "12 tools", "1 skill". */
+export const kindResultsLine = (n: number, kind: 'agent' | 'tool' | 'skill') => `${n} ${kind}${n === 1 ? '' : 's'}`
+
 /** A person's public record (Etap 14, /profile/[address]): what a wallet said, and when. No amount, no rank. */
 export const RECORD_TITLE = 'Public record'
 export const RECORD_PURPOSE = 'What this person has said about agents and tools, and when.'
@@ -1160,9 +1171,9 @@ export const ARCHIVE_INTRO =
 export const ARCHIVE_SECTIONS: ReadonlyArray<{ name: string; line: string; href: string; link: string }> = [
   {
     name: 'Skills',
-    line: 'Free-text skills, not tools. Tools are now on Trust what you use. A skill position opens from My Profile, where you can redeem it.',
-    href: '/agents?kind=tool',
-    link: 'Tools people use',
+    line: 'Free-text skills, from before a skill was named by its address. Skills are now on Trust what you use. A position on an older skill is on You, where you can redeem it.',
+    href: '/agents?kind=skill',
+    link: 'Skills people use',
   },
   { name: 'Claims', line: 'Statements without a context of use. Still open, every position redeemable.', href: '/claims', link: 'Open Claims' },
   { name: 'Create claim', line: 'Part of Claims. Still open.', href: '/claims?create=true', link: 'Create a claim' },

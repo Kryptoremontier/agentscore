@@ -31,3 +31,23 @@ export function parseKindFilter(raw: string | null | undefined): KindFilter {
   if (v === 'skill' || v === 'skills') return 'skill'
   return 'all'
 }
+
+export const KIND_FILTERS: readonly KindFilter[] = ['all', 'agent', 'tool', 'skill']
+
+/** The tiles a kind filter keeps (all keeps every tile). */
+export function tilesOfKind<T extends { kind: ItemKind; group?: SeedGroup | null }>(tiles: readonly T[], filter: KindFilter): T[] {
+  return filter === 'all' ? [...tiles] : tiles.filter((t) => kindOfItem(t) === filter)
+}
+
+/** Registry agents (the AgentScore and ERC-8004 rows) are agents: shown under All and Agents only. */
+export const registryRowsShown = (filter: KindFilter) => filter === 'all' || filter === 'agent'
+
+/** The URL for a kind filter, from the current query: `kind` set, or removed at All; `open` dropped. */
+export function kindFilterSearch(current: string, filter: KindFilter): string {
+  const params = new URLSearchParams(current)
+  params.delete('open')
+  if (filter === 'all') params.delete('kind')
+  else params.set('kind', filter)
+  const out = params.toString()
+  return out ? `?${out}` : ''
+}

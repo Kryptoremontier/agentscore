@@ -307,7 +307,7 @@ const SHOTS: Shot[] = [
   { name: 'claims', url: ROUTES.claims },
   { name: 'intuforge', url: ROUTES.intuforge },
   // ...and the three that moved redirect: no route returns 404.
-  { name: 'redirect-skills', url: ROUTES.skills, prepare: agentsListReady, check: (page) => redirectedTo(page, /\/agents\?kind=tool$/, 'items-quiet') },
+  { name: 'redirect-skills', url: ROUTES.skills, prepare: agentsListReady, check: (page) => redirectedTo(page, /\/agents\?kind=skill$/, 'items-quiet') },
   { name: 'redirect-leaderboard', url: ROUTES.leaderboard, prepare: agentsListReady, firstScreen: true, check: (page) => redirectedTo(page, /\/agents$/) },
   { name: 'redirect-register', url: ROUTES.register, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, firstScreen: true, check: (page) => redirectedTo(page, /\/check$/) },
   { name: 'archive', url: ROUTES.archive, prepare: async (page) => { await page.getByTestId('archive-page').waitFor({ timeout: WAIT_CAP }) }, check: archiveChecks },

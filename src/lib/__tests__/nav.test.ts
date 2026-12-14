@@ -98,7 +98,7 @@ describe('the nav model', () => {
     expect(OLD.filter((h) => !linked.has(h) && !redirected.has(h.split('?')[0]))).toEqual([])
     // The three redirects the brief names, temporary (the owner may keep today's menu).
     expect(redirects.map((r) => [r.source, r.destination, r.permanent])).toEqual([
-      ['/skills', '/agents?kind=tool', false], ['/register', '/check', false], ['/leaderboard', '/agents', false],
+      ['/skills', '/agents?kind=skill', false], ['/register', '/check', false], ['/leaderboard', '/agents', false],
     ])
     // A skill position opens at /skills?open=<id> (My Profile): that one is not redirected, so it stays redeemable.
     expect(redirected.get('/skills')?.missing).toEqual([{ type: 'query', key: 'open' }])

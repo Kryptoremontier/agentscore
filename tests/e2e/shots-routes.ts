@@ -105,7 +105,7 @@ export const WARMUP_PATHS: string[] = [
   ROUTES.checkAddress(ITEMS.noAtom),
   // Etap 12: the Archive page and where the redirects land.
   ROUTES.archive,
-  '/agents?kind=tool',
+  '/agents?kind=skill',
   // Every agent and item a shot opens: its own server reads (the profile's header parts, the card's
   // attestations) are then in the cache before the first shot, so a cap measures a warm read.
   ROUTES.agentProfile(AGENTS.openclaw),

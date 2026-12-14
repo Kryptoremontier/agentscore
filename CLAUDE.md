@@ -59,8 +59,8 @@ shows or returns one number about an item, it is people. Capital on an item's ow
   `src/lib/backing-lines.ts`): shares read with `getShares` on every curve and side, the amount = the contract's
   `previewRedeem`; a preview not read disables the button. Nobody is left with a locked deposit.
 - **One product (Etap 12)**: menu Start: Check before you use · Trust what you use · For developers; More: Trust
-  contexts; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=tool` (not with
-  `?open=`: My Profile opens skill positions there), `/register` → `/check`, `/leaderboard` → `/agents`
+  contexts; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=skill` (Etap 14; not with
+  `?open=`: You opens older skill positions there), `/register` → `/check`, `/leaderboard` → `/agents`
   (`next.config.js`, temporary). `/claims`, `/evaluators`, `/explore/intuforge` still work.
 - **Agent tier = attestations only, both sides** (thesis §6 "Agent tiers"): `agentTierOf(entries)` in
   `src/lib/agent-profile.ts` = `calculateAgentTier(summarizeAttesters(entries), summarizeAgainst(entries))`
@@ -309,6 +309,11 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   the `/check` GET box with one sentence and three lines (agent, tool, skill). The skill form printed is ARP's
   `github.com/<owner>/<repo>?skill=<name>`, read on a real atom (`github.com/anthropics/skills?skill=pdf`). A card
   nobody has spoken about that is not a seed says "It appears in the list once someone says something about it."
+- **Agents, tools and skills in one list**: the three sections stay; `?kind=agent|tool|skill` (All · Agents · Tools ·
+  Skills, `src/lib/shown-kind.ts`) narrows them. Kind = the existing detection: registry agents and the
+  `coding-agents` seeds are agents, the `skills` seeds and ARP's skill form are skills, anything else is a tool.
+  Every card has a small kind label (`kind-label`); the header's counts stay the full totals. `/skills` →
+  `/agents?kind=skill`. On screen: agent, tool or skill; "item" stays an internal word.
 
 ## GraphQL quirks (Intuition Hasura)
 
