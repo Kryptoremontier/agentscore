@@ -23,11 +23,11 @@ export default async function PublicRecordPage({ params }: { params: { address: 
   if (!isAddress(params.address)) {
     return (
       <PageBackground image="wave" opacity={0.2}>
-        <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16" data-testid="record-invalid">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16" data-testid="record-invalid">
           <h1 className="text-3xl font-extrabold tracking-display leading-display text-white">{RECORD_TITLE}</h1>
           <PagePurpose className="mt-2 text-[#B5BDC6]">{RECORD_INVALID}</PagePurpose>
           <Link href="/check" className="mt-4 inline-block text-sm font-medium text-[#C8963C] hover:underline">{RECORD_INVALID_LINK} →</Link>
-        </main>
+        </div>
       </PageBackground>
     )
   }

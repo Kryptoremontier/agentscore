@@ -30,7 +30,7 @@ export interface PublicRecordViewProps {
 
 export function PublicRecordView({ address, entries, own = false }: PublicRecordViewProps) {
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16" data-testid="record-page">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16" data-testid="record-page">
       <h1 className="text-3xl font-extrabold tracking-display leading-display text-white break-words">
         <PersonName wallet={address} />
       </h1>
@@ -60,7 +60,7 @@ export function PublicRecordView({ address, entries, own = false }: PublicRecord
           </ul>
         </section>
       )}
-    </main>
+    </div>
   )
 }
 

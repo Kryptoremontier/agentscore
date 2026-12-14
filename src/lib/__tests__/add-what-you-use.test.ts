@@ -66,7 +66,7 @@ describe('the box', () => {
   })
   it('is on /check and at the top of the list', () => {
     expect(code('app/check/page.tsx')).toContain('<AddWhatYouUse')
-    expect(code('app/agents/agents-client.tsx')).toContain('<AddWhatYouUse')
+    expect(code('app/agents/agents-client.tsx')).toContain('<AddWhatYouUseOnList')
   })
   it('a card nobody has spoken about, not one of the listed tools, says when it is listed', () => {
     const card = code('components/check/CheckResultCard.tsx')

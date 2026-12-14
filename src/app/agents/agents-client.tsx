@@ -51,7 +51,7 @@ import { BlockBoundary, BlockUnread, DrawInside } from '@/components/shared/Bloc
 import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, summarizeAgainst, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
-import { AddWhatYouUse } from '@/components/check/AddWhatYouUse'
+import { AddWhatYouUseOnList } from '@/components/check/AddWhatYouUse'
 import { KIND_FILTERS, parseKindFilter, kindFilterSearch, registryRowsShown, tilesOfKind, type KindFilter } from '@/lib/shown-kind'
 import { KIND_FILTER_LABEL, KIND_FILTER_ARIA, KIND_FILTER_ALL, kindFilterNone, kindResultsLine, kindUseHeading, SHOWN_KIND_LABEL } from '@/lib/people-copy'
 import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, LEGACY_CLAIMS_NOTE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
@@ -1676,7 +1676,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
           </motion.div>
 
           {/* Etap 14 — one door: an agent, a tool or a skill, by its address (the /check box). */}
-          <AddWhatYouUse id="list-add" className="mb-6" />
+          <AddWhatYouUseOnList className="mb-6" />
 
           {/* Search + Filter Bar */}
           <motion.div
