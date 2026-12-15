@@ -104,6 +104,9 @@ describe('a read, none, and the seed group', () => {
     expect(categoryOfOasf(null, [])).toEqual({ status: 'unread' })
     expect(categoryOfOasf(['natural_language_processing/information_retrieval_synthesis/search'], [])).toMatchObject({ status: 'declared', category: 'search', source: 'oasf' })
     expect(categoryOfOasf([], [])).toEqual({ status: 'none' })
+    // How to trust or pay it is not what it does: the ERC-8004 trust models and the x402 flag are left out.
+    expect(categoryOfOasf(['crypto-economic', 'reputation', 'tee-attestation', 'x402'], [])).toEqual({ status: 'none' })
+    expect(categoryOfOasf(['crypto-economic', 'x402'], ['defi'])).toMatchObject({ category: 'crypto', words: ['defi'] })
   })
 })
 

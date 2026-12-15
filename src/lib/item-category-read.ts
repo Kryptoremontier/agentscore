@@ -180,8 +180,17 @@ export async function categoriesOfItems(items: ReadonlyArray<{ id: string; addre
   return out
 }
 
+/**
+ * Tags an ERC-8004 registration carries beside its OASF skills that say how to trust or pay it, not
+ * what it does: the three trust models of the ERC-8004 spec (`supportedTrust`) and the x402 flag
+ * (`x402support`). Read on the 2026-12-15 cohort (e.g. Clawnch: crypto-economic, reputation,
+ * tee-attestation, x402). Left out of the category, whole tags only.
+ */
+export const ERC8004_NOT_WHAT_IT_DOES: readonly string[] = ['reputation', 'crypto-economic', 'tee-attestation', 'x402']
+
 /** An ERC-8004 agent's category from its OASF data (`has tag` skills, `has category` domains); null = that read failed. */
 export function categoryOfOasf(declaredSkills: readonly string[] | null, declaredDomains: readonly string[] | null): CategoryView {
   if (declaredSkills === null || declaredDomains === null) return categoryOf(null)
-  return categoryOf({ source: 'oasf', words: [...declaredSkills, ...declaredDomains] })
+  const said = [...declaredSkills, ...declaredDomains].filter((w) => !ERC8004_NOT_WHAT_IT_DOES.includes(w.trim().toLowerCase()))
+  return categoryOf({ source: 'oasf', words: said })
 }

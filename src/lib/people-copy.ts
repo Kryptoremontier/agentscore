@@ -1301,6 +1301,8 @@ export interface HowNumbers {
   pollSeconds: number
   /** The FeeProxy's deposit fee, read live; null = not read. */
   fee: { fixed: string; pct: string } | null
+  /** Etap 14c — how many categories "What it does" maps to (lib/item-category.ts). */
+  categoryCount: number
 }
 
 export type HowGroupId = 'basics' | 'trust-and-against' | 'who-counts' | 'money' | 'adding' | 'for-agents'
@@ -1344,6 +1346,11 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
     id: 'agent-tool-skill', group: 'basics', q: 'What is the difference between an agent, a tool and a skill?',
     a: () => 'An agent acts on its own: a coding agent, or one in the ERC-8004 registry. A tool is something an agent or a person uses: an MCP server, a package, a repository. A skill is a set of instructions an agent loads, named by its address in the repository that holds it. All three are checked, trusted and listed the same way.',
     link: { href: '/agents', text: 'Trust what you use' },
+  },
+  {
+    id: 'labels', group: 'basics', q: 'What do the labels on a card mean?',
+    a: (n) => `Every card carries three. What it is: an agent, a tool or a skill, told from its address. What it does: what it says about itself, read from its GitHub topics, its npm keywords, its PyPI classifiers or its ERC-8004 data, and put in one of ${n.categoryCount} categories by one written rule. Nobody types it and no code guesses it, so a card can say “No category declared”, or “Couldn’t read its category” when the read failed. Trusted for: the trust contexts people trust it for. Only that one counts: what it is and what it does are not a rating, and the tier, the gate and the order never read them.`,
+    link: { href: '/agents', text: 'Browse by the three' },
   },
   // Trust and Against
   {
