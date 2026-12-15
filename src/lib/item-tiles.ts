@@ -10,6 +10,7 @@ import type { ItemKind } from './item-address'
 import type { SeedGroup } from './seed-items'
 import { summarizeAttesters, summarizeAgainst } from './agent-profile'
 import { calculateAgentTier, type AgentTier } from './agent-tier'
+import { statementTimes } from './statement-times'
 
 /** One item as the list knows it. */
 export interface ListedItem {
@@ -51,6 +52,9 @@ export interface ItemTile extends ListedItem {
   againstPending: number
   /** Etap 11 — Disputed by the tier rule (then `tier` is `unverified`). */
   disputed: boolean
+  /** Etap 14c — the first and the newest statement still standing (either side), epoch ms; null = none. */
+  firstSaidAt: number | null
+  lastSaidAt: number | null
 }
 
 export function itemTilesOf(read: ItemsRead, now: number = Date.now()): ItemTile[] {
@@ -59,9 +63,11 @@ export function itemTilesOf(read: ItemsRead, now: number = Date.now()): ItemTile
     const summary = summarizeAttesters(entries, now)
     const against = summarizeAgainst(entries, now)
     const tier = calculateAgentTier(summary, against)
+    const times = statementTimes(entries)
     return {
       ...item, people: summary.length, counted: tier.attesters, pending: tier.attestersPending, contexts: withPeopleFor(entries).map((e) => e.domain.label), tier: tier.tier,
       against: against.length, againstCounted: tier.against, againstPending: tier.againstPending, disputed: tier.disputed,
+      firstSaidAt: times.first, lastSaidAt: times.last,
     }
   })
 }

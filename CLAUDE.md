@@ -332,6 +332,37 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `people-copy.ts`, drawn by `components/shared/EmptyNext.tsx`): a link, or one button that clears the page's own
   filter. A search that finds nothing leads to `/check?q=<it>`. Never "No data"; a failed read is never drawn as empty.
 
+## Three labels, one way to browse (Etap 14c)
+
+- **Every card carries three labels**: What it is (`kind`: agent · tool · skill, from the address, `shown-kind.ts`),
+  What it does (a **declared** category), Trusted for (people's statements, the only one that counts).
+- **The category is declared, never counted** (`src/lib/item-category.ts`, pure): read from GitHub topics + primary
+  language, npm keywords, PyPI `Topic ::` classifiers + keywords, or ERC-8004 OASF tags (the trust models and the
+  x402 flag left out, `ERC8004_NOT_WHAT_IT_DOES`); the seed list's group only when the source said nothing
+  (`SEED_GROUP_CATEGORY`, source `list`). Twelve fixed categories; the rule (whole-token runs, most matching declared
+  words, a tie to the first in the table) is written at the top of the file and tested. No model, no keyword from a
+  name. A failed read is `unread` ("Couldn't read its category"), never "Other", never the group; nothing that maps is
+  `none` ("No category declared"). `category-never-counts.test.ts` walks the imports of the tier, the gate's decision,
+  the people order, the item tiles, the North Star and the stats route: none reaches a category module.
+- **Reads** (`item-category-read.ts`): only `api.github.com`, `registry.npmjs.org`, `pypi.org` (checked per request, a
+  redirect included; GitHub redirects followed once on api.github.com only), cached per source by `completeReadCache`
+  (`itemDeclared`: 6 h, 24 h ceiling, snapshot), `GITHUB_TOKEN` when set, GitHub paused at its rate limit.
+- **The list never waits on them**: `GET /api/items/labels` (app route, `item-labels-data.ts`; `?words=1` adds what each
+  item says) and `useLabels()`. The list's own answer is unchanged.
+- **Browse** (`src/lib/browse.ts`, `components/agents/BrowseControls.tsx`): three rows on desktop, one sheet on a phone,
+  `?kind=&category=&context=&list=` in the address, AND, each chip counted under the other choices. Sorts added:
+  `statement` (newest statement), `name`; people stays the default. Ready-made lists, each with its rule:
+  `spoken`, Most trusted for <context>, `new` (`NEW_HERE_DAYS` 14), `disputed` (only when something is), `first`
+  (grouped by category). The header's counts stay the full totals.
+- **/check card**: "What we read about it" (`check-read.ts`, `CheckRead.tsx`): kind, category with its source and
+  "?", whether the atom exists, and "Something is wrong here" (the existing report form, `ReportBugLink`).
+- **/domains**: contexts with people first, most people first, the rest muted ("Nobody has spoken here yet. Be the
+  first."; `contextsInOrder`); a context's list has a small "What they say they do" line (`ContextCategories`).
+- **API (additions only)**: `kind`, `category: { id, name, source, words } | null`, `categoryStatus`
+  (`declared` · `none` · `unread`) after every older key on the gate's answer (REST and MCP, `withGateLabels`, read after
+  the decision) and on the agent objects (`/api/v1/agents`, `/api/v1/agents/:id`, `search_agents`, `get_agent_trust`;
+  `gate-labels.ts`). The sentence for llms.txt, SKILL.md, /docs and MCP is `GATE_LABELS_MEANING` (`gate-docs.ts`).
+
 ## GraphQL quirks (Intuition Hasura)
 
 - Use `creator { id }` not `account { address }`

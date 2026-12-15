@@ -5,6 +5,9 @@
  * ranked list (/domains?context=<slug>). An empty context says so and invites; a failed read says so
  * and draws no tile with a zero.
  *
+ * Etap 14c — in a useful order: the contexts people have spoken in first, most people first; the
+ * others after them, muted, "Nobody has spoken here yet. Be the first." (lib/landing-story.ts contextsInOrder).
+ *
  * The older free-text topics that used to be listed under the grid are declared topics: they are on
  * the archive (/archive/topics) and under Details on an agent's page, never here.
  */
@@ -12,11 +15,11 @@
 import Link from 'next/link'
 import { ArrowRight, Layers } from 'lucide-react'
 import {
-  DOMAINS_TITLE, CONTEXTS_PAGE_PURPOSE, CONTEXTS_UNREAD, CONTEXTS_GRID_LABEL, CONTEXT_NOBODY, CONTEXT_ITEMS_UNREAD,
+  DOMAINS_TITLE, CONTEXTS_PAGE_PURPOSE, CONTEXTS_UNREAD, CONTEXTS_GRID_LABEL, CONTEXT_NOBODY_YET, CONTEXT_ITEMS_UNREAD,
   contextWhen, kindsLine, people as peopleCount,
 } from '@/lib/people-copy'
 import type { LandingData } from '@/lib/landing-data'
-import { kindCounts } from '@/lib/landing-story'
+import { kindCounts, contextsInOrder } from '@/lib/landing-story'
 import { contextHref } from '@/lib/trust-contexts'
 import { DataAge } from '@/components/shared/DataAge'
 import { PagePurpose } from '@/components/shared/PagePurpose'
@@ -26,6 +29,9 @@ import { GLASS } from '@/components/landing/story-parts'
 export function ContextsOverview({ contexts, notice }: { contexts: LandingData['contexts']; notice?: React.ReactNode }) {
   const ok = contexts.status === 'ok' ? contexts.value : null
   const itemsUnread = ok?.summaries.some((s) => s.itemsUnread) ?? false
+  // Etap 14c — the contexts with people first, most people first; then, muted, the ones nobody has spoken in.
+  const ordered = ok ? contextsInOrder(ok.summaries) : null
+  const tiles = ordered ? [...ordered.spoken, ...ordered.quiet] : []
   return (
     <section data-section="contexts-overview" className="max-w-5xl">
       <div className="flex items-center gap-3">
@@ -42,16 +48,18 @@ export function ContextsOverview({ contexts, notice }: { contexts: LandingData['
           {itemsUnread && <p className="mb-4 text-sm text-[#B5BDC6]" data-testid="context-items-unread">{CONTEXT_ITEMS_UNREAD}</p>}
           <nav aria-label={CONTEXTS_GRID_LABEL}>
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-3" data-testid="context-grid" data-shown={ok.summaries.length} data-open={0}>
-              {ok.summaries.map((s) => {
+              {tiles.map((s) => {
                 const kinds = kindsLine(kindCounts(s.agents))
+                const quiet = s.people === 0
                 return (
                   <li key={s.context.slug}>
                     <Link
                       href={contextHref(s.context)}
-                      className={`${GLASS} group flex items-start gap-3 p-4 sm:p-5 h-full hover:border-accent/40 transition-colors`}
+                      className={`${GLASS} group flex items-start gap-3 p-4 sm:p-5 h-full hover:border-accent/40 transition-colors ${quiet ? 'opacity-70' : ''}`}
                       data-testid="context-tile"
                       data-context={s.context.slug}
                       data-people={s.people}
+                      data-quiet={quiet ? 'true' : undefined}
                     >
                       <span className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-white/[0.05] text-accent flex-shrink-0">
                         <ContextIcon label={s.context.label} />
@@ -66,7 +74,7 @@ export function ContextsOverview({ contexts, notice }: { contexts: LandingData['
                           </span>
                         ) : (
                           <span className="mt-2 block text-xs text-[#7A838D]" data-testid="context-kinds">
-                            {CONTEXT_NOBODY.line} <span className="text-accent font-semibold">{CONTEXT_NOBODY.cta}</span>
+                            {CONTEXT_NOBODY_YET.line} <span className="text-accent font-semibold">{CONTEXT_NOBODY_YET.cta}</span>
                           </span>
                         )}
                       </span>

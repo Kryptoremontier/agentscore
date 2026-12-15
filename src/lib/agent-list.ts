@@ -16,6 +16,7 @@
  */
 
 import { sumSharesByVault, type VaultPosition, type VaultPositionWithMeta } from './vault-positions'
+import { statementTimes } from './statement-times'
 import { countLiveStakers } from './live-position'
 import { summarizeAttesters, summarizeAgainst, bothSidesOf } from './agent-profile'
 import { calculateAgentTier, type AgentTierResult, type AgentTierDisplay } from './agent-tier'
@@ -375,6 +376,9 @@ export interface CardAttestationView {
   /** tTRUST (wei) behind the vouches: support stake across every attested domain — the stat row's. */
   stakeWei: bigint
   tier: AgentTierResult
+  /** Etap 14c: the first and the newest statement still standing (either side), epoch ms; null = none. */
+  firstSaidAt?: number | null
+  lastSaidAt?: number | null
 }
 
 export function cardAttestationView(entries: readonly AttestedEntry[]): CardAttestationView {
@@ -390,6 +394,8 @@ export function cardAttestationView(entries: readonly AttestedEntry[]): CardAtte
     areas: trusted.map((e) => e.domain.label),
     stakeWei: entries.reduce((sum, e) => sum + e.totalStake, 0n),
     tier: calculateAgentTier(summary, against),
+    firstSaidAt: statementTimes(entries).first,
+    lastSaidAt: statementTimes(entries).last,
   }
 }
 
@@ -502,7 +508,7 @@ export function attestScrollStep(s: { modalOpen: boolean; requested: boolean; pr
 /** Who vouches for one row, for the sort: null = not read (or nobody) — sorts as nobody. */
 export function vouchOf(views: ReadonlyMap<string, CardAttestationView> | null | undefined, termId: string): VouchCount | null {
   const v = views?.get(termId)
-  return v ? { people: v.attesters, stakeWei: v.stakeWei, against: v.against ?? 0 } : null
+  return v ? { people: v.attesters, stakeWei: v.stakeWei, against: v.against ?? 0, lastSaidAt: v.lastSaidAt ?? null } : null
 }
 
 /** One row's stake reading and backing score as the list derives them (lib/score-basis.ts). */

@@ -14,7 +14,7 @@ import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  CONTEXT_WHEN, contextWhen, kindsLine, CONTEXT_NOBODY, CONTEXTS_UNREAD, CONTEXT_ITEMS_UNREAD, DECLARED_TOPICS_TITLE, DECLARED_TOPICS_UNREAD,
+  CONTEXT_WHEN, contextWhen, kindsLine, CONTEXT_NOBODY, CONTEXT_NOBODY_YET, CONTEXTS_UNREAD, CONTEXT_ITEMS_UNREAD, DECLARED_TOPICS_TITLE, DECLARED_TOPICS_UNREAD,
   WORDS_NOT_ON_AGENT_SCREENS,
 } from '../people-copy'
 import type { AgentsPageView } from '../agents-page-types'
@@ -22,7 +22,7 @@ import type { AttestedEntry } from '../attestation-reader'
 import type { ItemsRead } from '../item-tiles'
 import { CANONICAL_DOMAINS_REGISTRY } from '../canonical-domains'
 import { TRUST_CONTEXTS } from '../trust-contexts'
-import { contextSummaries, kindCounts, rankedHref } from '../landing-story'
+import { contextSummaries, kindCounts, rankedHref, contextsInOrder } from '../landing-story'
 import { declaredTopicsOf } from '../declared-topics'
 import { ContextsOverview } from '../../components/trust/ContextsOverview'
 import { ContextRanking } from '../../components/trust/ContextRanking'
@@ -140,8 +140,23 @@ describe('/domains: the eight, explained', () => {
     expect(html).toContain(CONTEXT_WHEN['AI / Coding'])
     expect(html).toMatch(/data-context="ai-coding"[\s\S]*?3 people<\/span> · 1 agent · 1 tool · 1 skill/)
     expect(html).toMatch(/data-context="knowledge-productivity"[\s\S]*?1 person<\/span> · 1 agent/)
-    expect(html).toContain(CONTEXT_NOBODY.line)
+    expect(html).toContain(CONTEXT_NOBODY_YET.line)
     expect(html).toContain('data-page-purpose')
+  })
+  it('Etap 14c: the contexts with people first, most people first; the rest after them, muted, in the eight\'s order', () => {
+    const html = renderToStaticMarkup(createElement(ContextsOverview, { contexts: ok }))
+    // Knowledge / Productivity comes after Crypto / Onchain among the eight; with people, it is drawn before.
+    expect(TRUST_CONTEXTS.findIndex((c) => c.slug === 'crypto-onchain')).toBeLessThan(TRUST_CONTEXTS.findIndex((c) => c.slug === 'knowledge-productivity'))
+    const at = (slug: string) => html.indexOf(`data-context="${slug}"`)
+    expect(at('ai-coding')).toBeLessThan(at('knowledge-productivity'))
+    expect(at('knowledge-productivity')).toBeLessThan(at('crypto-onchain'))
+    expect(html.match(/data-quiet="true"/g)).toHaveLength(6)
+    expect(html).not.toMatch(/data-people="[1-9]\d*" data-quiet/)
+    const s = (people: number, i: number) => ({ people, i })
+    const order = contextsInOrder([s(0, 0), s(1, 1), s(3, 2), s(1, 3), s(0, 4)])
+    expect(order.spoken.map((x) => x.i)).toEqual([2, 1, 3])
+    expect(order.quiet.map((x) => x.i)).toEqual([0, 4])
+    expect(CONTEXT_NOBODY_YET).toEqual({ line: 'Nobody has spoken here yet.', cta: 'Be the first.' })
   })
   it('a failed read: no tile, no zero', () => {
     const html = renderToStaticMarkup(createElement(ContextsOverview, { contexts: { status: 'failed' } }))

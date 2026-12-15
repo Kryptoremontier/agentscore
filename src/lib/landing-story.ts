@@ -57,6 +57,18 @@ export interface ContextSummary {
   itemsUnread?: boolean
 }
 
+/**
+ * Etap 14c — /domains in a useful order: the contexts somebody trusts anything for first, most people
+ * first (a tie keeps the eight's own order), then the ones nobody has spoken in, in the eight's order.
+ */
+export function contextsInOrder<S extends Pick<ContextSummary, 'people'>>(summaries: readonly S[]): { spoken: S[]; quiet: S[] } {
+  const indexed = summaries.map((s, i) => ({ s, i }))
+  return {
+    spoken: indexed.filter((x) => x.s.people > 0).sort((a, b) => b.s.people - a.s.people || a.i - b.i).map((x) => x.s),
+    quiet: summaries.filter((s) => s.people === 0),
+  }
+}
+
 /** The agents the list shows (post-junk corpus + the ERC-8004 cohort), by id → display name. */
 export function listedAgents(view: AgentsPageView): Map<string, string> {
   const names = new Map<string, string>()

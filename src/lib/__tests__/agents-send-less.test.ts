@@ -31,7 +31,7 @@ describe('the first 48 rows, then "Show N more"', () => {
   })
 
   it('back to one page when the view changes (tab, backing level, sort, search)', () => {
-    expect(client).toMatch(/useEffect\(\(\) => \{ setShownCount\(LIST_PAGE_SIZE\) \}, \[originFilter, qualityFilter, sortBy, searchTerm, kindFilter\]\)/)
+    expect(client).toMatch(/useEffect\(\(\) => \{ setShownCount\(LIST_PAGE_SIZE\) \}, \[originFilter, qualityFilter, sortBy, searchTerm, browse\]\)/)
   })
 })
 

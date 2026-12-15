@@ -40,7 +40,7 @@ describe('orderAgents — the default order, from the list\'s read', () => {
   it('starts Luda, Captain Dackie (1 person each; 0.0208 > 0.0099 tTRUST), then backing, then newest', () => {
     const order = orderAgents([COHORT_NEW, OPEN_CLAW, CODEBUDDY, DACKIE, LUDA].map(listEntryOf), VIEWS, DEFAULT_SORT)
     expect(order.map((e) => e.agent.label)).toEqual(['Luda', 'Captain Dackie', 'OPEN CLAW', 'CodeBuddy', 'Cohort new'])
-    expect(order[0].vouch).toEqual({ people: 1, stakeWei: wei('0.0208'), against: 0 })
+    expect(order[0].vouch).toMatchObject({ people: 1, stakeWei: wei('0.0208'), against: 0 })
   })
   it('before the attestation read answers (undefined) or when it failed (null), nobody is counted: backing, then newest', () => {
     for (const views of [undefined, null]) {
@@ -56,7 +56,7 @@ describe('one order for /agents (source guards)', () => {
   it('/agents: sort from the URL (default "Most vouched"), rows through listEntryOf, ordered by orderAgents', () => {
     const page = read('app/agents/agents-client.tsx')
     expect(page).toMatch(/useState<AgentListSortBy>\(\(\) => parseListFilters\(searchParams\)\.sort\)/)
-    expect(page).toMatch(/const sorted = registryRowsShown\(kindFilter\) \? orderAgents\(filtered, attestationViewBySubject, sortBy\) : \[\]/)
+    expect(page).toMatch(/const sorted = orderAgents\(browsed, attestationViewBySubject, sortBy\)/)
     expect(page).toMatch(/\{SORT_OPTIONS\.map\(o => <option key=\{o\.id\} value=\{o\.id\}>\{o\.label\}<\/option>\)\}/)
     expect(page).toMatch(/onChange=\{\(e\) => setListFilters\(\{ sort: parseSort\(e\.target\.value\) \}\)\}/)
   })

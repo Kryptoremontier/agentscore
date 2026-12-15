@@ -14,14 +14,23 @@ const BugReportModal = dynamic(() => import('@/components/shared/BugReportModal'
 
 export const REPORT_BUG_LABEL = 'Report a bug'
 
-export function ReportBugLink({ className }: { className?: string }) {
+/**
+ * Etap 14c — the same form opened from a card ("Something is wrong here"): its own words, its own
+ * test id, and the message's first words naming what the card read.
+ */
+export function ReportBugLink({ className, label = REPORT_BUG_LABEL, initialMessage, testId = 'report-bug' }: {
+  className?: string
+  label?: string
+  initialMessage?: string
+  testId?: string
+}) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={className} data-testid="report-bug">
-        {REPORT_BUG_LABEL}
+      <button type="button" onClick={() => setOpen(true)} className={className} data-testid={testId}>
+        {label}
       </button>
-      {open && <BugReportModal open onClose={() => setOpen(false)} />}
+      {open && <BugReportModal open onClose={() => setOpen(false)} initialMessage={initialMessage} />}
     </>
   )
 }

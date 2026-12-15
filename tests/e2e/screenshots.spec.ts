@@ -71,6 +71,9 @@ const WALLETS_12E = [
   { key: 'owner', account: OWNER_WALLET_12E, modal: AGENTS.openclaw },
 ] as const
 
+/** Etap 14c: each ready-made list's own order (lib/browse.ts presetChips). */
+const LIST_SORT = { spoken: 'vouched', new: 'statement', disputed: 'vouched', first: 'name' } as const
+
 const SHOTS: Shot[] = [
   { name: 'landing', url: ROUTES.landing, prepare: landingReady, check: landingChecks },
   { name: 'landing-first-screen', url: ROUTES.landing, prepare: landingReady, firstScreen: true, check: landingFirstScreen },
@@ -164,6 +167,17 @@ const SHOTS: Shot[] = [
   ...(['agent', 'tool', 'skill'] as const).map((k): Shot => ({ name: `agents-kind-${k}`, url: `${ROUTES.agents}?kind=${k}`, prepare: (page) => kindListReady(page, k), check: (page) => kindListChecks(page, k) })),
   // Etap 14: one door. "Add what you use" on /check (its box, its sentence, its three lines).
   { name: 'check-add-what-you-use', url: ROUTES.check, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, target: async (page) => withoutFixedChrome(page.getByTestId('add-what-you-use')), check: addWhatYouUseChecks },
+  // Etap 14c: three labels, one way to browse. Each filter row, two together, each ready-made list, the phone's
+  // sheet; the /check card's "What we read about it"; /domains in its new order (the 'domains' shot checks it).
+  { name: 'browse-rows', url: ROUTES.agents, prepare: (page) => browseReady(page, {}), check: (page, project) => browseChecks(page, project, {}) },
+  { name: 'browse-category-coding', url: `${ROUTES.agents}?category=coding`, prepare: (page) => browseReady(page, { category: 'coding' }), check: (page, project) => browseChecks(page, project, { category: 'coding' }) },
+  { name: 'browse-context-ai-coding', url: `${ROUTES.agents}?context=ai-coding`, prepare: (page) => browseReady(page, { context: 'ai-coding' }), check: (page, project) => browseChecks(page, project, { context: 'ai-coding' }) },
+  { name: 'browse-tool-and-coding', url: `${ROUTES.agents}?kind=tool&category=coding`, prepare: (page) => browseReady(page, { kind: 'tool', category: 'coding' }), check: (page, project) => browseChecks(page, project, { kind: 'tool', category: 'coding' }) },
+  { name: 'browse-sheet', url: `${ROUTES.agents}?kind=tool&category=coding`, prepare: openBrowseSheet, target: async (page) => page.locator('[data-testid="browse-sheet"]:visible, [data-testid="browse-rows"]:visible').first(), check: browseSheetChecks },
+  ...(['spoken', 'new', 'disputed', 'first'] as const).map((list): Shot => ({ name: `list-${list}`, url: `${ROUTES.agents}?list=${list}&sort=${LIST_SORT[list]}`, prepare: (page) => browseReady(page, { list }), check: (page, project) => readyListChecks(page, project, list) })),
+  { name: 'list-most-trusted-ai-coding', url: `${ROUTES.agents}?context=ai-coding&sort=vouched`, prepare: (page) => browseReady(page, { context: 'ai-coding' }), check: (page, project) => readyListChecks(page, project, 'context:ai-coding') },
+  { name: 'check-read-atom', url: ROUTES.checkAddress(ITEMS.withAtom), prepare: itemCardReady, target: async (page) => page.getByTestId('check-read'), check: (page) => checkReadChecks(page, true) },
+  { name: 'check-read-no-atom', url: ROUTES.checkAddress(ITEMS.noAtom), prepare: itemCardReady, target: async (page) => page.getByTestId('check-read'), check: (page) => checkReadChecks(page, false) },
   // Etap 9c: the nav — Start (the three jobs) and a closed "More"; the phone's bottom nav (first screen).
   { name: 'nav', url: ROUTES.landing, prepare: navReady, target: navTarget, firstScreen: true, check: navWords },
   // Etap 9c: "More" opened — the sidebar's list (remembered across a reload), the phone's sheet.
@@ -846,7 +860,11 @@ async function domainsGridChecks(page: Page) {
     expect(whens, 'one line per context').toHaveLength(8)
     for (const w of whens) expect(w).toMatch(/^Choose this when it worked for you on .+\.$/)
     const kinds = (await page.getByTestId('context-kinds').allInnerTexts()).map((t) => t.trim())
-    for (const k of kinds) expect(k).toMatch(/^(\d+ (person|people)( · \d+ (agents?|tools?|skills?))+|Nobody has trusted anything for this yet\. Be the first\.)$/)
+    for (const k of kinds) expect(k).toMatch(/^(\d+ (person|people)( · \d+ (agents?|tools?|skills?))+|Nobody has spoken here yet\. Be the first\.)$/)
+    // Etap 14c: the contexts with people first, most people first; the quiet ones after them, muted.
+    const people = (await page.getByTestId('context-tile').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-people')))))
+    expect(people, 'most people first, nobody last').toEqual([...people].sort((a, b) => b - a))
+    for (const q of await page.locator('[data-testid="context-tile"][data-quiet="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-people')))) expect(q).toBe('0')
     console.log(`domains: ${kinds.join(' | ')}`)
   }
   // Declared topics are on /archive/topics now, never here.
@@ -2785,10 +2803,128 @@ async function recordChecks(page: Page) {
   await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'the public record')
 }
 
+// ─── Etap 14c: three labels, one way to browse ────────────────────────────────
+
+type BrowseWant = { kind?: 'agent' | 'tool' | 'skill'; category?: string; context?: string; list?: string }
+
+/** The list is drawn, the ready-made lists are there, and every card's category has arrived (or the read said it failed). */
+async function browseReady(page: Page, want: BrowseWant) {
+  // Desktop: the side column's lists; phone: the one-line bar. The other one is in the DOM, hidden.
+  await page.locator('[data-testid="ready-lists"]:visible').first().waitFor({ timeout: WAIT_CAP * 2 })
+  await page.getByTestId('results-line').or(page.getByTestId('list-filter-none')).first().waitFor({ timeout: WAIT_CAP * 2 })
+  await expect(page.locator('[data-testid="category-label"][data-status="loading"]')).toHaveCount(0, { timeout: WAIT_CAP * 2 })
+  for (const [k, v] of Object.entries(want)) if (v) await expect(page).toHaveURL(new RegExp(`[?&]${k}=${v}\\b`))
+}
+
+/** What the filters show: every card under a category says that category; a kind, that kind; the line says the filters show N. */
+async function browseChecks(page: Page, project: string, want: BrowseWant) {
+  const rows = page.getByTestId('browse-rows')
+  if (project === 'desktop') {
+    await expect(rows).toBeVisible()
+    for (const id of ['browse-kind', 'browse-category', 'browse-context']) await expect(rows.getByTestId(id)).toBeVisible()
+    await expect(rows.getByTestId('browse-kind').locator('p').first()).toHaveText('What it is')
+    await expect(rows.getByTestId('browse-category').locator('p').first()).toHaveText('What it does')
+    await expect(rows.getByTestId('browse-context').locator('p').first()).toHaveText('Trusted for')
+    if (want.category) await expect(rows.locator(`[data-category="${want.category}"]`)).toHaveAttribute('aria-pressed', 'true')
+    if (want.context) await expect(rows.locator(`[data-context="${want.context}"]`)).toHaveAttribute('aria-pressed', 'true')
+    const cats = await rows.locator('[data-testid="browse-category"] [data-count]').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-category')}=${e.getAttribute('data-count')}`))
+    console.log(`browse ${JSON.stringify(want)}: categories ${cats.join(' ')}`)
+  } else {
+    await expect(rows).toBeHidden()
+    await expect(page.getByTestId('browse-open')).toBeVisible()
+  }
+  const labels = page.locator('[data-testid="category-label"]')
+  const shown = await labels.evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => `${e.getAttribute('data-status')}:${e.getAttribute('data-category') ?? ''}`))
+  expect(shown.length, 'every card says what it does (or that nothing is declared, or that the read failed)').toBeGreaterThan(0)
+  for (const t of await labels.allInnerTexts()) expect(t.trim()).not.toBe('Other')
+  if (want.category) for (const l of shown) expect(l, 'a card under a category declares it').toBe(`declared:${want.category}`)
+  if (want.kind) for (const k of await page.getByTestId('kind-label').evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))) expect(k).toBe(want.kind)
+  if (want.category || want.context) await expect(page.getByTestId('browse-results')).toHaveText(/^\d+ shown with these filters$/)
+  await expect(page.getByTestId('agents-status')).toBeVisible() // the header keeps the full totals
+  console.log(`browse ${JSON.stringify(want)}: ${shown.length} cards, ${[...new Set(shown)].join(' ')}`)
+  await pageFitsViewport(page)
+  await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'the list with its filters')
+}
+
+/** A ready-made list: its chip is on, with its rule in one line; "Be the first" is grouped by category. */
+async function readyListChecks(page: Page, project: string, list: string) {
+  const lists = page.locator('[data-testid="ready-lists"]:visible')
+  await expect(lists).toHaveCount(1)
+  await expect(lists).toHaveAttribute('data-layout', project === 'desktop' ? 'column' : 'bar')
+  const chip = lists.locator(`[data-testid="ready-list"][data-list="${list}"]`)
+  if (list === 'disputed' && (await chip.count()) === 0) {
+    // Offered only when something is Disputed: the address still works and says what it shows.
+    await expect(page.getByTestId('list-filter-none').or(page.getByTestId('results-line')).first()).toBeVisible()
+    console.log('list disputed: nothing is Disputed, so the list is not offered')
+  } else {
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    // Column: every list with its rule under its name. Bar: names only, the chosen list's rule in one line under the bar.
+    if (project === 'desktop') await expect(chip.getByTestId('ready-list-rule')).toHaveText(/\.$/)
+    else await expect(lists.getByTestId('ready-list-rule')).toHaveText(/\.$/)
+  }
+  for (const rule of await lists.getByTestId('ready-list-rule').allInnerTexts()) expect(rule.trim().length).toBeGreaterThan(10)
+  if (list === 'first') {
+    const groups = await page.getByTestId('be-first-group').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-category')}=${e.getAttribute('data-count')}`))
+    expect(groups.length, 'Be the first is grouped by category').toBeGreaterThan(0)
+    console.log(`list first: ${groups.join(' ')}`)
+  }
+  console.log(`list ${list}: ${(await page.getByTestId('results-line').innerText().catch(() => 'empty')).trim()}`)
+  await pageFitsViewport(page)
+  await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), `ready-made list ${list}`)
+}
+
+/** The phone opens one sheet with the three rows; desktop shows the rows themselves. */
+async function openBrowseSheet(page: Page) {
+  await browseReady(page, { kind: 'tool', category: 'coding' })
+  const open = page.getByTestId('browse-open')
+  if (await open.isVisible()) {
+    await open.click()
+    await page.getByTestId('browse-sheet').waitFor({ timeout: WAIT_CAP })
+  }
+}
+async function browseSheetChecks(page: Page, project: string) {
+  if (project === 'desktop') return
+  const sheet = page.getByTestId('browse-sheet')
+  for (const id of ['browse-kind', 'browse-category', 'browse-context']) await expect(sheet.getByTestId(id)).toBeVisible()
+  await expect(sheet.getByTestId('browse-show')).toHaveText(/^Show \d+$/)
+  // Nothing (the bottom nav above all) stands over the sheet's two buttons.
+  for (const id of ['browse-show', 'browse-clear']) {
+    const onTop = await sheet.getByTestId(id).evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return !!top && (top === el || el.contains(top))
+    })
+    expect(onTop, `${id} is not covered`).toBe(true)
+  }
+  const box = await sheet.boundingBox()
+  const vp = page.viewportSize()!
+  expect(box && box.y >= 0 && box.y + box.height <= vp.height + 1, 'the sheet fits the screen').toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+}
+
+/** "What we read about it": kind, category with where it was read (or that it was not), whether the atom exists, one report link. */
+async function checkReadChecks(page: Page, atom: boolean) {
+  const read = page.getByTestId('check-read')
+  await expect(read.getByRole('heading')).toHaveText('What we read about it')
+  await expect(read.getByTestId('check-read-kind')).toHaveText(/^(Agent|Tool|Skill)$/)
+  const status = await read.getByTestId('category-label').getAttribute('data-status')
+  if (status === 'declared') await expect(read.getByTestId('check-read-source')).toHaveText(/^from (its GitHub topics|its npm keywords|its PyPI classifiers|its ERC-8004 OASF data|our list’s group for it)$/)
+  else await expect(read.getByTestId('category-label')).toHaveText(status === 'none' ? 'No category declared' : 'Couldn’t read its category')
+  await expect(read.getByTestId('check-read-atom')).toHaveAttribute('data-atom', String(atom))
+  await expect(read.getByTestId('check-read-wrong')).toHaveText('Something is wrong here')
+  await expect(read.locator('input, select, textarea')).toHaveCount(0)
+  console.log(`check-read ${atom ? 'atom' : 'no atom'}: ${(await read.innerText()).replace(/\s+/g, ' ')}`)
+  await pageFitsViewport(page)
+}
+
 /** The list under a kind filter: its tab selected, and the results line says how many of that kind. */
 async function kindListReady(page: Page, kind: 'agent' | 'tool' | 'skill') {
-  const tab = page.getByTestId('kind-filter').locator(`[data-kind="${kind}"]`)
-  await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: WAIT_CAP })
+  // Etap 14c: the kind is the first of the three rows (desktop), or one of the phone sheet's choices.
+  await expect(page).toHaveURL(new RegExp(`[?&]kind=${kind}\\b`), { timeout: WAIT_CAP })
+  const rows = page.getByTestId('browse-rows')
+  if (await rows.isVisible()) await expect(rows.locator(`[data-testid="browse-kind"] [data-kind="${kind}"]`)).toHaveAttribute('aria-pressed', 'true', { timeout: WAIT_CAP })
+  else await expect(page.getByTestId('browse-open')).toContainText('· 1', { timeout: WAIT_CAP })
   if (kind === 'agent') await agentsListReady(page)
   else await expect(page.getByTestId('results-line')).toHaveText(new RegExp(`^\\d+ ${kind}s?$`), { timeout: WAIT_CAP })
 }

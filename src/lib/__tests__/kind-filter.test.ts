@@ -21,7 +21,7 @@ const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8')
 
 const tile = (address: string, group: ItemTile['group']): ItemTile => {
   const item = itemOfAddress(address)
-  return { id: item.atomId, address: item.address, kind: item.kind, group, atom: true, people: 0, counted: 0, pending: 0, contexts: [], tier: 'unverified', against: 0, againstCounted: 0, againstPending: 0, disputed: false }
+  return { id: item.atomId, address: item.address, kind: item.kind, group, atom: true, people: 0, counted: 0, pending: 0, contexts: [], tier: 'unverified', against: 0, againstCounted: 0, againstPending: 0, disputed: false, firstSaidAt: null, lastSaidAt: null }
 }
 const TILES = [
   tile('github.com/github/github-mcp-server', 'mcp'),
@@ -61,10 +61,14 @@ describe('the filter', () => {
   })
   it('the list reads it, and the header keeps the full totals (the tabs print no counts)', () => {
     const list = code('app/agents/agents-client.tsx')
-    expect(list).toMatch(/parseKindFilter\(searchParams\.get\('kind'\)\)/)
-    expect(list).toContain('data-testid="kind-filter"')
-    expect(list).toMatch(/registryRowsShown\(kindFilter\) \? orderAgents/)
-    expect(list).toMatch(/tilesOfKind\(itemGroupsAll\.spoken, kindFilter\)/)
+    // Etap 14c: the kind is one of the three filters (lib/browse.ts parseBrowse reads ?kind= with parseKindFilter).
+    expect(code('lib/browse.ts')).toMatch(/kind: parseKindFilter\(params\.get\('kind'\)\)/)
+    expect(list).toMatch(/useState<BrowseFilters>\(\(\) => parseBrowse\(searchParams\)\)/)
+    expect(code('components/agents/BrowseControls.tsx')).toContain("row(LABEL_NAMES.kind, 'browse-kind'")
+    // A registry agent is an agent: its card says kind 'agent', so Tools and Skills leave it out.
+    expect(list).toMatch(/kind: 'agent', category: categoryOfCard\(termId\)/)
+    expect(list).toMatch(/matchesBrowse\(agentCardOf\(e\.agent\.term_id\), browse, nowMs\)/)
+    expect(list).toMatch(/kind: kindOfItem\(t\)/)
     expect(list).toContain('<AgentsStatusLine {...corpusCounts}')
   })
   it('/skills lands on the list with Skills on', () => {

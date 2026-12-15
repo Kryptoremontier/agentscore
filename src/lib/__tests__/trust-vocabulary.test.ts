@@ -131,7 +131,8 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     expect(Object.keys(AGENT_TIER_DISPLAY).sort()).toEqual(['trusted', 'unverified', 'verified'])
     expect(AGENT_TIER_BASIS).toBe('attestations')
     expect(DEFAULT_SORT).toBe('vouched')
-    expect(SORT_OPTIONS.map((o) => o.id)).toEqual(['vouched', 'newest', 'backing'])
+    // The three ids from before keep their places; Etap 14c added two after them (additions only).
+    expect(SORT_OPTIONS.map((o) => o.id)).toEqual(['vouched', 'newest', 'backing', 'statement', 'name'])
     expect(GATE_AREAS).toContain('Crypto / Onchain')
   })
 

@@ -292,7 +292,7 @@ describe('gateCalls7d — outside calls to the gate', () => {
     expect(landing).not.toMatch(/gate-calls|recordGateCall|gate-route|\/api\/v1|fetch\(/)
     // Both REST routes answer through one handler (Etap 13): the call is counted beside the read, once.
     const route = lib('gate-route.ts')
-    expect(route).toMatch(/Promise\.all\(\[\s*trustGateFor\(id, parsed\.policy, \{ trustedWallets: parsed\.trustedWallets \}\),\s*recordGateCall\(request\.headers\),\s*\]\)/)
+    expect(route).toMatch(/Promise\.all\(\[\s*(?:\/\/.*\n\s*)?trustGateFor\(id, parsed\.policy, \{ trustedWallets: parsed\.trustedWallets \}\)\.then\(withGateLabels\),\s*recordGateCall\(request\.headers\),\s*\]\)/)
     expect(route.match(/recordGateCall\(/g)).toHaveLength(1)
   })
 })

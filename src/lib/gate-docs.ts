@@ -39,6 +39,17 @@ export const GATE_USAGE_MEANING =
   '`worked` and `failed` are distinct agents with a report of that outcome, `topReason` is the reason most agents gave for a failure. ' +
   '`null` means the reports could not be read, never zero. ' +
   'It never enters the people count, the tier or the decision.'
+/**
+ * Etap 14c — the labels on every gate answer and agent object: what it is and what it says it does.
+ * One sentence for /llms.txt, SKILL.md, /docs and the MCP tool. A category is declared, not a rating.
+ */
+export const GATE_LABELS_FIELDS = 'kind, category { id, name, source, words } | null, categoryStatus'
+export const GATE_LABELS_MEANING =
+  'what it is (`kind`: "agent", "tool" or "skill"; null when the answer names nothing) and what it says it does ' +
+  '(`category`, read from its GitHub topics, npm keywords, PyPI classifiers or ERC-8004 OASF data; `source` says which, ' +
+  'and "list" means it says nothing itself and this is our seed list\'s group for it). ' +
+  'A category is declared, not a rating: nobody types one, no code guesses one, and it never enters the people count, the tier or the decision. ' +
+  '`categoryStatus` is "declared", "none" (nothing it says maps to a category) or "unread" (the read failed: never "none", never a guess).'
 /** The page that shows a decision live: the same answer, read again every few seconds. */
 export const GATE_LIVE_PAGE = `${SITE}/gate`
 export const GATE_LIVE_PAGE_EXAMPLE = `${SITE}/gate?q=github.com/intuition-box/ARP&minPeople=1`

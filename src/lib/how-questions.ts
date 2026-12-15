@@ -12,6 +12,7 @@ import { OPENING_DEPOSIT_WEI } from './against-service'
 import { GATE_PEOPLE_MAX } from './trust-gate'
 import { GATE_PAGE_POLL_SECONDS } from './gate-page'
 import { TRUST_CONTEXTS } from './trust-contexts'
+import { CATEGORY_IDS } from './item-category'
 import { readFeeNow, type FeeNow } from './fee-admin-reads'
 import { HOW_GROUPS, HOW_QUESTIONS, type HowGroupId, type HowNumbers } from './people-copy'
 
@@ -43,6 +44,7 @@ export function howNumbers(fee: FeeNow | null): HowNumbers {
     gatePeopleMax: GATE_PEOPLE_MAX,
     pollSeconds: GATE_PAGE_POLL_SECONDS,
     fee: feeWords(fee),
+    categoryCount: CATEGORY_IDS.length,
   }
 }
 

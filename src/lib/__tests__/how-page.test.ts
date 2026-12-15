@@ -57,7 +57,7 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     established: { people: 'EP' as unknown as number, amount: 'EA' }, verified: { people: 'VP' as unknown as number, amount: 'VA' },
     disputed: { people: 'DP' as unknown as number, amount: 'DA', oneIn: 'ONEIN' as unknown as number },
     defaultTrust: 'DEFAULT', vaultFeesMaxPct: 'VAULTPCT', openingDeposit: 'OPENING', gatePeopleMax: 'GATEMAX' as unknown as number,
-    pollSeconds: 'POLL' as unknown as number, fee,
+    pollSeconds: 'POLL' as unknown as number, fee, categoryCount: 'CATS' as unknown as number,
   })
   it.each([['fee read', { fixed: 'FIXED', pct: 'PCT' }], ['fee not read', null]] as const)('%s', (_, fee) => {
     // Names that hold digits are names, not numbers: the ERC-8004 registry and the API's path.
@@ -73,6 +73,11 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     expect(answer('does-the-amount-count')).toContain(`Past ${formatEther(DUST_FLOOR_DEPOSIT_WEI)} tTRUST`)
     expect(answer('open-seat')).toContain(`${AGENT_TIER_LADDER.trusted.minAttesters} people who count make it Established, ${AGENT_TIER_LADDER.verified.minAttesters} make it Verified`)
     expect(answer('trust-contexts')).toContain(`There are ${TRUST_CONTEXTS.length}: ${TRUST_CONTEXTS.map((c) => c.label).join(', ')}.`)
+  })
+  it('Etap 14c: the labels, with the category count from the fixed list', async () => {
+    const { CATEGORY_IDS } = await import('../item-category')
+    expect(answer('labels')).toContain(`one of ${CATEGORY_IDS.length} categories by one written rule`)
+    expect(answer('labels')).toContain('Only that one counts')
   })
   it('money: the default amount, the vault\'s fees, the opening deposit, and the FeeProxy\'s fee as read', () => {
     expect(answer('what-does-it-cost')).toContain(`starts at ${DEFAULT_TRUST_AMOUNT} tTRUST`)

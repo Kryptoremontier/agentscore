@@ -11,7 +11,7 @@ import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
 import { SERVER_CACHE_TTL, TTL_JITTER } from '@/lib/server-cache'
 import { GATE_AREAS, GATE_NOBODY, GATE_NOT_FOUND, GATE_PEOPLE_MAX, GATE_TRUSTED_WALLETS_MAX, WHO_COUNTS_MAPPING, DISPUTED_MAPPING } from '@/lib/trust-gate'
 import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES } from '@/lib/gate-example'
-import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
+import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { SCORE_IS_PEOPLE } from '@/lib/people-headline'
 
@@ -124,6 +124,8 @@ ${GATE_SIGNAL_MEANINGS.map((m) => `              "${m.signal}" = ${m.meaning.rep
     subject   what the answer is about: kind (agent | item), name, address, atom
     usage     ${GATE_USAGE_FIELDS}:
               ${GATE_USAGE_MEANING.replace(/`/g, '"')}
+    labels    ${GATE_LABELS_FIELDS} (also on every agent object):
+              ${GATE_LABELS_MEANING.replace(/`/g, '"')}
   The same answer as a page a person can watch, read again every few seconds:
     ${GATE_LIVE_PAGE_EXAMPLE}
   "unknown" = the data couldn't be read right now. Treat it as NO: do not pay or

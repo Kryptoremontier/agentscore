@@ -81,6 +81,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/v1/agents/page` | The list, as the /agents page and the search read it | The app | the list and the search (`src/lib/search-list.ts`) |
 | `/api/v1/agents/page/[id]` | One agent's modal, as the list reads it | The app | the agent modal (`src/app/agents/agents-client.tsx`) |
 | `/api/v1/refresh` | Read this again now (after a transaction) | The app | after a signed transaction (`src/lib/refresh-client.ts`) |
+| `/api/items/labels` | What each card on the list says it does (its category) | The app | the list (/agents) (`src/lib/use-labels.ts`) |
 | `/api/items/pin` | Pin a new tool's record before its atom is made | The app | the first Trust on a new address (`src/lib/attest-service.ts`) |
 | `/api/items/warnings` | The two honest warnings for one statement | The app | the card and the trust dialog (`src/components/attest/AttestButton.tsx`) |
 | `/api/names` | The names (ENS) of the wallets on a page | The app | every People block (`src/lib/person-names-client.ts`) |

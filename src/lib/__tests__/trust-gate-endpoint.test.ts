@@ -369,8 +369,13 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
       'summary', 'signal', 'people', 'peopleMore', 'sayUrl', 'peopleYouTrust', 'subject', 'agentId', 'usage',
       // Etap 11: the other side, after everything that was there before.
       'disputed', 'peopleAgainst', 'peopleAgainstPending', 'areasAgainst',
+      // Etap 14c: what it is and what it says it does (declared, never a rating), after everything before.
+      'kind', 'category', 'categoryStatus',
     ])
-    expect((await rest(NOBODY)).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND, agentId: null })
+    // Captain Dackie is an ERC-8004 agent: its category is read from its OASF data.
+    expect(r.body.data.kind).toBe('agent')
+    expect(['declared', 'none']).toContain(r.body.data.categoryStatus)
+    expect((await rest(NOBODY)).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND, agentId: null, kind: null, category: null, categoryStatus: 'none' })
   })
 
   it('an ERC-8004 id — `8453:1380` or the CAIP form — is that agent', async () => {
