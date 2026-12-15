@@ -658,6 +658,8 @@ export const SERVER_CACHE_TTL = {
   cohortAttestations: 60,
   /** The list's items (Etap 10b): the seed list, the tool atoms people trust, and who trusts them (lib/items-list.ts). */
   items: 60,
+  /** Etap 14c: what a tool says about itself (its GitHub topics, npm keywords, PyPI classifiers), per source. */
+  itemDeclared: 6 * 3600,
 } as const
 
 /**
@@ -673,6 +675,7 @@ export const SERVER_CACHE_CEILING = {
   erc8004Cohort: 86_400,
   cohortAttestations: 86_400,
   items: 86_400,
+  itemDeclared: 86_400,
   platformStats: 86_400,
   domains: 86_400,
   evaluatorLeaderboard: 86_400,
@@ -692,6 +695,8 @@ export const SNAPSHOT_VERSION = {
   cohortAttestations: 3,
   // 2 (Etap 11): the items' attestation entries carry both sides.
   items: 2,
+  // 1 (Etap 14c): `{ source, words }`, one source's declared words.
+  itemDeclared: 1,
   // 2 (Etap 10a): agentsEstablished / agentsVerified count people past the dust floor, after 7 days.
   platformStats: 2,
   domains: 1,

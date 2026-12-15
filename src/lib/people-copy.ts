@@ -1477,3 +1477,76 @@ export const emptyListFilter = (kindLabel: string | null): EmptyNextCopy => ({
 export const EMPTY_TOPICS_NONE: EmptyNextCopy = { line: 'No agent has declared a topic yet, and what people trust agents for is on the trust contexts.', link: 'Trust contexts', href: '/domains' }
 export const emptyTopicsSearch = (q: string): EmptyNextCopy => ({ line: `No declared topic is called “${q}”, and the trust contexts may hold what you need.`, link: 'Trust contexts', href: '/domains' })
 export const EMPTY_TOPIC_AGENTS: EmptyNextCopy = { line: 'No agent names this topic any more, so look at what people trust agents for instead.', link: 'Trust contexts', href: '/domains' }
+
+// ─── Three labels on every card (Etap 14c) ──────────────────────────────────
+// Kind: what it is (from its address). Category: what it does (what it says about itself, mapped in
+// lib/item-category.ts). Trusted for: what people trust it for (their statements). Only the last counts.
+
+/** The fixed list's names, in lib/item-category.ts's order. */
+export const CATEGORY_NAMES = {
+  coding: 'Coding & dev tools',
+  data: 'Data & databases',
+  web: 'Web & browser',
+  search: 'Search & research',
+  files: 'Files & documents',
+  communication: 'Communication',
+  productivity: 'Productivity & planning',
+  payments: 'Payments & commerce',
+  crypto: 'Crypto & onchain',
+  cloud: 'Cloud & infrastructure',
+  security: 'Security & identity',
+  media: 'Media & creative',
+} as const
+
+/** A card whose category could not be read: never "Other". */
+export const CATEGORY_UNREAD = 'Couldn’t read its category'
+/** A card whose source says nothing that maps to a category. */
+export const CATEGORY_NONE = 'No category declared'
+/** Where a category was read, in the explainer's words. */
+export const CATEGORY_SOURCE_WORDS = {
+  github: 'its GitHub topics',
+  npm: 'its npm keywords',
+  pypi: 'its PyPI classifiers',
+  oasf: 'its ERC-8004 OASF data',
+  list: 'our list’s group for it',
+} as const
+export type CategorySourceKey = keyof typeof CATEGORY_SOURCE_WORDS
+/** The "?" on a category: where it comes from, and that it never counts. */
+export const categoryExplainer = (source: CategorySourceKey): string =>
+  source === 'list'
+    ? 'It says nothing about itself, so this is our list’s group for it. This is not a rating, and people’s trust does not depend on it.'
+    : `It says so itself (${CATEGORY_SOURCE_WORDS[source]}). This is not a rating, and people’s trust does not depend on it.`
+export const CATEGORY_EXPLAINER_LABEL = 'Where does this category come from?'
+export const CATEGORY_NONE_EXPLAINER = 'Its address has nothing we read that says what it does, so it has no category. People can still trust it for any trust context.'
+export const CATEGORY_UNREAD_EXPLAINER = 'We couldn’t read what it says about itself right now. This is not a category; it will be read again.'
+/** The three labels' names, as the /how answer and the /check card say them. */
+export const LABEL_NAMES = { kind: 'What it is', category: 'What it does', context: 'Trusted for' } as const
+/** The list's two orders added in Etap 14c (people stays the default). */
+export const SORT_NEWEST_STATEMENT = 'Newest statement'
+export const SORT_NAME = 'Name'
+
+// ─── Browse three ways, and the ready-made lists (Etap 14c) ─────────────────
+/** A row's "anything" chip. */
+export const BROWSE_ANY = 'Any'
+export const BROWSE_FILTERS_BUTTON = 'Filters'
+export const browseFiltersButton = (chosen: number) => (chosen > 0 ? `Filters · ${chosen}` : 'Filters')
+export const browseShowButton = (n: number) => `Show ${n}`
+export const BROWSE_CLEAR = 'Clear filters'
+/** The line under the header when filters are chosen: the header's counts stay the full totals. */
+export const browseResultsLine = (n: number) => `${n} shown with these filters`
+/** While the categories are on their way, a chosen category waits for them. */
+export const BROWSE_CATEGORIES_LOADING = 'Reading what each one says it does…'
+export const BROWSE_CATEGORIES_UNREAD = 'Couldn’t read the categories right now, so this filter shows nothing.'
+export const BROWSE_NO_CONTEXT_YET = 'Nobody has trusted anything for a context yet.'
+export const READY_LISTS_LABEL = 'Ready-made lists'
+/** Each ready-made list with its rule in one line. The numbers come from lib/browse.ts. */
+export const READY_LIST = {
+  spoken: { label: 'People have spoken', rule: 'At least one person said something, most people first.' },
+  new: { label: 'New here', rule: (days: number) => `Its first statement still standing is from the last ${days} days, newest first.` },
+  disputed: { label: 'Disputed', rule: 'Disputed by the same rule as every tier: people against who count, enough of them.' },
+  first: { label: 'Be the first', rule: 'Nobody has said anything about it yet, by what it does.' },
+} as const
+export const readyListContext = (label: string) => ({ label: `Most trusted for ${label}`, rule: `People trust it for ${label}, most people first.` })
+/** "Be the first" groups: a heading per category, then none declared, then not read. */
+export const BE_FIRST_NONE = 'No category declared'
+export const BE_FIRST_UNREAD = 'Couldn’t read its category'

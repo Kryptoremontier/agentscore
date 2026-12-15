@@ -213,6 +213,10 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'after a signed transaction', file: 'src/lib/refresh-client.ts', needle: '/api/v1/refresh' }],
   },
   {
+    route: '/api/items/labels', question: 'What each card on the list says it does (its category)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the list (/agents)', file: 'src/lib/use-labels.ts', needle: '/api/items/labels' }],
+  },
+  {
     route: '/api/items/pin', question: 'Pin a new tool\'s record before its atom is made', who: 'The app', group: 'app', kind: 'route',
     linkedFrom: [{ where: 'the first Trust on a new address', file: 'src/lib/attest-service.ts', needle: '/api/items/pin' }],
   },

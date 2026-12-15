@@ -242,7 +242,7 @@ describe('wiring', () => {
 
   it('every 24 h-ceiling read keeps a snapshot, with a schema version', () => {
     expect(Object.keys(SNAPSHOT_VERSION).sort()).toEqual(Object.keys(SERVER_CACHE_CEILING).sort())
-    const src = ['api-data.ts', 'agents-page-data.ts', 'evaluator-data.ts'].map((f) => readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n')
+    const src = ['api-data.ts', 'agents-page-data.ts', 'evaluator-data.ts', 'item-category-read.ts'].map((f) => readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n')
     for (const k of Object.keys(SNAPSHOT_VERSION)) expect(src).toContain(`snapshot: SNAPSHOT_VERSION.${k}`)
     expect(src.match(/snapshot: SNAPSHOT_VERSION\./g)).toHaveLength(Object.keys(SNAPSHOT_VERSION).length)
   })
