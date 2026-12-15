@@ -19,7 +19,8 @@ const REAL_AGENT_MODEST = entry(5, '200000000000000000', 62) // real agent, mode
 
 describe('the options — people first by default', () => {
   it('"Most trusted" (default; `?sort=vouched` unchanged), "Newest", "Highest backing"; ?sort= parses, anything else → the default', () => {
-    expect(SORT_OPTIONS.map((o) => o.label)).toEqual(['Most trusted', 'Newest', 'Highest backing'])
+    // Etap 14c added two after them (additions only): "Newest statement" and "Name".
+    expect(SORT_OPTIONS.map((o) => o.label)).toEqual(['Most trusted', 'Newest', 'Highest backing', 'Newest statement', 'Name'])
     expect(DEFAULT_SORT).toBe('vouched')
     expect([parseSort('vouched'), parseSort('newest'), parseSort('backing')]).toEqual(['vouched', 'newest', 'backing'])
     expect([parseSort(null), parseSort(''), parseSort('score_desc')]).toEqual(['vouched', 'vouched', 'vouched'])

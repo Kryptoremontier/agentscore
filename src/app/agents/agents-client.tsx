@@ -50,7 +50,12 @@ import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, summariz
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
 import { AddWhatYouUseOnList } from '@/components/check/AddWhatYouUse'
-import { KIND_FILTERS, parseKindFilter, kindFilterSearch, registryRowsShown, tilesOfKind, type KindFilter } from '@/lib/shown-kind'
+import { kindOfItem, type KindFilter } from '@/lib/shown-kind'
+import { parseBrowse, browseSearch, matchesBrowse, isFiltered, compareCards, groupByCategory, NO_FILTERS, type BrowseCard, type BrowseFilters, type CardSort } from '@/lib/browse'
+import { categoryIn, type CategoryView } from '@/lib/item-category'
+import { useLabels, type LabelsState } from '@/lib/use-labels'
+import { BrowseControls, ReadyLists } from '@/components/agents/BrowseControls'
+import { CategoryLabel } from '@/components/items/CategoryLabel'
 import { KIND_FILTER_LABEL, KIND_FILTER_ARIA, kindResultsLine, kindUseHeading, SHOWN_KIND_LABEL, EMPTY_AGENTS_NONE, emptyListSearch, emptyListFilter } from '@/lib/people-copy'
 import { EmptyNext } from '@/components/shared/EmptyNext'
 import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
@@ -75,6 +80,7 @@ import { isAgentOwner } from '@/components/agents/agent-owner'
 import { isRegisteredByUser } from '@/lib/registrant-store'
 import { Explainer } from '@/components/shared/Explainer'
 import { listItemSections, type ItemTile } from '@/lib/item-tiles'
+import { itemTileName as tileNameOf, browseResultsLine, BE_FIRST_NONE, BE_FIRST_UNREAD, CATEGORY_NAMES } from '@/lib/people-copy'
 import { ItemTiles } from '@/components/items/ItemTiles'
 import {
   agentsPageView, feedFreshnessLabel, modalFreshnessLabel, isLiveAfterOwnTx, FEED_UNREACHABLE, OWN_TX_LIVE_MS,
@@ -250,13 +256,13 @@ function listStateOf(view: AgentsPageView) {
 }
 
 /** "Tools people use": item tiles under one heading, with the fixed not-affiliated line (Etap 10b). */
-function ToolsSection({ tiles, kind = 'all' }: { tiles: ItemTile[]; kind?: KindFilter }) {
+function ToolsSection({ tiles, kind = 'all', labels }: { tiles: ItemTile[]; kind?: KindFilter; labels?: LabelsState }) {
   // Etap 14: the kind filter (?kind=tool|skill) narrows the list; nothing scrolls.
   return (
     <section id="tools" className="mt-8 scroll-mt-24" data-testid="items-quiet" data-count={tiles.length} aria-labelledby="items-quiet-heading">
       <h2 id="items-quiet-heading" className="text-sm font-semibold text-white">{kind === 'all' ? toolsHeading(tiles.length) : kindUseHeading(tiles.length, kind)}</h2>
       <p className="mt-1 mb-3 text-sm text-[#7A838D]">{TOOLS_NOTE}</p>
-      <ItemTiles tiles={tiles} testId="items-quiet-tiles" />
+      <ItemTiles tiles={tiles} testId="items-quiet-tiles" labels={labels} withCategory />
       <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
     </section>
   )
@@ -309,16 +315,20 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
   attestedBySubjectRef.current = attestedBySubject
   const [originFilter, setOriginFilter] = useState<OriginFilter>(() => parseListFilters(searchParams).origin)
   // Etap 14 — All · Agents · Tools · Skills (?kind=), from the existing detection (lib/shown-kind.ts).
-  const [kindFilter, setKindFilter] = useState<KindFilter>(() => parseKindFilter(searchParams.get('kind')))
+  // Etap 14c — browse three ways: ?kind= &category= &context=, and a ready-made list (?list=), lib/browse.ts.
+  const [browse, setBrowse] = useState<BrowseFilters>(() => parseBrowse(searchParams))
+  const kindFilter: KindFilter = browse.kind
+  // What each card says it does (GET /api/items/labels): the list never waits on it.
+  const labels = useLabels()
   // The URL is the source of truth: an in-app link to /agents?origin=… updates the open page too.
   useEffect(() => {
     const f = parseListFilters(searchParams)
     setOriginFilter(f.origin)
     setQualityFilter(f.quality)
     setSortBy(f.sort)
-    setKindFilter(parseKindFilter(searchParams.get('kind')))
+    setBrowse(parseBrowse(searchParams))
   }, [searchParams])
-  useEffect(() => { setShownCount(LIST_PAGE_SIZE) }, [originFilter, qualityFilter, sortBy, searchTerm, kindFilter])
+  useEffect(() => { setShownCount(LIST_PAGE_SIZE) }, [originFilter, qualityFilter, sortBy, searchTerm, browse])
   const [selectedAgent, setSelectedAgent] = useState<GraphQLAgent | null>(null)
   // The open modal's agent, for async results that must not land on another agent's modal.
   const selectedAgentIdRef = useRef<string | null>(null)
@@ -1576,11 +1586,15 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${search}${window.location.hash}`)
   }
 
-  const chooseKind = (next: KindFilter) => {
-    setKindFilter(next)
-    const search = kindFilterSearch(window.location.search, next)
+  // Etap 14c — one way to change what the list shows: the three rows, a ready-made list, "Show everything".
+  const chooseBrowse = (patch: Partial<BrowseFilters> & { sort?: string | null }) => {
+    const { sort, ...rest } = patch
+    setBrowse((b) => ({ ...b, ...rest }))
+    if (sort !== undefined) setSortBy(parseSort(sort))
+    const search = browseSearch(window.location.search, patch)
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${search}${window.location.hash}`)
   }
+  const chooseKind = (next: KindFilter) => chooseBrowse({ kind: next })
 
   // Corpus counts — the header line and the origin tabs print the same totals (corpusTotals).
   const corpusCounts: { agentScore: AgentScoreCorpusCounts; cohort: CohortCorpusCounts } = {
@@ -1636,6 +1650,29 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
   }, [agents, cohortAgents, originFilter, searchTerm])
   const qualityOpts = qualityOptions(listLoaded ? listRows.enriched.map(e => e.bucket) : null)
 
+  // Etap 14c — every card the list could show under its search, origin and backing level, as the
+  // three filters and the ready-made lists see it (lib/browse.ts). A category not read yet is not one.
+  const categoryOfCard = (id: string): CategoryView => (labels === undefined ? { status: 'unread' } : categoryIn(labels, id))
+  const agentCardOf = (termId: string): BrowseCard => {
+    const v = attestationViewBySubject?.get(termId)
+    return {
+      kind: 'agent', category: categoryOfCard(termId), contexts: v?.areas ?? [], people: v?.attesters ?? 0, against: v?.against ?? 0,
+      disputed: v?.tier.disputed ?? false, firstSaidAt: v?.firstSaidAt ?? null, lastSaidAt: v?.lastSaidAt ?? null,
+    }
+  }
+  const tileCardOf = (t: ItemTile): BrowseCard => ({
+    kind: kindOfItem(t), category: categoryOfCard(t.id), contexts: t.contexts, people: t.people, against: t.against,
+    disputed: t.disputed, firstSaidAt: t.firstSaidAt, lastSaidAt: t.lastSaidAt,
+  })
+  const browseRows = qualityFilter === 'all' ? listRows.enriched : listRows.enriched.filter(e => e.bucket === qualityFilter)
+  const browseTiles = (() => {
+    const g = listItemSections(pageView?.items, { origin: originFilter, quality: qualityFilter, search: searchTerm })
+    return [...g.spoken, ...g.quiet]
+  })()
+  const browseCards: BrowseCard[] = [...browseRows.map(e => agentCardOf(e.agent.term_id)), ...browseTiles.map(tileCardOf)]
+  const browseShown = browseCards.filter(c => matchesBrowse(c, browse)).length
+  const labelsState = labels === undefined ? 'loading' as const : labels === null ? 'unread' as const : 'ok' as const
+
   return (
     <PageBackground image="hero" opacity={0.4}>
       {/* Dev error overlay — shows JS errors that would otherwise require DevTools */}
@@ -1677,6 +1714,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
           {/* Etap 14 — one door: an agent, a tool or a skill, by its address (the /check box). */}
           <AddWhatYouUseOnList className="mb-6" />
 
+          {/* Etap 14c — ready-made lists: each a rule over live data, with its rule in one line. */}
+          {listLoaded && <ReadyLists cards={browseCards} filters={browse} onChoose={chooseBrowse} />}
+
           {/* Search + Filter Bar */}
           <motion.div
             initial={enter({ opacity: 0, y: 20 })}
@@ -1711,35 +1751,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               )}
             </div>
 
-            {/* Etap 14 — kind: All · Agents · Tools · Skills. No counts here: the header's are the full totals. */}
-            <div
-              role="tablist"
-              aria-label={KIND_FILTER_ARIA}
-              className="grid grid-cols-4 sm:inline-grid sm:grid-flow-col sm:auto-cols-max gap-1 p-1 rounded-xl mb-3 sm:mr-2"
-              style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
-              data-testid="kind-filter"
-            >
-              {KIND_FILTERS.map((k) => {
-                const active = kindFilter === k
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => chooseKind(k)}
-                    data-kind={k}
-                    className={`flex items-center justify-center min-h-[44px] sm:min-h-[36px] px-2 sm:px-4 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
-                      active
-                        ? 'bg-[#1E2229] text-[#C8963C] border border-[#C8963C]/50'
-                        : 'text-[#B5BDC6] border border-transparent hover:text-white hover:bg-[#1E2229]'
-                    }`}
-                  >
-                    {KIND_FILTER_LABEL[k]}
-                  </button>
-                )
-              })}
-            </div>
+            {/* Etap 14c — browse three ways: What it is · What it does · Trusted for (one sheet on a phone).
+                Counts are what a chip would show; the header's counts stay the full totals. */}
+            <BrowseControls cards={browseCards} filters={browse} labelsState={labelsState} shown={browseShown} onChoose={chooseBrowse} />
 
             {/* Origin tabs — counts are the corpus totals the header line prints (one source,
                 lib/agent-list.ts corpusTotals): "—" while a corpus loads or when its read failed. */}
@@ -1866,7 +1880,12 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             // score (zero stake, or never read) must never rank among measured scores by its prior.
             // People first by default (lib/agent-list.ts orderAgents — the landing carousel's order).
             // Etap 14 — registry agents are agents: under Tools or Skills they are not drawn (the header keeps the totals).
-            const sorted = registryRowsShown(kindFilter) ? orderAgents(filtered, attestationViewBySubject, sortBy) : []
+            // Etap 14c — the three filters and a ready-made list, on every row (an agent is an agent).
+            const nowMs = Date.now()
+            const browsed = filtered
+              .filter(e => matchesBrowse(agentCardOf(e.agent.term_id), browse, nowMs))
+              .map(e => ({ ...e, name: getAgentNameFromAtom(e.agent) }))
+            const sorted = orderAgents(browsed, attestationViewBySubject, sortBy)
             // The first LIST_PAGE_SIZE rows, then "Show N more" (Etap 7a): the default order puts the
             // agents people vouch for first, so nothing that matters is hidden; the counts stay full.
             const visible = sorted.slice(0, shownCount)
@@ -1877,7 +1896,14 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             // Etap 10b — the items (tools and agents named by an address): the ones somebody has spoken
             // about join the first section; the seeds nobody has spoken about are the second.
             const itemGroupsAll = listItemSections(pageView?.items, { origin: originFilter, quality: qualityFilter, search: searchTerm })
-            const itemGroups = { spoken: tilesOfKind(itemGroupsAll.spoken, kindFilter), quiet: tilesOfKind(itemGroupsAll.quiet, kindFilter) }
+            const keepTile = (t: ItemTile) => matchesBrowse(tileCardOf(t), browse, nowMs)
+            // People first keeps the sections' own order; "Newest statement" and "Name" order the tiles too.
+            const cardSort: CardSort | null = sortBy === 'statement' ? 'statement' : sortBy === 'name' ? 'name' : null
+            const sortTiles = (ts: ItemTile[]) => cardSort
+              ? [...ts].sort((a, b) => compareCards({ ...tileCardOf(a), name: tileNameOf(a.address) }, { ...tileCardOf(b), name: tileNameOf(b.address) }, cardSort))
+              : ts
+            const itemGroups = { spoken: sortTiles(itemGroupsAll.spoken.filter(keepTile)), quiet: sortTiles(itemGroupsAll.quiet.filter(keepTile)) }
+            const narrowed = browse.category !== 'all' || browse.context !== 'all' || browse.list !== null
             const itemsShown = itemGroups.spoken.length + itemGroups.quiet.length
             // Someone searching or filtering is looking for a row: the second section opens by itself.
             const untrustedOpen = untrustedShown ?? (searchTerm.trim() !== '' || qualityFilter !== 'all')
@@ -1907,6 +1933,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     <span className="inline-flex items-center gap-1.5 flex-wrap">
                       <span className="text-[11px] text-[#7A838D]" data-testid="kind-label" data-kind="agent">{SHOWN_KIND_LABEL.agent}</span>
                       <OriginChip origin={agent.origin} tab={originFilter} />
+                      {/* Etap 14c — what it says it does (never counted). */}
+                      <CategoryLabel view={labels === undefined ? undefined : categoryIn(labels, agent.term_id)} className="text-[11px]" />
                     </span>
                   )
                   const backing = <BackingScore value={displayScore} tip={noScoreTip} className="flex-shrink-0" />
@@ -2048,6 +2076,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                           <p className="text-sm font-semibold text-white leading-snug min-w-0 [overflow-wrap:anywhere]">{name}</p>
                           {rowTierChip && <TrustTierBadge tier={rowTierChip} size="sm" />}
                           <OriginChip origin={agent.origin} tab={originFilter} />
+                          <CategoryLabel view={labels === undefined ? undefined : categoryIn(labels, agent.term_id)} className="text-[11px]" />
                         </div>
                         <div className="flex items-start gap-2 mt-0.5">
                           <CardAttesterLine line={attesterLine} agentName={name} onAttest={() => openAgentAtAttested(agent)} className="min-w-0" />
@@ -2083,7 +2112,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             >
               <div className="mb-3 flex items-center justify-between gap-3">
                 <p className="text-sm text-[#7A838D]" data-testid="results-line">
-                  {!registryRowsShown(kindFilter) ? <span className="font-semibold text-white">{kindResultsLine(itemsShown, kindFilter === 'skill' ? 'skill' : 'tool')}</span> : (() => {
+                  {narrowed ? <span className="font-semibold text-white" data-testid="browse-results">{browseResultsLine(sorted.length + itemsShown)}</span> : kindFilter === 'tool' || kindFilter === 'skill' ? <span className="font-semibold text-white">{kindResultsLine(itemsShown, kindFilter)}</span> : (() => {
                     const line = agentResultsLine(sorted.length, listRows.sourceCount)
                     return (
                       <>
@@ -2135,10 +2164,39 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               {sorted.length === 0 && itemsShown === 0 ? (
                 <div className="text-center py-16">
                   <EmptyNext
-                    copy={searchTerm ? emptyListSearch(searchTerm) : emptyListFilter(kindFilter !== 'all' ? KIND_FILTER_LABEL[kindFilter] : null)}
-                    onAction={() => { setListFilters({ quality: 'all', origin: 'all' }); setSearchTerm(''); chooseKind('all') }}
+                    copy={searchTerm ? emptyListSearch(searchTerm) : emptyListFilter(kindFilter !== 'all' && !narrowed ? KIND_FILTER_LABEL[kindFilter] : null)}
+                    onAction={() => { setListFilters({ quality: 'all', origin: 'all' }); setSearchTerm(''); chooseBrowse({ ...NO_FILTERS }) }}
                     testId="list-filter-none"
                   />
+                </div>
+              ) : browse.list === 'first' ? (
+                /* Etap 14c — "Be the first": nobody has said anything yet, grouped by what it says it does. */
+                <div data-testid="be-first">
+                  {groupByCategory([
+                    ...sorted.map(e => ({ category: agentCardOf(e.agent.term_id).category, row: e, tile: null as ItemTile | null })),
+                    ...[...itemGroups.spoken, ...itemGroups.quiet].map(t => ({ category: tileCardOf(t).category, row: null as (typeof sorted)[number] | null, tile: t })),
+                  ]).map(g => {
+                    const rows = g.cards.flatMap(c => (c.row ? [c.row] : []))
+                    const tiles = g.cards.flatMap(c => (c.tile ? [c.tile] : []))
+                    return (
+                      <section key={g.key} className="mb-8" data-testid="be-first-group" data-category={g.key} data-count={g.cards.length}>
+                        <h2 className="mb-3 text-sm font-semibold text-white">
+                          {g.key === 'none' ? BE_FIRST_NONE : g.key === 'unread' ? BE_FIRST_UNREAD : CATEGORY_NAMES[g.key]}
+                          <span className="ml-2 tabular-nums text-[#7A838D]">{g.cards.length}</span>
+                        </h2>
+                        {tiles.length > 0 && <ItemTiles tiles={tiles} testId="be-first-tiles" labels={labels} withCategory />}
+                        {rows.length > 0 && <div className={tiles.length > 0 ? 'mt-4' : ''}>{renderRows(rows.slice(0, shownCount))}</div>}
+                        {rows.length > shownCount && (
+                          <div className="mt-4 flex justify-center">
+                            <button type="button" onClick={() => setShownCount((n) => n + LIST_PAGE_SIZE)} className="btn-secondary" data-testid="show-more-agents">
+                              {showMoreAgents(Math.min(LIST_PAGE_SIZE, rows.length - shownCount))}
+                            </button>
+                          </div>
+                        )}
+                      </section>
+                    )
+                  })}
+                  <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
                 </div>
               ) : sections ? (
                 <>
@@ -2148,7 +2206,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     {sections.trusted.length > 0 && renderRows(sections.trusted)}
                     {itemGroups.spoken.length > 0 && (
                       <div className={sections.trusted.length > 0 ? 'mt-4' : ''}>
-                        <ItemTiles tiles={itemGroups.spoken} testId="items-spoken" />
+                        <ItemTiles tiles={itemGroups.spoken} testId="items-spoken" labels={labels} withCategory />
                         <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
                       </div>
                     )}
@@ -2156,7 +2214,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                       <p className="text-sm text-[#7A838D]" data-testid="agents-trusted-none">{AGENTS_TRUSTED_NONE}</p>
                     )}
                   </section>
-                  {itemGroups.quiet.length > 0 && <ToolsSection tiles={itemGroups.quiet} kind={kindFilter} />}
+                  {itemGroups.quiet.length > 0 && <ToolsSection tiles={itemGroups.quiet} kind={kindFilter} labels={labels} />}
                   {sections.untrusted.length > 0 && (
                     <section className="mt-8" data-testid="agents-untrusted" data-count={sections.untrusted.length} data-open={untrustedOpen ? 'yes' : 'no'}>
                       <h2 className="mb-3">
@@ -2196,7 +2254,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 <>
                   {renderRows(visible)}
                   {/* Who trusts the agents was not read: the list stays one list, and the items follow it. */}
-                  {itemsShown > 0 && <ToolsSection tiles={[...itemGroups.spoken, ...itemGroups.quiet]} kind={kindFilter} />}
+                  {itemsShown > 0 && <ToolsSection tiles={[...itemGroups.spoken, ...itemGroups.quiet]} kind={kindFilter} labels={labels} />}
                 </>
               )}
               {!sections && sorted.length > visible.length && (
