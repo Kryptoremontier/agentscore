@@ -12,7 +12,7 @@ import {
 import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'
 import { GATE_ADDRESS_EXAMPLES } from '@/lib/gate-example'
-import { ASK_FIRST_ANCHOR, ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_MAX_AGAINST_MEANING, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
+import { ASK_FIRST_ANCHOR, ASK_FIRST_LINE, ASK_FIRST_LINE_WORDS, ASK_FIRST_RULE, ASK_FIRST_RULE_WORDS, CLAUDE_CODE_ADD_ALL, GATE_ANSWER_ANCHOR, GATE_ANSWER_FIELDS, GATE_ANSWER_SCHEMA_URL, GATE_CURL, GATE_CURL_WORDS, GATE_SCOPE, MCP_ALL_SERVER_WORDS, MCP_GATE_SERVER_URL, MCP_GATE_SERVER_WORDS, MCP_GATE_TOOLS_LIST_MAX, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_MAX_AGAINST_MEANING, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE, DOCS_DOMAINS_ARE_TOPICS } from '@/lib/people-copy'
 import { WHO_COUNTS_MAPPING, DISPUTED_MAPPING, GATE_AREAS_WORDS } from '@/lib/trust-gate'
@@ -1244,16 +1244,18 @@ function TabApiMcp() {
     { method: 'GET', path: '/api/v1',                         desc: 'API index — endpoint directory' },
   ]
   const mcpTools = [
-    { name: 'should_i_trust',     desc: 'Ask first, before you add a tool or pay an agent: allow / deny / unknown, with the people named' },
+    { name: 'should_i_trust',     desc: 'The trust gate: allow / deny / unknown for a tool or an agent, with the people named. Also alone on the one-tool server' },
     { name: 'search_agents',      desc: 'Search agents, ranked by people (sort backing for the old order)' },
     { name: 'get_agent_trust',    desc: 'Full trust breakdown for a specific agent' },
     { name: 'get_domain_ranking', desc: 'Top agents in a skill domain' },
     { name: 'list_domains',       desc: 'All domains with stats and top agents' },
-    { name: 'trust_query',        desc: 'Main lens — filter by skill, trust, stakers' },
+    { name: 'trust_query',        desc: 'Agents matching a filter: skill, backing score, stakers' },
     { name: 'get_evaluator',      desc: 'Evaluator accuracy profile and track record' },
     { name: 'top_evaluators',     desc: 'Evaluator leaderboard by accuracy' },
     { name: 'compare_agents',     desc: 'Side-by-side comparison of 2–5 agents, ranked by people' },
     { name: 'platform_stats',     desc: 'Ecosystem overview (agents, stake, top agent)' },
+    { name: 'get_agent_timeline', desc: 'Dated on-chain events of one agent' },
+    { name: 'register_agent',     desc: 'Prepares registration data. Signs nothing, sends nothing' },
   ]
   return (
     <div className="grid gap-5">
@@ -1306,6 +1308,20 @@ function TabApiMcp() {
             <li>People are counted, never money: no price and no position value is in any answer.</li>
             <li>The same answer as a page, read again every few seconds: <a href={GATE_LIVE_PAGE_EXAMPLE} className="text-[#C8963C] hover:underline break-all" data-testid="docs-gate-live">{GATE_LIVE_PAGE_EXAMPLE}</a></li>
           </ul>
+          <div id={GATE_ANSWER_ANCHOR} className="scroll-mt-24 text-[#6B7480] text-xs uppercase tracking-wider mb-2">Every field of an answer</div>
+          <p className="text-sm text-[#8B949E] mb-2">
+            The same over REST (<code>data</code>) and MCP (<code>should_i_trust</code>), in the answer&apos;s own order. As a JSON Schema, with the
+            request&apos;s parameters:{' '}
+            <a href={GATE_ANSWER_SCHEMA_URL} className="text-[#C8963C] hover:underline break-all" data-testid="docs-gate-schema">{GATE_ANSWER_SCHEMA_URL}</a>
+          </p>
+          <dl className="text-sm text-[#8B949E] mb-4 space-y-2" data-testid="docs-gate-answer-fields">
+            {GATE_ANSWER_FIELDS.map((f) => (
+              <div key={f.name} data-testid="docs-gate-answer-field">
+                <dt><code className="text-[#C8963C]">{f.name}</code> <span className="text-[11px] text-[#6B7480] font-mono break-words">{f.type}</span></dt>
+                <dd>{f.meaning.replace(/`/g, '')}</dd>
+              </div>
+            ))}
+          </dl>
           <div className="text-[#6B7480] text-xs uppercase tracking-wider mb-2">Real answer — {EXAMPLE_GATE.agent}</div>
           <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-4 mb-4 overflow-x-auto"
             style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
@@ -1358,9 +1374,13 @@ function TabApiMcp() {
           </pre>
           <div id={ASK_FIRST_ANCHOR} className="scroll-mt-24 text-[#6B7480] text-xs uppercase tracking-wider mt-5 mb-2">Make your agent ask first</div>
           <div data-testid="docs-ask-first">
-            <Formula label="MCP server (Streamable HTTP)">
-              <span className="break-all">{MCP_SERVER_URL}</span>
+            <p className="text-sm text-[#8B949E] mb-3" data-testid="docs-gate-scope">{GATE_SCOPE}</p>
+            <Formula label="MCP server, one tool (Streamable HTTP)">
+              <span className="break-all">{MCP_GATE_SERVER_URL}</span>
             </Formula>
+            <p className="text-sm text-[#8B949E] mb-3" data-testid="docs-gate-server-words">
+              {MCP_GATE_SERVER_WORDS.replace(/`/g, '')} Its whole tool list is under {MCP_GATE_TOOLS_LIST_MAX.toLocaleString('en-US')} characters. This is the one to add first.
+            </p>
             <Formula label="Claude Code">
               <span className="break-all">{CLAUDE_CODE_ADD}</span>
             </Formula>
@@ -1374,9 +1394,25 @@ function TabApiMcp() {
               {CLAUDE_CODE_PROJECT_JSON}
             </pre>
             <p className="text-sm text-[#8B949E] mb-3" data-testid="docs-cursor-note">{CURSOR_NOT_VERIFIED}</p>
-            <p className="text-sm text-[#8B949E] mb-2">
-              The standing rule, to paste into your own <code>CLAUDE.md</code>, <code>AGENTS.md</code> or rules file:
-            </p>
+            <p className="text-sm text-[#8B949E] mb-2">{ASK_FIRST_LINE_WORDS.replace(/`/g, '')}</p>
+            <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-4 mb-3 whitespace-pre-wrap"
+              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="docs-ask-first-line">
+              {ASK_FIRST_LINE}
+            </pre>
+            <p className="text-sm text-[#8B949E] mb-2">{GATE_CURL_WORDS}</p>
+            <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-4 mb-3 whitespace-pre-wrap break-all"
+              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="docs-gate-curl">
+              {GATE_CURL}
+            </pre>
+            <Formula label="MCP server, every tool (Streamable HTTP)">
+              <span className="break-all">{MCP_SERVER_URL}</span>
+            </Formula>
+            <p className="text-sm text-[#8B949E] mb-2">{MCP_ALL_SERVER_WORDS.replace(/`/g, '')}</p>
+            <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-4 mb-3 whitespace-pre-wrap break-all"
+              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="docs-add-all">
+              {CLAUDE_CODE_ADD_ALL}
+            </pre>
+            <p className="text-sm text-[#8B949E] mb-2">{ASK_FIRST_RULE_WORDS}</p>
             <pre className="text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-4 whitespace-pre-wrap"
               style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }} data-testid="docs-ask-first-rule">
               {ASK_FIRST_RULE}
@@ -1415,11 +1451,13 @@ function TabApiMcp() {
       <DocCard>
         <SectionTitle icon={Bot} color="#C8963C" label="MCP Server — AI Agent Tools" />
         <p className="text-sm text-[#8B949E] mb-5">
-          Model Context Protocol server for AI agents. Connect your LLM to AgentScore trust data
-          using the{' '}
-          <code className="text-[#C8963C] bg-white/5 px-1 py-0.5 rounded text-xs">Streamable HTTP</code>{' '}
-          transport. Endpoint:{' '}
-          <code className="text-[#C8963C] bg-white/5 px-1 py-0.5 rounded text-xs">/api/mcp/mcp</code>
+          Two Model Context Protocol servers, both{' '}
+          <code className="text-[#C8963C] bg-white/5 px-1 py-0.5 rounded text-xs">Streamable HTTP</code>.
+          The one to add first has one tool, <code>should_i_trust</code>, read-only:{' '}
+          <code className="text-[#C8963C] bg-white/5 px-1 py-0.5 rounded text-xs">/api/mcp-gate/mcp</code>.
+          The other has every tool below, the same <code>should_i_trust</code> among them:{' '}
+          <code className="text-[#C8963C] bg-white/5 px-1 py-0.5 rounded text-xs">/api/mcp/mcp</code>.
+          No tool on either signs or writes anything. {GATE_SCOPE}
         </p>
         <div className="space-y-2 mb-5">
           {mcpTools.map(tool => (
@@ -1429,12 +1467,12 @@ function TabApiMcp() {
             </div>
           ))}
         </div>
-        <Formula label="Connect via MCP config">
+        <Formula label="Connect via MCP config (one tool)">
           {`{`}<br />
           &nbsp;&nbsp;{`"mcpServers": {`}<br />
           &nbsp;&nbsp;&nbsp;&nbsp;{`"agentscore": {`}<br />
           &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{`"type": "http",`}<br />
-          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{`"url": "https://agentscore-gilt.vercel.app/api/mcp/mcp"`}<br />
+          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{`"url": "${MCP_GATE_SERVER_URL}"`}<br />
           &nbsp;&nbsp;&nbsp;&nbsp;{`}`}<br />
           &nbsp;&nbsp;{`}`}<br />
           {`}`}
@@ -1604,11 +1642,11 @@ export default function DocsPage() {
 
   const [scrollTo, setScrollTo] = useState<string | null>(null)
 
-  // URL hash support: /docs#evaluators; /docs#ask-first is a block inside the API & MCP tab.
+  // URL hash support: /docs#evaluators; /docs#ask-first and /docs#gate-answer are blocks inside the API & MCP tab.
   useEffect(() => {
     const hash = window.location.hash.slice(1)
     if (TABS.some(t => t.id === hash)) setActiveTab(hash)
-    if (hash === ASK_FIRST_ANCHOR) { setActiveTab('api'); setScrollTo(hash) }
+    if (hash === ASK_FIRST_ANCHOR || hash === GATE_ANSWER_ANCHOR) { setActiveTab('api'); setScrollTo(hash) }
   }, [])
 
   // Once that tab is drawn, go to the block.

@@ -116,7 +116,7 @@ describe('wiring', () => {
   })
   it('the machine surfaces describe the two fields; none of them imports the screen copy', () => {
     const llms = readFileSync(path.join(SRC, 'app/llms.txt/route.ts'), 'utf8')
-    const mcp = readFileSync(path.join(SRC, 'app/api/mcp/[transport]/route.ts'), 'utf8')
+    const mcp = readFileSync(path.join(SRC, 'lib/mcp-tool-text.ts'), 'utf8') // Etap 14f: every MCP description is here
     for (const text of [llms, mcp]) {
       expect(text).toMatch(/itemsWithPeople/)
       expect(text).not.toMatch(/people-copy/)
@@ -127,7 +127,7 @@ describe('wiring', () => {
     expect(src).toMatch(/itemsDisputed: itemCounts \? itemCounts\.itemsDisputed : null,/)
     expect(src).toMatch(/peopleAgainst: itemCounts \? itemCounts\.peopleAgainst : null,/)
     const llms = readFileSync(path.join(SRC, 'app/llms.txt/route.ts'), 'utf8')
-    const mcp = readFileSync(path.join(SRC, 'app/api/mcp/[transport]/route.ts'), 'utf8')
+    const mcp = readFileSync(path.join(SRC, 'lib/mcp-tool-text.ts'), 'utf8') // Etap 14f: every MCP description is here
     for (const text of [llms, mcp]) {
       expect(text).toMatch(/itemsDisputed/)
       expect(text).toMatch(/peopleAgainst/)

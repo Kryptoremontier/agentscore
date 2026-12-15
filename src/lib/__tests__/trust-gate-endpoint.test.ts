@@ -303,14 +303,14 @@ describe('MCP should_i_trust — same inputs, same answer', () => {
     expect((await mcp({ agentId: DACKIE, minPeople: 1 })).answer).toMatchObject({ decision: 'unknown' })
   })
 
-  it('the description tells an LLM caller when to call it and what unknown means', async () => {
-    const { readFileSync } = await import('node:fs')
-    const src = readFileSync('src/app/api/mcp/[transport]/route.ts', 'utf8')
-    const block = src.slice(src.indexOf("'should_i_trust'"))
-    expect(block).toMatch(/BEFORE you add an MCP server, a skill or a plugin, and BEFORE you call, pay or delegate to a tool or an agent you do not know/)
-    expect(block).toMatch(/"none" = nobody has said anything about it yet — that is not a warning/)
-    expect(block).toMatch(/hand the human sayUrl/)
-    expect(block).toMatch(/"unknown" means the data could not be read right now: treat it as NO — do not pay or delegate, do not proceed on this answer/)
+  it('Etap 14f: the description describes (what it returns, what unknown means) and never tells the model when to call it', async () => {
+    const { MCP_TOOL_TEXT, MCP_GATE_TOOL_TEXT } = await import('../mcp-tool-text')
+    for (const text of [MCP_TOOL_TEXT.should_i_trust.description, MCP_GATE_TOOL_TEXT.description]) {
+      expect(text).toMatch(/^Read-only\. Returns allow, deny or unknown for a tool or an agent/)
+      expect(text).toMatch(/unknown means the data could not be read; it is not an allow\./)
+      expect(text).not.toMatch(/before you|call this|BEFORE|YOUR|treat it as/i)
+    }
+    expect(MCP_TOOL_TEXT.should_i_trust.description).toMatch(/"none" means nobody has spoken yet, which is not a warning\./)
   })
 })
 

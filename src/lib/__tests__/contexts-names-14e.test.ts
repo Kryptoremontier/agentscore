@@ -118,7 +118,8 @@ describe('areaLabels: every context an answer names, with its atom', () => {
     expect(skill).toContain(`- \`data.areaLabels\` (\`${GATE_AREA_LABELS_FIELDS}\`): ${GATE_AREA_LABELS_MEANING}`)
     expect(skill).toContain(`(${GATE_AREAS_WORDS})`)
     expect(read('src/app/docs/page.tsx')).toMatch(/<code>\{GATE_AREA_LABELS_FIELDS\}<\/code>: \{GATE_AREA_LABELS_MEANING[^<]*The trust contexts: <span[^>]*>\{GATE_AREAS_WORDS\}<\/span>/)
-    expect(read('src/app/api/mcp/[transport]/route.ts')).toMatch(/`\$\{GATE_AREA_LABELS_FIELDS\}: \$\{GATE_AREA_LABELS_MEANING/)
+    // Etap 14f: the MCP description links to the list of fields; the list carries the sentence.
+    expect((await import('../gate-docs')).GATE_ANSWER_FIELDS.find((f) => f.name === 'areaLabels')!.meaning).toBe(GATE_AREA_LABELS_MEANING)
   })
 })
 

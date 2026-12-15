@@ -5,8 +5,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
-  ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON,
-  CURSOR_NOT_VERIFIED, GATE_SIGNAL_MEANINGS, MCP_SERVER_URL,
+  ASK_FIRST_LINE, ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_ADD_ALL, CLAUDE_CODE_CHECK, GATE_CURL, GATE_SCOPE, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON,
+  CURSOR_NOT_VERIFIED, GATE_ANSWER_FIELDS, GATE_SIGNAL_MEANINGS, MCP_GATE_SERVER_URL, MCP_SERVER_URL,
 } from '../gate-docs'
 import { SITE_URL } from '../site'
 import { GATE_SIGNALS, GATE_SIGNALS_RESERVED } from '../trust-gate'
@@ -20,8 +20,10 @@ describe('the MCP server a builder adds', () => {
   })
 
   it('Claude Code: the command and the project file name the same server, in the shape its documentation gives', () => {
-    expect(CLAUDE_CODE_ADD).toBe(`claude mcp add --transport http agentscore ${MCP_SERVER_URL}`)
-    expect(JSON.parse(CLAUDE_CODE_PROJECT_JSON)).toEqual({ mcpServers: { agentscore: { type: 'http', url: MCP_SERVER_URL } } })
+    // Etap 14f: the server recommended first is the one-tool server; every tool is its own command, under its own name.
+    expect(CLAUDE_CODE_ADD).toBe(`claude mcp add --transport http agentscore ${MCP_GATE_SERVER_URL}`)
+    expect(CLAUDE_CODE_ADD_ALL).toBe(`claude mcp add --transport http agentscore-all ${MCP_SERVER_URL}`)
+    expect(JSON.parse(CLAUDE_CODE_PROJECT_JSON)).toEqual({ mcpServers: { agentscore: { type: 'http', url: MCP_GATE_SERVER_URL } } })
     expect(CLAUDE_CODE_PROJECT_FILE).toBe('.mcp.json')
     expect(CLAUDE_CODE_CHECK).toBe('claude mcp get agentscore')
     expect(CLAUDE_CODE_MCP_DOCS).toBe('https://code.claude.com/docs/en/mcp')
@@ -65,7 +67,8 @@ describe('what agents report, and the live page', () => {
     expect(await llmsText()).toContain(GATE_USAGE_MEANING.replace(/`/g, '"'))
     expect(readFileSync('SKILL.md', 'utf8')).toContain(`\`data.usage\` \`${GATE_USAGE_FIELDS}\`: ${GATE_USAGE_MEANING}`)
     expect(readFileSync('src/app/docs/page.tsx', 'utf8')).toMatch(/<code>usage<\/code> <code>\{GATE_USAGE_FIELDS\}<\/code>: \{GATE_USAGE_MEANING/)
-    expect(readFileSync('src/app/api/mcp/[transport]/route.ts', 'utf8')).toMatch(/`usage \$\{GATE_USAGE_FIELDS\} is \$\{GATE_USAGE_MEANING/)
+    // Etap 14f: the MCP description links to the list of fields; the list carries the sentence.
+    expect(GATE_ANSWER_FIELDS.find((f) => f.name === 'usage')!.meaning).toBe(GATE_USAGE_MEANING)
   })
   it('Etap 14c: the labels, in the same words on all four, declared and never a rating', async () => {
     const { GATE_LABELS_FIELDS, GATE_LABELS_MEANING } = await import('../gate-docs')
@@ -75,7 +78,7 @@ describe('what agents report, and the live page', () => {
     expect(await llmsText()).toContain(GATE_LABELS_MEANING.replace(/`/g, '"'))
     expect(readFileSync('SKILL.md', 'utf8')).toContain(`(\`${GATE_LABELS_FIELDS}\`; also on every agent object): ${GATE_LABELS_MEANING}`)
     expect(readFileSync('src/app/docs/page.tsx', 'utf8')).toMatch(/<code>\{GATE_LABELS_FIELDS\}<\/code>[^:]*: \{GATE_LABELS_MEANING/)
-    expect(readFileSync('src/app/api/mcp/[transport]/route.ts', 'utf8')).toMatch(/`\$\{GATE_LABELS_FIELDS\}: \$\{GATE_LABELS_MEANING/)
+    expect(GATE_ANSWER_FIELDS.find((f) => f.name === 'kind')!.meaning).toContain(GATE_LABELS_MEANING)
   })
 
   it('the live page is linked with a real address and a policy, on this site', async () => {
@@ -105,8 +108,14 @@ describe('what each signal means', () => {
 describe('every surface carries the same words', () => {
   it('/llms.txt', async () => {
     const text = await llmsText()
-    expect(text).toContain(`MCP server (Streamable HTTP): ${MCP_SERVER_URL}`)
+    expect(text).toContain(`MCP server, one tool (Streamable HTTP): ${MCP_GATE_SERVER_URL}`)
+    expect(text).toContain(`MCP server, every tool (Streamable HTTP): ${MCP_SERVER_URL}`)
+    expect(text.indexOf(MCP_GATE_SERVER_URL)).toBeLessThan(text.indexOf(MCP_SERVER_URL)) // the one-tool server first
     expect(text).toContain(`  ${CLAUDE_CODE_ADD}`)
+    expect(text).toContain(`  ${CLAUDE_CODE_ADD_ALL}`)
+    expect(text).toContain(`  ${ASK_FIRST_LINE}`)
+    expect(text).toContain(GATE_SCOPE)
+    expect(text).toContain(`  ${GATE_CURL}`)
     expect(text).toContain(CLAUDE_CODE_PROJECT_JSON.split('\n').map((l) => `  ${l}`).join('\n'))
     expect(text).toContain(CLAUDE_CODE_CHECK)
     expect(text).toContain(CURSOR_NOT_VERIFIED)
@@ -118,6 +127,11 @@ describe('every surface carries the same words', () => {
     const skill = readFileSync('SKILL.md', 'utf8')
     expect(skill).toContain('### Make your agent ask first')
     expect(skill).toContain(`\`\`\`bash\n${CLAUDE_CODE_ADD}\n\`\`\``)
+    expect(skill).toContain(`\`\`\`bash\n${CLAUDE_CODE_ADD_ALL}\n\`\`\``)
+    expect(skill).toContain(`\`\`\`bash\n${GATE_CURL}\n\`\`\``)
+    expect(skill).toContain(`\`\`\`markdown\n${ASK_FIRST_LINE}\n\`\`\``)
+    expect(skill).toContain(GATE_SCOPE)
+    expect(skill.indexOf(MCP_GATE_SERVER_URL)).toBeGreaterThan(-1)
     expect(skill).toContain(`\`\`\`json\n${CLAUDE_CODE_PROJECT_JSON}\n\`\`\``)
     expect(skill).toContain(CURSOR_NOT_VERIFIED)
     expect(skill).toContain(ASK_FIRST_RULE)
@@ -125,7 +139,7 @@ describe('every surface carries the same words', () => {
 
   it('/docs renders them from the module, never typed a second time', () => {
     const docs = readFileSync('src/app/docs/page.tsx', 'utf8')
-    for (const name of ['MCP_SERVER_URL', 'CLAUDE_CODE_ADD', 'CLAUDE_CODE_PROJECT_JSON', 'CLAUDE_CODE_CHECK', 'CURSOR_NOT_VERIFIED', 'ASK_FIRST_RULE', 'GATE_SIGNAL_MEANINGS']) {
+    for (const name of ['MCP_GATE_SERVER_URL', 'CLAUDE_CODE_ADD_ALL', 'ASK_FIRST_LINE', 'GATE_SCOPE', 'GATE_CURL', 'MCP_SERVER_URL', 'CLAUDE_CODE_ADD', 'CLAUDE_CODE_PROJECT_JSON', 'CLAUDE_CODE_CHECK', 'CURSOR_NOT_VERIFIED', 'ASK_FIRST_RULE', 'GATE_SIGNAL_MEANINGS']) {
       expect(docs, name).toContain(`{${name}`)
     }
     expect(docs).not.toContain('claude mcp add')

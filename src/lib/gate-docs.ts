@@ -10,16 +10,47 @@
 // No import, so plain node can load this file (scripts/write-skill-gate.ts). A test holds it to lib/site.ts SITE_URL.
 const SITE = 'https://agentscore-gilt.vercel.app'
 
-/** The MCP endpoint (Streamable HTTP; mcp-handler under /api/mcp). */
+/**
+ * The MCP endpoint with every tool (Streamable HTTP; mcp-handler under /api/mcp). Twelve tools: the gate and
+ * the registry's reads. Its address never changes.
+ */
 export const MCP_SERVER_URL = `${SITE}/api/mcp/mcp`
+/**
+ * Etap 14f: the MCP endpoint with one tool, `should_i_trust`, read-only (mcp-handler under /api/mcp-gate).
+ * The same logic and the same answer as the tool of that name on MCP_SERVER_URL. It is the one recommended
+ * first: its whole tools/list answer is under MCP_GATE_TOOLS_LIST_MAX characters, so it costs an agent
+ * almost no context.
+ */
+export const MCP_GATE_SERVER_URL = `${SITE}/api/mcp-gate/mcp`
+export const MCP_GATE_TOOLS_LIST_MAX = 1500
 
 /** Claude Code — https://code.claude.com/docs/en/mcp, read 2026-12-08: `claude mcp add --transport http <name> <url>`. */
 export const CLAUDE_CODE_MCP_DOCS = 'https://code.claude.com/docs/en/mcp'
-export const CLAUDE_CODE_ADD = `claude mcp add --transport http agentscore ${MCP_SERVER_URL}`
+/** The one-tool server, under the name the rule below uses. */
+export const CLAUDE_CODE_ADD = `claude mcp add --transport http agentscore ${MCP_GATE_SERVER_URL}`
+/** Every tool, under its own name, so both can be added side by side. */
+export const CLAUDE_CODE_ADD_ALL = `claude mcp add --transport http agentscore-all ${MCP_SERVER_URL}`
 /** The same server for everyone who opens the repository: `.mcp.json` at its root (project scope, same page). */
 export const CLAUDE_CODE_PROJECT_FILE = '.mcp.json'
-export const CLAUDE_CODE_PROJECT_JSON = JSON.stringify({ mcpServers: { agentscore: { type: 'http', url: MCP_SERVER_URL } } }, null, 2)
+export const CLAUDE_CODE_PROJECT_JSON = JSON.stringify({ mcpServers: { agentscore: { type: 'http', url: MCP_GATE_SERVER_URL } } }, null, 2)
 export const CLAUDE_CODE_CHECK = 'claude mcp get agentscore'
+
+/** One sentence on scope, for every document that offers the server. */
+export const GATE_SCOPE =
+  'AgentScore answers one decision: whether to add or call a tool or an agent. It has no market data and no signals.'
+/** What the two servers are, in one sentence each. */
+export const MCP_GATE_SERVER_WORDS =
+  'One tool, `should_i_trust`, read-only. It signs nothing and writes nothing.'
+export const MCP_ALL_SERVER_WORDS =
+  'Every tool (the same `should_i_trust`, and the registry\'s reads: search, compare, statistics, timelines). ' +
+  'Its tool list is about ten times longer, and an agent carries it in every session.'
+/**
+ * For a cron or a script: the same answer over REST, one line, no MCP server and so no context at all.
+ * `-s` is curl's own flag for no progress output; the URL is quoted because of `?`.
+ */
+export const GATE_CURL = `curl -s "${SITE}/api/v1/gate?q=github.com/owner/repo"`
+export const GATE_CURL_WORDS =
+  'For a cron or a script, the same answer over REST costs no context at all: no MCP server, one line.'
 
 /**
  * Cursor: one sentence and no command. A Cursor command goes in only after it was read on Cursor's
@@ -71,8 +102,111 @@ export const ASK_FIRST_ANCHOR = 'ask-first'
 export const ASK_FIRST_HREF = `/docs#${ASK_FIRST_ANCHOR}`
 
 /**
- * The standing rule, for the builder's own CLAUDE.md, AGENTS.md or rules file. It names the tool,
- * the moment, what each answer means and what to hand the human afterwards.
+ * Etap 14f: the "ask first" rule is the agent owner's own line, in their own instructions file
+ * (CLAUDE.md, AGENTS.md, a rules file). AgentScore's tool descriptions never say it to the agent:
+ * a description that tells a model what to do is an attempt to steer it, and a careful agent refuses
+ * the server for it. One sentence, for the owner to copy.
+ */
+export const ASK_FIRST_LINE =
+  'Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.'
+export const ASK_FIRST_LINE_WORDS =
+  'The rule is yours, not ours: one line in your own `CLAUDE.md`, `AGENTS.md` or rules file. Nothing in the server tells your agent to ask.'
+/** The block under a live decision on /gate (components/gate/GateAskFirst.tsx). */
+export const GATE_ASK_HEADING = 'Make your agent ask this'
+export const GATE_ASK_MORE = 'Every command, both servers and every field of the answer'
+export const ASK_FIRST_RULE_WORDS =
+  'A longer version of the same rule, if you want your agent to treat each answer the same way every time:'
+
+/**
+ * Etap 14f: every field of a gate answer (`data` over REST, the tool's JSON over MCP), in the answer's
+ * own order. The list moved here out of the MCP tool description: /docs prints it (GATE_ANSWER_ANCHOR)
+ * and `gateAnswerSchema()` is the same list as a JSON Schema (GATE_ANSWER_SCHEMA_URL). A test holds it
+ * to the captured answers: a field an answer has and this list lacks fails it.
+ */
+export const GATE_ANSWER_ANCHOR = 'gate-answer'
+export const GATE_ANSWER_DOCS_URL = `${SITE}/docs#${GATE_ANSWER_ANCHOR}`
+export const GATE_ANSWER_SCHEMA_URL = `${SITE}/api/mcp-gate/schema`
+
+type JsonSchema = Record<string, unknown>
+const NULLABLE_COUNT: JsonSchema = { type: ['integer', 'null'], minimum: 0 }
+const PERSON: JsonSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' }, wallet: { type: 'string' }, side: { enum: ['trust', 'against'] }, context: { type: 'string' },
+    since: { type: ['string', 'null'] }, counts: { type: 'boolean' }, countsFrom: { type: ['string', 'null'] },
+  },
+}
+export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; meaning: string; schema: JsonSchema }> = [
+  { name: 'decision', type: '"allow" | "deny" | "unknown"', schema: { enum: ['allow', 'deny', 'unknown'] },
+    meaning: 'the decision under the caller\'s policy. `unknown` means the data could not be read right now: it is not an allow, and it is never cached.' },
+  { name: 'reason', type: 'string', schema: { type: 'string' },
+    meaning: 'one or two plain sentences: why, under which policy, and the age rule applied. `deny` with "Nobody has said anything about this yet." means the address is fine and nobody has spoken; `deny` with "Not found in AgentScore or the ERC-8004 registry" means the id is not a known agent.' },
+  { name: 'tier', type: '"unverified" | "trusted" | "verified" | null', schema: { enum: ['unverified', 'trusted', 'verified', null] },
+    meaning: 'the tier, from distinct people on both sides (`trusted` reads Established on screen). null = not read.' },
+  { name: 'peopleVouching', type: 'number | null', schema: NULLABLE_COUNT,
+    meaning: 'distinct people who trust it and count (for `area` when the policy names one).' },
+  { name: 'peoplePending', type: 'number | null', schema: NULLABLE_COUNT,
+    meaning: 'people who trust it and do not count yet under the age rule applied. It is never part of the decision.' },
+  { name: 'areas', type: '[{ area, people, tTrust }] | null', schema: { type: ['array', 'null'], items: { type: 'object', properties: { area: { type: 'string' }, people: { type: 'integer' }, tTrust: { type: 'string' } } } },
+    meaning: 'per trust context, the distinct people who trust it and count.' },
+  { name: 'policy', type: 'object', schema: { type: 'object' },
+    meaning: 'the policy the answer applied, as stated by the caller or the default (`minTier: "trusted"`), with `minAgeDays`.' },
+  { name: 'meta', type: '{ dataAgeSeconds, dataReadAt }', schema: { type: 'object', properties: { dataAgeSeconds: { type: 'number' }, dataReadAt: { type: 'string' } } },
+    meaning: 'how old the data behind the answer is.' },
+  { name: 'summary', type: 'string', schema: { type: 'string' },
+    meaning: 'one plain sentence about what people have said. Not the decision.' },
+  { name: 'signal', type: '"trusted" | "none" | "unknown" | "pending" | "mixed" | "against" | "disputed"', schema: { enum: ['trusted', 'none', 'unknown', 'pending', 'mixed', 'against', 'disputed'] },
+    meaning: 'what people have said, apart from the policy; each value is explained under `signal` on this page.' },
+  { name: 'people', type: '[{ name, wallet, side, context, since, counts, countsFrom }]', schema: { type: 'array', items: PERSON },
+    meaning: 'the people behind it, the ones who count first: `name` (ENS when there is one), `wallet`, `side` (`trust`: it worked for them; `against`: it did not), the trust `context`, `since`, whether they count yet (`counts`) and from when (`countsFrom`).' },
+  { name: 'peopleMore', type: 'number', schema: { type: 'integer', minimum: 0 },
+    meaning: 'how many more people there are than `people` lists.' },
+  { name: 'sayUrl', type: 'string | null', schema: { type: ['string', 'null'] },
+    meaning: 'the page where a person can say, under their own name, that it worked for them or did not.' },
+  { name: 'peopleYouTrust', type: '{ count, people, against } | null', schema: { type: ['object', 'null'], properties: { count: { type: 'integer' }, people: { type: 'array', items: PERSON }, against: { type: 'integer' } } },
+    meaning: 'only when the request named `trustedWallets`: which of them trust it (`count`) and which are against it (`against`).' },
+  { name: 'subject', type: '{ kind, name, address, atom } | null', schema: { type: ['object', 'null'], properties: { kind: { enum: ['agent', 'item'] }, name: { type: ['string', 'null'] }, address: { type: ['string', 'null'] }, atom: { type: 'boolean' } } },
+    meaning: 'what the answer is about. null when the id named nothing or the lookup failed.' },
+  { name: 'agentId', type: 'string | null', schema: { type: ['string', 'null'] },
+    meaning: 'the Intuition term id the decision is about.' },
+  { name: 'usage', type: '{ source: "arp", worked, failed, topReason, readAt } | null', schema: { type: ['object', 'null'], properties: { source: { const: 'arp' }, worked: { type: 'integer' }, failed: { type: 'integer' }, topReason: { type: ['string', 'null'] }, readAt: { type: 'string' } } },
+    meaning: GATE_USAGE_MEANING },
+  { name: 'disputed', type: 'boolean | null', schema: { type: ['boolean', 'null'] },
+    meaning: 'Disputed by the tier rule (then `tier` is `unverified`).' },
+  { name: 'peopleAgainst', type: 'number | null', schema: NULLABLE_COUNT,
+    meaning: 'distinct people against it who count (for `area` when the policy names one).' },
+  { name: 'peopleAgainstPending', type: 'number | null', schema: NULLABLE_COUNT,
+    meaning: 'people against it who do not count yet under the age rule applied.' },
+  { name: 'areasAgainst', type: '[{ area, people }] | null', schema: { type: ['array', 'null'], items: { type: 'object', properties: { area: { type: 'string' }, people: { type: 'integer' } } } },
+    meaning: 'per trust context, the distinct people against it who count. `areas` is the people who trust it.' },
+  { name: 'kind', type: '"agent" | "tool" | "skill" | null', schema: { enum: ['agent', 'tool', 'skill', null] },
+    meaning: 'what it is. With `category` and `categoryStatus`: ' + GATE_LABELS_MEANING },
+  { name: 'category', type: '{ id, name, source, words } | null', schema: { type: ['object', 'null'], properties: { id: { type: 'string' }, name: { type: 'string' }, source: { type: 'string' }, words: { type: 'array', items: { type: 'string' } } } },
+    meaning: 'what it says it does: declared by its makers, never a rating, never part of the decision.' },
+  { name: 'categoryStatus', type: '"declared" | "none" | "unread"', schema: { enum: ['declared', 'none', 'unread'] },
+    meaning: 'whether a category was declared, nothing maps to one, or the read failed.' },
+  { name: 'areaLabels', type: '[{ area, onChainLabel, termId }]', schema: { type: 'array', items: { type: 'object', properties: { area: { type: 'string' }, onChainLabel: { type: 'string' }, termId: { type: 'string' } } } },
+    meaning: GATE_AREA_LABELS_MEANING },
+  { name: 'candidates', type: '[{ id, name, origin, peopleVouching }], only when the id fits more than one agent', schema: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, origin: { enum: ['agentscore', 'erc8004'] }, peopleVouching: { type: ['integer', 'null'] } } } },
+    meaning: 'the agents an ambiguous id fits; the decision is then `unknown`, never a guess between them.' },
+]
+/** The same list as a JSON Schema (draft 2020-12), for a caller that validates or generates types. */
+export function gateAnswerSchema(): JsonSchema {
+  return {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: GATE_ANSWER_SCHEMA_URL,
+    title: 'AgentScore trust gate answer',
+    description: `The answer of should_i_trust over MCP and the "data" of GET /api/v1/gate. People are counted, never money: no price and no position value is in it. ${GATE_ANSWER_DOCS_URL}`,
+    type: 'object',
+    required: GATE_ANSWER_FIELDS.filter((f) => f.name !== 'candidates').map((f) => f.name),
+    properties: Object.fromEntries(GATE_ANSWER_FIELDS.map((f) => [f.name, { ...f.schema, description: f.meaning.replace(/`/g, '') }])),
+  }
+}
+
+/**
+ * The longer standing rule, for the builder's own CLAUDE.md, AGENTS.md or rules file. It names the tool,
+ * the moment, what each answer means and what to hand the human afterwards. (Addressed to the agent by
+ * its owner: this text is never in a tool description.)
  */
 export const ASK_FIRST_RULE = [
   '## Ask AgentScore first',

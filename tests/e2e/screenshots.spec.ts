@@ -470,6 +470,11 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   await expect(page.getByTestId('gate-people')).toBeVisible()
   expect(await page.getByTestId('gate-person').count(), 'the people behind the answer are named').toBeGreaterThan(0)
   await expect(page.getByTestId('gate-json')).toHaveAttribute('href', /^\/api\/v1\/gate\?q=/)
+  // Etap 14f: how an agent gets this answer. The one-tool server first, the owner's own line, the REST call for a cron.
+  await expect(page.getByTestId('gate-add')).toHaveText(/^claude mcp add --transport http agentscore https:\/\/\S+\/api\/mcp-gate\/mcp$/)
+  await expect(page.getByTestId('gate-owner-line')).toHaveText('Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.')
+  await expect(page.getByTestId('gate-curl')).toHaveText(/^curl -s "https:\/\/\S+\/api\/v1\/gate\?q=\S+"$/)
+  await expect(page.getByTestId('gate-scope')).toContainText('no market data and no signals')
   // Both answers (Etap 11): Trust, and Against.
   await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(2)
   await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against')

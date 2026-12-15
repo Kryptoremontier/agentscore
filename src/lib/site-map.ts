@@ -153,6 +153,18 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'the builder\'s door on a card', file: 'src/components/check/BuilderDoor.tsx', needle: '/badge/' }],
   },
   {
+    route: '/api/mcp-gate', question: 'The one-tool MCP server (should_i_trust, read-only)', who: BUILDER, group: 'developer', kind: 'route',
+    linkedFrom: [{ where: '/docs, the MCP section', file: DOCS, needle: '/api/mcp-gate' }],
+  },
+  {
+    route: '/api/mcp-gate/[transport]', question: 'The one-tool MCP server, by transport', who: BUILDER, group: 'developer', kind: 'route',
+    linkedFrom: [{ where: 'the add command builders paste', file: 'src/lib/gate-docs.ts', needle: '/api/mcp-gate' }],
+  },
+  {
+    route: '/api/mcp-gate/schema', question: 'Which fields does a gate answer have, as a JSON Schema?', who: BUILDER, group: 'developer', kind: 'route',
+    linkedFrom: [{ where: 'the tool description and /docs', file: 'src/lib/gate-docs.ts', needle: '/api/mcp-gate/schema' }],
+  },
+  {
     route: '/api/mcp', question: 'The MCP server (12 tools)', who: BUILDER, group: 'developer', kind: 'route',
     linkedFrom: [{ where: '/docs, the MCP section', file: DOCS, needle: '/api/mcp' }],
   },

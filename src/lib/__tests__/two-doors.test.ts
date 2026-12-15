@@ -54,7 +54,7 @@ describe('1 — the hero\'s second door', () => {
     expect(html.match(/class="btn-primary/g)).toHaveLength(1)
     // /docs opens the API & MCP tab on that anchor and has the block it names.
     const docs = code('app/docs/page.tsx')
-    expect(docs).toMatch(/if \(hash === ASK_FIRST_ANCHOR\) \{ setActiveTab\('api'\); setScrollTo\(hash\) \}/)
+    expect(docs).toMatch(/if \(hash === ASK_FIRST_ANCHOR \|\| hash === GATE_ANSWER_ANCHOR\) \{ setActiveTab\('api'\); setScrollTo\(hash\) \}/)
     expect(docs).toMatch(/<div id=\{ASK_FIRST_ANCHOR\}[^>]*>Make your agent ask first<\/div>/)
     expect(ASK_FIRST_ANCHOR).toBe('ask-first')
   })

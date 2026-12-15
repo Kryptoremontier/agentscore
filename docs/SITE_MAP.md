@@ -54,6 +54,9 @@ archive and admin has no link from the menu, the footer or another page.
 | `/skill.md` | What does an agent add to its skills to ask first? | Builders and their agents | /llms.txt (`src/app/llms.txt/route.ts`) |
 | `/.well-known/agent.json` | What is AgentScore, as an A2A agent card? | Builders and their agents | /llms.txt (`src/app/llms.txt/route.ts`) |
 | `/badge/[id]` | What does the README badge say about it? | Builders, in their README | the builder's door on a card (`src/components/check/BuilderDoor.tsx`) |
+| `/api/mcp-gate` | The one-tool MCP server (should_i_trust, read-only) | Builders and their agents | /docs, the MCP section (`src/app/docs/page.tsx`) |
+| `/api/mcp-gate/[transport]` | The one-tool MCP server, by transport | Builders and their agents | the add command builders paste (`src/lib/gate-docs.ts`) |
+| `/api/mcp-gate/schema` | Which fields does a gate answer have, as a JSON Schema? | Builders and their agents | the tool description and /docs (`src/lib/gate-docs.ts`) |
 | `/api/mcp` | The MCP server (12 tools) | Builders and their agents | /docs, the MCP section (`src/app/docs/page.tsx`) |
 | `/api/mcp/[transport]` | The MCP server, by transport | Builders and their agents | the add command builders paste (`src/lib/gate-docs.ts`) |
 | `/api/v1` | Which routes does the API have? | Builders and their agents | the API index (`api_index`) (`src/lib/api-endpoints.ts`) |

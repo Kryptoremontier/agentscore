@@ -35,6 +35,9 @@
 - `GET /api/v1/forge/leaderboard` — forge leaderboard by category (read live)
 
 **Other:**
+- `GET/POST /api/mcp-gate` — 307 redirect to `/api/mcp-gate/mcp`
+- `GET/POST /api/mcp-gate/[transport]` — the one-tool MCP server: `should_i_trust`, read-only (registered from `src/lib/mcp-gate-tool.ts`, the same registration `/api/mcp` uses)
+- `GET /api/mcp-gate/schema` — every field of a gate answer as a JSON Schema (`src/lib/gate-docs.ts` `GATE_ANSWER_FIELDS`)
 - `GET/POST /api/mcp` — 307 redirect to `/api/mcp/mcp`
 - `GET/POST /api/mcp/[transport]` — MCP server (`mcp-handler`), 12 tools wired here (search/detail/trust/domains/evaluators/query/compare/stats/register/timeline/should_i_trust — the trust gate, same answer as REST `/agents/:id/gate`). Agent rows in `search_agents`, `get_agent_trust` (`agent`), `compare_agents`, `trust_query` and `get_domain_ranking` carry the same `scoreBasis` field (domain rows: basis = the domain triple's own stake). `compare_agents` ranks through `lib/agent-compare.ts`. Only measured scores compete: an agent whose score is the prior (or, with `skill`, whose skill triple has no stake, or which lacks the skill) gets `comparedScore: null` with `comparedBasis` `'prior'`/`'missing'`, ranks after every measured agent, and is never the `recommendation` (null when nothing is measured). `get_agent_timeline` follows the REST timeline rule (`currentScore` null + `scoreBasis`).
 - `GET /api/feedback` — list feedback entries (admin-token protected)
