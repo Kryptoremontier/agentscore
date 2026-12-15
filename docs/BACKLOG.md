@@ -16,8 +16,9 @@ When an item is built, delete its line in the same pull request.
   later said the same, or the opposite), the `Known:` line (distinct wallets that said something about
   this person), the place on each line ("2nd of 4"), `/evaluators` as a list of people, and
   `stats.peopleWithRecord`. (`docs/NEW_CORE_PLAN.md` §9 Etap 14, points 1 to 3, 6 and 7)
-- Finer trust contexts: child contexts under the eight, rolling up to their parent (`is a sub-domain of`,
-  ARP's domain tree), or keep the eight. The owner's choice; the recon and both options are in the Etap 14c PR.
+- Trust contexts v2: four added top-level contexts (`design`, `payment`, `infrastructure`, `automation`: atoms that
+  exist on both networks), or child contexts under the eight, or keep the eight. The owner's choice; the recon, the
+  fit of the 44 seeds and both proposals are in `docs/TRUST_CONTEXTS_V2.md`.
 - Personal lists (a person's own list of what they use, as Intuition lists: `(thing, has tag, <list atom>)`).
   Out of scope in Etap 14c; the triple shape is in its PR.
 - AgentScore's own registered agents have no source that says what they do, so their category is "No category
