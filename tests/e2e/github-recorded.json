@@ -17,7 +17,6 @@
     "zapier/zapier-mcp": ["ai-agents", "automation", "claude-code", "claude-code-plugin", "codex-plugin", "cursor-ai", "cursor-plugin", "gemini-cli-extension", "integrations", "mcp", "skills", "zapier"],
     "paypal/paypal-mcp-server": ["JavaScript"],
     "webflow/mcp-server": ["built-with-fern", "business-critical-yes", "generated-from-openapi", "mcp-server", "model-context-protocol", "TypeScript"],
-    "prisma/mcp": ["JavaScript"],
     "microsoft/mcp": ["C#"],
     "mondaycom/mcp": ["agents", "copilot", "mcp", "mcp-server", "monday", "TypeScript"],
     "figma/mcp-server-guide": ["Python"],

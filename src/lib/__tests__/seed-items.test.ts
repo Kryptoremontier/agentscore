@@ -29,10 +29,10 @@ const DAY = 86_400_000
 const NOW = Date.UTC(2026, 11, 6)
 
 describe('the seed list', () => {
-  it('45 addresses in five groups: 26 MCP servers, 5 skills, 7 coding agents, 6 frameworks, 1 from Intuition', () => {
-    expect(SEED_ITEMS).toHaveLength(45)
+  it('44 addresses in five groups: 25 MCP servers, 5 skills, 7 coding agents, 6 frameworks, 1 from Intuition', () => {
+    expect(SEED_ITEMS).toHaveLength(44)
     const count = (g: string) => SEED_ITEMS.filter((s) => s.group === g).length
-    expect(SEED_GROUPS.map(count)).toEqual([26, 5, 7, 6, 1])
+    expect(SEED_GROUPS.map(count)).toEqual([25, 5, 7, 6, 1])
   })
 
   it('every address is canonical as written — the parser reads it back as itself, letter case kept', () => {
@@ -48,8 +48,8 @@ describe('the seed list', () => {
   })
 
   it('one address once: no two entries differ only by letter case, and no two share an atom', () => {
-    expect(SEED_BY_LOWER.size).toBe(45)
-    expect(SEED_BY_ATOM_ID.size).toBe(45)
+    expect(SEED_BY_LOWER.size).toBe(44)
+    expect(SEED_BY_ATOM_ID.size).toBe(44)
   })
 
   it('each atom id is ARP\'s recipe of the address — the atoms ARP made are the ones we read', () => {
@@ -63,7 +63,7 @@ describe('the seed list', () => {
   it('name and address only: the file holds no image, no logo and no link to one', () => {
     const src = code('lib/seed-items.ts')
     expect(src).not.toMatch(/\.(png|svg|jpe?g|webp|ico)\b/i)
-    expect(Object.keys(SEED_ITEMS[0]).sort()).toEqual(['address', 'group'])
+    expect(Object.keys(SEED_ITEMS[0]).sort()).toEqual(['address', 'described', 'group', 'ourCategory'])
   })
 
   it('an address on the list is known to exist: the host is never asked, and it keeps the list\'s spelling', async () => {
@@ -112,10 +112,10 @@ describe('the items read', () => {
       request: fakeRequest({ subjects: [LUDA_ATOM, arpAtom, leftPadAtom, leftPadAtom], seedAtoms: [ARP] }),
       attestations: async (ids) => { asked.push([...ids]); return new Map(ids.map((id) => [id, id === leftPad!.atomId ? [entry(id, CODING, [['0xA1', WEI, OLD]])] : []])) },
     })
-    expect(read.items).toHaveLength(46)
-    expect(read.items.slice(0, 45).map((i) => i.address)).toEqual(SEED_ITEMS.map((s) => s.address))
+    expect(read.items).toHaveLength(45)
+    expect(read.items.slice(0, 44).map((i) => i.address)).toEqual(SEED_ITEMS.map((s) => s.address))
     expect(read.items.filter((i) => i.atom).map((i) => i.address)).toEqual(['github.com/intuition-box/ARP', 'npmjs.com/package/left-pad'])
-    expect(read.items[45]).toEqual({ id: leftPad!.atomId, address: 'npmjs.com/package/left-pad', kind: 'npm', group: null, atom: true })
+    expect(read.items[44]).toEqual({ id: leftPad!.atomId, address: 'npmjs.com/package/left-pad', kind: 'npm', group: null, atom: true })
     // One attestation read for all of them, with the reader every agent uses; only non-empty entries are kept.
     expect(asked).toEqual([read.items.map((i) => i.id)])
     expect(Object.keys(read.attestations)).toEqual([leftPad!.atomId])
@@ -168,13 +168,13 @@ describe('tiles, sections, counts', () => {
     // Below the dust floor: shown as a person, counted nowhere.
     expect(tiles.find((t) => t.id === stripe)).toMatchObject({ people: 1, counted: 0, pending: 0 })
     expect(tiles.find((t) => t.id === leftPad!.atomId)).toMatchObject({ people: 1, counted: 0, pending: 1 })
-    expect(tiles.filter((t) => t.people === 0)).toHaveLength(43)
+    expect(tiles.filter((t) => t.people === 0)).toHaveLength(42)
   })
 
   it('"People have spoken" = anything with a person, most people first; "Tools people use" = the seeds nobody has spoken about, in the list\'s order', () => {
     const { spoken: s, quiet } = itemSections(itemTilesOf(spoken, NOW))
     expect(s.map((t) => t.address)).toEqual(['github.com/intuition-box/ARP', 'github.com/stripe/agent-toolkit', 'npmjs.com/package/left-pad'])
-    expect(quiet).toHaveLength(43)
+    expect(quiet).toHaveLength(42)
     expect(quiet.map((t) => t.address)).toEqual(SEED_ITEMS.map((x) => x.address).filter((a) => !['github.com/intuition-box/ARP', 'github.com/stripe/agent-toolkit'].includes(a)))
     // The owner's item is not put on top: the list keeps its own order.
     expect(quiet[0].address).toBe('github.com/makenotion/notion-mcp-server')
@@ -183,14 +183,14 @@ describe('tiles, sections, counts', () => {
   it('an unseeded item everyone has left is in neither section (it stays reachable by its address)', () => {
     const { spoken: s, quiet } = itemSections(itemTilesOf(readOf(), NOW))
     expect(s).toEqual([])
-    expect(quiet).toHaveLength(45)
+    expect(quiet).toHaveLength(44)
     expect(quiet.some((t) => t.group === null)).toBe(false)
   })
 
   it('the list\'s filters: a search narrows by address; an origin tab or a backing level leaves agents only; unread = nothing', () => {
     const tiles = itemTilesOf(spoken, NOW)
     const all = { origin: 'all', quality: 'all', search: '' }
-    expect(listItemSections(tiles, all).quiet).toHaveLength(43)
+    expect(listItemSections(tiles, all).quiet).toHaveLength(42)
     const found = listItemSections(tiles, { ...all, search: ' STRIPE ' })
     expect([...found.spoken, ...found.quiet].map((t) => t.address)).toEqual(['github.com/stripe/agent-toolkit'])
     expect(listItemSections(tiles, { ...all, origin: 'erc8004' })).toEqual({ spoken: [], quiet: [] })
@@ -199,15 +199,15 @@ describe('tiles, sections, counts', () => {
   })
 
   it('counts for /stats: the items listed, and the ones with a person who counts or will', () => {
-    expect(itemCountsOf(itemTilesOf(spoken, NOW))).toMatchObject({ items: 46, itemsWithPeople: 2 }) // ARP, left-pad; the dust-only one is not
-    expect(itemCountsOf(itemTilesOf(readOf(), NOW))).toEqual({ items: 46, itemsWithPeople: 0, itemsEstablished: 0, itemsVerified: 0, itemsDisputed: 0 })
+    expect(itemCountsOf(itemTilesOf(spoken, NOW))).toMatchObject({ items: 45, itemsWithPeople: 2 }) // ARP, left-pad; the dust-only one is not
+    expect(itemCountsOf(itemTilesOf(readOf(), NOW))).toEqual({ items: 45, itemsWithPeople: 0, itemsEstablished: 0, itemsVerified: 0, itemsDisputed: 0 })
   })
 
   it('the page view: tiles when the part was read; null when it failed or was not asked for', () => {
     const part = { status: 'ok' as const, value: readOf(), dataReadAt: new Date(NOW).toISOString(), dataAgeSeconds: 0, complete: true, staleAfterSeconds: 165 }
     const failed = { status: 'failed' as const }
     const base = { agentScore: failed, cohort: failed, cohortAttestations: failed }
-    expect(agentsPageView({ ...base, items: part }).items).toHaveLength(46)
+    expect(agentsPageView({ ...base, items: part }).items).toHaveLength(45)
     expect(agentsPageView({ ...base, items: failed }).items).toBeNull()
     expect(agentsPageView(base).items).toBeNull()
     expect(agentsPageView(null).items).toBeNull()
@@ -232,7 +232,7 @@ describe('the tiles on the list', () => {
 
   it('an item nobody has spoken about never says "0 people": it asks "Used it?"', () => {
     expect(html).not.toMatch(/\b0 (people|person)\b|Nobody trusts/)
-    expect(html.match(new RegExp(ITEM_USED_IT.replace('?', '\\?'), 'g'))).toHaveLength(45)
+    expect(html.match(new RegExp(ITEM_USED_IT.replace('?', '\\?'), 'g'))).toHaveLength(44)
     expect(html).toContain(`2 people trust it for ${CODING.label}`)
   })
 
@@ -253,7 +253,7 @@ describe('the tiles on the list', () => {
     expect(client).toMatch(/const itemGroupsAll = listItemSections\(pageView\?\.items, \{ origin: originFilter, quality: qualityFilter, search: searchTerm \}\)/)
     expect(client).toMatch(/<ItemTiles tiles=\{itemGroups\.spoken\} testId="items-spoken" labels=\{labels\} withCategory \/>\s*<p[^>]*data-testid="not-affiliated">\{ITEMS_NOT_AFFILIATED\}<\/p>/)
     expect(client).toMatch(/function ToolsSection[\s\S]*?toolsHeading\(tiles\.length\)[\s\S]*?<ItemTiles tiles=\{tiles\}[\s\S]*?data-testid="not-affiliated">\{ITEMS_NOT_AFFILIATED\}/)
-    expect(toolsHeading(45)).toBe('Tools people use (45)')
+    expect(toolsHeading(44)).toBe('Tools people use (44)')
     expect(ITEMS_NOT_AFFILIATED).toBe('AgentScore is not affiliated with these tools or their makers.')
   })
 })

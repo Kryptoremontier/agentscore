@@ -68,6 +68,14 @@ describe('no rule reads a category', () => {
       expect(CATEGORY_MODULES.filter((m) => reached.has(m))).toEqual([])
     })
   }
+  // Etap 14d: our own label lives in the seed file, which the rules import for addresses and groups.
+  // No module a rule reaches reads it, other than the seed file that holds it.
+  for (const rule of RULES) {
+    it(`${rule} never reads our label for a seed`, () => {
+      const readers = [...reach(rule)].filter((f) => f !== 'lib/seed-items.ts' && /ourCategory/.test(readFileSync(path.join(SRC, f), 'utf8')))
+      expect(readers).toEqual([])
+    })
+  }
   it('the walker does find an import it should (self-check)', () => {
     expect(reach('lib/item-category-read.ts').has('lib/item-category.ts')).toBe(true)
     expect(reach('app/api/items/labels/route.ts').has('lib/item-category-read.ts')).toBe(true)

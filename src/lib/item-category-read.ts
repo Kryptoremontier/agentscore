@@ -13,7 +13,7 @@
 import { completeReadCache, SERVER_CACHE_CEILING, SERVER_CACHE_TTL, SNAPSHOT_VERSION } from './server-cache'
 import { parseItemAddress, type ItemExistenceRef } from './item-address'
 import { categoryOf, type CategoryView, type DeclaredWords } from './item-category'
-import type { SeedGroup } from './seed-items'
+import { ourCategoryOf } from './seed-items'
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>
 
@@ -161,22 +161,27 @@ export const loadDeclaredWords = completeReadCache(
   { revalidate: SERVER_CACHE_TTL.itemDeclared, hardCeilingSeconds: SERVER_CACHE_CEILING.itemDeclared, snapshot: SNAPSHOT_VERSION.itemDeclared, tags: () => [] },
 )
 
-/** The category of a thing named by its address. Never throws: a failed read is `unread`. */
-export async function categoryOfAddress(address: string, group: SeedGroup | null): Promise<CategoryView> {
+/**
+ * The category of a thing named by its address. Never throws: a failed read is `unread`. Our own
+ * label is looked up here, by the address, in the seed file and nowhere else (Etap 14d): a caller
+ * cannot hand one in, so nothing outside the seed list ever gets it.
+ */
+export async function categoryOfAddress(address: string): Promise<CategoryView> {
   const parsed = parseItemAddress(address)
   const ref = parsed.status === 'item' ? parsed.item.existence : null
-  if (!ref) return categoryOf('no-source', group)
+  const ours = ourCategoryOf(address)
+  if (!ref) return categoryOf('no-source', ours)
   try {
-    return categoryOf(await loadDeclaredWords(refKey(ref)), group)
+    return categoryOf(await loadDeclaredWords(refKey(ref)), ours)
   } catch {
-    return categoryOf(null, group)
+    return categoryOf(null, ours)
   }
 }
 
 /** Every listed item's category, by its id (lowercased). Each read on its own: one failure is one `unread`. */
-export async function categoriesOfItems(items: ReadonlyArray<{ id: string; address: string; group: SeedGroup | null }>): Promise<Record<string, CategoryView>> {
+export async function categoriesOfItems(items: ReadonlyArray<{ id: string; address: string }>): Promise<Record<string, CategoryView>> {
   const out: Record<string, CategoryView> = {}
-  await Promise.all(items.map(async (i) => { out[i.id.toLowerCase()] = await categoryOfAddress(i.address, i.group) }))
+  await Promise.all(items.map(async (i) => { out[i.id.toLowerCase()] = await categoryOfAddress(i.address) }))
   return out
 }
 

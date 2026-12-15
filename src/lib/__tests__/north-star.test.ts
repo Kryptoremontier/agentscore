@@ -303,7 +303,7 @@ describe('MCP platform_stats — the same answer', () => {
     const viaMcp = await mcp('platform_stats', {})
     expect(viaMcp).toMatchObject({ agentsVerified: 1, agentsEstablished: 2, trustEvents7d: 5, gateCalls7d: 1 })
     expect(viaMcp.parts).toMatchObject({ tiers: 'ok', trustEvents: 'ok', gateCalls: 'ok', items: 'ok' })
-    expect(viaMcp).toMatchObject({ items: 50, itemsWithPeople: 4 })
+    expect(viaMcp).toMatchObject({ items: 49, itemsWithPeople: 4 })
   })
 })
 

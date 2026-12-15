@@ -1515,14 +1515,20 @@ export const CATEGORY_SOURCE_WORDS = {
   npm: 'its npm keywords',
   pypi: 'its PyPI classifiers',
   oasf: 'its ERC-8004 OASF data',
-  list: 'our list’s group for it',
+  list: 'AgentScore’s list',
 } as const
 export type CategorySourceKey = keyof typeof CATEGORY_SOURCE_WORDS
 /** The "?" on a category: where it comes from, and that it never counts. */
-export const categoryExplainer = (source: CategorySourceKey): string =>
-  source === 'list'
-    ? 'It says nothing about itself, so this is our list’s group for it. This is not a rating, and people’s trust does not depend on it.'
-    : `It says so itself (${CATEGORY_SOURCE_WORDS[source]}). This is not a rating, and people’s trust does not depend on it.`
+export const categoryExplainer = (source: CategorySourceKey, theirs?: { name: string; source: Exclude<CategorySourceKey, 'list'> } | null, same = false): string =>
+  source !== 'list'
+    ? `It says so itself (${CATEGORY_SOURCE_WORDS[source]}). This is not a rating, and people’s trust does not depend on it.`
+    : !theirs
+      ? CATEGORY_OUR_LABEL_EXPLAINER
+      : same
+        ? `This is our label for it, not a rating. Its makers declare the same (${CATEGORY_SOURCE_WORDS[theirs.source]}).`
+        : `This is our label for it, not a rating. Its makers declare ${theirs.name} (${CATEGORY_SOURCE_WORDS[theirs.source]}).`
+/** The "?" on our own label for a seed whose makers declare nothing that maps (Etap 14d): the owner's words. */
+export const CATEGORY_OUR_LABEL_EXPLAINER = 'Its makers did not declare a category. This is our label for it, not a rating.'
 export const CATEGORY_EXPLAINER_LABEL = 'Where does this category come from?'
 export const CATEGORY_NONE_EXPLAINER = 'Its address has nothing we read that says what it does, so it has no category. People can still trust it for any trust context.'
 export const CATEGORY_UNREAD_EXPLAINER = 'We couldn’t read what it says about itself right now. This is not a category; it will be read again.'

@@ -63,7 +63,7 @@ export async function gateLabelsOf(answer: Pick<GateAnswer, 'subject' | 'agentId
     const parsed = parseItemAddress(s.address)
     const group = seedOfAddress(s.address)?.group ?? null
     const kind = parsed.status === 'item' ? kindOfItem({ kind: parsed.item.kind, group }) : 'tool'
-    return { kind, ...categoryForApi(await categoryOfAddress(s.address, group)) }
+    return { kind, ...categoryForApi(await categoryOfAddress(s.address)) }
   }
   if (!answer.agentId) return { kind: 'agent', ...categoryForApi({ status: 'unread' }) }
   return (await agentLabels([answer.agentId])).get(answer.agentId.toLowerCase())!
