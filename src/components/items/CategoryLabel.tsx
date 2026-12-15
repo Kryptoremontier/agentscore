@@ -22,7 +22,10 @@ export function categoryText(view: CategoryView): string {
 }
 
 export function categoryNote(view: CategoryView): string {
-  return view.status === 'declared' ? categoryExplainer(view.source) : view.status === 'none' ? CATEGORY_NONE_EXPLAINER : CATEGORY_UNREAD_EXPLAINER
+  if (view.status !== 'declared') return view.status === 'none' ? CATEGORY_NONE_EXPLAINER : CATEGORY_UNREAD_EXPLAINER
+  // Our label for a seed: the "?" adds what its makers declare, when that maps (Etap 14d).
+  const theirs = view.theirs ? { name: CATEGORY_NAMES[view.theirs.category], source: view.theirs.source } : null
+  return categoryExplainer(view.source, theirs, view.theirs?.category === view.category)
 }
 
 export function CategoryLabel({ view, explain = false, className = '' }: {

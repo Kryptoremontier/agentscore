@@ -136,7 +136,7 @@ Detail calls warm it; list calls read it. Automatic invalidation on new stake.
 - `src/lib/agent-card.ts` — A2A-compatible agent card schema
 - `src/lib/item-address.ts` — an address becomes one atom (ARP's recipe, copied word for word; pure). With it:
   `item-data.ts` (server lookup: the atom, who trusts it), `item-existence.ts` (GitHub / npm / PyPI only),
-  `item-pin.ts` (pins a new item's record), `seed-items.ts` (the 45 addresses), `items-list.ts` + `item-tiles.ts`
+  `item-pin.ts` (pins a new item's record), `seed-items.ts` (the 44 addresses), `items-list.ts` + `item-tiles.ts`
   (what the list and `/stats` make of them)
 
 ## Conventions
@@ -341,14 +341,17 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   x402 flag left out, `ERC8004_NOT_WHAT_IT_DOES`). Twelve fixed categories (ids in `category-ids.ts`); the rule
   (whole-token runs, most matching declared words, a tie to the first in the table) is written at the top of the file
   and tested. No model, no keyword from a name. A failed read is `unread` ("Couldn't read its category"), never
-  "Other", never our label; nothing that maps is `none` ("No category declared"). `category-never-counts.test.ts`
+  "Other" (a seed keeps our label, which is not a read); nothing that maps is `none` ("No category declared"). `category-never-counts.test.ts`
   walks the imports of the tier, the gate's decision, the people order, the item tiles, the North Star and the stats
   route: none reaches a category module, and none reads `ourCategory`.
-- **Our label, for a seed only (Etap 14d)**: every seed in `seed-items.ts` has `ourCategory` (one of the twelve,
-  chosen from `described`, its own description line, quoted). What the thing declares wins when it maps; ours is used
-  only when it declares nothing that maps, with source `list` ("from AgentScore’s list"; the "?":
-  `CATEGORY_OUR_LABEL_EXPLAINER`). `categoryOfAddress` looks it up by address (`ourCategoryOf`): no caller can hand
-  one in, so nothing outside the seed file gets it.
+- **Words that name where a tool runs** (`WHERE_IT_RUNS`: claude-code, claude-code-plugin, gemini-cli-extension, vscode,
+  cli, plugin, extension, vibe-coding; the owner's list, Etap 14d) are dropped as whole declared words before the rule.
+- **Our label, for a seed only (Etap 14d, the owner's decision)**: every seed in `seed-items.ts` (44: prisma/mcp left,
+  archived) has `ourCategory` (one of the twelve, chosen from `described`, its own description line, quoted). On a seed
+  our label wins over what its makers declare: source `list` ("from AgentScore’s list"); the "?" says it is our label,
+  and names what the makers declare when that maps (`theirs`, on the labels wire as `ours:list:theirs:source`, never on
+  the API). `categoryOfAddress` looks it up by address (`ourCategoryOf`): no caller can hand one in. Outside the seed
+  file, what a thing declares is the only source.
 - **Reads** (`item-category-read.ts`): only `api.github.com`, `registry.npmjs.org`, `pypi.org` (checked per request, a
   redirect included; GitHub redirects followed once on api.github.com only), cached per source by `completeReadCache`
   (`itemDeclared`: 6 h, 24 h ceiling, snapshot), `GITHUB_TOKEN` when set, GitHub paused at its rate limit.

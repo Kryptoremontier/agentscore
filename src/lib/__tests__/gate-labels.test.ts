@@ -46,10 +46,12 @@ describe('the gate answer', () => {
     const cursor = await gateLabelsOf({ decision: 'deny', agentId: null, subject: { kind: 'item', name: 'cursor.com', address: 'cursor.com', atom: true } })
     expect(cursor).toMatchObject({ kind: 'agent', category: { id: 'coding', source: 'list' }, categoryStatus: 'declared' })
   })
-  it('the read failed: unread, never none, never our label', async () => {
+  it('the read failed: unread outside the seed list, never none; a seed keeps our label, which is not a read', async () => {
     words.fail = true
+    expect(await gateLabelsOf({ decision: 'allow', agentId: null, subject: { kind: 'item', name: 'github.com/acme/db', address: 'github.com/acme/db', atom: true } }))
+      .toEqual({ kind: 'tool', category: null, categoryStatus: 'unread' })
     expect(await gateLabelsOf({ decision: 'allow', agentId: null, subject: { kind: 'item', name: 'cursor.com', address: 'cursor.com', atom: true } }))
-      .toEqual({ kind: 'agent', category: null, categoryStatus: 'unread' })
+      .toEqual({ kind: 'agent', category: { id: 'coding', name: 'Coding & dev tools', source: 'list', words: [] }, categoryStatus: 'declared' })
   })
   it('an agent: its OASF data when it is an ERC-8004 agent, none when registered here, unread when the cohort was not read', async () => {
     cohort.agents = [{ termId: AGENT.toUpperCase().replace('0X', '0x'), declaredSkills: ['security_privacy/vulnerability_analysis'], declaredDomains: [] }]

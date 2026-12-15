@@ -1,5 +1,6 @@
 /**
- * The seed list (Etap 10b, docs/NEW_CORE_PLAN.md §5.7): 45 addresses of tools and agents people
+ * The seed list (Etap 10b, docs/NEW_CORE_PLAN.md §5.7): 44 addresses (45 until Etap 14d took off
+ * prisma/mcp, archived and no longer maintained) of tools and agents people
  * actually use, so the list is not empty before anybody has spoken.
  *
  * It is a file, not transactions: nothing here creates an atom. An address whose atom already
@@ -29,8 +30,8 @@ export interface SeedItem {
   group: SeedGroup
   /**
    * Our own label for what it does (Etap 14d): one of the twelve, chosen from its own description
-   * line (`described`). Shown only when the thing itself declares nothing that maps, and then as
-   * "from AgentScore's list". A label, not a rating: nothing that counts reads it (a test).
+   * line (`described`). On a seed it wins over what its makers declare, shown as "from AgentScore's
+   * list" (the "?" names theirs when it maps). A label, not a rating: nothing that counts reads it (a test).
    */
   ourCategory: CategoryId
   /**
@@ -64,8 +65,7 @@ export const SEED_ITEMS: readonly SeedItem[] = [
     ['github.com/paypal/paypal-mcp-server', 'payments', 'README: The PayPal Model Context Protocol server allows you to integrate with PayPal APIs through function calling.'],
     ['github.com/zapier/zapier-mcp', 'productivity', 'Official plugin distribution for the hosted Zapier MCP server. Install it in your AI client and connect to thousands of apps.'],
     ['github.com/webflow/mcp-server', 'web', 'Model Context Protocol (MCP) server for the Webflow Data API.'],
-    ['github.com/prisma/mcp', 'data', 'README: Prisma MCP server (archived). This repository is archived and no longer maintained.'],
-    ['github.com/microsoft/mcp', 'data', 'Catalog of official Microsoft MCP (Model Context Protocol) server implementations for AI-powered data access and tool in…'],
+    ['github.com/microsoft/mcp', 'cloud', 'Catalog of official Microsoft MCP (Model Context Protocol) server implementations for AI-powered data access and tool in…'],
     ['github.com/mondaycom/mcp', 'productivity', 'Enable AI agents to work reliably - giving them secure access to structured data, tools to take action, and the context…'],
     ['github.com/figma/mcp-server-guide', 'media', 'A guide on how to use the Figma MCP server'],
     ['github.com/modelcontextprotocol/servers', 'coding', 'Model Context Protocol Reference Servers'],
@@ -76,7 +76,7 @@ export const SEED_ITEMS: readonly SeedItem[] = [
     ['github.com/0xIntuition/intuition-mcp-server', 'crypto', 'README: The Intuition MCP Server is an HTTP stream server designed to interact with the Intuition knowledge graph,…'],
   ]),
   ...group('skills', [
-    ['github.com/anthropics/skills', 'files', 'Public repository for Agent Skills'],
+    ['github.com/anthropics/skills', 'coding', 'Public repository for Agent Skills'],
     ['github.com/obra/superpowers', 'coding', 'An agentic skills framework & software development methodology that works.'],
     ['github.com/vercel-labs/agent-skills', 'coding', "Vercel's official collection of agent skills"],
     ['github.com/vercel-labs/agent-browser', 'web', 'Browser automation CLI for AI agents'],
