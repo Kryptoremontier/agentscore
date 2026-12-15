@@ -84,3 +84,12 @@ When an item is built, delete its line in the same pull request.
 - `/admin/setup`'s two routes answer anyone who calls them, because `AdminGuard` is a wallet check in
   the browser. They carry no secret value. If a setup answer ever needs one, it needs a signed
   request first. (PR #52)
+- Testnet's MultiVault got a new implementation on 2026-12-15 at 21:17 UTC (block 9969963, proxy
+  `0x2Ece…AB91`: `0x7b32…2f94` → `0x54a3…f76f`). It now takes a first deposit on a counter-triple as it
+  is, so the first Against on an existing statement is 1 signature where it was 3 (`open_side`). The app
+  reads the plan from the contract and shows the right one; nothing was changed for it. Not looked at:
+  whether a new item's first Against (`create_statement`, 4 signatures) can now be shorter, what else the
+  new implementation changed, and whether mainnet has it. `scripts/simulate-first-against.ts` documents
+  case B, which no longer happens on testnet. (PR #64, found by the harness)
+- MCP `outputSchema` on `should_i_trust` itself (the twelve-tool server): not added, because it is part of
+  tools/list and every session would carry it. The schema is at `/api/mcp-gate/schema`. (PR #64)

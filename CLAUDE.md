@@ -228,6 +228,8 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `OPENING_DEPOSIT_WEI` (0.001) on the statement, redeem all of it, then Against; `create_statement` (nobody made
   the statement) the same 3, plus 1 for a new item's atom. The dialog names every signature with what it carries
   and the net amount (`AGAINST_SIGNATURE`, `againstNetLine`); the steps signed are the steps shown (`PLAN_CHANGED`).
+  Since testnet's MultiVault was upgraded (2026-12-15 21:17 UTC, `docs/BACKLOG.md`) the contract answers `direct` for an
+  existing statement too; the plan is still read, never assumed, and the harness's `against-dialog-first` checks whichever it is.
 - **One wallet, one side, before signing**: `src/lib/statement-sides.ts` reads the wallet's shares on the
   statement and on its counter-triple over every curve (`TRUST_CURVES`). A wallet on the other side is told to
   redeem first (`other-side` block) and is offered nothing to sign: on the Trust path too. A failed read
