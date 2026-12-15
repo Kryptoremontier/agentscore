@@ -43,7 +43,8 @@ LAYER 2 — ATTESTATIONS ("who claims what, with what stake")
   Plus (v1.1): AgentScore as an ERC-8004 Trust Provider publishing
   its computed scores via the official provider pattern (§7).
 LAYER 1 — ONTOLOGY ("which domains exist")
-  8 canonical buckets as the human display lens, CURATING A MAPPING onto
+  The canonical buckets (the entries of the registry, `src/lib/canonical-domains.ts`:
+  their number is the registry's length, never typed here) as the human display lens, CURATING A MAPPING onto
   the official OASF taxonomy (v1.1 pivot — see §7; we no longer mint
   mid-level taxonomy ourselves). Junk filter + atom-dedup (refineSkillTriples)
   as the read discipline for a fragmented graph.
@@ -67,6 +68,12 @@ competence predicate); (2) object = canonical domain atom ONLY, no free text in
 the UI — cleanliness at the source; (3) the attester is EXPOSED, never hidden —
 "5 attestations" always expands to "by whom"; (5) sybil resistance at the base:
 dedup by wallet (distinct attesters), a fully-redeemed position is not an attestation.
+
+Which atoms are canonical is the registry (`src/lib/canonical-domains.ts`), and how many there are is
+its length (Etap 14e added four that already existed on both networks under the same id; see
+`docs/TRUST_CONTEXTS_V2.md`). Rule (2) is unchanged: the object is always one of those atoms. A context
+may be SHOWN under a display name ("Design / Creative" for the atom `design`); the statement names the
+atom, and the atom's own label is one click away wherever the display name is shown.
 
 (4) The negative side of a claim is its counter-vault: a person who used the item and for whom
 it did not work. `reported for` + the safety taxonomy stays for a different statement — "this is

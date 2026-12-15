@@ -9,9 +9,9 @@ import {
 } from '@/lib/agent-surface'
 import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
 import { SERVER_CACHE_TTL, TTL_JITTER } from '@/lib/server-cache'
-import { GATE_AREAS, GATE_NOBODY, GATE_NOT_FOUND, GATE_PEOPLE_MAX, GATE_TRUSTED_WALLETS_MAX, WHO_COUNTS_MAPPING, DISPUTED_MAPPING } from '@/lib/trust-gate'
+import { GATE_AREAS_WORDS, GATE_NOBODY, GATE_NOT_FOUND, GATE_PEOPLE_MAX, GATE_TRUSTED_WALLETS_MAX, WHO_COUNTS_MAPPING, DISPUTED_MAPPING } from '@/lib/trust-gate'
 import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES } from '@/lib/gate-example'
-import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
+import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { SCORE_IS_PEOPLE } from '@/lib/people-headline'
 
@@ -90,8 +90,9 @@ anything, the second is the older form for an agent id.
                     AgentScore never fetches the address.
   Policy (one of):  minTier = trusted (the default; Established on screen) | verified
                     minPeople = N (distinct people who trust it), optional area = the
-                    trust context, one of:
-                    ${GATE_AREAS.join(', ')}
+                    trust context, by the name answers use or by its atom's label
+                    on Intuition, in any letter case. One of:
+                    ${GATE_AREAS_WORDS}
                     minPeopleITrust = N with trustedWallets = the wallets of the people
                     YOU trust (comma-separated or repeated, ${GATE_TRUSTED_WALLETS_MAX} at most), optional area
   trustedWallets may go with any policy: "peopleYouTrust" then names which of them
@@ -126,6 +127,8 @@ ${GATE_SIGNAL_MEANINGS.map((m) => `              "${m.signal}" = ${m.meaning.rep
               ${GATE_USAGE_MEANING.replace(/`/g, '"')}
     labels    ${GATE_LABELS_FIELDS} (also on every agent object):
               ${GATE_LABELS_MEANING.replace(/`/g, '"')}
+    areaLabels  ${GATE_AREA_LABELS_FIELDS}:
+              ${GATE_AREA_LABELS_MEANING.replace(/`/g, '"')}
   The same answer as a page a person can watch, read again every few seconds:
     ${GATE_LIVE_PAGE_EXAMPLE}
   "unknown" = the data couldn't be read right now. Treat it as NO: do not pay or
@@ -201,9 +204,9 @@ Deprecated, still answering (their sections are frozen, listed on /archive):
 GET ${API_V1_ENDPOINTS.domains}
 Declared topics (the name stays "domains"): the free-text objects of older "is skilled in"
 triples, what agents say about themselves, with per-topic aggregate stats, each mapped to
-a trust context bucket, e.g. "${exampleDomainLabel}" (field \`bucket\`). They are not the eight
+a trust context bucket, e.g. "${exampleDomainLabel}" (field \`bucket\`). They are not the
 trust contexts people trust for, and no count, tier or gate reads them. On screen they are
-on /archive/topics and under Details on an agent's page; /domains shows the eight contexts.
+on /archive/topics and under Details on an agent's page; /domains shows the trust contexts.
 
 GET ${API_V1_ENDPOINTS.stats}
 Platform counts. Each part has its own status in "parts"; a part that couldn't be
@@ -227,7 +230,7 @@ mostTrusted = { id, name, peopleFor, peopleAgainst, tier }: the listed agent the
 people who count trust, then the fewest against (the first of GET ${API_V1_ENDPOINTS.agents}
 with anybody for it); null when nobody counts for any agent yet.
 topAgent (deprecated) = the agent with the most backing, basis "backing"; kept as it was.
-domains = the number of declared topics (above), not of trust contexts (there are eight);
+domains = the number of declared topics (above), not of trust contexts;
 topDomain = the declared topic with the most agents. Both keep their names and values.
 
 GET ${API_V1_ENDPOINTS.api_index}

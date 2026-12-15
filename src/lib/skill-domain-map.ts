@@ -42,19 +42,19 @@ export { UNCATEGORIZED }
 
 /**
  * "Design / Creative" is a real cluster in the live skill corpus (Design,
- * Graphic Design, UX, Figma, Sound Design…) with NO canonical atom yet —
- * a PENDING_CANONICAL bucket, exactly like Agriculture/Energy were in the
- * category PoC. Defined here (not in domain-aliases) because it is observed
- * in the SKILL corpus only; move it to CANONICAL_DOMAINS once the atom is
- * minted.
+ * Graphic Design, UX, Figma, Sound Design…). Since Etap 14e it is a trust
+ * context of its own: the atom is the plain word `design`, which exists on
+ * both networks under the same id (docs/TRUST_CONTEXTS_V2.md §3), so the
+ * bucket is no longer pending. Defined here (not in domain-aliases) because
+ * it is observed in the SKILL corpus only.
  */
 const DESIGN_CREATIVE: CanonicalDomain = {
   label: 'Design / Creative',
-  termId: null,
-  status: 'pending_canonical',
+  termId: CANONICAL_DOMAINS_REGISTRY.find((d) => d.label === 'Design / Creative')?.termId ?? null,
+  status: 'canonical',
 }
 
-/** Bucket set for skill grouping: the 8 shared buckets + Design / Creative. */
+/** Bucket set for skill grouping: the shared buckets + Design / Creative. */
 export const SKILL_DOMAIN_BUCKETS: readonly CanonicalDomain[] = [
   ...CANONICAL_DOMAINS,
   DESIGN_CREATIVE,

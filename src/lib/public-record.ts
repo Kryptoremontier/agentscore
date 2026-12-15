@@ -1,7 +1,7 @@
 /**
  * A person's public record (Etap 14, `/profile/[address]`): what this wallet has said about agents
  * and tools, and when. Every statement it made (`<agent or tool> — is skilled in — <one of the
- * eight contexts>`), on which side, since when, and "redeemed on" for one it took back.
+ * trust contexts>`), on which side, since when, and "redeemed on" for one it took back.
  *
  * It is a record, not a rank (thesis P6): no amount, no gain (P7: a gain is shown only to its
  * owner, on /profile), no score, no place among other people. Read from the indexer's deposits and

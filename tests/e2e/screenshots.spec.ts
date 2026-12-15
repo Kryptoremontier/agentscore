@@ -23,6 +23,7 @@ import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES, STAND_IN_ITEMS } from
 import { installMockWallet, MOCK_ACCOUNT, type MockWalletOptions } from './mock-wallet'
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 import { paceIndexer } from './indexer-pace'
+import { TRUST_CONTEXTS } from '../../src/lib/trust-contexts'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
@@ -89,6 +90,9 @@ const SHOTS: Shot[] = [
   { name: 'trust-dialog-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: trustDialog, check: trustDialogDefault },
   // Etap 14 Run B: the dialog's context picker, each context with its line on when to choose it.
   { name: 'trust-dialog-picker', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: async (page) => page.getByTestId('context-picker').locator('..'), check: pickerChecks },
+  // Etap 14e: a context added in 14e that nobody chose for Luda yet: the first statement there (the note about the
+  // one-time setup is on), the atom's own label behind the "?", and still everything on the first screen.
+  { name: 'trust-dialog-new-context', url: `${ROUTES.checkCard(AGENTS.luda)}?for=payments-commerce`, prepare: (page) => openTrustDialog(page), target: trustDialog, check: newContextDialogChecks },
   { name: 'trust-dialog-below-default', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: async (page) => { await openTrustDialog(page); await belowDefault(page) }, target: trustDialog, check: trustDialogBelowDefault },
   { name: 'trust-dialog-fee-unread', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page, { feeReadFails: true }), target: trustDialog, check: trustDialogFeeUnread },
   // Etap 9c: "Your trust" (Etap 10a: "Your early Trust") — the harness wallet presents the owner's test wallet (read-only: it signs
@@ -137,6 +141,10 @@ const SHOTS: Shot[] = [
   { name: 'gate-deny', url: GATE_SHOTS.deny, prepare: gateReady, check: (page) => gateChecks(page, 'deny') },
   { name: 'gate-deny-nobody', url: GATE_SHOTS.nobody, prepare: gateReady, check: gateNobody },
   { name: 'gate-age-rule', url: GATE_SHOTS.ageRule, prepare: gateReady, check: gateAgeRule },
+  // Etap 14e: the gate asked for one trust context under its two names. The page and the endpoint answer with the
+  // name answers use, and the endpoint adds the atom behind it (`areaLabels`).
+  { name: 'gate-area-shown-name', url: GATE_SHOTS.areaShown, prepare: gateReady, check: (page) => gateAreaChecks(page, 'Payments / Commerce') },
+  { name: 'gate-area-on-chain-label', url: GATE_SHOTS.areaOnChain, prepare: gateReady, check: (page) => gateAreaChecks(page, 'payment') },
   { name: 'gate-unknown', url: GATE_SHOTS.allow, prepare: gateReadFails, check: gateUnknown },
   { name: 'gate-refused', url: GATE_SHOTS.refused, prepare: async (page) => { await page.getByTestId('gate-refused').waitFor({ timeout: WAIT_CAP }) }, check: gateRefused },
   { name: 'gate-empty', url: GATE_SHOTS.empty, prepare: async (page) => { await page.getByTestId('gate-form').waitFor({ timeout: WAIT_CAP }) }, check: async (page) => { await pageFitsViewport(page); await phoneEndOfPage(page, page.getByTestId('gate-form').getByRole('button')) } },
@@ -323,6 +331,9 @@ const SHOTS: Shot[] = [
   { name: 'header-scrolled', url: ROUTES.agentProfile(AGENTS.luda), prepare: async (page) => { await profileReady(page); await scrollUnderHeader(page) }, firstScreen: true, check: headerOpaque },
   // Etap 8b Run B: the overview (the landing's contexts grid, then what was there) and one context's ranked list.
   { name: 'domains', url: ROUTES.domains, prepare: domainsGridReady, check: async (page) => { await domainsGridChecks(page); await domainsPlainNumbers(page) } },
+  // Etap 14e: a context added in 14e, where nobody has spoken yet: its own page says so and what to do next,
+  // and its "?" says what the atom is called on Intuition.
+  { name: 'domains-context-payments-commerce', url: `${ROUTES.domains}?context=payments-commerce`, prepare: contextRankingReady, check: newContextPageChecks },
   { name: 'domains-context-crypto-onchain', url: `${ROUTES.domains}?context=crypto-onchain`, prepare: contextRankingReady, check: async (page) => { await contextRankingChecks(page); await domainsPlainNumbers(page) } },
   // Etap 14 Run B: the context where a tool stands with the agents (ARP, AI / Coding), and the declared topics, now in the archive.
   { name: 'domains-context-ai-coding', url: `${ROUTES.domains}?context=ai-coding`, prepare: contextRankingReady, check: async (page) => { await contextRankingChecks(page); await aToolInTheList(page) } },
@@ -853,11 +864,17 @@ async function domainsGridReady(page: Page) {
 }
 async function domainsGridChecks(page: Page) {
   if ((await page.getByTestId('trust-contexts').getAttribute('data-state')) === 'ok') {
-    await expect(page.getByTestId('context-tile')).toHaveCount(8)
+    // Every context of the registry (Etap 14e: its length is not typed here), the four added ones among them.
+    await expect(page.getByTestId('context-tile')).toHaveCount(TRUST_CONTEXTS.length)
     await expect(page.locator('a[data-testid="context-tile"][href="/domains?context=crypto-onchain"]')).toHaveCount(1)
+    for (const slug of ['design-creative', 'payments-commerce', 'infrastructure-data', 'automation-browser']) {
+      await expect(page.locator(`a[data-testid="context-tile"][href="/domains?context=${slug}"]`), slug).toHaveCount(1)
+    }
+    const names = (await page.getByTestId('context-tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-context') ?? '')))
+    expect([...names].sort()).toEqual(TRUST_CONTEXTS.map((c) => c.slug).sort())
     // Etap 14 Run B: each context says when to choose it, and how many people, agents, tools and skills.
     const whens = (await page.getByTestId('context-when').allInnerTexts()).map((t) => t.trim())
-    expect(whens, 'one line per context').toHaveLength(8)
+    expect(whens, 'one line per context').toHaveLength(TRUST_CONTEXTS.length)
     for (const w of whens) expect(w).toMatch(/^Choose this when it worked for you on .+\.$/)
     const kinds = (await page.getByTestId('context-kinds').allInnerTexts()).map((t) => t.trim())
     for (const k of kinds) expect(k).toMatch(/^(\d+ (person|people)( · \d+ (agents?|tools?|skills?))+|Nobody has spoken here yet\. Be the first\.)$/)
@@ -865,6 +882,11 @@ async function domainsGridChecks(page: Page) {
     const people = (await page.getByTestId('context-tile').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-people')))))
     expect(people, 'most people first, nobody last').toEqual([...people].sort((a, b) => b - a))
     for (const q of await page.locator('[data-testid="context-tile"][data-quiet="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-people')))) expect(q).toBe('0')
+    // The quiet ones keep the registry's order.
+    const quiet = await page.locator('[data-testid="context-tile"][data-quiet="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-context') ?? ''))
+    expect(quiet, 'the rest in the registry order').toEqual(TRUST_CONTEXTS.map((c) => c.slug).filter((s) => quiet.includes(s)))
+    // No number of contexts is typed on the page.
+    expect(await page.locator('main').innerText()).not.toMatch(/\b(eight|twelve|8|12) (trust )?contexts\b/i)
     console.log(`domains: ${kinds.join(' | ')}`)
   }
   // Declared topics are on /archive/topics now, never here.
@@ -893,6 +915,71 @@ async function contextRankingChecks(page: Page) {
     const people = await page.getByTestId('context-agent').evaluateAll((rows) => rows.map((r) => Number((r.textContent ?? '').match(/(\d+) (person|people) trust/)?.[1] ?? 0)))
     expect(people, 'distinct people first').toEqual([...people].sort((a, b) => b - a))
   }
+  await pageFitsViewport(page)
+}
+
+/**
+ * Etap 14e: the page of a context added in 14e. Its shown name, its line, the "?" with the atom's own label;
+ * with nobody there yet, one sentence and one way forward (never an empty list, never a zero drawn as data).
+ * `?context=<the atom's label>` is the same page.
+ */
+async function newContextPageChecks(page: Page) {
+  await expect(page.getByTestId('context-headline')).toHaveText('What people trust for Payments / Commerce.')
+  await expect(page.getByTestId('context-when')).toHaveText('Choose this when it worked for you on taking or sending payments, invoices or checkout.')
+  const ranking = page.getByTestId('context-ranking')
+  const state = await ranking.getAttribute('data-state')
+  expect(['empty', 'ok'], 'the read answered').toContain(state)
+  if (state === 'empty') {
+    await expect(ranking).toHaveText('Nobody has trusted anything for this yet. Be the first.')
+    await expect(ranking.locator('a')).toHaveAttribute('href', '/check')
+    await expect(page.getByTestId('context-agent')).toHaveCount(0)
+    await expect(page.getByTestId('context-stats')).toHaveText(/^0 people · Updated /)
+  }
+  console.log(`new context page: ${state}`)
+  await page.getByTestId('context-on-chain').click()
+  const panel = page.getByTestId('context-on-chain-panel')
+  await expect(panel).toContainText('On Intuition this trust context is the atom “payment”. “Payments / Commerce” is the name AgentScore shows for it. What you say is said about that atom, and the gate takes either name.')
+  await expect(panel.getByTestId('explainer-how')).toHaveAttribute('href', '/how#trust-contexts')
+  // The atom's own label is an address of the same page.
+  const other = await page.request.get(`${ROUTES.domains}?context=payment`)
+  expect(other.status()).toBe(200)
+  expect(await other.text()).toContain('data-context="payments-commerce"')
+  await pageFitsViewport(page)
+}
+
+/**
+ * Etap 14e: the gate asked for a trust context by the name answers use or by its atom's label on Intuition.
+ * The page states the policy with the shown name; the endpoint answers with the shown name and adds the atom
+ * (`areaLabels`, after every older key). Whatever was asked, both names and another letter case give one answer.
+ */
+async function gateAreaChecks(page: Page, asked: string) {
+  expect(new URL(page.url()).searchParams.get('area'), 'the address asks by this name').toBe(asked)
+  await expect(page.getByTestId('gate-policy-words')).toHaveText('At least 1 person trusts it for Payments / Commerce, each for 7 days or more. Never Disputed.')
+  const decision = await page.getByTestId('gate-page').getAttribute('data-decision')
+  expect(['allow', 'deny']).toContain(decision)
+  await expect(page.getByTestId('gate-reason')).toContainText('Payments / Commerce')
+  const ours = { headers: { 'X-AgentScore-Internal': '1' } }
+  const ask = async (area: string) => {
+    const res = await page.request.get(`/api/v1/gate?q=${AGENTS.luda}&minPeople=1&area=${encodeURIComponent(area)}`, ours)
+    expect(res.status(), `area=${area}`).toBe(200)
+    return (await res.json()).data as Record<string, unknown> & { policy: { area?: string }; areaLabels: Array<{ area: string; onChainLabel: string; termId: string }>; decision: string; areas: unknown; people: unknown; summary: string; reason: string }
+  }
+  const answer = await ask(asked)
+  expect(answer.decision).toBe(decision)
+  expect(answer.policy.area, 'answered with the shown name').toBe('Payments / Commerce')
+  expect(Object.keys(answer).pop(), 'an addition after every older key').toBe('areaLabels')
+  expect(answer.areaLabels).toContainEqual({ area: 'Payments / Commerce', onChainLabel: 'payment', termId: '0xdf8da6c901961b14f138e608273e9e2bd3556b8cc8dd26b93002eef1f0a62b21' })
+  for (const a of answer.areaLabels) expect(TRUST_CONTEXTS.find((c) => c.label === a.area)?.onChainLabel, a.area).toBe(a.onChainLabel)
+  // The other name, and another letter case: the same decision, reason, areas and people.
+  for (const other of ['Payments / Commerce', 'payment', 'PAYMENT', 'payments / commerce'].filter((n) => n !== asked)) {
+    const twin = await ask(other)
+    for (const key of ['decision', 'reason', 'summary', 'policy', 'areas', 'people', 'areaLabels'] as const) expect(twin[key], `${other}: ${key}`).toEqual(answer[key])
+  }
+  // A name that is no context is refused with the list, never a silent deny.
+  const refused = await page.request.get(`/api/v1/gate?q=${AGENTS.luda}&minPeople=1&area=payments`, ours)
+  expect(refused.status()).toBe(400)
+  expect(JSON.stringify(await refused.json())).toContain('Payments / Commerce (on chain: payment)')
+  console.log(`gate area=${asked}: ${answer.decision}; areaLabels ${answer.areaLabels.map((a) => `${a.area} = ${a.onChainLabel}`).join(', ')}`)
   await pageFitsViewport(page)
 }
 
@@ -3036,17 +3123,100 @@ async function howGroupOpen(page: Page) {
   await pageFitsViewport(page)
 }
 
-/** The trust dialog's picker: the eight, each with its line on when to choose it. */
-async function pickerChecks(page: Page) {
+/**
+ * The trust dialog's picker (Etap 14e): every context of the registry, names only, each with its line on
+ * when to choose it (its title); the contexts people already chose for this agent come first; the chosen
+ * one's line is printed under the grid, with the atom's own label behind a "?" when the name differs.
+ */
+async function pickerChecks(page: Page, project: string) {
+  const picker = page.getByTestId('context-picker')
+  await expect(picker).toHaveAttribute('data-order', 'set', { timeout: WAIT_CAP })
   const options = page.getByTestId('context-option')
-  await expect(options).toHaveCount(8)
+  await expect(options).toHaveCount(TRUST_CONTEXTS.length)
+  await expect(page.getByTestId('context-option-waiting')).toHaveCount(0)
   // Each option carries its line (title); the chosen one's is printed under the grid.
   const whens = await options.evaluateAll((els) => els.map((el) => el.getAttribute('title') ?? ''))
   for (const w of whens) expect(w).toMatch(/^Choose this when it worked for you on .+\.$/)
-  expect(new Set(whens).size).toBe(8)
+  expect(new Set(whens).size).toBe(TRUST_CONTEXTS.length)
+  // Names only: an option's text is its context's shown name, nothing else.
+  const names = (await options.allInnerTexts()).map((t) => t.trim())
+  expect([...names].sort()).toEqual(TRUST_CONTEXTS.map((c) => c.label).sort())
+  // The order: Luda's own contexts (what people already chose for it) first, then the registry's order.
+  const spoken = await page.getByTestId('people-block').first().getByTestId('people-group').evaluateAll((els) => els.map((el) => el.getAttribute('data-context') ?? ''))
+  const first = names.slice(0, new Set(spoken).size)
+  expect([...first].sort(), 'the contexts people already chose come first').toEqual([...new Set(spoken)].sort())
+  const rest = names.slice(first.length)
+  expect(rest, 'then the registry order').toEqual(TRUST_CONTEXTS.map((c) => c.label).filter((l) => !first.includes(l)))
+  console.log(`picker (${project}): ${names.join(' · ')}`)
   const chosen = page.locator('[data-testid="context-option"][aria-pressed="true"]')
   await expect(chosen).toHaveCount(1) // ?for=social chose one
   await expect(page.getByTestId('context-option-when')).toHaveText((await chosen.getAttribute('title')) ?? '')
+  // No name is cut: every option shows its whole text.
+  const cut = await options.evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent))
+  expect(cut, 'no name is cut').toEqual([])
+  await dialogFirstScreen(page, project)
+}
+
+/** A context of Etap 14e, chosen from a trust link: its shown name everywhere, the atom's label behind the "?". */
+async function newContextDialogChecks(page: Page, project: string) {
+  const chosen = page.locator('[data-testid="context-option"][aria-pressed="true"]')
+  await expect(chosen).toHaveCount(1)
+  await expect(chosen).toHaveText('Payments / Commerce')
+  await expect(chosen).toHaveAttribute('data-context', 'payment')
+  await expect(page.getByTestId('context-option-when')).toHaveText('Choose this when it worked for you on taking or sending payments, invoices or checkout.')
+  await dialogFirstScreen(page, project)
+  // The rows that add up to the total open on a tap, and the creation of the statement is one of them.
+  await expect(page.getByTestId('trust-cost-rows')).toBeHidden()
+  await page.getByTestId('trust-cost-rows-toggle').click()
+  await expect(page.getByTestId('trust-cost-rows')).toBeVisible()
+  await expect(page.getByTestId('trust-cost-rows')).toContainText('One-time creation cost')
+  await page.getByTestId('trust-cost-rows-toggle').click()
+  await expect(page.getByTestId('trust-cost-rows')).toBeHidden()
+  // The "?": what the atom is called on Intuition.
+  await page.getByTestId('context-on-chain').click()
+  const panel = page.getByTestId('context-on-chain-panel')
+  await expect(panel).toContainText('On Intuition this trust context is the atom “payment”. “Payments / Commerce” is the name AgentScore shows for it.')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await tickUsedIt(page)
+  await expect(signButton(page)).toBeEnabled()
+  await expect(signButton(page)).toHaveText(/Trust it for Payments \/ Commerce/)
+}
+
+/**
+ * Etap 14e: with a context chosen, the amount, the cost, the two amounts read from the contract, the
+ * "I've used this myself." box and the button are on the dialog's first screen: nothing scrolled, nothing
+ * under a bar, at the project's own viewport (the phone's is 390 x 844).
+ */
+async function dialogFirstScreen(page: Page, project: string) {
+  await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
+  const vp = page.viewportSize()
+  if (!vp) throw new Error('no viewport')
+  const body = page.getByTestId('trust-dialog-body')
+  expect(await body.evaluate((el) => el.scrollTop), 'the dialog was not scrolled').toBe(0)
+  const frame = await body.boundingBox()
+  if (!frame) throw new Error('the dialog has no body')
+  const seen: string[] = []
+  for (const id of ['side-pick', 'context-picker', 'context-option-when', 'trust-amount', 'trust-cost-line', 'early-right-away', 'early-after-others', 'used-it-box', 'trust-sign']) {
+    const box = await page.getByTestId(id).first().boundingBox()
+    if (!box) throw new Error(`${id} is not drawn`)
+    const inFoot = id === 'used-it-box' || id === 'trust-sign'
+    const top = inFoot ? 0 : frame.y
+    const bottom = inFoot ? vp.height : frame.y + frame.height
+    expect(box.y, `${id} starts on the first screen`).toBeGreaterThanOrEqual(top - 0.5)
+    expect(box.y + box.height, `${id} ends on the first screen (${Math.round(box.y + box.height)} of ${Math.round(bottom)})`).toBeLessThanOrEqual(bottom + 0.5)
+    expect(box.x, `${id} is inside the screen`).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 0.5)
+    seen.push(`${id} ${Math.round(box.y)}–${Math.round(box.y + box.height)}`)
+  }
+  // Nothing stands on the button: the point in its middle is the button itself.
+  const onTop = await page.getByTestId('trust-sign').evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return !!hit && (hit === el || el.contains(hit))
+  })
+  expect(onTop, 'nothing covers the button').toBe(true)
+  console.log(`dialog first screen (${project}, ${vp.width} x ${vp.height}): body ${Math.round(frame.y)}–${Math.round(frame.y + frame.height)}; ${seen.join('; ')}`)
 }
 
 /** The list's own search, typed with something nothing is called. */

@@ -227,7 +227,10 @@ describe('one wallet, one side', () => {
     const dialog = code('components/attest/AttestButton.tsx')
     expect(dialog).toMatch(/const blocked: Side \| null = side === 'against'\s*\? \(againstPlan && trustsIt\(againstPlan\) \? 'trust' : null\)\s*: \(heldAgainst === true \? 'against' : null\)/)
     expect(dialog).toMatch(/data-testid="other-side" data-holds=\{blocked\}>\s*<p[^>]*>\{blocked === 'trust' \? YOU_TRUST_REDEEM_FIRST : YOU_ARE_AGAINST_REDEEM_FIRST\}<\/p>/)
-    expect(dialog).toMatch(/\{domain && !blocked && \(\s*<div>\s*<div className="flex justify-between items-center mb-1\.5">/)
+    expect(dialog).toMatch(/\{domain && !blocked && \(\s*<div>\s*<div className="flex items-center justify-between gap-3">\s*<label htmlFor=\{`trust-amount-\$\{agentId\}`\}/)
+    // The foot's box is gone with it, and the button cannot be pressed.
+    expect(dialog).toMatch(/\{domain && !blocked && \(\s*<label[^>]*data-testid="used-it">/)
+    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !!blocked \|\|/)
     expect(dialog).toMatch(/if \(!walletClient \|\| !publicClient \|\| !domain \|\| !stakeWei \|\| !usedIt \|\| blocked\) return/)
     expect(copy.YOU_TRUST_REDEEM_FIRST).toBe('You trust it. Redeem that first.')
   })

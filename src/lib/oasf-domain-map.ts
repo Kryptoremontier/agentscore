@@ -1,7 +1,7 @@
 /**
  * OASF -> Bucket Map — Etap 2c. Maps the OASF taxonomy slugs the ERC-8004
  * cohort actually declares (`has category` domains, `has tag` skills) onto
- * the 8 canonical AgentScore buckets. Sibling of skill-domain-map.ts (same
+ * the canonical AgentScore buckets. Sibling of skill-domain-map.ts (same
  * fold-then-map shape), separate module: source predicates, source corpus
  * (cohort atoms, not our `is skilled in` corpus), and label vocabulary
  * (snake_case OASF slugs, not free-text skill labels) are all different.

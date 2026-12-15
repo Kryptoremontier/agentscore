@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  decideTrustGate, parseGatePolicy, tTrustString, DEFAULT_GATE_POLICY, GATE_AREAS,
+  decideTrustGate, parseGatePolicy, tTrustString, DEFAULT_GATE_POLICY, GATE_AREAS, GATE_AREAS_WORDS,
   GATE_NOT_FOUND, GATE_LOOKUP_UNREAD, GATE_VOUCHES_UNREAD, type GatePolicy, type GateSubject,
 } from '../trust-gate'
 import { aggregateAttestations, type RawAttestation } from '../attestation-reader'
@@ -214,9 +214,14 @@ describe('parseGatePolicy — the caller\'s policy, or a refusal (never a silent
   })
   it('an unknown area lists the real ones', () => {
     const r = parseGatePolicy({ minPeople: '1', area: 'Finance' })
-    expect(!r.ok && r.error).toContain(GATE_AREAS.join(', '))
+    // Each by its shown name, and by its atom's label where the two differ (Etap 14e).
+    expect(!r.ok && r.error).toContain(GATE_AREAS_WORDS)
+    for (const area of GATE_AREAS) expect(GATE_AREAS_WORDS).toContain(area)
+    expect(GATE_AREAS_WORDS).toContain('Payments / Commerce (on chain: payment)')
     expect(GATE_AREAS).toContain('Crypto / Onchain')
-    expect(GATE_AREAS).toHaveLength(8)
+    // The first eight, in their order, as before Etap 14e; how many there are is the registry's length.
+    expect(GATE_AREAS.slice(0, 8)).toEqual(['Crypto / Onchain', 'AI / Coding', 'Knowledge / Productivity', 'Social', 'Entertainment', 'Agriculture', 'Energy', 'Safety / Identity'])
+    expect(GATE_AREAS).toHaveLength(CANONICAL_DOMAINS_REGISTRY.length)
   })
 })
 

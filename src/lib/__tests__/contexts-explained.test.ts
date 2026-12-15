@@ -1,5 +1,5 @@
 /**
- * Etap 14 Run B, commit 1 — the eight trust contexts, explained.
+ * Etap 14 Run B, commit 1 — the trust contexts, explained. How many there are is the registry's length (Etap 14e).
  *
  * - Each context has one line on when to choose it; the same line is on /domains, on the context's own
  *   list and in the trust dialog's picker.
@@ -71,21 +71,23 @@ const items: ItemsRead = {
 }
 
 describe('one line per context: when to choose it', () => {
-  it('each of the eight has its line, every line different, every line the same opening', () => {
-    expect(TRUST_CONTEXTS).toHaveLength(8)
+  it('each context has its line, every line different, every line the same opening', () => {
+    expect(TRUST_CONTEXTS.length).toBeGreaterThanOrEqual(8)
     const lines = TRUST_CONTEXTS.map((c) => contextWhen(c.label))
     for (const [i, l] of lines.entries()) {
       expect(l, TRUST_CONTEXTS[i].label).toMatch(/^Choose this when it worked for you on .+\.$/)
       for (const w of WORDS_NOT_ON_AGENT_SCREENS) expect(l!.toLowerCase(), w).not.toContain(w.toLowerCase())
     }
-    expect(new Set(lines).size).toBe(8)
+    expect(new Set(lines).size).toBe(TRUST_CONTEXTS.length)
     expect(Object.keys(CONTEXT_WHEN).sort()).toEqual(TRUST_CONTEXTS.map((c) => c.label).sort())
     expect(contextWhen('TypeScript')).toBeNull() // a declared topic is not a context
   })
   it('the trust dialog\'s picker carries the same line: on each option, and the chosen one under the grid', () => {
     const dialog = code('components/attest/AttestButton.tsx')
-    expect(dialog).toMatch(/CANONICAL_DOMAINS_REGISTRY\.map\(d => \([\s\S]*?title=\{contextWhen\(d\.label\)[\s\S]*?data-testid="context-option"/)
+    expect(dialog).toMatch(/\(picker \?\? \[\]\)\.map\(d => \([\s\S]*?title=\{contextWhen\(d\.label\)[\s\S]*?data-testid="context-option"/)
     expect(dialog).toMatch(/data-testid="context-option-when">\{contextWhen\(domain\.label\)\}/)
+    // Names only in the grid (Etap 14e): an option draws its icon and its name, and nothing else.
+    expect(dialog).toMatch(/<ContextIcon label=\{d\.label\}[^>]*\/>\{d\.label\}\s*<\/button>/)
   })
   it('the kinds line leaves the empty kinds out', () => {
     expect(kindsLine({ agent: 2, tool: 1, skill: 0 })).toBe('2 agents · 1 tool')
@@ -131,26 +133,32 @@ describe('a context\'s list: agents, tools and skills, by people', () => {
   })
 })
 
-describe('/domains: the eight, explained', () => {
+describe('/domains: the trust contexts, explained', () => {
   const ok = { status: 'ok' as const, value: { summaries: contextSummaries(view(), items)!, featured: null, dataReadAt: '2026-12-14T10:00:00.000Z' } }
-  it('eight tiles: icon, name, the line, people and kinds; an empty one invites', () => {
+  it('a tile per context: icon, name, the line, people and kinds; an empty one invites', () => {
     const html = renderToStaticMarkup(createElement(ContextsOverview, { contexts: ok }))
-    expect(html.match(/data-testid="context-tile"/g)).toHaveLength(8)
-    expect(html.match(/data-testid="context-when"/g)).toHaveLength(8)
+    expect(html.match(/data-testid="context-tile"/g)).toHaveLength(TRUST_CONTEXTS.length)
+    expect(html.match(/data-testid="context-when"/g)).toHaveLength(TRUST_CONTEXTS.length)
+    // Etap 14e: the four added ones are there under their shown names, each with its line.
+    for (const slug of ['design-creative', 'payments-commerce', 'infrastructure-data', 'automation-browser']) expect(html).toContain(`data-context="${slug}"`)
+    expect(html).toContain(CONTEXT_WHEN['Payments / Commerce'])
     expect(html).toContain(CONTEXT_WHEN['AI / Coding'])
     expect(html).toMatch(/data-context="ai-coding"[\s\S]*?3 people<\/span> · 1 agent · 1 tool · 1 skill/)
     expect(html).toMatch(/data-context="knowledge-productivity"[\s\S]*?1 person<\/span> · 1 agent/)
     expect(html).toContain(CONTEXT_NOBODY_YET.line)
     expect(html).toContain('data-page-purpose')
   })
-  it('Etap 14c: the contexts with people first, most people first; the rest after them, muted, in the eight\'s order', () => {
+  it('Etap 14c: the contexts with people first, most people first; the rest after them, muted, in the registry\'s order', () => {
     const html = renderToStaticMarkup(createElement(ContextsOverview, { contexts: ok }))
-    // Knowledge / Productivity comes after Crypto / Onchain among the eight; with people, it is drawn before.
+    // Knowledge / Productivity comes after Crypto / Onchain in the registry; with people, it is drawn before.
     expect(TRUST_CONTEXTS.findIndex((c) => c.slug === 'crypto-onchain')).toBeLessThan(TRUST_CONTEXTS.findIndex((c) => c.slug === 'knowledge-productivity'))
     const at = (slug: string) => html.indexOf(`data-context="${slug}"`)
     expect(at('ai-coding')).toBeLessThan(at('knowledge-productivity'))
     expect(at('knowledge-productivity')).toBeLessThan(at('crypto-onchain'))
-    expect(html.match(/data-quiet="true"/g)).toHaveLength(6)
+    expect(html.match(/data-quiet="true"/g)).toHaveLength(TRUST_CONTEXTS.length - 2)
+    // The muted ones keep the registry's order: the four of Etap 14e after the first eight.
+    expect(at('safety-identity')).toBeLessThan(at('design-creative'))
+    expect(at('design-creative')).toBeLessThan(at('automation-browser'))
     expect(html).not.toMatch(/data-people="[1-9]\d*" data-quiet/)
     const s = (people: number, i: number) => ({ people, i })
     const order = contextsInOrder([s(0, 0), s(1, 1), s(3, 2), s(1, 3), s(0, 4)])

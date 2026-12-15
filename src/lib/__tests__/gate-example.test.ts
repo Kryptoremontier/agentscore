@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES, GATE_SNIPPET } from '../gate-example'
 import { TRUST_GATE_EXAMPLE_URL } from '../site'
-import { decideTrustGate, parseGatePolicy, GATE_NOBODY } from '../trust-gate'
+import { decideTrustGate, parseGatePolicy, gateAreaLabels, GATE_NOBODY } from '../trust-gate'
 import { aggregateAttestations } from '../attestation-reader'
 
 const DACKIE = '0x45078ae569def2264355f77e592028dd6f1f5d6373c204fe82bf3141ab1861fb'
@@ -32,7 +32,15 @@ describe('the captured example', () => {
     // Etap 9: the answer also says which agent it is about (agentId). Etap 13: the people are named by the
     // resolver after the decision (ENS, lib/gate-any-id.ts), so the pure answer is compared with the name set.
     // Run B: what agents report (ARP) is the resolver's own block beside the decision, never part of it.
-    const { agentId, usage, ...decision } = EXAMPLE_GATE.answer.data
+    // Etap 14c and 14e: the labels (what it is, what it says it does, the atoms of the contexts named) are read
+    // after the decision and stand after every older key; they are no part of the decision either.
+    const { agentId, usage, kind, category, categoryStatus, areaLabels, ...decision } = EXAMPLE_GATE.answer.data
+    expect(Object.keys(EXAMPLE_GATE.answer.data).slice(-4)).toEqual(['kind', 'category', 'categoryStatus', 'areaLabels'])
+    expect(kind).toBe('agent')
+    expect(['declared', 'none', 'unread']).toContain(categoryStatus)
+    expect(category === null || typeof category.id === 'string').toBe(true)
+    expect(areaLabels).toEqual(gateAreaLabels(decision))
+    expect(areaLabels).toEqual([{ area: 'Crypto / Onchain', onChainLabel: 'Crypto / Onchain', termId: CRYPTO }])
     expect(agentId).toBe(DACKIE)
     expect(usage).toEqual({ source: 'arp', worked: expect.any(Number), failed: expect.any(Number), topReason: usage.topReason, readAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) })
     const emitted = decideTrustGate(

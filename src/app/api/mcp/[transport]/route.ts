@@ -17,8 +17,8 @@ import { withGateLabels, NATIVE_AGENT_LABELS, cohortAgentLabels } from '@/lib/ga
 import { mcpReadFailed } from '@/lib/api-helpers'
 import { headersOfRecord, recordGateCall } from '@/lib/gate-calls'
 import { getStatsWithNorthStar } from '@/lib/north-star'
-import { GATE_AREAS, parseGatePolicy } from '@/lib/trust-gate'
-import { GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING } from '@/lib/gate-docs'
+import { GATE_AREAS_WORDS, parseGatePolicy } from '@/lib/trust-gate'
+import { GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING } from '@/lib/gate-docs'
 import { fetchTimelineDataCached as fetchTimelineData } from '@/lib/timeline-data'
 import { buildAgentTimeline } from '@/lib/trust-timeline'
 import { publishedAgentScore } from '@/lib/score-basis'
@@ -767,6 +767,7 @@ const handler = createMcpHandler(
           '`agentId` in the answer is the term ID the decision is about; an id that fits more than one agent gets "unknown" and `candidates` (ask again with one term ID). ' +
           `usage ${GATE_USAGE_FIELDS} is ${GATE_USAGE_MEANING.replace(/`/g, '')} ` +
           `${GATE_LABELS_FIELDS}: ${GATE_LABELS_MEANING.replace(/`/g, '')} ` +
+          `${GATE_AREA_LABELS_FIELDS}: ${GATE_AREA_LABELS_MEANING.replace(/`/g, '')} ` +
           'The address is never fetched by AgentScore. People are counted, never money: an amount past 0.01 tTRUST decides nothing, ' +
           'no price or position value is in any answer, and no parameter or payment can change a decision.',
         inputSchema: {
@@ -783,8 +784,9 @@ const handler = createMcpHandler(
             .describe('Minimum distinct people among `trustedWallets` who trust it (for `area` when given). Needs trustedWallets.'),
           trustedWallets: z.array(z.string()).optional()
             .describe('The wallet addresses of the people you trust (at most 200). An entry that is not a wallet address is refused, never ignored.'),
-          area: z.enum(GATE_AREAS as [string, ...string[]]).optional()
-            .describe('`area` = the trust context: only count people who trust it for this (needs minPeople or minPeopleITrust).'),
+          area: z.string().optional()
+            .describe('`area` = the trust context: only count people who trust it for this (needs minPeople or minPeopleITrust). ' +
+              `One of: ${GATE_AREAS_WORDS}. The shown name or the on-chain label, without letter case; any other name is refused.`),
           minAgeDays: z.number().int().min(0).optional()
             .describe('How many days a person must have trusted it to count (default 7; 0 = from their first minute). With minPeople or minPeopleITrust only.'),
           maxPeopleAgainst: z.number().int().min(0).optional()

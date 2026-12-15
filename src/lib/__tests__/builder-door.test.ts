@@ -132,9 +132,11 @@ describe('opened from a trust link', () => {
   })
   it('the dialog starts on that context — and keeps its picker (the person can still change it)', () => {
     const dialog = code('components/attest/AttestButton.tsx')
-    expect(dialog).toMatch(/function start\(on: Side = 'trust'\) \{\s*setSide\(on\)\s*if \(preselect\) \{\s*setDomain\(preselect\)\s*setStatus\('preview'\)\s*\}\s*setOpen\(true\)\s*\}/)
+    expect(dialog).toMatch(/function start\(on: Side = 'trust'\) \{\s*setSide\(on\)\s*if \(preselect\) \{\s*setDomain\(preselect\)\s*setStatus\('preview'\)\s*\}\s*setEverOpened\(true\)\s*setOpen\(true\)\s*\}/)
     expect(dialog).toMatch(/onConnected: \(\) => start\(on\) \}\)/)
     expect(dialog).not.toMatch(/setOpen\(true\)[\s\S]*setOpen\(true\)/) // one way in: start()
-    expect(dialog).toMatch(/CANONICAL_DOMAINS_REGISTRY\.map\(d => \(\s*<button[\s\S]*onClick=\{\(\) => \{ setDomain\(d\); setStatus\('preview'\)/)
+    expect(dialog).toMatch(/\(picker \?\? \[\]\)\.map\(d => \(\s*<button[\s\S]*onClick=\{\(\) => \{ setDomain\(d\); setStatus\('preview'\)/)
+    // Etap 14e: the picker's order never chooses for the person. The only setDomain calls: the link's context, a tap, and the reset.
+    expect(dialog.match(/setDomain\(/g)).toHaveLength(3)
   })
 })

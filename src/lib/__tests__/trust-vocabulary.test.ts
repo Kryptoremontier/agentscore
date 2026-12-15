@@ -146,7 +146,10 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     expect(gate).toMatch(/agentId: z\.string\(\)/)
     expect(gate).toMatch(/minTier: z\.enum\(\['trusted', 'verified'\]\)\.optional\(\)/)
     expect(gate).toMatch(/minPeople: z\.number\(\)\.int\(\)\.min\(1\)\.optional\(\)/)
-    expect(gate).toMatch(/area: z\.enum\(GATE_AREAS as \[string, \.\.\.string\[\]\]\)\.optional\(\)/)
+    // Etap 14e (the owner's decision): `area` takes the shown name or the atom's label, in any letter case, so the
+    // schema is a string and parseGatePolicy refuses any other name with the list. Every value the enum took still works.
+    expect(gate).toMatch(/area: z\.string\(\)\.optional\(\)/)
+    expect(gate).toMatch(/const parsed = parseGatePolicy\(\{ minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst \}\)\s*if \(!parsed\.ok\) return refuse\(parsed\.error\)/)
     // Etap 13 — additions only: the four inputs keep their names and types; the new ones stand beside them.
     expect(gate).toMatch(/async \(\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst \}, extra\)/) // `extra` is the request (Etap 9: is the call ours?)
     expect(gate).toMatch(/address: z\.string\(\)\.optional\(\)/)

@@ -18,6 +18,7 @@ import { formatTTrust } from '@/lib/format'
 import { AccentBlock, DISPLAY, GLASS, StoryEyebrow } from '@/components/landing/story-parts'
 import { DataAge } from '@/components/shared/DataAge'
 import { ContextIcon } from './ContextIcon'
+import { ContextOnChain } from './ContextOnChain'
 import { PagePurpose } from '@/components/shared/PagePurpose'
 import { PAGE_PURPOSE } from '@/lib/people-copy'
 import { InitialsTile } from './InitialsTile'
@@ -43,7 +44,11 @@ export function ContextRanking({ context, summary, readAt }: {
           {contextListHeadline.before} <AccentBlock>{context.label}</AccentBlock>{contextListHeadline.after}
         </h1>
         <PagePurpose className="mt-3 text-base text-[#B5BDC6]">{PAGE_PURPOSE.context}</PagePurpose>
-        <p className="mt-2 text-sm text-[#7A838D]" data-testid="context-when">{contextWhen(context.label)}</p>
+        <p className="mt-2 text-sm text-[#7A838D]">
+          <span data-testid="context-when">{contextWhen(context.label)}</span>{' '}
+          {/* Etap 14e: a context whose shown name is not its atom's label says what the atom is called. */}
+          <ContextOnChain label={context.label} />
+        </p>
         {summary && (
           <p className="mt-5 text-lg text-[#B5BDC6]" data-testid="context-stats">
             <span className="text-white font-semibold">{contextListStats(summary.people, kindCounts(summary.agents))}</span>

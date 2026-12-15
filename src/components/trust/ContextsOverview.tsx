@@ -1,5 +1,5 @@
 /**
- * /domains (Etap 14 Run B): the eight trust contexts, explained. Each tile: its icon, its name, one
+ * /domains (Etap 14 Run B): the trust contexts of the registry, explained. Each tile: its icon, its name, one
  * line on when to choose it (CONTEXT_WHEN, the same line the trust dialog's picker prints), how many
  * people trust anything for it, and how many agents, tools and skills that is. Each links to its
  * ranked list (/domains?context=<slug>). An empty context says so and invites; a failed read says so
