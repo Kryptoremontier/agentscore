@@ -7,7 +7,7 @@
  *   pick canonical domain → honest cost preview → wallet signature →
  *   pending → success (explorer link) / clean error states.
  *
- * Domain picker is CONSTRAINED to the 8 canonical buckets from
+ * Domain picker is CONSTRAINED to the canonical buckets of the registry, from
  * canonical-domains.ts — no free text; constrained objects are the
  * data-cleanliness mechanism at the source.
  *
@@ -38,12 +38,15 @@
  */
 
 import { useState, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Award, Loader2, Check, AlertTriangle, ExternalLink, Wallet, Droplets, ThumbsDown } from 'lucide-react'
 import { useAccount, useWalletClient, usePublicClient, useBalance, useSwitchChain } from 'wagmi'
 import { parseEther, formatEther } from 'viem'
 import { createWriteConfig, INTUITION_TESTNET } from '@/lib/intuition'
-import { CANONICAL_DOMAINS_REGISTRY, type CanonicalDomainDef } from '@/lib/canonical-domains'
+import type { CanonicalDomainDef } from '@/lib/canonical-domains'
+import { pickerOrder, spokenContexts } from '@/lib/trust-contexts'
+import { ContextOnChain } from '@/components/trust/ContextOnChain'
 import { DEFAULT_TRUST_WEI, DEFAULT_TRUST_AMOUNT, DUST_FLOOR_DEPOSIT_WEI } from '@/lib/agent-tier'
 import { COUNTS_AFTER_MS } from '@/lib/trust-age'
 import { previewEarlyTrust } from '@/lib/early-trust'
@@ -80,7 +83,7 @@ import { TRUST_BUTTONS_UNREAD, contextWhen } from '@/lib/people-copy'
 import {
   VOUCH_CTA, vouchFor, connectToVouch, VOUCH_WRONG_NETWORK, VOUCH_AREA_LABEL, VOUCH_PICK_AREA, vouchIn,
   firstVouchNote, VOUCH_SUCCESS, VOUCH_INDEXING, VOUCHED_FOR, VOUCHED_FOR_CONTEXT, NEED_TTRUST, trustBelowDefault,
-  youCountFrom, behindIt, TRUST_AMOUNT_LABEL, COST_ROW, USED_IT_MYSELF, newItemNote,
+  youCountFrom, behindIt, TRUST_AMOUNT_LABEL, COST_ROW, COST_ROWS_TOGGLE, USED_IT_MYSELF, newItemNote,
   SIDE_QUESTION, TRUST_MEANS, AGAINST_CTA, AGAINST_MEANS, againstTitle, connectToAgainst, againstIn,
   AGAINST_SUCCESS, AGAINST_READBACK, youCountAgainstFrom, YOU_TRUST_REDEEM_FIRST, YOU_ARE_AGAINST_REDEEM_FIRST,
   ONE_SIDE_WHERE, ONE_SIDE_OPEN, SIDE_UNREAD, SIDE_RETRY, firstAgainstNote, signaturesHeading, AGAINST_SIGNATURE,
@@ -141,6 +144,9 @@ const TRIGGER_STYLES: Record<NonNullable<AttestButtonProps['variant']>, { classN
 
 type Status = 'pick' | 'preview' | 'pending' | 'success' | 'error'
 
+/** How long the picker waits for "who already said what" before it draws in the registry's order. */
+const PICKER_ORDER_WAIT_MS = 1_200
+
 const fmt = (wei: bigint) => parseFloat(formatEther(wei)).toFixed(4)
 
 export function AttestButton(props: AttestButtonProps) {
@@ -159,6 +165,8 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
   const { openConnectModal } = useConnectModal()
 
   const [open, setOpen] = useState(false)
+  // The dialog's place on <body> exists from the first opening on (never while the server's HTML is being attached).
+  const [everOpened, setEverOpened] = useState(false)
   // At 0 tTRUST the balance is re-read while this flow is open: coming back from the Hub, the
   // step moves on by itself. One retry: an RPC outage shouldn't hold "Checking…" through the
   // default three (the step then doesn't block — lib/attest-gate.ts).
@@ -190,6 +198,12 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
   const [earlyRetry, setEarlyRetry] = useState(0)
   // Who trusts it now, for "You’d be the 4th person". null = not read (the line is then left out).
   const [entries, setEntries] = useState<AttestedEntry[] | null>(null)
+  // The picker's order (Etap 14e): the contexts people already chose for this agent or tool first, then the
+  // registry's order. Decided once per opening, when the read above answers or PICKER_ORDER_WAIT_MS ran out
+  // (then the registry's order): a name never moves under a finger. null = not decided yet (placeholders).
+  const [picker, setPicker] = useState<readonly CanonicalDomainDef[] | null>(null)
+  // The cost's rows are folded under its one line (the line holds the amount, the fee and the total) until asked for.
+  const [costRows, setCostRows] = useState(false)
   // The two honest warnings (Etap 12): read when the dialog opens. null = not read or failed → no line.
   const [warnings, setWarnings] = useState<HonestWarning[] | null>(null)
   const [result, setResult] = useState<(Pick<AttestResult, 'transactionHash'> & { side: Side; domain: CanonicalDomainDef; amount: string; countsFrom: number | null }) | null>(null)
@@ -302,10 +316,13 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
     let cancelled = false
     if (!open) return
     setEntries(null)
+    setPicker(null)
+    const settle = (spoken: string[] | null) => setPicker(now => now ?? pickerOrder(spoken))
+    const timer = setTimeout(() => { if (!cancelled) settle(null) }, PICKER_ORDER_WAIT_MS)
     fetchAgentAttestations(agentId)
-      .then(e => { if (!cancelled) setEntries(e) })
-      .catch(() => { if (!cancelled) setEntries(null) })
-    return () => { cancelled = true }
+      .then(e => { if (!cancelled) { setEntries(e); settle(spokenContexts(e)) } })
+      .catch(() => { if (!cancelled) { setEntries(null); settle(null) } })
+    return () => { cancelled = true; clearTimeout(timer) }
   }, [open, agentId])
 
   // The two honest warnings about this item (Etap 12), before signing. A failed read shows no line, never a zero.
@@ -358,6 +375,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
       setDomain(preselect)
       setStatus('preview')
     }
+    setEverOpened(true)
     setOpen(true)
   }
 
@@ -492,6 +510,9 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
         </div>
       )}
 
+      {/* Portalled to <body> (Etap 14e): opened from the phone's bar, the dialog was inside the bar's stacking
+          context and the bottom nav stood over its last lines. On <body> it covers both bars. */}
+      {everOpened && createPortal(
       <AnimatePresence>
         {open && (
           <>
@@ -500,7 +521,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={close}
-              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm"
+              className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -508,13 +529,14 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
               // Centered by margins, not translate: framer-motion writes `transform` inline, which
               // overrode -translate-x-1/2 and left the dialog right of center on desktop.
-              className="fixed inset-x-4 top-[8%] md:inset-x-0 md:mx-auto md:w-full md:max-w-md z-50"
+              className="fixed inset-x-2 top-2 md:inset-x-0 md:top-[6%] md:mx-auto md:w-full md:max-w-md z-[60]"
             >
-              {/* Never taller than the screen (Etap 10b): the first statement about an item adds lines, and on a
-                  phone the checkbox and the button were below the fold with nothing to scroll. The dialog scrolls inside itself. */}
-              <div className="glass-card overflow-x-hidden overflow-y-auto overscroll-contain max-h-[calc(92dvh-1rem)] rounded-2xl" data-testid="trust-dialog" style={{ background: 'rgba(15,17,19,0.95)', border: '1px solid rgba(200,150,60,0.2)' }}>
+              {/* Never taller than the screen (Etap 10b). Etap 14e: three parts. The header and the foot (the
+                  "I've used this myself." box and the button) stay where they are; only the middle scrolls, so
+                  the button is on the screen whatever the middle holds. */}
+              <div className="glass-card flex flex-col overflow-hidden max-h-[calc(100dvh-1rem)] md:max-h-[calc(94dvh-1rem)] rounded-2xl" data-testid="trust-dialog" style={{ background: 'rgba(15,17,19,0.95)', border: '1px solid rgba(200,150,60,0.2)' }}>
                 {/* Header */}
-                <div className="flex items-center justify-between p-4 border-b border-white/10" style={{ background: 'rgba(200,150,60,0.08)' }}>
+                <div className="flex-shrink-0 flex items-center justify-between px-4 py-2.5 md:py-3 border-b border-white/10" style={{ background: 'rgba(200,150,60,0.08)' }}>
                   <h2 className="text-base font-semibold text-white flex items-center gap-2">
                     {side === 'against' ? <ThumbsDown className="w-4 h-4" style={{ color: SIDE_COLOR.against }} data-side-word /> : <Award className="w-4 h-4" style={{ color: '#C8963C' }} />}
                     <span data-testid="trust-dialog-title">{side === 'against' ? againstTitle(agentName) : vouchFor(agentName)}</span>
@@ -524,7 +546,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                   </button>
                 </div>
 
-                <div className="p-5 space-y-4">
+                <div className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-3 space-y-2.5 md:p-5 md:space-y-3" data-testid="trust-dialog-body">
                   {/* Before the picker: the one step between this person and signing (lib/attest-gate.ts) */}
                   {step !== 'ready' && (status === 'pick' || status === 'preview' || status === 'error') && (
                     <AttestStepPanel step={step} agentName={agentName} side={side} />
@@ -578,7 +600,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                     <>
                       {/* Which side: the two answers, each in its own words. */}
                       <div data-testid="side-pick" data-side={side}>
-                        <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>{SIDE_QUESTION}</p>
+                        <p className="text-xs mb-1 md:mb-1.5" style={{ color: 'rgba(255,255,255,0.4)' }}>{SIDE_QUESTION}</p>
                         <div className="grid grid-cols-2 gap-1.5">
                           {([['trust', TRUST_MEANS, SIDE_COLOR.trust], ['against', AGAINST_MEANS, SIDE_COLOR.against]] as const).map(([value, words, color]) => (
                             <button
@@ -588,7 +610,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                               aria-pressed={side === value}
                               data-testid={`side-${value}`}
                               data-side-word
-                              className="px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-all"
+                              className="px-2.5 py-1 md:py-2 rounded-lg text-xs font-medium text-left leading-snug transition-all"
                               style={side === value
                                 ? { background: `${color}20`, border: `1px solid ${color}60`, color }
                                 : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.6)' }}
@@ -599,33 +621,42 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                         </div>
                       </div>
 
-                      {/* Domain picker — constrained to the 8 canonical buckets */}
+                      {/* The picker: every trust context of the registry (lib/canonical-domains.ts), names only. */}
                       <div>
-                        <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>{VOUCH_AREA_LABEL}</p>
+                        <p className="text-xs mb-1 md:mb-1.5" style={{ color: 'rgba(255,255,255,0.4)' }}>{VOUCH_AREA_LABEL}</p>
                         {/* Etap 14 Run B: the line on when to choose a context (CONTEXT_WHEN, as on /domains) is each
                             option's title, and the chosen one's is printed under the grid: the dialog keeps the amounts
-                            and the button on the first screen. */}
-                        <div className="grid grid-cols-2 gap-1.5" data-testid="context-picker">
-                          {CANONICAL_DOMAINS_REGISTRY.map(d => (
+                            and the button on the first screen. Etap 14e: the contexts people already chose for this
+                            agent or tool come first (`picker`); nothing is chosen for the person. */}
+                        <div className="grid grid-cols-2 gap-1 md:gap-1.5" data-testid="context-picker" data-order={picker ? 'set' : 'waiting'} aria-busy={picker ? undefined : true}>
+                          {(picker ?? []).map(d => (
                             <button
                               key={d.termId}
                               type="button"
                               onClick={() => { setDomain(d); setStatus('preview'); setErrorMsg('') }}
-                              className="px-2.5 py-2 rounded-lg text-xs font-medium text-left transition-all"
+                              className="px-1.5 py-1.5 md:px-2.5 rounded-lg text-xs font-medium text-left leading-tight transition-all"
                               aria-pressed={domain?.termId === d.termId}
                               title={contextWhen(d.label) ?? undefined}
                               data-testid="context-option"
                               data-when={contextWhen(d.label) ?? undefined}
+                              data-context={d.onChainLabel}
                               style={domain?.termId === d.termId
                                 ? { background: 'rgba(200,150,60,0.12)', border: '1px solid rgba(200,150,60,0.45)', color: '#C8963C' }
                                 : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.6)' }}
                             >
-                              <ContextIcon label={d.label} className="w-3.5 h-3.5 mr-1.5 inline-block align-[-2px]" />{d.label}
+                              <ContextIcon label={d.label} className="w-3.5 h-3.5 mr-1 md:mr-1.5 inline-block align-[-2px]" />{d.label}
                             </button>
+                          ))}
+                          {/* Not ordered yet: as many empty places as there are contexts, so the dialog does not jump. */}
+                          {!picker && pickerOrder(null).map(d => (
+                            <span key={d.termId} aria-hidden className="h-[30px] rounded-lg" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }} data-testid="context-option-waiting" />
                           ))}
                         </div>
                         {domain && contextWhen(domain.label) && (
-                          <p className="mt-2 text-[11px] leading-snug" style={{ color: 'rgba(255,255,255,0.5)' }} data-testid="context-option-when">{contextWhen(domain.label)}</p>
+                          <p className="mt-1.5 md:mt-2 text-[11px] leading-snug" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                            <span data-testid="context-option-when">{contextWhen(domain.label)}</span>{' '}
+                            <ContextOnChain label={domain.label} />
+                          </p>
                         )}
                       </div>
 
@@ -646,27 +677,28 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                         </div>
                       )}
 
-                      {/* Stake amount */}
+                      {/* Stake amount: its name and the balance on the left, the field on the right (one row). */}
                       {domain && !blocked && (
                         <div>
-                          <div className="flex justify-between items-center mb-1.5">
-                            <label className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                          <div className="flex items-center justify-between gap-3">
+                            <label htmlFor={`trust-amount-${agentId}`} className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
                               {TRUST_AMOUNT_LABEL}
+                              <span className="block text-[10px]" style={{ color: 'rgba(255,255,255,0.3)' }}>
+                                Balance: {balanceStr} tTRUST
+                              </span>
                             </label>
-                            <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.3)' }}>
-                              Balance: {balanceStr} tTRUST
-                            </span>
+                            <input
+                              id={`trust-amount-${agentId}`}
+                              type="number"
+                              min="0.001"
+                              step="0.001"
+                              value={amount}
+                              onChange={e => setAmount(e.target.value)}
+                              className="w-36 px-3 py-2 rounded-lg text-sm outline-none"
+                              style={{ background: '#12151A', border: '1px solid rgba(255,255,255,0.09)', color: 'rgba(255,255,255,0.85)' }}
+                              data-testid="trust-amount"
+                            />
                           </div>
-                          <input
-                            type="number"
-                            min="0.001"
-                            step="0.001"
-                            value={amount}
-                            onChange={e => setAmount(e.target.value)}
-                            className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-                            style={{ background: '#12151A', border: '1px solid rgba(255,255,255,0.09)', color: 'rgba(255,255,255,0.85)' }}
-                            data-testid="trust-amount"
-                          />
                           {side === 'trust' && stakeWei !== null && stakeWei < DEFAULT_TRUST_WEI && (
                             <p className="text-[11px] mt-1.5" style={{ color: '#F59E0B' }} data-testid="trust-below-default">
                               {trustBelowDefault(DEFAULT_TRUST_AMOUNT)}
@@ -708,26 +740,42 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                           ) : isFirstInDomain && (
                             <p className="text-[10px] pb-1" style={{ color: '#F59E0B' }}>{firstVouchNote(domain.label, preview.txCount)}</p>
                           )}
-                          <Row label={COST_ROW.amount} value={`${fmt(preview.stakeWei)} tTRUST`} />
-                          {preview.creationCostWei > 0n && (
-                            <Row label={COST_ROW.creation} value={`${fmt(preview.creationCostWei)} tTRUST`} />
-                          )}
-                          {againstCost && againstCost.openingWei > 0n && (
-                            <Row label={AGAINST_OPENING_ROW} value={`${fmt(againstCost.openingWei)} tTRUST`} />
-                          )}
-                          <Row label={COST_ROW.fixedFee} value={`${fmt(preview.fixedFeeWei)} tTRUST`} />
-                          <Row label={COST_ROW.percentageFee} value={`${fmt(preview.percentageFeeWei)} tTRUST`} />
-                          <div className="flex justify-between text-[11px] pt-1.5 border-t" style={{ borderColor: 'rgba(255,255,255,0.07)' }}>
-                            <span style={{ color: 'rgba(255,255,255,0.55)' }}>{COST_ROW.total}</span>
-                            <span className="font-mono font-semibold" style={{ color: '#C8963C' }}>
-                              {fmt(preview.totalWei)} tTRUST
-                            </span>
+                          {/* The rows that add up to the total are folded under the line above (which holds the amount,
+                              the fee and the total), so the two amounts below and the button stay on the first screen
+                              with every context in the picker (Etap 14e). One tap opens them. */}
+                          <div id={`trust-cost-rows-${agentId}`} hidden={!costRows} className="space-y-1.5" data-testid="trust-cost-rows">
+                            <Row label={COST_ROW.amount} value={`${fmt(preview.stakeWei)} tTRUST`} />
+                            {preview.creationCostWei > 0n && (
+                              <Row label={COST_ROW.creation} value={`${fmt(preview.creationCostWei)} tTRUST`} />
+                            )}
+                            {againstCost && againstCost.openingWei > 0n && (
+                              <Row label={AGAINST_OPENING_ROW} value={`${fmt(againstCost.openingWei)} tTRUST`} />
+                            )}
+                            <Row label={COST_ROW.fixedFee} value={`${fmt(preview.fixedFeeWei)} tTRUST`} />
+                            <Row label={COST_ROW.percentageFee} value={`${fmt(preview.percentageFeeWei)} tTRUST`} />
+                            <div className="flex justify-between text-[11px] pt-1.5 border-t" style={{ borderColor: 'rgba(255,255,255,0.07)' }}>
+                              <span style={{ color: 'rgba(255,255,255,0.55)' }}>{COST_ROW.total}</span>
+                              <span className="font-mono font-semibold" style={{ color: '#C8963C' }}>
+                                {fmt(preview.totalWei)} tTRUST
+                              </span>
+                            </div>
                           </div>
-                          {preview.approvalPending && (
-                            <p className="text-[10px] pt-1" style={{ color: 'rgba(255,255,255,0.35)' }}>
-                              plus a one-time approval transaction (first use)
+                          <div className="flex items-baseline justify-between gap-3">
+                            <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.35)' }}>
+                              {preview.approvalPending ? 'plus a one-time approval transaction (first use)' : ''}
                             </p>
-                          )}
+                            <button
+                              type="button"
+                              onClick={() => setCostRows(v => !v)}
+                              aria-expanded={costRows}
+                              aria-controls={`trust-cost-rows-${agentId}`}
+                              className="flex-shrink-0 text-[11px] underline underline-offset-2"
+                              style={{ color: 'rgba(255,255,255,0.6)' }}
+                              data-testid="trust-cost-rows-toggle"
+                            >
+                              {costRows ? COST_ROWS_TOGGLE.hide : COST_ROWS_TOGGLE.show}
+                            </button>
+                          </div>
                         </div>
                       )}
                       {/* Being early: two amounts from the contract, or no number at all. */}
@@ -753,38 +801,46 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                         </p>
                       )}
 
-                      {/* Required: the person's own declaration. Without it the button stays disabled. */}
-                      {domain && !blocked && (
-                        <label className="flex items-start gap-2.5 text-sm text-white cursor-pointer select-none" data-testid="used-it">
-                          <input
-                            type="checkbox"
-                            checked={usedIt}
-                            onChange={e => setUsedIt(e.target.checked)}
-                            className="mt-0.5 h-4 w-4 flex-shrink-0 accent-[#C8963C]"
-                            data-testid="used-it-box"
-                          />
-                          <span>{USED_IT_MYSELF}</span>
-                        </label>
-                      )}
-
-                      {/* Confirm */}
-                      <button
-                        onClick={execute}
-                        disabled={!domain || !stakeWei || !usedIt || !!blocked || !sideRead || !canSignTrust(!!preview, early, wrongNetwork)}
-                        className="btn-primary w-full"
-                        data-testid="trust-sign"
-                        data-side={side}
-                      >
-                        {domain ? (side === 'against' ? againstIn(domain.label) : vouchIn(domain.label)) : VOUCH_PICK_AREA}
-                      </button>
                     </>
                   )}
                 </div>
+
+                {/* The foot: the person's own declaration and the button. Outside the part that scrolls. */}
+                {step === 'ready' && (status === 'pick' || status === 'preview' || status === 'error') && (
+                  <div className="flex-shrink-0 px-4 py-2.5 md:px-5 md:py-3 space-y-2.5 border-t border-white/10" style={{ background: 'rgba(15,17,19,0.98)' }} data-testid="trust-dialog-foot">
+                    {/* Required: the person's own declaration. Without it the button stays disabled. */}
+                    {domain && !blocked && (
+                      <label className="flex items-start gap-2.5 text-sm text-white cursor-pointer select-none" data-testid="used-it">
+                        <input
+                          type="checkbox"
+                          checked={usedIt}
+                          onChange={e => setUsedIt(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 flex-shrink-0 accent-[#C8963C]"
+                          data-testid="used-it-box"
+                        />
+                        <span>{USED_IT_MYSELF}</span>
+                      </label>
+                    )}
+
+                    {/* Confirm */}
+                    <button
+                      onClick={execute}
+                      disabled={!domain || !stakeWei || !usedIt || !!blocked || !sideRead || !canSignTrust(!!preview, early, wrongNetwork)}
+                      className="btn-primary w-full"
+                      data-testid="trust-sign"
+                      data-side={side}
+                    >
+                      {domain ? (side === 'against' ? againstIn(domain.label) : vouchIn(domain.label)) : VOUCH_PICK_AREA}
+                    </button>
+                  </div>
+                )}
               </div>
             </motion.div>
           </>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body,
+      )}
     </div>
   )
 }

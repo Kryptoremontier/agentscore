@@ -59,7 +59,7 @@ export interface ContextSummary {
 
 /**
  * Etap 14c — /domains in a useful order: the contexts somebody trusts anything for first, most people
- * first (a tie keeps the eight's own order), then the ones nobody has spoken in, in the eight's order.
+ * first (a tie keeps the registry's order), then the ones nobody has spoken in, in the registry's order.
  */
 export function contextsInOrder<S extends Pick<ContextSummary, 'people'>>(summaries: readonly S[]): { spoken: S[]; quiet: S[] } {
   const indexed = summaries.map((s, i) => ({ s, i }))

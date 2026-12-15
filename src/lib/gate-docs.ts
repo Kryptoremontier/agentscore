@@ -50,6 +50,18 @@ export const GATE_LABELS_MEANING =
   'and "list" means it says nothing itself and this is our seed list\'s group for it). ' +
   'A category is declared, not a rating: nobody types one, no code guesses one, and it never enters the people count, the tier or the decision. ' +
   '`categoryStatus` is "declared", "none" (nothing it says maps to a category) or "unread" (the read failed: never "none", never a guess).'
+/**
+ * Etap 14e: the trust contexts an answer names, each with its atom. One sentence for /llms.txt, SKILL.md,
+ * /docs and the MCP tool. A context is shown under one name and is one atom on Intuition; for some the
+ * two differ, and `area` takes either.
+ */
+export const GATE_AREA_LABELS_FIELDS = 'areaLabels [{ area, onChainLabel, termId }]'
+export const GATE_AREA_LABELS_MEANING =
+  'every trust context the answer names (the policy\'s `area`, `areas`, `areasAgainst`, each person\'s `context`), with the name answers use (`area`), ' +
+  'the label of its atom on Intuition (`onChainLabel`) and that atom\'s term id (`termId`, the same on testnet and mainnet). ' +
+  'For most contexts the two names are the same; "Payments / Commerce" is the atom `payment`. ' +
+  'In a request `area` takes either name, in any letter case (`area=payment` and `area=Payments / Commerce` are one policy), and every answer uses the first. ' +
+  'An answer that names no context has an empty list. It changes no count and no decision.'
 /** The page that shows a decision live: the same answer, read again every few seconds. */
 export const GATE_LIVE_PAGE = `${SITE}/gate`
 export const GATE_LIVE_PAGE_EXAMPLE = `${SITE}/gate?q=github.com/intuition-box/ARP&minPeople=1`

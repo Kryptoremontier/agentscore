@@ -144,10 +144,15 @@ describe('the copy (from the spec)', () => {
 })
 
 describe('trust contexts (lib/trust-contexts.ts, lib/landing-story.ts)', () => {
-  it('8 contexts with URL slugs; /domains?context=<slug>', () => {
+  it('every context has a URL slug; /domains?context=<slug>', () => {
     expect(TRUST_CONTEXTS.map((c) => c.slug)).toEqual([
       'crypto-onchain', 'ai-coding', 'knowledge-productivity', 'social', 'entertainment', 'agriculture', 'energy', 'safety-identity',
+      // Etap 14e: after the first eight, whose slugs and order are unchanged.
+      'design-creative', 'payments-commerce', 'infrastructure-data', 'automation-browser',
     ])
+    // The slug of the atom's own label is read too.
+    expect(contextBySlug('payment')?.label).toBe('Payments / Commerce')
+    expect(contextBySlug('design')?.slug).toBe('design-creative')
     expect(contextSlug('Knowledge / Productivity')).toBe('knowledge-productivity')
     expect(contextBySlug('crypto-onchain')?.label).toBe('Crypto / Onchain')
     expect(contextBySlug('nope')).toBeNull()
@@ -155,7 +160,7 @@ describe('trust contexts (lib/trust-contexts.ts, lib/landing-story.ts)', () => {
   })
   it('per context: distinct people, agents ranked by people; junk never counted; empty contexts kept', () => {
     const s = contextSummaries(view())!
-    expect(s).toHaveLength(8)
+    expect(s).toHaveLength(TRUST_CONTEXTS.length)
     const by = Object.fromEntries(s.map((x) => [x.context.slug, x]))
     expect(by['crypto-onchain'].people).toBe(1) // Dackie's one person; the junk atom's wallet is not counted
     expect(by['crypto-onchain'].agents.map((a) => a.name)).toEqual(['Captain Dackie'])
@@ -168,7 +173,7 @@ describe('trust contexts (lib/trust-contexts.ts, lib/landing-story.ts)', () => {
     const empty = view({ attestations: new Map() })
     expect(featuredContext(contextSummaries(empty)!)).toBeNull()
   })
-  it('a failed attestation read is unknown: no summaries at all, never 8 empty contexts', () => {
+  it('a failed attestation read is unknown: no summaries at all, never a grid of empty contexts', () => {
     expect(contextSummaries(view({ attestations: null }))).toBeNull()
   })
   it('a ranked list orders by distinct people first', () => {
@@ -322,12 +327,12 @@ describe('04: the contexts grid — honest emptiness (Etap 9)', () => {
     const html = renderToStaticMarkup(createElement(TrustContexts, { contexts: { status: 'ok', value: { summaries, featured: featuredContext(summaries), dataReadAt: '2026-11-15T10:00:00.000Z' } } }))
     const trusted = summaries.filter((s) => s.people > 0)
     expect(trusted.length).toBeGreaterThan(0)
-    expect(trusted.length).toBeLessThan(8)
+    expect(trusted.length).toBeLessThan(TRUST_CONTEXTS.length)
     expect(html.match(/data-testid="context-tile"/g)).toHaveLength(trusted.length)
     for (const s of trusted) expect(html).toContain(`href="/domains?context=${s.context.slug}"`)
     expect(html).not.toContain('data-people="0"') // no empty tile on the landing
     expect(html).not.toContain('href="/domains?context=energy"')
-    const open = 8 - trusted.length
+    const open = TRUST_CONTEXTS.length - trusted.length
     expect(html).toMatch(new RegExp(`data-testid="contexts-open"><a[^>]*href="/domains"[^>]*>${open} more trust contexts are open\\. <span[^>]*>Be the first\\.</span>`))
     expect(contextsOpenLine(4, 4)).toBe('4 more trust contexts are open.')
     expect(contextsOpenLine(1, 7)).toBe('1 more trust context is open.')
@@ -336,19 +341,19 @@ describe('04: the contexts grid — honest emptiness (Etap 9)', () => {
     expect(html).toMatch(/>LU<[\s\S]*Luda[\s\S]*1 person trusts it/)
     expect(CONTEXT_EMPTY).toEqual({ line: 'No one trusts an agent here yet.', cta: 'Be the first.' })
   })
-  it('/domains keeps the full grid: 8 tiles, an empty one says "Be the first." — never hidden there', () => {
+  it('/domains keeps the full grid: a tile per context, an empty one says "Be the first." — never hidden there', () => {
     const summaries = contextSummaries(view())!
     const html = renderToStaticMarkup(createElement(TrustContextsBody, { contexts: { status: 'ok', value: { summaries, featured: featuredContext(summaries), dataReadAt: '2026-11-15T10:00:00.000Z' } } }))
-    expect(html.match(/data-testid="context-tile"/g)).toHaveLength(8)
+    expect(html.match(/data-testid="context-tile"/g)).toHaveLength(TRUST_CONTEXTS.length)
     expect(html).toContain('href="/domains?context=energy"')
     expect(html).toMatch(/data-context="energy" data-people="0"[\s\S]*?No one trusts an agent here yet\.[\s\S]*?Be the first\./)
     expect(html).not.toContain('data-testid="contexts-open"')
   })
-  it('nobody trusts any agent yet → no tiles, the line counts all 8', () => {
+  it('nobody trusts any agent yet → no tiles, the line counts every context', () => {
     const summaries = contextSummaries(view())!.map((s) => ({ ...s, people: 0, stakeWei: 0n, agents: [] }))
     const html = renderToStaticMarkup(createElement(TrustContexts, { contexts: { status: 'ok', value: { summaries, featured: null, dataReadAt: '2026-11-15T10:00:00.000Z' } } }))
     expect(html).not.toContain('data-testid="context-tile"')
-    expect(html).toContain('8 trust contexts are open.')
+    expect(html).toContain(`${TRUST_CONTEXTS.length} trust contexts are open.`)
   })
   it('a failed read says so — no tiles drawn as if empty', () => {
     const html = renderToStaticMarkup(createElement(TrustContexts, { contexts: { status: 'failed' } }))

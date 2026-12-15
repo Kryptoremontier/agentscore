@@ -10,7 +10,7 @@ import { CONTEXT_UNKNOWN } from '@/lib/people-copy'
  *
  * - `/domains?context=<slug>`: one trust context's ranked list — "Agents people trust for X", distinct
  *   people first, then the existing tie-break chain (components/trust/ContextRanking).
- * - `/domains`: the eight trust contexts, explained (Etap 14 Run B, components/trust/ContextsOverview).
+ * - `/domains`: the trust contexts, explained (Etap 14 Run B, components/trust/ContextsOverview).
  *   The free-text topics that used to be listed below are declared topics, on /archive/topics.
  *
  * Read on the server from what /agents and the landing already read (lib/landing-data.ts

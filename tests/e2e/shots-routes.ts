@@ -79,6 +79,9 @@ export const GATE_SHOTS = {
   ageRule: ROUTES.gate(ITEMS.withAtom, 'minPeople=1&minAgeDays=0'),
   refused: ROUTES.gate(AGENTS.luda, 'minTier=trusted&minPeople=1'),
   empty: ROUTES.gate(),
+  /** Etap 14e: one area under its two names: the name answers use, and its atom's label on Intuition. */
+  areaShown: ROUTES.gate(AGENTS.luda, 'minPeople=1&area=Payments%20%2F%20Commerce'),
+  areaOnChain: ROUTES.gate(AGENTS.luda, 'minPeople=1&area=payment'),
   /** Etap 11, stand-in items: the default policy on a Disputed item, and the caller's own limit on people against. */
   standInDisputed: ROUTES.gate(STAND_IN_ITEMS.disputed),
   standInMaxAgainst: ROUTES.gate(STAND_IN_ITEMS.bothSides, 'minPeople=1&maxPeopleAgainst=0'),
@@ -133,6 +136,9 @@ export const WARMUP_PATHS: string[] = [
   GATE_SHOTS.deny,
   GATE_SHOTS.nobody,
   GATE_SHOTS.ageRule,
+  // Etap 14e: a context nobody has spoken in yet, and the gate asked for it (one page: the other name is the same read).
+  `${ROUTES.domains}?context=payments-commerce`,
+  GATE_SHOTS.areaShown,
   ARP_ITEM_CARD,
   // Etap 11: the Against dialog's pages and the stand-in items, read once before the first shot.
   `${ROUTES.checkCard(AGENTS.luda)}?for=ai-coding`,

@@ -371,7 +371,10 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
       'disputed', 'peopleAgainst', 'peopleAgainstPending', 'areasAgainst',
       // Etap 14c: what it is and what it says it does (declared, never a rating), after everything before.
       'kind', 'category', 'categoryStatus',
+      // Etap 14e: every context the answer names, with its atom's own label and id, after everything before.
+      'areaLabels',
     ])
+    expect(r.body.data.areaLabels).toEqual([{ area: 'Crypto / Onchain', onChainLabel: 'Crypto / Onchain', termId: '0xecc2b1dce5f8269777d9001faa532642691d7038eed3c639f04895ac5b312d42' }])
     // Captain Dackie is an ERC-8004 agent: its category is read from its OASF data.
     expect(r.body.data.kind).toBe('agent')
     expect(['declared', 'none']).toContain(r.body.data.categoryStatus)

@@ -33,7 +33,7 @@ import { summarizeAttesters, summarizeAgainst, countedAttesters, agentTierOf } f
 import { AGENT_TIER_LADDER, isPastDustFloor, type AgentTier } from './agent-tier'
 import { COUNTS_AFTER_DAYS } from './trust-age'
 import { isLivePosition } from './live-position'
-import { contextSlug } from './trust-contexts'
+import { contextByName, contextSlug } from './trust-contexts'
 import { SITE_URL } from './site'
 import type { ArpUsage } from './arp-usage'
 import type { AttestedEntry } from './attestation-reader'
@@ -48,7 +48,7 @@ import type { AttestedEntry } from './attestation-reader'
  */
 export type GatePolicy =
   | { minTier: 'trusted' | 'verified' }
-  | { minPeople: number; area?: string; minAgeDays?: number; maxPeopleAgainst?: number } // area = canonical domain bucket name
+  | { minPeople: number; area?: string; minAgeDays?: number; maxPeopleAgainst?: number } // area = a trust context's shown name (GATE_AREAS)
   | { minPeopleITrust: number; area?: string; minAgeDays?: number; maxPeopleAgainst?: number } // counted among the caller's `trustedWallets`
 
 /** The policy as the answer states it: with the age rule it applied, and how many wallets the caller named. */
@@ -77,7 +77,10 @@ export interface GatePerson {
   wallet: string
   /** `trust`: "it worked for me". `against` (Etap 11): "it didn't work for me". */
   side: 'trust' | 'against'
-  /** The trust context (an `area`), exactly as labelled on-chain. */
+  /**
+   * The trust context (an `area`) by its shown name: for the first eight the atom's label on chain,
+   * for the four of Etap 14e the display name ("Payments / Commerce"; `areaLabels` gives the on-chain label).
+   */
   context: string
   /** Since when, ISO 8601: the start of their current unbroken position. null = could not be established. */
   since: string | null
@@ -191,8 +194,47 @@ export const DISPUTED_MAPPING =
 /** The thesis ladder (§6): Trusted or above. */
 export const DEFAULT_GATE_POLICY: GatePolicy = { minTier: 'trusted' }
 
-/** The area names a policy may use — the canonical domain buckets, exactly as labelled on-chain. */
+/**
+ * The area names an answer uses: every trust context by its shown name. For the first eight that is
+ * the atom's label on chain; the four added in Etap 14e have a display name, and a policy may name
+ * them either way (`area=payment` and `area=Payments / Commerce` are one area), without letter case.
+ */
 export const GATE_AREAS: readonly string[] = CANONICAL_DOMAINS_REGISTRY.map((d) => d.label)
+/** The areas as an error or a document lists them: the shown name, and the on-chain label where it differs. */
+export const GATE_AREAS_WORDS: string = CANONICAL_DOMAINS_REGISTRY
+  .map((d) => (d.onChainLabel === d.label ? d.label : `${d.label} (on chain: ${d.onChainLabel})`)).join(', ')
+
+/** One area an answer names, with the atom behind it (Etap 14e). */
+export interface GateAreaLabel {
+  /** The shown name: what `policy.area`, `areas[].area`, `areasAgainst[].area` and `people[].context` carry. */
+  area: string
+  /** The atom's own label on Intuition (`payment` for "Payments / Commerce"; the same as `area` for the first eight). */
+  onChainLabel: string
+  /** The atom's term id, the same on testnet and mainnet. */
+  termId: string
+}
+
+/**
+ * Etap 14e: every area this answer names (the policy's, `areas`, `areasAgainst`, the people's
+ * contexts), each with its on-chain label and atom id, in the registry's order. Read from the
+ * answer, after the decision: it changes no count and no decision. An answer that names no area: [].
+ */
+export function gateAreaLabels(d: {
+  policy?: object | null
+  areas?: readonly { area: string }[] | null
+  areasAgainst?: readonly { area: string }[] | null
+  people?: readonly { context: string }[] | null
+  peopleYouTrust?: { people?: readonly { context: string }[] | null } | null
+}): GateAreaLabel[] {
+  const named = new Set<string>()
+  const area = d.policy && 'area' in d.policy ? d.policy.area : null
+  if (typeof area === 'string' && area) named.add(area)
+  for (const a of d.areas ?? []) named.add(a.area)
+  for (const a of d.areasAgainst ?? []) named.add(a.area)
+  for (const p of d.people ?? []) named.add(p.context)
+  for (const p of d.peopleYouTrust?.people ?? []) named.add(p.context)
+  return CANONICAL_DOMAINS_REGISTRY.filter((c) => named.has(c.label)).map((c) => ({ area: c.label, onChainLabel: c.onChainLabel, termId: c.termId }))
+}
 
 /** The most wallets a caller may name as its circle. */
 export const GATE_TRUSTED_WALLETS_MAX = 200
@@ -321,10 +363,10 @@ export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
   }
   let label: string | undefined
   if (present(area)) {
-    const wanted = typeof area === 'string' ? area.trim().toLowerCase() : null
-    label = wanted === null ? undefined : GATE_AREAS.find((a) => a.toLowerCase() === wanted)
+    // The shown name or the atom's label on chain, without letter case; the answer states the shown name.
+    label = typeof area === 'string' ? contextByName(area)?.label : undefined
     if (!label) {
-      return { ok: false, error: `Unknown area ${JSON.stringify(area)}. Areas: ${GATE_AREAS.join(', ')}.` }
+      return { ok: false, error: `Unknown area ${JSON.stringify(area)}. Areas: ${GATE_AREAS_WORDS}.` }
     }
   }
   let age: number | undefined

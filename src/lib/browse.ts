@@ -123,7 +123,7 @@ export function categoryRow(cards: readonly BrowseCard[], f: BrowseFilters, now:
 
 /**
  * "Trusted for": the trust contexts somebody trusts something for, each with how many cards it would
- * show under the other filters (the eight's order). A chosen context stays, even at 0.
+ * show under the other filters (the registry's order). A chosen context stays, even at 0.
  */
 export function contextRow(cards: readonly BrowseCard[], f: BrowseFilters, now: number = Date.now()): Array<{ context: TrustContext; count: number }> {
   const withPeople = new Set(cards.flatMap((c) => c.contexts))

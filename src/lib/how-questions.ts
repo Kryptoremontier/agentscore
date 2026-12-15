@@ -14,7 +14,7 @@ import { GATE_PAGE_POLL_SECONDS } from './gate-page'
 import { TRUST_CONTEXTS } from './trust-contexts'
 import { CATEGORY_IDS } from './item-category'
 import { readFeeNow, type FeeNow } from './fee-admin-reads'
-import { HOW_GROUPS, HOW_QUESTIONS, type HowGroupId, type HowNumbers } from './people-copy'
+import { HOW_GROUPS, HOW_QUESTIONS, contextWithOnChain, type HowGroupId, type HowNumbers } from './people-copy'
 
 /** A percentage out of basis points (base 10,000), without trailing zeros: 200 → "2", 150 → "1.5". */
 export function pctOfBps(bps: bigint): string {
@@ -31,7 +31,8 @@ export function feeWords(fee: FeeNow | null): HowNumbers['fee'] {
 /** Every number the answers print, from the constants of the rules (and the fee, when read). */
 export function howNumbers(fee: FeeNow | null): HowNumbers {
   return {
-    contexts: TRUST_CONTEXTS.map((c) => c.label),
+    // Etap 14e: a context shown under a display name is listed with its atom's label on Intuition.
+    contexts: TRUST_CONTEXTS.map((c) => contextWithOnChain(c.label, c.onChainLabel)),
     contextCount: TRUST_CONTEXTS.length,
     dustFloor: formatEther(DUST_FLOOR_DEPOSIT_WEI),
     countsAfterDays: COUNTS_AFTER_DAYS,

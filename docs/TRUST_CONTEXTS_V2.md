@@ -4,6 +4,15 @@ Recon and a proposal. Read and design only: nothing was minted, no transaction w
 changed. Every count below was read from the Intuition indexer on 2026-12-15 (testnet
 `testnet.intuition.sh`, mainnet `mainnet.intuition.sh`), unless a line says otherwise.
 
+> **Decided and built (Etap 14e, 2026-12-15).** The owner chose proposal A with all four contexts, shown under
+> display names in the first eight's style: "Design / Creative" (`design`), "Payments / Commerce" (`payment`),
+> "Infrastructure / Data" (`infrastructure`), "Automation / Browser" (`automation`). The on-chain labels stay what
+> they are; the "?" next to a context and /docs show them, and the gate's `area` takes either name. No context is
+> pre-selected from a declared category. Nothing of proposal B. Each of the four atom ids below was read again on
+> both networks before it was written into `src/lib/canonical-domains.ts` (the contract's `calculateAtomId`,
+> `isTermCreated` and `atom(id)`: all four match on testnet and on mainnet). The rest of this document is the recon
+> as it was written before the decision.
+
 Sources read first: `docs/AGENTSCORE_CORE_THESIS.md` (v1.1), `src/lib/canonical-domains.ts`,
 `src/lib/oasf-domain-map.ts`, `src/lib/skill-domain-map.ts`, and the Step 1 recon in PR #60.
 

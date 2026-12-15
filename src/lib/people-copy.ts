@@ -87,6 +87,8 @@ export const COST_ROW = {
   percentageFee: 'Percentage fee',
   total: 'Total charged',
 } as const
+/** On a phone the rows are folded under the cost line; this opens and closes them. */
+export const COST_ROWS_TOGGLE = { show: 'What’s in the total', hide: 'Hide the rows' } as const
 export const TRUST_NO_FUNDS = 'Not enough tTRUST for the amount and the fees.'
 export const TRUST_AMOUNT_INVALID = 'The amount must be greater than zero.'
 export const trustBelowDefault = (defaultAmount: string) => `Below ${defaultAmount}, three people may not reach Verified.`
@@ -728,7 +730,7 @@ export const DOMAINS_TAGS_NOTE = '— self-declared, not trusted'
  * Etap 14 Run B: declared topics. The free-text objects of older "is skilled in" triples (and an
  * ERC-8004 agent's own `has category` declarations): what an agent says about itself. Nobody trusts
  * anything for a declared topic, and none of them changes a count, a tier or the gate. They are on the
- * archive (/archive/topics) and, small, under Details on an agent's page; the eight trust contexts are
+ * archive (/archive/topics) and, small, under Details on an agent's page; the trust contexts are
  * on /domains. The stats field `domains` keeps its name and counts these topics.
  */
 export const DECLARED_TOPICS_TITLE = 'Declared topics'
@@ -741,7 +743,7 @@ export const DECLARED_TOPICS_NOTE = 'What it says about itself. Not trusted, and
 export const DECLARED_TOPICS_UNREAD = 'Couldn’t read its declared topics right now.'
 /** /docs, the Domains tab: what the API's `domains` are (GET /api/v1/domains, MCP list_domains, stats `domains`). */
 export const DOCS_DOMAINS_ARE_TOPICS =
-  'GET /api/v1/domains, MCP list_domains and the stats field domains count declared topics: the free-text objects of older “is skilled in” triples, what agents say about themselves. They are not the eight trust contexts people trust for (those are on /domains), and no count, tier or gate reads them. The names stay, and so do the values.'
+  'GET /api/v1/domains, MCP list_domains and the stats field domains count declared topics: the free-text objects of older “is skilled in” triples, what agents say about themselves. They are not the trust contexts people trust for (those are on /domains), and no count, tier or gate reads them. The names stay, and so do the values.'
 /** The topics list below the trust contexts (skill tags agents give themselves). */
 export const DOMAINS_TOPICS = {
   refresh: 'Refresh',
@@ -1062,21 +1064,28 @@ export const CONTEXT_ALL = 'All trust contexts'
 export const CONTEXT_UNKNOWN = (slug: string) => `There is no trust context called “${slug}”. Here are all of them.`
 export const CONTEXT_RANK_NOTE = 'Ranked by distinct people first, then tTRUST behind them.'
 
-// ─── The eight, explained (Etap 14 Run B) ────────────────────────────────────
+// ─── The trust contexts, explained (Etap 14 Run B; twelve since Etap 14e) ────
 // One line per trust context: when to choose it. The same line is on /domains, on the context's own
-// list and in the trust dialog's picker. Keyed by the on-chain atom's label (lib/canonical-domains.ts).
+// list and in the trust dialog's picker. Keyed by the context's shown name (lib/canonical-domains.ts
+// `label`). No line and no screen types how many contexts there are: that is the registry's length.
 
 export const CONTEXT_WHEN: Readonly<Record<string, string>> = {
   'Crypto / Onchain': 'Choose this when it worked for you on wallets, tokens, chains or anything else onchain.',
   'AI / Coding': 'Choose this when it worked for you on writing, reviewing or running code, or on building with AI.',
   'Knowledge / Productivity': 'Choose this when it worked for you on research, writing, learning or getting work done.',
   'Social': 'Choose this when it worked for you on communities, messaging, posting or other social apps.',
-  'Entertainment': 'Choose this when it worked for you on music, games, video, art or other creative work.',
+  // Etap 14e: creative work is Design / Creative's; this one keeps what is made to be enjoyed.
+  'Entertainment': 'Choose this when it worked for you on music, games, films, shows or other things made for fun.',
   'Agriculture': 'Choose this when it worked for you on farming, food, crops or land.',
   'Energy': 'Choose this when it worked for you on power, grids, fuel or energy data.',
   'Safety / Identity': 'Choose this when it worked for you on security, identity, privacy or keeping people safe.',
+  // Etap 14e (docs/TRUST_CONTEXTS_V2.md, proposal A): the four existing atoms design, payment, infrastructure, automation.
+  'Design / Creative': 'Choose this when it worked for you on design: interfaces, images, video, a brand or a site’s look.',
+  'Payments / Commerce': 'Choose this when it worked for you on taking or sending payments, invoices or checkout.',
+  'Infrastructure / Data': 'Choose this when it worked for you on cloud, databases, deploys or monitoring.',
+  'Automation / Browser': 'Choose this when it worked for you on browsing, scraping or running steps across apps for you.',
 }
-/** The line for a context label; null for anything that is not one of the eight. */
+/** The line for a context's shown name; null for anything that is not a trust context. */
 export const contextWhen = (label: string): string | null => CONTEXT_WHEN[label] ?? null
 
 /** "2 agents · 1 tool · 1 skill": the kinds a context's list holds, the empty ones left out. */
@@ -1097,7 +1106,18 @@ export const contextListHeadline = { before: 'What people trust for', after: '.'
 /** "4 people · 2 agents · 1 tool" on one context's list. */
 export const contextListStats = (people: number, k: { agent: number; tool: number; skill: number }) =>
   [count(people, 'person', 'people'), kindsLine(k)].filter(Boolean).join(' · ')
-export const CONTEXTS_PAGE_PURPOSE = 'The eight trust contexts. When you say something worked for you, you choose one of them.'
+export const CONTEXTS_PAGE_PURPOSE = 'The trust contexts. When you say something worked for you, you choose one of them.'
+/**
+ * Etap 14e — a context shown under a display name: the "?" next to it says what it is on Intuition.
+ * The statement is made about the atom; the name is only how AgentScore shows it.
+ */
+export const CONTEXT_ON_CHAIN = {
+  label: 'What is this trust context on Intuition?',
+  text: (shown: string, onChain: string) =>
+    `On Intuition this trust context is the atom “${onChain}”. “${shown}” is the name AgentScore shows for it. What you say is said about that atom, and the gate takes either name.`,
+} as const
+/** A context in a list of names: the shown name, and the atom's label where it differs ("Design / Creative (on Intuition: design)"). */
+export const contextWithOnChain = (shown: string, onChain: string) => (shown === onChain ? shown : `${shown} (on Intuition: ${onChain})`)
 
 // ─── Two honest warnings (Etap 12, plan §9 Etap 11 point 6) ──────────────────
 
@@ -1224,7 +1244,7 @@ export const ARCHIVE_SECTIONS: ReadonlyArray<{ name: string; line: string; href:
   },
   {
     name: 'Declared topics',
-    line: 'Topics agents name themselves with, from before the eight trust contexts. Nobody trusts anything for them, and they change no count.',
+    line: 'Topics agents name themselves with, from before the trust contexts. Nobody trusts anything for them, and they change no count.',
     href: '/archive/topics',
     link: 'Open declared topics',
   },

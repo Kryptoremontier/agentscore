@@ -14,7 +14,7 @@
  *   failed: never "none", never a guess).
  */
 
-import type { GateAnswer } from './trust-gate'
+import { gateAreaLabels, type GateAnswer, type GateAreaLabel } from './trust-gate'
 import { kindOfItem, type ShownKind } from './shown-kind'
 import { parseItemAddress } from './item-address'
 import { seedOfAddress } from './seed-items'
@@ -69,7 +69,12 @@ export async function gateLabelsOf(answer: Pick<GateAnswer, 'subject' | 'agentId
   return (await agentLabels([answer.agentId])).get(answer.agentId.toLowerCase())!
 }
 
-/** A gate answer with `kind`, `category` and `categoryStatus` after every older key. */
-export async function withGateLabels<T extends Pick<GateAnswer, 'subject' | 'agentId' | 'decision'>>(answer: T): Promise<T & ApiLabels> {
-  return { ...answer, ...(await gateLabelsOf(answer)) }
+/**
+ * A gate answer with `kind`, `category` and `categoryStatus` after every older key, and after them
+ * `areaLabels` (Etap 14e): every area the answer names with its on-chain label and atom id.
+ */
+export async function withGateLabels<T extends Pick<GateAnswer, 'subject' | 'agentId' | 'decision'> & Partial<Pick<GateAnswer, 'policy' | 'areas' | 'areasAgainst' | 'people' | 'peopleYouTrust'>>>(
+  answer: T,
+): Promise<T & ApiLabels & { areaLabels: GateAreaLabel[] }> {
+  return { ...answer, ...(await gateLabelsOf(answer)), areaLabels: gateAreaLabels(answer) }
 }

@@ -1,0 +1,3275 @@
+{
+  "registry": [
+    {
+      "label": "Crypto / Onchain",
+      "termId": "0xecc2b1dce5f8269777d9001faa532642691d7038eed3c639f04895ac5b312d42",
+      "payload": "ipfs://bafkreigib4dxp6k5b3ld723xpap7cfgwdruipcr4deudf66eizni3jyk4m"
+    },
+    {
+      "label": "AI / Coding",
+      "termId": "0x0caa623ae3f31ffaa9bf4e27acd1c25d1f7fe3a141145fd77c82cd21b4f59226",
+      "payload": "ipfs://bafkreicy4ebpm7xs75lzyfom5p42cxkrdsqrwwno25f4ukswr4jer2pski"
+    },
+    {
+      "label": "Knowledge / Productivity",
+      "termId": "0x8a0e3710014141458ee303a6cc504704ee3da370450d7f5cd5a898186a2f66e4",
+      "payload": "ipfs://bafkreia6sn6rohhw4fmgvqwnwbc2nlm5mggbsvgizbgzlyohoipe25ynbu"
+    },
+    {
+      "label": "Social",
+      "termId": "0x9c7db27885e2e35f9a2f674943f61b02f321ea22d91dd48dea6d82647f884a91",
+      "payload": "ipfs://bafkreiat5zmk5pbpfddfbxppahslpvijtnzcd3qppp4ju3pamqoazogfxm"
+    },
+    {
+      "label": "Entertainment",
+      "termId": "0x4e0095d1e2ecfcdccc5abe6e562c513924fb5cddc35c5974ea45327c842618e6",
+      "payload": "ipfs://bafkreidgxwuvrmwzrxby4u3aipjkudr6muavhlfhttpkt6hgwa56yamwju"
+    },
+    {
+      "label": "Agriculture",
+      "termId": "0x19c043b6065719f719ceb67cbbb6989d41d69ba81c3c5cc43327ed7a4a135c0e",
+      "payload": "ipfs://bafkreieekb3ysrrn32fp5kpv3ih3mpbaujnhgldk7noylr6inyskfimcze"
+    },
+    {
+      "label": "Energy",
+      "termId": "0xbfac4ea93d9ffa5126ee9a13d97e5fad326a8aeeec33c95d6f93e311b8818968",
+      "payload": "ipfs://bafkreibbqn7czoha6xoy3bbvabi55g6ahb5mom6zu7ql7xxtjeavnlzc6e"
+    },
+    {
+      "label": "Safety / Identity",
+      "termId": "0xa4f404dee0ff69863e6782150aecf688dc6337659da87a3fa0ff0b3ff5214eaf",
+      "payload": "ipfs://bafkreieudnbi6mgdx6glax2xvjheqdi4f33rc3eurl4meo2nxhnz5qubxe"
+    }
+  ],
+  "gateAreas": [
+    "Crypto / Onchain",
+    "AI / Coding",
+    "Knowledge / Productivity",
+    "Social",
+    "Entertainment",
+    "Agriculture",
+    "Energy",
+    "Safety / Identity"
+  ],
+  "scenarios": {
+    "verified": {
+      "entries": [
+        {
+          "domain": "AI / Coding",
+          "termId": "0x0caa623ae3f31ffaa9bf4e27acd1c25d1f7fe3a141145fd77c82cd21b4f59226"
+        },
+        {
+          "domain": "Social",
+          "termId": "0x9c7db27885e2e35f9a2f674943f61b02f321ea22d91dd48dea6d82647f884a91"
+        }
+      ],
+      "tier": {
+        "tier": "verified",
+        "display": {
+          "tier": "verified",
+          "label": "Verified",
+          "color": "#f59e0b",
+          "bgColor": "rgba(245, 158, 11, 0.15)",
+          "borderColor": "rgba(245, 158, 11, 0.3)",
+          "icon": "⭐",
+          "description": "at least 3 people and 0.1 tTRUST"
+        },
+        "basis": "attestations",
+        "attesters": 3,
+        "attestedWei": "160000000000000000n",
+        "next": null,
+        "attestersPending": 0,
+        "pending": null,
+        "disputed": false,
+        "against": 0,
+        "againstWei": "0n",
+        "againstPending": 0,
+        "disputedFrom": null
+      },
+      "people": {
+        "people": {
+          "for": 3,
+          "against": 0
+        },
+        "peoplePending": {
+          "for": 0,
+          "against": 0
+        }
+      },
+      "counted": [
+        "0x0000000000000000000000000000000000000001",
+        "0x0000000000000000000000000000000000000002",
+        "0x0000000000000000000000000000000000000003"
+      ],
+      "countedAgainst": [],
+      "gate": {
+        "default": {
+          "decision": "allow",
+          "reason": "Verified: 3 people trust this agent, which meets your minimum of Established (`trusted`). A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "AI / Coding",
+              "people": 3,
+              "tTrust": "0.12"
+            },
+            {
+              "area": "Social",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minTier": "trusted",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000002",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "Social",
+              "since": "2026-11-25T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000003",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-03T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "verified",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "verified": {
+          "decision": "allow",
+          "reason": "Verified: 3 people trust this agent, which meets your minimum of Verified. A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "AI / Coding",
+              "people": 3,
+              "tTrust": "0.12"
+            },
+            {
+              "area": "Social",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minTier": "verified",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000002",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "Social",
+              "since": "2026-11-25T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000003",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-03T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "verified",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "onePerson": {
+          "decision": "allow",
+          "reason": "3 people trust this agent; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "AI / Coding",
+              "people": 3,
+              "tTrust": "0.12"
+            },
+            {
+              "area": "Social",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000002",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "Social",
+              "since": "2026-11-25T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000003",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-03T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "verified",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "twoInCoding": {
+          "decision": "allow",
+          "reason": "3 people trust this agent for AI / Coding; your policy needs at least 2. A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "AI / Coding",
+              "people": 3,
+              "tTrust": "0.12"
+            },
+            {
+              "area": "Social",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 2,
+            "area": "AI / Coding",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for AI / Coding.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000002",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000003",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-03T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=ai-coding",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "verified",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "areaWithoutCase": {
+          "decision": "deny",
+          "reason": "No one trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "AI / Coding",
+              "people": 3,
+              "tTrust": "0.12"
+            },
+            {
+              "area": "Social",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "area": "Crypto / Onchain",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody trusts it for Crypto / Onchain yet; 3 people trust it for another trust context.",
+          "signal": "trusted",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=crypto-onchain",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "verified",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "noAge": {
+          "decision": "allow",
+          "reason": "3 people trust this agent; your policy needs at least 1. Everyone counts from their first minute (minAgeDays 0).",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "AI / Coding",
+              "people": 3,
+              "tTrust": "0.12"
+            },
+            {
+              "area": "Social",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 0
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000002",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "Social",
+              "since": "2026-11-25T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000003",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-03T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "verified",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "nobodyAgainst": {
+          "decision": "allow",
+          "reason": "3 people trust this agent; your policy needs at least 1. No one is against it; your policy allows at most 0. A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "AI / Coding",
+              "people": 3,
+              "tTrust": "0.12"
+            },
+            {
+              "area": "Social",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "maxPeopleAgainst": 0,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000002",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "Social",
+              "since": "2026-11-25T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000003",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-03T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "verified",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "circle": {
+          "decision": "allow",
+          "reason": "1 of the people you trust says it worked; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "AI / Coding",
+              "people": 3,
+              "tTrust": "0.12"
+            },
+            {
+              "area": "Social",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeopleITrust": 1,
+            "minAgeDays": 7,
+            "trustedWallets": 3
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for 2 trust contexts. 1 of the people you trust is among them.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000002",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000001",
+              "side": "trust",
+              "context": "Social",
+              "since": "2026-11-25T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000003",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-03T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": {
+            "count": 1,
+            "people": [
+              {
+                "name": null,
+                "wallet": "0x0000000000000000000000000000000000000001",
+                "side": "trust",
+                "context": "AI / Coding",
+                "since": "2026-11-15T12:00:00.000Z",
+                "counts": true,
+                "countsFrom": null
+              },
+              {
+                "name": null,
+                "wallet": "0x0000000000000000000000000000000000000001",
+                "side": "trust",
+                "context": "Social",
+                "since": "2026-11-25T12:00:00.000Z",
+                "counts": true,
+                "countsFrom": null
+              }
+            ],
+            "against": 0
+          },
+          "subject": {
+            "kind": "agent",
+            "name": "verified",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        }
+      }
+    },
+    "established": {
+      "entries": [
+        {
+          "domain": "Crypto / Onchain",
+          "termId": "0xecc2b1dce5f8269777d9001faa532642691d7038eed3c639f04895ac5b312d42"
+        },
+        {
+          "domain": "Knowledge / Productivity",
+          "termId": "0x8a0e3710014141458ee303a6cc504704ee3da370450d7f5cd5a898186a2f66e4"
+        }
+      ],
+      "tier": {
+        "tier": "trusted",
+        "display": {
+          "tier": "trusted",
+          "label": "Established",
+          "color": "#22c55e",
+          "bgColor": "rgba(34, 197, 94, 0.15)",
+          "borderColor": "rgba(34, 197, 94, 0.3)",
+          "icon": "✓",
+          "description": "at least 2 people and 0.05 tTRUST"
+        },
+        "basis": "attestations",
+        "attesters": 2,
+        "attestedWei": "60000000000000000n",
+        "next": {
+          "tier": "verified",
+          "minAttesters": 3,
+          "minAttestedWei": "100000000000000000n"
+        },
+        "attestersPending": 0,
+        "pending": null,
+        "disputed": false,
+        "against": 0,
+        "againstWei": "0n",
+        "againstPending": 0,
+        "disputedFrom": null
+      },
+      "people": {
+        "people": {
+          "for": 2,
+          "against": 0
+        },
+        "peoplePending": {
+          "for": 0,
+          "against": 0
+        }
+      },
+      "counted": [
+        "0x0000000000000000000000000000000000000004",
+        "0x0000000000000000000000000000000000000005"
+      ],
+      "countedAgainst": [],
+      "gate": {
+        "default": {
+          "decision": "allow",
+          "reason": "Established (`trusted`): 2 people trust this agent, which meets your minimum of Established (`trusted`). A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "trusted",
+          "peopleVouching": 2,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.03"
+            },
+            {
+              "area": "Knowledge / Productivity",
+              "people": 1,
+              "tTrust": "0.03"
+            }
+          ],
+          "policy": {
+            "minTier": "trusted",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000004",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-05T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000005",
+              "side": "trust",
+              "context": "Knowledge / Productivity",
+              "since": "2026-12-06T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "established",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "verified": {
+          "decision": "deny",
+          "reason": "Established (`trusted`): 2 people trust this agent; your minimum is Verified (at least 3 people and 0.1 tTRUST behind their trust). A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "trusted",
+          "peopleVouching": 2,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.03"
+            },
+            {
+              "area": "Knowledge / Productivity",
+              "people": 1,
+              "tTrust": "0.03"
+            }
+          ],
+          "policy": {
+            "minTier": "verified",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000004",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-05T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000005",
+              "side": "trust",
+              "context": "Knowledge / Productivity",
+              "since": "2026-12-06T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "established",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "onePerson": {
+          "decision": "allow",
+          "reason": "2 people trust this agent; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "trusted",
+          "peopleVouching": 2,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.03"
+            },
+            {
+              "area": "Knowledge / Productivity",
+              "people": 1,
+              "tTrust": "0.03"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000004",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-05T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000005",
+              "side": "trust",
+              "context": "Knowledge / Productivity",
+              "since": "2026-12-06T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "established",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "twoInCoding": {
+          "decision": "deny",
+          "reason": "No one trusts this agent for AI / Coding; your policy needs at least 2. A person counts once they have trusted it for 7 days.",
+          "tier": "trusted",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.03"
+            },
+            {
+              "area": "Knowledge / Productivity",
+              "people": 1,
+              "tTrust": "0.03"
+            }
+          ],
+          "policy": {
+            "minPeople": 2,
+            "area": "AI / Coding",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody trusts it for AI / Coding yet; 2 people trust it for another trust context.",
+          "signal": "trusted",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=ai-coding",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "established",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "areaWithoutCase": {
+          "decision": "allow",
+          "reason": "1 person trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "trusted",
+          "peopleVouching": 1,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.03"
+            },
+            {
+              "area": "Knowledge / Productivity",
+              "people": 1,
+              "tTrust": "0.03"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "area": "Crypto / Onchain",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "1 person trusts it for Crypto / Onchain.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000004",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-05T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=crypto-onchain",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "established",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "noAge": {
+          "decision": "allow",
+          "reason": "2 people trust this agent; your policy needs at least 1. Everyone counts from their first minute (minAgeDays 0).",
+          "tier": "trusted",
+          "peopleVouching": 2,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.03"
+            },
+            {
+              "area": "Knowledge / Productivity",
+              "people": 1,
+              "tTrust": "0.03"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 0
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000004",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-05T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000005",
+              "side": "trust",
+              "context": "Knowledge / Productivity",
+              "since": "2026-12-06T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "established",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "nobodyAgainst": {
+          "decision": "allow",
+          "reason": "2 people trust this agent; your policy needs at least 1. No one is against it; your policy allows at most 0. A person counts once they have trusted it for 7 days.",
+          "tier": "trusted",
+          "peopleVouching": 2,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.03"
+            },
+            {
+              "area": "Knowledge / Productivity",
+              "people": 1,
+              "tTrust": "0.03"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "maxPeopleAgainst": 0,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for 2 trust contexts.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000004",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-05T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000005",
+              "side": "trust",
+              "context": "Knowledge / Productivity",
+              "since": "2026-12-06T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "established",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "circle": {
+          "decision": "deny",
+          "reason": "None of the people you trust has said it worked; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "trusted",
+          "peopleVouching": 2,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.03"
+            },
+            {
+              "area": "Knowledge / Productivity",
+              "people": 1,
+              "tTrust": "0.03"
+            }
+          ],
+          "policy": {
+            "minPeopleITrust": 1,
+            "minAgeDays": 7,
+            "trustedWallets": 3
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for 2 trust contexts. None of the people you trust is among them.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000004",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-05T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000005",
+              "side": "trust",
+              "context": "Knowledge / Productivity",
+              "since": "2026-12-06T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": {
+            "count": 0,
+            "people": [],
+            "against": 0
+          },
+          "subject": {
+            "kind": "agent",
+            "name": "established",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        }
+      }
+    },
+    "pending": {
+      "entries": [
+        {
+          "domain": "AI / Coding",
+          "termId": "0x0caa623ae3f31ffaa9bf4e27acd1c25d1f7fe3a141145fd77c82cd21b4f59226"
+        }
+      ],
+      "tier": {
+        "tier": "unverified",
+        "display": {
+          "tier": "unverified",
+          "label": "Unverified",
+          "color": "#6b7280",
+          "bgColor": "rgba(107, 114, 128, 0.15)",
+          "borderColor": "rgba(107, 114, 128, 0.3)",
+          "icon": "○",
+          "description": "fewer than 2 people, or too little tTRUST"
+        },
+        "basis": "attestations",
+        "attesters": 0,
+        "attestedWei": "0n",
+        "next": {
+          "tier": "trusted",
+          "minAttesters": 2,
+          "minAttestedWei": "50000000000000000n"
+        },
+        "attestersPending": 2,
+        "pending": null,
+        "disputed": false,
+        "against": 0,
+        "againstWei": "0n",
+        "againstPending": 0,
+        "disputedFrom": null
+      },
+      "people": {
+        "people": {
+          "for": 0,
+          "against": 0
+        },
+        "peoplePending": {
+          "for": 2,
+          "against": 0
+        }
+      },
+      "counted": [],
+      "countedAgainst": [],
+      "gate": {
+        "default": {
+          "decision": "deny",
+          "reason": "No one counts yet: 2 people trust it and the first counts from Dec 20. Unverified; your minimum is Established (`trusted`) (at least 2 people and 0.05 tTRUST behind their trust). A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 2,
+          "areas": [],
+          "policy": {
+            "minTier": "trusted",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for AI / Coding and do not count yet: the first counts from Dec 20.",
+          "signal": "pending",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000006",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-13T12:00:00.000Z",
+              "counts": false,
+              "countsFrom": "2026-12-20T12:00:00.000Z"
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000007",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": null,
+              "counts": false,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "pending",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "verified": {
+          "decision": "deny",
+          "reason": "No one counts yet: 2 people trust it and the first counts from Dec 20. Unverified; your minimum is Verified (at least 3 people and 0.1 tTRUST behind their trust). A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 2,
+          "areas": [],
+          "policy": {
+            "minTier": "verified",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for AI / Coding and do not count yet: the first counts from Dec 20.",
+          "signal": "pending",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000006",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-13T12:00:00.000Z",
+              "counts": false,
+              "countsFrom": "2026-12-20T12:00:00.000Z"
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000007",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": null,
+              "counts": false,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "pending",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "onePerson": {
+          "decision": "deny",
+          "reason": "No one counts yet: 2 people trust it and the first counts from Dec 20. Your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 2,
+          "areas": [],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for AI / Coding and do not count yet: the first counts from Dec 20.",
+          "signal": "pending",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000006",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-13T12:00:00.000Z",
+              "counts": false,
+              "countsFrom": "2026-12-20T12:00:00.000Z"
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000007",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": null,
+              "counts": false,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "pending",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "twoInCoding": {
+          "decision": "deny",
+          "reason": "No one counts yet: 2 people trust it for AI / Coding and the first counts from Dec 20. Your policy needs at least 2. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 2,
+          "areas": [],
+          "policy": {
+            "minPeople": 2,
+            "area": "AI / Coding",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for AI / Coding and do not count yet: the first counts from Dec 20.",
+          "signal": "pending",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000006",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-13T12:00:00.000Z",
+              "counts": false,
+              "countsFrom": "2026-12-20T12:00:00.000Z"
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000007",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": null,
+              "counts": false,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=ai-coding",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "pending",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "areaWithoutCase": {
+          "decision": "deny",
+          "reason": "No one trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minPeople": 1,
+            "area": "Crypto / Onchain",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody trusts it for Crypto / Onchain yet; 2 people trust it for another trust context.",
+          "signal": "pending",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=crypto-onchain",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "pending",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "noAge": {
+          "decision": "allow",
+          "reason": "2 people trust this agent; your policy needs at least 1. Everyone counts from their first minute (minAgeDays 0), including 2 who have trusted it for less than 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 2,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 0
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for AI / Coding.",
+          "signal": "trusted",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000006",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-13T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000007",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": null,
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "pending",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "nobodyAgainst": {
+          "decision": "deny",
+          "reason": "No one counts yet: 2 people trust it and the first counts from Dec 20. Your policy needs at least 1. No one is against it; your policy allows at most 0. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 2,
+          "areas": [],
+          "policy": {
+            "minPeople": 1,
+            "maxPeopleAgainst": 0,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for AI / Coding and do not count yet: the first counts from Dec 20.",
+          "signal": "pending",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000006",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-13T12:00:00.000Z",
+              "counts": false,
+              "countsFrom": "2026-12-20T12:00:00.000Z"
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000007",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": null,
+              "counts": false,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "pending",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "circle": {
+          "decision": "deny",
+          "reason": "None of the people you trust has said it worked; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 2,
+          "areas": [],
+          "policy": {
+            "minPeopleITrust": 1,
+            "minAgeDays": 7,
+            "trustedWallets": 3
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "2 people trust it for AI / Coding and do not count yet: the first counts from Dec 20. None of the people you trust is among them.",
+          "signal": "pending",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000006",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": "2026-12-13T12:00:00.000Z",
+              "counts": false,
+              "countsFrom": "2026-12-20T12:00:00.000Z"
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000007",
+              "side": "trust",
+              "context": "AI / Coding",
+              "since": null,
+              "counts": false,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": {
+            "count": 0,
+            "people": [],
+            "against": 0
+          },
+          "subject": {
+            "kind": "agent",
+            "name": "pending",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        }
+      }
+    },
+    "disputed": {
+      "entries": [
+        {
+          "domain": "Crypto / Onchain",
+          "termId": "0xecc2b1dce5f8269777d9001faa532642691d7038eed3c639f04895ac5b312d42"
+        }
+      ],
+      "tier": {
+        "tier": "unverified",
+        "display": {
+          "tier": "unverified",
+          "label": "Disputed",
+          "color": "#f97316",
+          "bgColor": "rgba(249, 115, 22, 0.15)",
+          "borderColor": "rgba(249, 115, 22, 0.35)",
+          "icon": "≠",
+          "description": "at least 2 people against, with 0.05 tTRUST behind them, and at least one in three of everyone who spoke"
+        },
+        "basis": "attestations",
+        "attesters": 1,
+        "attestedWei": "40000000000000000n",
+        "next": {
+          "tier": "trusted",
+          "minAttesters": 2,
+          "minAttestedWei": "50000000000000000n"
+        },
+        "attestersPending": 0,
+        "pending": null,
+        "disputed": true,
+        "against": 2,
+        "againstWei": "80000000000000000n",
+        "againstPending": 0,
+        "disputedFrom": null
+      },
+      "people": {
+        "people": {
+          "for": 1,
+          "against": 2
+        },
+        "peoplePending": {
+          "for": 0,
+          "against": 0
+        }
+      },
+      "counted": [
+        "0x0000000000000000000000000000000000000008"
+      ],
+      "countedAgainst": [
+        "0x0000000000000000000000000000000000000009",
+        "0x000000000000000000000000000000000000000a"
+      ],
+      "gate": {
+        "default": {
+          "decision": "deny",
+          "reason": "Disputed: 1 person trusts it and 2 are against it. A Disputed item is never Established or Verified, so it does not meet your minimum of Established (`trusted`). A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 1,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minTier": "trusted",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "1 person trusts it for Crypto / Onchain. 2 people are against it.",
+          "signal": "disputed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000008",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000009",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000a",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "disputed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": true,
+          "peopleAgainst": 2,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 2
+            }
+          ]
+        },
+        "verified": {
+          "decision": "deny",
+          "reason": "Disputed: 1 person trusts it and 2 are against it. A Disputed item is never Established or Verified, so it does not meet your minimum of Verified. A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 1,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minTier": "verified",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "1 person trusts it for Crypto / Onchain. 2 people are against it.",
+          "signal": "disputed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000008",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000009",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000a",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "disputed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": true,
+          "peopleAgainst": 2,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 2
+            }
+          ]
+        },
+        "onePerson": {
+          "decision": "deny",
+          "reason": "Disputed: 1 person trusts it and 2 are against it, so it is denied: your policy sets no limit of its own on people against it (maxPeopleAgainst). 1 person trusts this agent; your policy needs at least 1. 2 people are against it; your policy sets no limit on that (maxPeopleAgainst). A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 1,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "1 person trusts it for Crypto / Onchain. 2 people are against it.",
+          "signal": "disputed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000008",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000009",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000a",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "disputed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": true,
+          "peopleAgainst": 2,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 2
+            }
+          ]
+        },
+        "twoInCoding": {
+          "decision": "deny",
+          "reason": "Disputed: 1 person trusts it and 2 are against it, so it is denied: your policy sets no limit of its own on people against it (maxPeopleAgainst). No one trusts this agent for AI / Coding; your policy needs at least 2. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 2,
+            "area": "AI / Coding",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody trusts it for AI / Coding yet; 1 person trusts it for another trust context.",
+          "signal": "disputed",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=ai-coding",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "disputed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": true,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 2
+            }
+          ]
+        },
+        "areaWithoutCase": {
+          "decision": "deny",
+          "reason": "Disputed: 1 person trusts it and 2 are against it, so it is denied: your policy sets no limit of its own on people against it (maxPeopleAgainst). 1 person trusts this agent for Crypto / Onchain; your policy needs at least 1. 2 people are against it for Crypto / Onchain; your policy sets no limit on that (maxPeopleAgainst). A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 1,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "area": "Crypto / Onchain",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "1 person trusts it for Crypto / Onchain. 2 people are against it for Crypto / Onchain.",
+          "signal": "disputed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000008",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000009",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000a",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=crypto-onchain",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "disputed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": true,
+          "peopleAgainst": 2,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 2
+            }
+          ]
+        },
+        "noAge": {
+          "decision": "deny",
+          "reason": "Disputed: 1 person trusts it and 2 are against it, so it is denied: your policy sets no limit of its own on people against it (maxPeopleAgainst). 1 person trusts this agent; your policy needs at least 1. 2 people are against it; your policy sets no limit on that (maxPeopleAgainst). Everyone counts from their first minute (minAgeDays 0).",
+          "tier": "unverified",
+          "peopleVouching": 1,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 0
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "1 person trusts it for Crypto / Onchain. 2 people are against it.",
+          "signal": "disputed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000008",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000009",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000a",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "disputed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": true,
+          "peopleAgainst": 2,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 2
+            }
+          ]
+        },
+        "nobodyAgainst": {
+          "decision": "deny",
+          "reason": "1 person trusts this agent; your policy needs at least 1. 2 people are against it; your policy allows at most 0. It is Disputed by the tier rule (`disputed: true`); your limit decides. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 1,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "maxPeopleAgainst": 0,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "1 person trusts it for Crypto / Onchain. 2 people are against it.",
+          "signal": "disputed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000008",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000009",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000a",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "disputed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": true,
+          "peopleAgainst": 2,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 2
+            }
+          ]
+        },
+        "circle": {
+          "decision": "deny",
+          "reason": "Disputed: 1 person trusts it and 2 are against it, so it is denied: your policy sets no limit of its own on people against it (maxPeopleAgainst). 1 of the people you trust says it worked; your policy needs at least 1. 1 of the people you trust says it didn’t work. 2 people are against it; your policy sets no limit on that (maxPeopleAgainst). A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 1,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 1,
+              "tTrust": "0.04"
+            }
+          ],
+          "policy": {
+            "minPeopleITrust": 1,
+            "minAgeDays": 7,
+            "trustedWallets": 3
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "1 person trusts it for Crypto / Onchain. 2 people are against it. 1 of the people you trust is among them. 1 of the people you trust says it didn’t work.",
+          "signal": "disputed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000008",
+              "side": "trust",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x0000000000000000000000000000000000000009",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000a",
+              "side": "against",
+              "context": "Crypto / Onchain",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": {
+            "count": 1,
+            "people": [
+              {
+                "name": null,
+                "wallet": "0x0000000000000000000000000000000000000008",
+                "side": "trust",
+                "context": "Crypto / Onchain",
+                "since": "2026-11-15T12:00:00.000Z",
+                "counts": true,
+                "countsFrom": null
+              },
+              {
+                "name": null,
+                "wallet": "0x0000000000000000000000000000000000000009",
+                "side": "against",
+                "context": "Crypto / Onchain",
+                "since": "2026-11-15T12:00:00.000Z",
+                "counts": true,
+                "countsFrom": null
+              }
+            ],
+            "against": 1
+          },
+          "subject": {
+            "kind": "agent",
+            "name": "disputed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": true,
+          "peopleAgainst": 2,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Crypto / Onchain",
+              "people": 2
+            }
+          ]
+        }
+      }
+    },
+    "mixed": {
+      "entries": [
+        {
+          "domain": "Energy",
+          "termId": "0xbfac4ea93d9ffa5126ee9a13d97e5fad326a8aeeec33c95d6f93e311b8818968"
+        }
+      ],
+      "tier": {
+        "tier": "verified",
+        "display": {
+          "tier": "verified",
+          "label": "Verified",
+          "color": "#f59e0b",
+          "bgColor": "rgba(245, 158, 11, 0.15)",
+          "borderColor": "rgba(245, 158, 11, 0.3)",
+          "icon": "⭐",
+          "description": "at least 3 people and 0.1 tTRUST"
+        },
+        "basis": "attestations",
+        "attesters": 3,
+        "attestedWei": "120000000000000000n",
+        "next": null,
+        "attestersPending": 0,
+        "pending": null,
+        "disputed": false,
+        "against": 1,
+        "againstWei": "40000000000000000n",
+        "againstPending": 0,
+        "disputedFrom": null
+      },
+      "people": {
+        "people": {
+          "for": 3,
+          "against": 1
+        },
+        "peoplePending": {
+          "for": 0,
+          "against": 0
+        }
+      },
+      "counted": [
+        "0x000000000000000000000000000000000000000b",
+        "0x000000000000000000000000000000000000000c",
+        "0x000000000000000000000000000000000000000d"
+      ],
+      "countedAgainst": [
+        "0x000000000000000000000000000000000000000e"
+      ],
+      "gate": {
+        "default": {
+          "decision": "allow",
+          "reason": "Verified: 3 people trust this agent, which meets your minimum of Established (`trusted`). 1 person is against it. A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Energy",
+              "people": 3,
+              "tTrust": "0.12"
+            }
+          ],
+          "policy": {
+            "minTier": "trusted",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for Energy. 1 person is against it.",
+          "signal": "mixed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000b",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000c",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000d",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000e",
+              "side": "against",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "mixed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 1,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Energy",
+              "people": 1
+            }
+          ]
+        },
+        "verified": {
+          "decision": "allow",
+          "reason": "Verified: 3 people trust this agent, which meets your minimum of Verified. 1 person is against it. A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Energy",
+              "people": 3,
+              "tTrust": "0.12"
+            }
+          ],
+          "policy": {
+            "minTier": "verified",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for Energy. 1 person is against it.",
+          "signal": "mixed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000b",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000c",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000d",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000e",
+              "side": "against",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "mixed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 1,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Energy",
+              "people": 1
+            }
+          ]
+        },
+        "onePerson": {
+          "decision": "allow",
+          "reason": "3 people trust this agent; your policy needs at least 1. 1 person is against it; your policy sets no limit on that (maxPeopleAgainst). A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Energy",
+              "people": 3,
+              "tTrust": "0.12"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for Energy. 1 person is against it.",
+          "signal": "mixed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000b",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000c",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000d",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000e",
+              "side": "against",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "mixed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 1,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Energy",
+              "people": 1
+            }
+          ]
+        },
+        "twoInCoding": {
+          "decision": "deny",
+          "reason": "No one trusts this agent for AI / Coding; your policy needs at least 2. A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Energy",
+              "people": 3,
+              "tTrust": "0.12"
+            }
+          ],
+          "policy": {
+            "minPeople": 2,
+            "area": "AI / Coding",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody trusts it for AI / Coding yet; 3 people trust it for another trust context.",
+          "signal": "mixed",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=ai-coding",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "mixed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Energy",
+              "people": 1
+            }
+          ]
+        },
+        "areaWithoutCase": {
+          "decision": "deny",
+          "reason": "No one trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Energy",
+              "people": 3,
+              "tTrust": "0.12"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "area": "Crypto / Onchain",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody trusts it for Crypto / Onchain yet; 3 people trust it for another trust context.",
+          "signal": "mixed",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=crypto-onchain",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "mixed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Energy",
+              "people": 1
+            }
+          ]
+        },
+        "noAge": {
+          "decision": "allow",
+          "reason": "3 people trust this agent; your policy needs at least 1. 1 person is against it; your policy sets no limit on that (maxPeopleAgainst). Everyone counts from their first minute (minAgeDays 0).",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Energy",
+              "people": 3,
+              "tTrust": "0.12"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 0
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for Energy. 1 person is against it.",
+          "signal": "mixed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000b",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000c",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000d",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000e",
+              "side": "against",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "mixed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 1,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Energy",
+              "people": 1
+            }
+          ]
+        },
+        "nobodyAgainst": {
+          "decision": "deny",
+          "reason": "3 people trust this agent; your policy needs at least 1. 1 person is against it; your policy allows at most 0. A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Energy",
+              "people": 3,
+              "tTrust": "0.12"
+            }
+          ],
+          "policy": {
+            "minPeople": 1,
+            "maxPeopleAgainst": 0,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for Energy. 1 person is against it.",
+          "signal": "mixed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000b",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000c",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000d",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000e",
+              "side": "against",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "mixed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 1,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Energy",
+              "people": 1
+            }
+          ]
+        },
+        "circle": {
+          "decision": "deny",
+          "reason": "None of the people you trust has said it worked; your policy needs at least 1. 1 person is against it; your policy sets no limit on that (maxPeopleAgainst). A person counts once they have trusted it for 7 days.",
+          "tier": "verified",
+          "peopleVouching": 3,
+          "peoplePending": 0,
+          "areas": [
+            {
+              "area": "Energy",
+              "people": 3,
+              "tTrust": "0.12"
+            }
+          ],
+          "policy": {
+            "minPeopleITrust": 1,
+            "minAgeDays": 7,
+            "trustedWallets": 3
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "3 people trust it for Energy. 1 person is against it. None of the people you trust is among them.",
+          "signal": "mixed",
+          "people": [
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000b",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000c",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000d",
+              "side": "trust",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            },
+            {
+              "name": null,
+              "wallet": "0x000000000000000000000000000000000000000e",
+              "side": "against",
+              "context": "Energy",
+              "since": "2026-11-15T12:00:00.000Z",
+              "counts": true,
+              "countsFrom": null
+            }
+          ],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": {
+            "count": 0,
+            "people": [],
+            "against": 0
+          },
+          "subject": {
+            "kind": "agent",
+            "name": "mixed",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 1,
+          "peopleAgainstPending": 0,
+          "areasAgainst": [
+            {
+              "area": "Energy",
+              "people": 1
+            }
+          ]
+        }
+      }
+    },
+    "dust": {
+      "entries": [
+        {
+          "domain": "Agriculture",
+          "termId": "0x19c043b6065719f719ceb67cbbb6989d41d69ba81c3c5cc43327ed7a4a135c0e"
+        }
+      ],
+      "tier": {
+        "tier": "unverified",
+        "display": {
+          "tier": "unverified",
+          "label": "Unverified",
+          "color": "#6b7280",
+          "bgColor": "rgba(107, 114, 128, 0.15)",
+          "borderColor": "rgba(107, 114, 128, 0.3)",
+          "icon": "○",
+          "description": "fewer than 2 people, or too little tTRUST"
+        },
+        "basis": "attestations",
+        "attesters": 0,
+        "attestedWei": "0n",
+        "next": {
+          "tier": "trusted",
+          "minAttesters": 2,
+          "minAttestedWei": "50000000000000000n"
+        },
+        "attestersPending": 0,
+        "pending": null,
+        "disputed": false,
+        "against": 0,
+        "againstWei": "0n",
+        "againstPending": 0,
+        "disputedFrom": null
+      },
+      "people": {
+        "people": {
+          "for": 0,
+          "against": 0
+        },
+        "peoplePending": {
+          "for": 0,
+          "against": 0
+        }
+      },
+      "counted": [],
+      "countedAgainst": [],
+      "gate": {
+        "default": {
+          "decision": "deny",
+          "reason": "Unverified: no one trusts this agent; your minimum is Established (`trusted`) (at least 2 people and 0.05 tTRUST behind their trust). A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minTier": "trusted",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody has said anything about this yet.",
+          "signal": "none",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "dust",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "verified": {
+          "decision": "deny",
+          "reason": "Unverified: no one trusts this agent; your minimum is Verified (at least 3 people and 0.1 tTRUST behind their trust). A person counts toward the tier once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minTier": "verified",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody has said anything about this yet.",
+          "signal": "none",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "dust",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "onePerson": {
+          "decision": "deny",
+          "reason": "No one trusts this agent; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody has said anything about this yet.",
+          "signal": "none",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "dust",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "twoInCoding": {
+          "decision": "deny",
+          "reason": "No one trusts this agent for AI / Coding; your policy needs at least 2. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minPeople": 2,
+            "area": "AI / Coding",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody has said anything about this yet.",
+          "signal": "none",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=ai-coding",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "dust",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "areaWithoutCase": {
+          "decision": "deny",
+          "reason": "No one trusts this agent for Crypto / Onchain; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minPeople": 1,
+            "area": "Crypto / Onchain",
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody has said anything about this yet.",
+          "signal": "none",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab?for=crypto-onchain",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "dust",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "noAge": {
+          "decision": "deny",
+          "reason": "No one trusts this agent; your policy needs at least 1. Everyone counts from their first minute (minAgeDays 0).",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minPeople": 1,
+            "minAgeDays": 0
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody has said anything about this yet.",
+          "signal": "none",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "dust",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "nobodyAgainst": {
+          "decision": "deny",
+          "reason": "No one trusts this agent; your policy needs at least 1. No one is against it; your policy allows at most 0. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minPeople": 1,
+            "maxPeopleAgainst": 0,
+            "minAgeDays": 7
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody has said anything about this yet.",
+          "signal": "none",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": null,
+          "subject": {
+            "kind": "agent",
+            "name": "dust",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        },
+        "circle": {
+          "decision": "deny",
+          "reason": "None of the people you trust has said it worked; your policy needs at least 1. A person counts once they have trusted it for 7 days.",
+          "tier": "unverified",
+          "peopleVouching": 0,
+          "peoplePending": 0,
+          "areas": [],
+          "policy": {
+            "minPeopleITrust": 1,
+            "minAgeDays": 7,
+            "trustedWallets": 3
+          },
+          "meta": {
+            "dataAgeSeconds": 7,
+            "dataReadAt": "2026-12-15T11:59:53.000Z"
+          },
+          "summary": "Nobody has said anything about this yet.",
+          "signal": "none",
+          "people": [],
+          "peopleMore": 0,
+          "sayUrl": "https://agentscore-gilt.vercel.app/check/0xabababababababababababababababababababababababababababababababab",
+          "peopleYouTrust": {
+            "count": 0,
+            "people": [],
+            "against": 0
+          },
+          "subject": {
+            "kind": "agent",
+            "name": "dust",
+            "address": null,
+            "atom": true
+          },
+          "disputed": false,
+          "peopleAgainst": 0,
+          "peopleAgainstPending": 0,
+          "areasAgainst": []
+        }
+      }
+    }
+  },
+  "peopleOrder": [
+    "verified",
+    "mixed",
+    "established",
+    "disputed",
+    "pending",
+    "dust"
+  ]
+}

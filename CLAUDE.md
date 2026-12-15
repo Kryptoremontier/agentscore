@@ -295,7 +295,7 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   marked `data-page-purpose` (`PagePurpose`).
 - **`/profile` is "You"** (`components/you/YouPage.tsx`, reads in `src/lib/your-holdings.ts`): every live position
   of the connected wallet, on any vault and curve, in exactly one block, each with Redeem: What you said (an
-  "is skilled in" statement of the eight contexts, Trust or Against), Backing you hold (an agent's or tool's own
+  "is skilled in" statement of the trust contexts, Trust or Against), Backing you hold (an agent's or tool's own
   atom, the older "is trustworthy" triple and its counter), From the archive (older skills, claims, IntuForge,
   the rest of Intuition). Shares are the chain's (`getShares`, multicall), every amount is `previewRedeem`; a row
   the chain says is empty is gone, a failed read shows no number and its Redeem is off. Redeem is direct on
@@ -314,7 +314,7 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `coding-agents` seeds are agents, the `skills` seeds and ARP's skill form are skills, anything else is a tool.
   Every card has a small kind label (`kind-label`); the header's counts stay the full totals. `/skills` →
   `/agents?kind=skill`. On screen: agent, tool or skill; "item" stays an internal word.
-- **The eight, explained (Etap 14 Run B)**: `/domains` is the eight trust contexts (`ContextsOverview`): icon, name,
+- **The trust contexts, explained (Etap 14 Run B)**: `/domains` is every trust context of the registry (`ContextsOverview`): icon, name,
   one line on when to choose it (`CONTEXT_WHEN`, the same line in the trust dialog's picker and on the context's
   list), people, and how many agents, tools and skills. A context's list (`/domains?context=`) ranks agents, tools
   and skills together by people (`contextSummaries(view, items)`; the landing passes no items and stays agents only).
@@ -370,6 +370,42 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   (`declared` · `none` · `unread`) after every older key on the gate's answer (REST and MCP, `withGateLabels`, read after
   the decision) and on the agent objects (`/api/v1/agents`, `/api/v1/agents/:id`, `search_agents`, `get_agent_trust`;
   `gate-labels.ts`). The sentence for llms.txt, SKILL.md, /docs and MCP is `GATE_LABELS_MEANING` (`gate-docs.ts`).
+
+## Twelve trust contexts (Etap 14e)
+
+- **The registry is the one list** (`src/lib/canonical-domains.ts`): the first eight, then four added in Etap 14e
+  (proposal A of `docs/TRUST_CONTEXTS_V2.md`): Design / Creative, Payments / Commerce, Infrastructure / Data,
+  Automation / Browser. Each of the four is an atom that already existed on testnet and mainnet under the same id
+  (the plain words `design`, `payment`, `infrastructure`, `automation`): nothing was minted. New entries go at the
+  END (the order of the older ones never changes), and an id is written only after it was read on both networks.
+- **How many there are is the registry's length**: no screen, no document for agents and no test of a screen types
+  the number (`contexts-no-typed-number.test.ts` reads the copy, llms.txt, /docs, SKILL.md and this file's thesis).
+- **Shown name and on-chain label**: `label` is what is shown and answered, `onChainLabel` is the atom's own label
+  (`payload` is the same word: what is minted is never the display name). For the first eight they are equal. A
+  context whose two names differ carries a "?" (`ContextOnChain`: the context's page, the dialog's chosen line), and
+  /how, /docs, llms.txt and SKILL.md print both (`contextWithOnChain`, `GATE_AREAS_WORDS`).
+- **The gate's `area` takes either name, in any letter case** (`contextByName` in `trust-contexts.ts`, used by
+  `parseGatePolicy`); every answer uses the shown name. `areaLabels: [{ area, onChainLabel, termId }]` is an
+  addition after every older key (`withGateLabels` → `gateAreaLabels`, read from the answer after the decision):
+  every context the answer names. `areas[]` items keep their three keys. MCP `area` is a string for the same reason
+  (an unknown name is still an error that lists the areas). `/domains?context=` takes both slugs (`contextBySlug`).
+- **Nothing that counts changed**: the tier counts distinct people across every context, so a new context never
+  moves a tier, the North Star or a stat. `contexts-contract-14e.test.ts` walks every leaf of the answers recorded on
+  the code before the change (gate decisions under eight policies, tiers, people fields, the people order) and
+  proves a new context counts people exactly as an old one.
+- **The dialog's picker** (`AttestButton.tsx`): every context, names only, two columns; the chosen one's
+  `CONTEXT_WHEN` line under the grid. Order = `pickerOrder(spokenContexts(entries))`: the contexts people already
+  chose for this agent or tool first (most people first), then the registry's order; decided once per opening (the
+  dialog's own read, or the registry's order after `PICKER_ORDER_WAIT_MS`), so a name never moves under a finger.
+  **No context is ever chosen for the person** (not from a declared category either: the owner's decision).
+- **The dialog is three parts**: header, a middle that scrolls, and a foot ("I've used this myself." and the button)
+  that never scrolls. It is portalled to `<body>` (opened from the phone's bar it was inside the bar's stacking
+  context and the bottom nav covered its end). The cost's rows are folded under the cost line ("What's in the
+  total"). The harness's `dialogFirstScreen` fails when, with a context chosen, the amount, the cost line, the two
+  amounts read from the contract, the box or the button are not on the first screen (390 x 844 on the phone).
+- **`skill-domain-map.ts`**: the "Design / Creative" bucket is the `design` atom, `canonical` (it was
+  `pending_canonical` with no atom). `/api/v1/domains` therefore answers `bucketStatus: "canonical"` for those topics.
+- First statement in a new context, simulated (eth_call, nothing sent): `scripts/simulate-context-statement.ts`.
 
 ## GraphQL quirks (Intuition Hasura)
 

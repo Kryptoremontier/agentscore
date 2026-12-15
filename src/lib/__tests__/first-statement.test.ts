@@ -255,7 +255,19 @@ describe('the dialog', () => {
   })
 
   it('never taller than the screen: the dialog scrolls inside itself (a phone, the new-item lines)', () => {
-    expect(dialog).toMatch(/className="glass-card [^"]*overflow-y-auto[^"]*max-h-\[calc\(92dvh-1rem\)\][^"]*" data-testid="trust-dialog"/)
-    expect(dialog).toMatch(/className="fixed inset-x-4 top-\[8%\]/) // 8% from the top + 92dvh − 1rem ends on the screen
+    // Etap 14e: three parts. The dialog is a column no taller than the screen; only its middle scrolls, and the
+    // foot (the box and the button) is outside the part that scrolls.
+    expect(dialog).toMatch(/className="glass-card flex flex-col overflow-hidden max-h-\[calc\(100dvh-1rem\)\] md:max-h-\[calc\(94dvh-1rem\)\][^"]*" data-testid="trust-dialog"/)
+    expect(dialog).toMatch(/className="fixed inset-x-2 top-2 md:inset-x-0 md:top-\[6%\]/) // 0.5rem + 100dvh − 1rem, and 6% + 94dvh − 1rem, end on the screen
+    expect(dialog).toMatch(/className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto[^"]*" data-testid="trust-dialog-body"/)
+    const body = dialog.indexOf('data-testid="trust-dialog-body"')
+    const foot = dialog.indexOf('data-testid="trust-dialog-foot"')
+    expect(body).toBeGreaterThan(0)
+    expect(foot).toBeGreaterThan(body)
+    expect(dialog.indexOf('data-testid="used-it-box"')).toBeGreaterThan(foot)
+    expect(dialog.indexOf('data-testid="trust-sign"')).toBeGreaterThan(foot)
+    expect(dialog).toMatch(/className="flex-shrink-0 [^"]*" style=\{\{[^}]*\}\} data-testid="trust-dialog-foot"/)
+    // On <body>: the phone's bars are under it, not over its last lines.
+    expect(dialog).toMatch(/\{everOpened && createPortal\(/)
   })
 })

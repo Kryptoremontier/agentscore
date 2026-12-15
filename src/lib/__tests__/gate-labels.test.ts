@@ -37,7 +37,10 @@ describe('the gate answer', () => {
   })
   it('the labels come after every older key', async () => {
     const a = { decision: 'allow' as const, reason: 'r', agentId: null, usage: null, subject: { kind: 'item' as const, name: 'x', address: 'github.com/acme/db', atom: true } }
-    expect(Object.keys(await withGateLabels(a))).toEqual(['decision', 'reason', 'agentId', 'usage', 'subject', 'kind', 'category', 'categoryStatus'])
+    // Etap 14e: `areaLabels` after them (an answer that names no context: an empty list).
+    const labelled = await withGateLabels(a)
+    expect(Object.keys(labelled)).toEqual(['decision', 'reason', 'agentId', 'usage', 'subject', 'kind', 'category', 'categoryStatus', 'areaLabels'])
+    expect(labelled.areaLabels).toEqual([])
   })
   it('a skill by ARP\'s form, and a listed coding agent by our label for it', async () => {
     words.words = []
