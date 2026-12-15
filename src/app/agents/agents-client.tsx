@@ -54,7 +54,7 @@ import { kindOfItem, type KindFilter } from '@/lib/shown-kind'
 import { parseBrowse, browseSearch, matchesBrowse, isFiltered, compareCards, groupByCategory, NO_FILTERS, type BrowseCard, type BrowseFilters, type CardSort } from '@/lib/browse'
 import { categoryIn, type CategoryView } from '@/lib/item-category'
 import { useLabels, type LabelsState } from '@/lib/use-labels'
-import { BrowseControls, ReadyLists } from '@/components/agents/BrowseControls'
+import { BrowseControls, BrowseAside } from '@/components/agents/BrowseControls'
 import { CategoryLabel } from '@/components/items/CategoryLabel'
 import { KIND_FILTER_LABEL, KIND_FILTER_ARIA, kindResultsLine, kindUseHeading, SHOWN_KIND_LABEL, EMPTY_AGENTS_NONE, emptyListSearch, emptyListFilter } from '@/lib/people-copy'
 import { EmptyNext } from '@/components/shared/EmptyNext'
@@ -1714,8 +1714,11 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
           {/* Etap 14 — one door: an agent, a tool or a skill, by its address (the /check box). */}
           <AddWhatYouUseOnList className="mb-6" />
 
-          {/* Etap 14c — ready-made lists: each a rule over live data, with its rule in one line. */}
-          {listLoaded && <ReadyLists cards={browseCards} filters={browse} onChoose={chooseBrowse} />}
+          {/* Etap 14c — on a wide screen the ready-made lists and the three rows stand in a column beside
+              the list (BrowseAside), so the first card stays on the first screen; below it, above the list. */}
+          <div className="xl:flex xl:items-start xl:gap-6">
+          <BrowseAside cards={browseCards} filters={browse} labelsState={labelsState} ready={listLoaded} onChoose={chooseBrowse} />
+          <div className="min-w-0 xl:flex-1">
 
           {/* Search + Filter Bar */}
           <motion.div
@@ -1753,7 +1756,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
 
             {/* Etap 14c — browse three ways: What it is · What it does · Trusted for (one sheet on a phone).
                 Counts are what a chip would show; the header's counts stay the full totals. */}
-            <BrowseControls cards={browseCards} filters={browse} labelsState={labelsState} shown={browseShown} onChoose={chooseBrowse} />
+            <BrowseControls cards={browseCards} filters={browse} labelsState={labelsState} shown={browseShown} ready={listLoaded} onChoose={chooseBrowse} />
 
             {/* Origin tabs — counts are the corpus totals the header line prints (one source,
                 lib/agent-list.ts corpusTotals): "—" while a corpus loads or when its read failed. */}
@@ -1911,7 +1914,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             // One renderer for every group of rows (Etap 9: the two sections draw the same cards and rows).
             const renderRows = (rows: typeof sorted) => viewMode === 'grid' ? (
               /* ── GRID VIEW ── */
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {rows.map(({ agent, trust: cardTrust, measured, noScoreTip }) => {
                   // The backing score (Etap 5b): the measured trust score from the atom vault's
                   // support vs oppose — the modal's and the profile's number too; small and neutral.
@@ -2272,6 +2275,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             </motion.div>
             )
           })()}
+          </div>
+          </div>
         </div>
       </div>
 

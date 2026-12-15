@@ -26,7 +26,7 @@ export function itemHref(tile: Pick<ItemTile, 'id' | 'address' | 'atom'>): strin
  */
 export function ItemTiles({ tiles, testId, labels, withCategory = false }: { tiles: readonly ItemTile[]; testId: string; labels?: LabelsState; withCategory?: boolean }) {
   return (
-    <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3" data-testid={testId} data-count={tiles.length}>
+    <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" data-testid={testId} data-count={tiles.length}>
       {tiles.map((tile) => (
         <li key={tile.id}>
           <Link

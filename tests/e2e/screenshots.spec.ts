@@ -71,6 +71,9 @@ const WALLETS_12E = [
   { key: 'owner', account: OWNER_WALLET_12E, modal: AGENTS.openclaw },
 ] as const
 
+/** Etap 14c: each ready-made list's own order (lib/browse.ts presetChips). */
+const LIST_SORT = { spoken: 'vouched', new: 'statement', disputed: 'vouched', first: 'name' } as const
+
 const SHOTS: Shot[] = [
   { name: 'landing', url: ROUTES.landing, prepare: landingReady, check: landingChecks },
   { name: 'landing-first-screen', url: ROUTES.landing, prepare: landingReady, firstScreen: true, check: landingFirstScreen },
@@ -170,7 +173,7 @@ const SHOTS: Shot[] = [
   { name: 'browse-category-coding', url: `${ROUTES.agents}?category=coding`, prepare: (page) => browseReady(page, { category: 'coding' }), check: (page, project) => browseChecks(page, project, { category: 'coding' }) },
   { name: 'browse-context-ai-coding', url: `${ROUTES.agents}?context=ai-coding`, prepare: (page) => browseReady(page, { context: 'ai-coding' }), check: (page, project) => browseChecks(page, project, { context: 'ai-coding' }) },
   { name: 'browse-tool-and-coding', url: `${ROUTES.agents}?kind=tool&category=coding`, prepare: (page) => browseReady(page, { kind: 'tool', category: 'coding' }), check: (page, project) => browseChecks(page, project, { kind: 'tool', category: 'coding' }) },
-  { name: 'browse-sheet', url: `${ROUTES.agents}?kind=tool&category=coding`, prepare: openBrowseSheet, target: async (page) => page.getByTestId('browse-sheet').or(page.getByTestId('browse-rows')).first(), check: browseSheetChecks },
+  { name: 'browse-sheet', url: `${ROUTES.agents}?kind=tool&category=coding`, prepare: openBrowseSheet, target: async (page) => page.locator('[data-testid="browse-sheet"]:visible, [data-testid="browse-rows"]:visible').first(), check: browseSheetChecks },
   ...(['spoken', 'new', 'disputed', 'first'] as const).map((list): Shot => ({ name: `list-${list}`, url: `${ROUTES.agents}?list=${list}&sort=${LIST_SORT[list]}`, prepare: (page) => browseReady(page, { list }), check: (page, project) => readyListChecks(page, project, list) })),
   { name: 'list-most-trusted-ai-coding', url: `${ROUTES.agents}?context=ai-coding&sort=vouched`, prepare: (page) => browseReady(page, { context: 'ai-coding' }), check: (page, project) => readyListChecks(page, project, 'context:ai-coding') },
   { name: 'check-read-atom', url: ROUTES.checkAddress(ITEMS.withAtom), prepare: itemCardReady, target: async (page) => page.getByTestId('check-read'), check: (page) => checkReadChecks(page, true) },
@@ -2802,12 +2805,12 @@ async function recordChecks(page: Page) {
 
 // ─── Etap 14c: three labels, one way to browse ────────────────────────────────
 
-const LIST_SORT = { spoken: 'vouched', new: 'statement', disputed: 'vouched', first: 'name' } as const
 type BrowseWant = { kind?: 'agent' | 'tool' | 'skill'; category?: string; context?: string; list?: string }
 
 /** The list is drawn, the ready-made lists are there, and every card's category has arrived (or the read said it failed). */
 async function browseReady(page: Page, want: BrowseWant) {
-  await page.getByTestId('ready-lists').waitFor({ timeout: WAIT_CAP * 2 })
+  // Desktop: the side column's lists; phone: the one-line bar. The other one is in the DOM, hidden.
+  await page.locator('[data-testid="ready-lists"]:visible').first().waitFor({ timeout: WAIT_CAP * 2 })
   await page.getByTestId('results-line').or(page.getByTestId('list-filter-none')).first().waitFor({ timeout: WAIT_CAP * 2 })
   await expect(page.locator('[data-testid="category-label"][data-status="loading"]')).toHaveCount(0, { timeout: WAIT_CAP * 2 })
   for (const [k, v] of Object.entries(want)) if (v) await expect(page).toHaveURL(new RegExp(`[?&]${k}=${v}\\b`))
@@ -2845,16 +2848,21 @@ async function browseChecks(page: Page, project: string, want: BrowseWant) {
 
 /** A ready-made list: its chip is on, with its rule in one line; "Be the first" is grouped by category. */
 async function readyListChecks(page: Page, project: string, list: string) {
-  const chip = page.locator(`[data-testid="ready-list"][data-list="${list}"]`)
+  const lists = page.locator('[data-testid="ready-lists"]:visible')
+  await expect(lists).toHaveCount(1)
+  await expect(lists).toHaveAttribute('data-layout', project === 'desktop' ? 'column' : 'bar')
+  const chip = lists.locator(`[data-testid="ready-list"][data-list="${list}"]`)
   if (list === 'disputed' && (await chip.count()) === 0) {
     // Offered only when something is Disputed: the address still works and says what it shows.
     await expect(page.getByTestId('list-filter-none').or(page.getByTestId('results-line')).first()).toBeVisible()
     console.log('list disputed: nothing is Disputed, so the list is not offered')
   } else {
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
-    await expect(chip.getByTestId('ready-list-rule')).toHaveText(/\.$/)
+    // Column: every list with its rule under its name. Bar: names only, the chosen list's rule in one line under the bar.
+    if (project === 'desktop') await expect(chip.getByTestId('ready-list-rule')).toHaveText(/\.$/)
+    else await expect(lists.getByTestId('ready-list-rule')).toHaveText(/\.$/)
   }
-  for (const rule of await page.getByTestId('ready-list-rule').allInnerTexts()) expect(rule.trim().length).toBeGreaterThan(10)
+  for (const rule of await lists.getByTestId('ready-list-rule').allInnerTexts()) expect(rule.trim().length).toBeGreaterThan(10)
   if (list === 'first') {
     const groups = await page.getByTestId('be-first-group').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-category')}=${e.getAttribute('data-count')}`))
     expect(groups.length, 'Be the first is grouped by category').toBeGreaterThan(0)
@@ -2879,6 +2887,15 @@ async function browseSheetChecks(page: Page, project: string) {
   const sheet = page.getByTestId('browse-sheet')
   for (const id of ['browse-kind', 'browse-category', 'browse-context']) await expect(sheet.getByTestId(id)).toBeVisible()
   await expect(sheet.getByTestId('browse-show')).toHaveText(/^Show \d+$/)
+  // Nothing (the bottom nav above all) stands over the sheet's two buttons.
+  for (const id of ['browse-show', 'browse-clear']) {
+    const onTop = await sheet.getByTestId(id).evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return !!top && (top === el || el.contains(top))
+    })
+    expect(onTop, `${id} is not covered`).toBe(true)
+  }
   const box = await sheet.boundingBox()
   const vp = page.viewportSize()!
   expect(box && box.y >= 0 && box.y + box.height <= vp.height + 1, 'the sheet fits the screen').toBe(true)
