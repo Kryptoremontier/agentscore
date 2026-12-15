@@ -12,8 +12,11 @@
  *  2. an npm package's keywords;
  *  3. a PyPI project's `Topic ::` classifiers and its keywords;
  *  4. an ERC-8004 agent's OASF data (its `has tag` skills and `has category` domains);
- *  5. our seed list's group (lib/seed-items.ts), only when the source above said nothing.
- * An address has one host, so 1 to 3 never compete; 5 is never used after a read that failed.
+ *  5. our own label, for a seed only (`ourCategory` in lib/seed-items.ts, Etap 14d): used only when
+ *     the source above declared nothing that maps. It is ours, and the card says so ("from
+ *     AgentScore's list"). Nothing outside the seed file ever gets it.
+ * An address has one host, so 1 to 3 never compete; 5 is never used after a read that failed
+ * (a failed read is never data: the card says it could not read it).
  *
  * ── The rule ─────────────────────────────────────────────────────────────────────────────────────
  * Every declared word (a topic, a keyword, a classifier, an OASF label) is cut into lowercase tokens
@@ -28,11 +31,9 @@
  */
 
 import { CATEGORY_NAMES } from './people-copy'
-import type { SeedGroup } from './seed-items'
+import type { CategoryId } from './category-ids'
 
-export type CategoryId =
-  | 'coding' | 'data' | 'web' | 'search' | 'files' | 'communication'
-  | 'productivity' | 'payments' | 'crypto' | 'cloud' | 'security' | 'media'
+export type { CategoryId }
 
 export interface ItemCategoryDef {
   id: CategoryId
@@ -60,7 +61,7 @@ export const CATEGORY_IDS: readonly CategoryId[] = ITEM_CATEGORIES.map((c) => c.
 
 export const isCategoryId = (v: unknown): v is CategoryId => typeof v === 'string' && (CATEGORY_IDS as readonly string[]).includes(v)
 
-/** Where a category was read. `list` = our seed list's group, when the thing said nothing itself. */
+/** Where a category was read. `list` = our own label for a seed (lib/seed-items.ts), when the thing declared nothing that maps. */
 export type CategorySource = 'github' | 'npm' | 'pypi' | 'oasf' | 'list'
 
 /**
@@ -110,30 +111,18 @@ export function categoryOfWords(declared: readonly string[]): { category: Catego
 }
 
 /**
- * Our seed list's groups, read only when the thing itself said nothing (source 5). A group that
- * names no field (`mcp` is how a tool connects, `skills` is what it is) gives no category.
- */
-export const SEED_GROUP_CATEGORY: Readonly<Record<SeedGroup, CategoryId | null>> = {
-  mcp: null,
-  skills: null,
-  'coding-agents': 'coding',
-  frameworks: 'coding',
-  intuition: 'crypto',
-}
-
-/**
  * One card's category. `read`: what the source said, null when the read failed, `'no-source'` when
  * the address has no host we read (a website, an MCP URL, a Docker image, a registry agent without
- * OASF data). `group`: its seed group, if it is on our list.
+ * OASF data). `ours`: our own label, given only for a seed (`ourCategoryOf` in lib/seed-items.ts).
+ * What the thing declares wins when it maps; ours only when it declares nothing that maps.
  */
-export function categoryOf(read: DeclaredWords | null | 'no-source', group: SeedGroup | null = null): CategoryView {
+export function categoryOf(read: DeclaredWords | null | 'no-source', ours: CategoryId | null = null): CategoryView {
   if (read === null) return { status: 'unread' }
   if (read !== 'no-source') {
     const hit = categoryOfWords(read.words)
     if (hit) return { status: 'declared', category: hit.category, source: read.source, words: hit.words }
   }
-  const fromList = group ? SEED_GROUP_CATEGORY[group] : null
-  return fromList ? { status: 'declared', category: fromList, source: 'list', words: [] } : { status: 'none' }
+  return ours ? { status: 'declared', category: ours, source: 'list', words: [] } : { status: 'none' }
 }
 
 /** The category's name on screen. */

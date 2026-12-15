@@ -28,7 +28,7 @@ export async function checkReadOf(card: CheckCard): Promise<CheckRead> {
     const group = seed?.group ?? null
     return {
       kind: kindOfItem({ kind: card.item.kind, group }),
-      category: await categoryOfAddress(card.item.address, group),
+      category: await categoryOfAddress(card.item.address),
       atom: card.item.atom,
       address: card.item.address,
     }

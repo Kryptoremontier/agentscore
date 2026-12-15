@@ -16,10 +16,12 @@ const words = vi.hoisted(() => ({ fail: false, words: ['postgres', 'mcp'] }))
 vi.mock('../item-category-read', async (orig) => {
   const real = await orig<typeof import('../item-category-read')>()
   const { categoryOf } = await import('../item-category')
+  const { ourCategoryOf } = await import('../seed-items')
   return {
     ...real,
-    categoryOfAddress: vi.fn(async (_address: string, group: Parameters<typeof categoryOf>[1]) =>
-      words.fail ? categoryOf(null, group) : categoryOf({ source: 'github', words: words.words }, group)),
+    // The read is stubbed; our label still comes from the seed file by the address, as in the real one.
+    categoryOfAddress: vi.fn(async (address: string) =>
+      words.fail ? categoryOf(null, ourCategoryOf(address)) : categoryOf({ source: 'github', words: words.words }, ourCategoryOf(address))),
   }
 })
 
@@ -37,14 +39,14 @@ describe('the gate answer', () => {
     const a = { decision: 'allow' as const, reason: 'r', agentId: null, usage: null, subject: { kind: 'item' as const, name: 'x', address: 'github.com/acme/db', atom: true } }
     expect(Object.keys(await withGateLabels(a))).toEqual(['decision', 'reason', 'agentId', 'usage', 'subject', 'kind', 'category', 'categoryStatus'])
   })
-  it('a skill by ARP\'s form and a listed coding agent by its group', async () => {
+  it('a skill by ARP\'s form, and a listed coding agent by our label for it', async () => {
     words.words = []
     const skill = await gateLabelsOf({ decision: 'deny', agentId: null, subject: { kind: 'item', name: 'x', address: 'github.com/anthropics/skills?skill=pdf', atom: true } })
     expect(skill.kind).toBe('skill')
     const cursor = await gateLabelsOf({ decision: 'deny', agentId: null, subject: { kind: 'item', name: 'cursor.com', address: 'cursor.com', atom: true } })
     expect(cursor).toMatchObject({ kind: 'agent', category: { id: 'coding', source: 'list' }, categoryStatus: 'declared' })
   })
-  it('the read failed: unread, never none, never the group', async () => {
+  it('the read failed: unread, never none, never our label', async () => {
     words.fail = true
     expect(await gateLabelsOf({ decision: 'allow', agentId: null, subject: { kind: 'item', name: 'cursor.com', address: 'cursor.com', atom: true } }))
       .toEqual({ kind: 'agent', category: null, categoryStatus: 'unread' })

@@ -7,11 +7,14 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   ITEM_CATEGORIES, CATEGORY_IDS, categoryOfWords, categoryOf, categoryForApi, encodeCategory, decodeCategory,
-  categoryIn, SEED_GROUP_CATEGORY, type CategoryId, type CategoryView,
+  categoryIn, type CategoryId, type CategoryView,
 } from '../item-category'
 import { readDeclaredWords, refKey, categoryOfOasf, resetGithubPauseForTests, CATEGORY_HOSTS } from '../item-category-read'
-import { CATEGORY_NAMES, CATEGORY_NONE, CATEGORY_UNREAD, categoryExplainer } from '../people-copy'
-import { SEED_ITEMS } from '../seed-items'
+import { CATEGORY_NAMES, CATEGORY_NONE, CATEGORY_UNREAD, categoryExplainer, categoryFrom } from '../people-copy'
+import { SEED_ITEMS, ourCategoryOf } from '../seed-items'
+import { parseItemAddress } from '../item-address'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 
 describe('the mapping', () => {
   // One real-looking declared word per category (topics, keywords, classifiers as their sources spell them).
@@ -77,28 +80,63 @@ describe('the tie rule (written at the top of item-category.ts)', () => {
   })
 })
 
-describe('a read, none, and the seed group', () => {
-  it('a failed read is unread, even for a seed with a group: never "Other", never the group', () => {
-    expect(categoryOf(null, 'coding-agents')).toEqual({ status: 'unread' })
+describe('a read, none, and our label (Etap 14d)', () => {
+  it('a failed read is unread, even for a seed: never "Other", never our label', () => {
+    expect(categoryOf(null, 'coding')).toEqual({ status: 'unread' })
     expect(categoryForApi({ status: 'unread' })).toEqual({ category: null, categoryStatus: 'unread' })
   })
-  it('a read that maps: the source is named', () => {
-    expect(categoryOf({ source: 'npm', words: ['postgres', 'mcp'] }, 'mcp')).toEqual({ status: 'declared', category: 'data', source: 'npm', words: ['postgres'] })
+  it('what it declares wins when it maps, even where our label differs', () => {
+    expect(categoryOf({ source: 'npm', words: ['postgres', 'mcp'] }, 'payments')).toEqual({ status: 'declared', category: 'data', source: 'npm', words: ['postgres'] })
+    expect(categoryOf({ source: 'github', words: ['solidity'] }, 'coding')).toMatchObject({ category: 'crypto', source: 'github' })
   })
-  it('the group only when the source said nothing that maps', () => {
-    expect(categoryOf({ source: 'github', words: ['ai'] }, 'frameworks')).toEqual({ status: 'declared', category: 'coding', source: 'list', words: [] })
-    expect(categoryOf({ source: 'github', words: ['solidity'] }, 'frameworks')).toMatchObject({ category: 'crypto', source: 'github' })
-    expect(categoryOf('no-source', 'coding-agents')).toMatchObject({ category: 'coding', source: 'list' })
+  it('our label only when it declares nothing that maps, and then the source is our list', () => {
+    expect(categoryOf({ source: 'github', words: ['ai'] }, 'coding')).toEqual({ status: 'declared', category: 'coding', source: 'list', words: [] })
+    expect(categoryOf({ source: 'github', words: [] }, 'payments')).toMatchObject({ category: 'payments', source: 'list' })
+    expect(categoryOf('no-source', 'coding')).toMatchObject({ category: 'coding', source: 'list' })
   })
-  it('no group and nothing said: "No category declared"', () => {
-    expect(categoryOf({ source: 'github', words: [] }, 'mcp')).toEqual({ status: 'none' })
+  it('no label and nothing said: "No category declared"', () => {
+    expect(categoryOf({ source: 'github', words: [] }, null)).toEqual({ status: 'none' })
     expect(categoryOf('no-source', null)).toEqual({ status: 'none' })
+    expect(categoryOf('no-source')).toEqual({ status: 'none' })
     expect(CATEGORY_NONE).toBe('No category declared')
     expect(CATEGORY_UNREAD).toBe('Couldn’t read its category')
   })
-  it('the two groups that say what they do; the others say nothing', () => {
-    expect(SEED_GROUP_CATEGORY).toEqual({ mcp: null, skills: null, 'coding-agents': 'coding', frameworks: 'coding', intuition: 'crypto' })
-    for (const s of SEED_ITEMS) expect(s.group in SEED_GROUP_CATEGORY).toBe(true)
+  it('every seed has one of the twelve, chosen from a line it says about itself', () => {
+    for (const s of SEED_ITEMS) {
+      expect(CATEGORY_IDS, s.address).toContain(s.ourCategory)
+      expect(s.described.trim().length, s.address).toBeGreaterThan(10)
+    }
+    expect(new Set(SEED_ITEMS.map((s) => s.ourCategory)).size).toBeGreaterThan(1)
+  })
+  it('our label is the seed file\'s, by address, and nothing else has one', () => {
+    expect(ourCategoryOf('github.com/stripe/agent-toolkit')).toBe('payments')
+    expect(ourCategoryOf('GITHUB.COM/Stripe/Agent-Toolkit')).toBe('payments') // the same atom, another letter case
+    expect(ourCategoryOf('cursor.com')).toBe('coding')
+    expect(ourCategoryOf('github.com/acme/not-on-the-list')).toBeNull()
+    expect(ourCategoryOf('github.com/anthropics/skills?skill=pdf')).toBeNull() // a skill in a listed repository is not the seed
+    expect(ourCategoryOf('npmjs.com/package/mcp-handler')).toBeNull()
+  })
+  it('on the words the 44 repositories declared (recorded 2026-12-15): every seed has a category, and where ours differs the card shows theirs', () => {
+    const recorded = JSON.parse(readFileSync(path.join(__dirname, '..', '..', '..', 'tests', 'e2e', 'github-recorded.json'), 'utf8')).repos as Record<string, string[]>
+    const shown = SEED_ITEMS.map((s) => {
+      const p = parseItemAddress(s.address)
+      const ref = p.status === 'item' ? p.item.existence : null
+      const read = ref?.host === 'github' ? { source: 'github' as const, words: recorded[`${ref.owner}/${ref.repo}`.toLowerCase()] } : 'no-source' as const
+      if (read !== 'no-source') expect(read.words, s.address).toBeDefined()
+      return { s, view: categoryOf(read, ourCategoryOf(s.address)) }
+    })
+    for (const { s, view } of shown) expect(view.status, s.address).toBe('declared')
+    const theirs = shown.filter(({ view }) => view.status === 'declared' && view.source !== 'list')
+    const differ = theirs.filter(({ s, view }) => view.status === 'declared' && view.category !== s.ourCategory).map(({ s }) => s.address)
+    expect(theirs).toHaveLength(14)
+    expect(differ).toEqual([
+      'github.com/stripe/agent-toolkit', 'github.com/atlassian/atlassian-mcp-server', 'github.com/zapier/zapier-mcp',
+      'github.com/upstash/context7', 'github.com/getsentry/sentry-mcp', 'github.com/elizaOS/eliza', 'github.com/langchain-ai/langgraph',
+    ])
+  })
+  it('the source says it is ours, and the "?" says it is not a rating', () => {
+    expect(categoryFrom('list')).toBe('from AgentScore’s list')
+    expect(categoryExplainer('list')).toBe('Its makers did not declare a category. This is our label for it, not a rating.')
   })
   it('the explainer says where it was read and that it is not a rating', () => {
     expect(categoryExplainer('github')).toBe('It says so itself (its GitHub topics). This is not a rating, and people’s trust does not depend on it.')

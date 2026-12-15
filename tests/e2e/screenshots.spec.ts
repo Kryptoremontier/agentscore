@@ -2909,7 +2909,9 @@ async function checkReadChecks(page: Page, atom: boolean) {
   await expect(read.getByRole('heading')).toHaveText('What we read about it')
   await expect(read.getByTestId('check-read-kind')).toHaveText(/^(Agent|Tool|Skill)$/)
   const status = await read.getByTestId('category-label').getAttribute('data-status')
-  if (status === 'declared') await expect(read.getByTestId('check-read-source')).toHaveText(/^from (its GitHub topics|its npm keywords|its PyPI classifiers|its ERC-8004 OASF data|our list’s group for it)$/)
+  // Etap 14d: both shots are seeds, and every seed has a category: its own, or our label for it.
+  expect(status, 'a seed always has a category').toBe('declared')
+  if (status === 'declared') await expect(read.getByTestId('check-read-source')).toHaveText(/^from (its GitHub topics|its npm keywords|its PyPI classifiers|its ERC-8004 OASF data|AgentScore’s list)$/)
   else await expect(read.getByTestId('category-label')).toHaveText(status === 'none' ? 'No category declared' : 'Couldn’t read its category')
   await expect(read.getByTestId('check-read-atom')).toHaveAttribute('data-atom', String(atom))
   await expect(read.getByTestId('check-read-wrong')).toHaveText('Something is wrong here')

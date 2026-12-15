@@ -63,7 +63,7 @@ describe('the seed list', () => {
   it('name and address only: the file holds no image, no logo and no link to one', () => {
     const src = code('lib/seed-items.ts')
     expect(src).not.toMatch(/\.(png|svg|jpe?g|webp|ico)\b/i)
-    expect(Object.keys(SEED_ITEMS[0]).sort()).toEqual(['address', 'group'])
+    expect(Object.keys(SEED_ITEMS[0]).sort()).toEqual(['address', 'described', 'group', 'ourCategory'])
   })
 
   it('an address on the list is known to exist: the host is never asked, and it keeps the list\'s spelling', async () => {

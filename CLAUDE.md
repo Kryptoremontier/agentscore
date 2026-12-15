@@ -338,12 +338,17 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   What it does (a **declared** category), Trusted for (people's statements, the only one that counts).
 - **The category is declared, never counted** (`src/lib/item-category.ts`, pure): read from GitHub topics + primary
   language, npm keywords, PyPI `Topic ::` classifiers + keywords, or ERC-8004 OASF tags (the trust models and the
-  x402 flag left out, `ERC8004_NOT_WHAT_IT_DOES`); the seed list's group only when the source said nothing
-  (`SEED_GROUP_CATEGORY`, source `list`). Twelve fixed categories; the rule (whole-token runs, most matching declared
-  words, a tie to the first in the table) is written at the top of the file and tested. No model, no keyword from a
-  name. A failed read is `unread` ("Couldn't read its category"), never "Other", never the group; nothing that maps is
-  `none` ("No category declared"). `category-never-counts.test.ts` walks the imports of the tier, the gate's decision,
-  the people order, the item tiles, the North Star and the stats route: none reaches a category module.
+  x402 flag left out, `ERC8004_NOT_WHAT_IT_DOES`). Twelve fixed categories (ids in `category-ids.ts`); the rule
+  (whole-token runs, most matching declared words, a tie to the first in the table) is written at the top of the file
+  and tested. No model, no keyword from a name. A failed read is `unread` ("Couldn't read its category"), never
+  "Other", never our label; nothing that maps is `none` ("No category declared"). `category-never-counts.test.ts`
+  walks the imports of the tier, the gate's decision, the people order, the item tiles, the North Star and the stats
+  route: none reaches a category module, and none reads `ourCategory`.
+- **Our label, for a seed only (Etap 14d)**: every seed in `seed-items.ts` has `ourCategory` (one of the twelve,
+  chosen from `described`, its own description line, quoted). What the thing declares wins when it maps; ours is used
+  only when it declares nothing that maps, with source `list` ("from AgentScore’s list"; the "?":
+  `CATEGORY_OUR_LABEL_EXPLAINER`). `categoryOfAddress` looks it up by address (`ourCategoryOf`): no caller can hand
+  one in, so nothing outside the seed file gets it.
 - **Reads** (`item-category-read.ts`): only `api.github.com`, `registry.npmjs.org`, `pypi.org` (checked per request, a
   redirect included; GitHub redirects followed once on api.github.com only), cached per source by `completeReadCache`
   (`itemDeclared`: 6 h, 24 h ceiling, snapshot), `GITHUB_TOKEN` when set, GitHub paused at its rate limit.
