@@ -43,7 +43,7 @@ const entry = (id: string, forW: Array<[string, number]>) => ({
 
 const tile = (address: string, counted: number, group: string | null = 'mcp'): ItemTile => ({
   id: `0x${address.length.toString(16).padStart(64, '0')}${address}`.slice(0, 66), address, kind: 'github' as never, group: group as never, atom: true,
-  people: counted, counted, pending: 0, contexts: [], tier: 'unverified', against: 0, againstCounted: 0, againstPending: 0, disputed: false,
+  people: counted, counted, pending: 0, contexts: [], tier: 'unverified', against: 0, againstCounted: 0, againstPending: 0, disputed: false, firstSaidAt: null, lastSaidAt: null,
 })
 
 /** Today's shape (2026-12-14): Luda with one person for 30 days, registered through the FeeProxy; nobody on the rest. */

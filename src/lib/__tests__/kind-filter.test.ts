@@ -21,7 +21,7 @@ const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8')
 
 const tile = (address: string, group: ItemTile['group']): ItemTile => {
   const item = itemOfAddress(address)
-  return { id: item.atomId, address: item.address, kind: item.kind, group, atom: true, people: 0, counted: 0, pending: 0, contexts: [], tier: 'unverified', against: 0, againstCounted: 0, againstPending: 0, disputed: false }
+  return { id: item.atomId, address: item.address, kind: item.kind, group, atom: true, people: 0, counted: 0, pending: 0, contexts: [], tier: 'unverified', against: 0, againstCounted: 0, againstPending: 0, disputed: false, firstSaidAt: null, lastSaidAt: null }
 }
 const TILES = [
   tile('github.com/github/github-mcp-server', 'mcp'),
