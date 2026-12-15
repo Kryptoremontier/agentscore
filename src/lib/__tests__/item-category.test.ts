@@ -52,6 +52,9 @@ describe('the mapping', () => {
   it('nothing that maps: no category (null), never a guess', () => {
     expect(categoryOfWords([])).toBeNull()
     expect(categoryOfWords(['mcp', 'model-context-protocol', 'ai', 'llm'])).toBeNull()
+    // a word that names more than one field says nothing on its own
+    expect(categoryOfWords(['automation'])).toBeNull()
+    expect(categoryOfWords(['browser-automation'])?.category).toBe('web')
   })
   it('the matched words are kept, each once', () => {
     expect(categoryOfWords(['mcp', 'browser', 'web-scraping', 'playwright'])).toEqual({ category: 'web', words: ['browser', 'web-scraping', 'playwright'] })

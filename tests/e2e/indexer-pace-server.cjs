@@ -26,6 +26,12 @@
 //    are kept (HTTP 200, no GraphQL `errors`): a failure is never shared and is asked again. The
 //    app's own caches and TTLs are untouched; to the app the indexer just answers the same.
 //    SHOTS_SERVER_MEMO=0 turns it off.
+//
+// 5. With SHOTS_RECORDED_GITHUB=1 (Etap 14c), api.github.com/repos/<owner>/<repo> is answered from
+//    github-recorded.json: what each seed's repository says about itself (topics and language),
+//    recorded from this branch's Vercel preview, because the build sandbox cannot reach GitHub's API.
+//    A repository not in the file is asked for real (here: refused, so its card says it couldn't
+//    read its category). Nothing else is answered from it.
 const http = require('http')
 const { createHash } = require('crypto')
 
@@ -39,6 +45,20 @@ http.Server.prototype.emit = function emitAsAVisitorAsks(event, req, ...rest) {
 }
 
 const PORT = Number(process.env.SHOTS_PACER_PORT || 3199)
+const recordedGithub = process.env.SHOTS_RECORDED_GITHUB === '1' ? require('./github-recorded.json').repos : null
+
+function githubRecorded(url) {
+  if (!recordedGithub) return null
+  const m = /^https:\/\/api\.github\.com\/repos\/([^/?#]+)\/([^/?#]+)$/.exec(url)
+  if (!m) return null
+  const words = recordedGithub[`${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`.toLowerCase()]
+  if (!words) return null
+  // Topics and language as GitHub answers them; the language is the last word recorded.
+  return new Response(JSON.stringify({ topics: words, language: null, private: false }), {
+    status: 200,
+    headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': '4999', 'x-agentscore-recorded': 'github-recorded.json' },
+  })
+}
 const realFetch = globalThis.fetch
 const standIn = process.env.SHOTS_STAND_IN === '1' ? require('./against-standin.cjs') : null
 
@@ -100,6 +120,8 @@ const complete = (status, body) => status === 200 && !/^\s*\{\s*"errors"/.test(b
 
 globalThis.fetch = async function fetchPaced(input, init) {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url
+  const recorded = url ? githubRecorded(url) : null
+  if (recorded) return recorded
   if (!url || !url.includes('/v1/graphql')) return realFetch(input, init)
   if (standIn) {
     const body = bodyOf(init)

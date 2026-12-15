@@ -23,6 +23,8 @@
  * declared words is the one; a tie takes the first in ITEM_CATEGORIES' order. No match: no category.
  * A language counts only where the language itself names a field (Solidity, HCL): the others match
  * no category's words.
+ * A word that names more than one field ("automation": a browser's, or a workflow's; "ai", "mcp",
+ * "agent") is in no category's list: it says nothing on its own.
  */
 
 import { CATEGORY_NAMES } from './people-copy'
@@ -42,11 +44,11 @@ export interface ItemCategoryDef {
 export const ITEM_CATEGORIES: readonly ItemCategoryDef[] = [
   { id: 'coding', words: ['code', 'coding', 'ide', 'git', 'testing', 'ci', 'cli', 'compiler', 'debugger', 'debugging', 'linter', 'lint', 'devtools', 'dev tools', 'developer tools', 'sdk', 'refactoring', 'code review', 'programming', 'software development', 'software engineering', 'code generation', 'coding agent', 'vscode', 'editor'] },
   { id: 'data', words: ['database', 'databases', 'sql', 'postgres', 'postgresql', 'mysql', 'sqlite', 'mongodb', 'redis', 'vector', 'analytics', 'data', 'etl', 'data warehouse', 'orm'] },
-  { id: 'web', words: ['browser', 'browsers', 'scraping', 'scraper', 'crawler', 'crawling', 'automation', 'headless', 'playwright', 'puppeteer', 'selenium', 'website', 'web'] },
+  { id: 'web', words: ['browser', 'browsers', 'scraping', 'scraper', 'crawler', 'crawling', 'headless', 'playwright', 'puppeteer', 'selenium', 'website', 'web'] },
   { id: 'search', words: ['search', 'retrieval', 'rag', 'papers', 'knowledge', 'research', 'wiki', 'search engine'] },
   { id: 'files', words: ['pdf', 'docs', 'document', 'documents', 'filesystem', 'file system', 'files', 'office', 'spreadsheet', 'excel', 'ocr'] },
   { id: 'communication', words: ['email', 'mail', 'chat', 'slack', 'messaging', 'discord', 'telegram', 'sms', 'notifications', 'whatsapp'] },
-  { id: 'productivity', words: ['tasks', 'task', 'calendar', 'notes', 'project', 'project management', 'todo', 'productivity', 'planning', 'workflow', 'kanban', 'crm'] },
+  { id: 'productivity', words: ['tasks', 'task', 'calendar', 'notes', 'project', 'project management', 'todo', 'productivity', 'planning', 'workflow', 'workflows', 'kanban', 'crm'] },
   { id: 'payments', words: ['payments', 'payment', 'billing', 'commerce', 'ecommerce', 'invoices', 'invoice', 'checkout', 'subscriptions', 'x402'] },
   { id: 'crypto', words: ['blockchain', 'wallet', 'defi', 'web3', 'ethereum', 'solana', 'crypto', 'cryptocurrency', 'onchain', 'smart contracts', 'nft', 'evm', 'bitcoin', 'solidity'] },
   { id: 'cloud', words: ['cloud', 'deploy', 'deployment', 'kubernetes', 'k8s', 'terraform', 'monitoring', 'observability', 'infrastructure', 'devops', 'serverless', 'docker', 'aws', 'azure', 'gcp', 'hcl', 'logging'] },

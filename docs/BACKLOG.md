@@ -16,6 +16,16 @@ When an item is built, delete its line in the same pull request.
   later said the same, or the opposite), the `Known:` line (distinct wallets that said something about
   this person), the place on each line ("2nd of 4"), `/evaluators` as a list of people, and
   `stats.peopleWithRecord`. (`docs/NEW_CORE_PLAN.md` §9 Etap 14, points 1 to 3, 6 and 7)
+- Finer trust contexts: child contexts under the eight, rolling up to their parent (`is a sub-domain of`,
+  ARP's domain tree), or keep the eight. The owner's choice; the recon and both options are in the Etap 14c PR.
+- Personal lists (a person's own list of what they use, as Intuition lists: `(thing, has tag, <list atom>)`).
+  Out of scope in Etap 14c; the triple shape is in its PR.
+- AgentScore's own registered agents have no source that says what they do, so their category is "No category
+  declared". Reading their declared topics (the older "is skilled in" objects) would need the owner's yes:
+  those are free text, never mapped so far. (Etap 14c)
+- The gate examples in `SKILL.md` and `/docs` were captured before Etap 14c and do not show `kind`, `category`,
+  `categoryStatus`. Re-capture them (`scripts/capture-gate-example.ts`, then `scripts/write-skill-gate.ts`) against
+  a server that can read GitHub. (Etap 14c)
 - Etap 15: sybil v1, tier thresholds at scale, the curve-2 exit dynamics, the mainnet decision.
   (`docs/NEW_CORE_PLAN.md` §9 Etap 15)
 - The North Star counts listed agents only (`agentsEstablished + agentsVerified`); the tools' counts
