@@ -21,6 +21,7 @@ import { ContextIcon } from './ContextIcon'
 import { PagePurpose } from '@/components/shared/PagePurpose'
 import { PAGE_PURPOSE } from '@/lib/people-copy'
 import { InitialsTile } from './InitialsTile'
+import { ContextCategories } from './ContextCategories'
 
 export function ContextRanking({ context, summary, readAt }: {
   context: TrustContext
@@ -49,6 +50,8 @@ export function ContextRanking({ context, summary, readAt }: {
             {readAt && <> · <DataAge readAt={readAt} className="text-sm text-[#7A838D]" /></>}
           </p>
         )}
+        {/* Etap 14c — what they say they do: declared, never an order or a count of people. */}
+        {summary && <ContextCategories ids={summary.agents.map((a) => a.id)} className="mt-2" />}
       </div>
 
       {summary?.itemsUnread && <p className="mt-6 text-sm text-[#B5BDC6]" data-testid="context-items-unread">{CONTEXT_ITEMS_UNREAD}</p>}

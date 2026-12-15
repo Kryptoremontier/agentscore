@@ -1563,3 +1563,10 @@ export const categoryFrom = (source: CategorySourceKey) => `from ${CATEGORY_SOUR
 export const CHECK_READ_WRONG = 'Something is wrong here'
 /** The report form's first words when it is opened from a card (the person writes the rest). */
 export const checkReadReport = (name: string) => `Something is wrong in what AgentScore read about ${name}: `
+
+// ─── /domains in a useful order (Etap 14c) ──────────────────────────────────
+/** A context nobody has spoken in, on the overview (muted, after the ones with people). */
+export const CONTEXT_NOBODY_YET = { line: 'Nobody has spoken here yet.', cta: 'Be the first.' } as const
+/** One context's list: what the agents, tools and skills on it say they do. */
+export const CONTEXT_BY_CATEGORY = 'What they say they do'
+export const CONTEXT_BY_CATEGORY_UNREAD = 'Couldn’t read what they say they do right now.'
