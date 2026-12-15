@@ -36,9 +36,13 @@ import { Explainer } from '@/components/shared/Explainer'
 import { AttestButton } from '@/components/attest/AttestButton'
 import { HonestWarningLines } from '@/components/items/HonestWarningLines'
 import type { HonestWarnings } from '@/lib/honest-warnings'
+import type { CheckRead as CheckReadData } from '@/lib/check-read'
+import { CheckRead } from '@/components/check/CheckRead'
 
-export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = true, usage, warnings }: {
+export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = true, usage, warnings, read }: {
   encoded: unknown
+  /** Etap 14c — what we read about it (kind, declared category, atom); undefined = no block. */
+  read?: CheckReadData
   /**
    * Etap 12 — the two honest warnings (lib/honest-warnings.ts). Each line only when true; null (a
    * failed read) or undefined (not read) draws nothing. Never part of the people, the seals or the chip.
@@ -95,6 +99,8 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
           )}
         </p>
       </div>
+
+      {read && <CheckRead read={read} name={card.name} />}
 
       {(!item || item.atom) && (
         <div className="flex items-center gap-1.5 mt-4">

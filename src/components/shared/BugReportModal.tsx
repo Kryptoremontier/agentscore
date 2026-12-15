@@ -10,6 +10,8 @@ import { cn } from '@/lib/cn'
 interface BugReportModalProps {
   open: boolean
   onClose: () => void
+  /** Etap 14c — the message's first words when opened from a card ("Something is wrong here"); the person writes the rest. */
+  initialMessage?: string
 }
 
 type ToastType = 'success' | 'error'
@@ -19,7 +21,7 @@ interface Toast {
   message: string
 }
 
-export function BugReportModal({ open, onClose }: BugReportModalProps) {
+export function BugReportModal({ open, onClose, initialMessage = '' }: BugReportModalProps) {
   const { address } = useAccount()
 
   const [sender, setSender] = useState('')
@@ -32,11 +34,11 @@ export function BugReportModal({ open, onClose }: BugReportModalProps) {
   useEffect(() => {
     if (open) {
       setSender(address ?? '')
-      setMessage('')
+      setMessage(initialMessage)
       setToast(null)
       setTimeout(() => textareaRef.current?.focus(), 80)
     }
-  }, [open, address])
+  }, [open, address, initialMessage])
 
   // Lock body scroll
   useEffect(() => {

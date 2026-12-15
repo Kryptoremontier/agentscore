@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { PageBackground } from '@/components/shared/PageBackground'
 import { CheckBox } from '@/components/check/CheckBox'
 import { CheckResultCard } from '@/components/check/CheckResultCard'
+import { checkReadOf } from '@/lib/check-read'
 import { CheckShare } from '@/components/check/CheckShare'
 import { BuilderDoor } from '@/components/check/BuilderDoor'
 import { CheckYourTrust } from '@/components/check/CheckYourTrust'
@@ -46,9 +47,10 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
   const isItem = typeof card !== 'string' && card.origin === 'item'
   // The two honest warnings (Etap 12): only where somebody has spoken; a failed read is null → no line.
   const spoken = typeof card !== 'string' && ((card.attesters?.length ?? 0) > 0 || (card.against?.length ?? 0) > 0)
-  const [story, best, usage, warnings] = typeof card !== 'string'
-    ? await Promise.all([getTrustStory(card.id), builderContext(card), isItem ? getArpUsage(card.id) : undefined, spoken ? getHonestWarnings(card.id) : undefined])
-    : [null, null, undefined, undefined]
+  // Etap 14c — what we read about it (kind, declared category, atom): never throws, a failed read says so.
+  const [story, best, usage, warnings, read] = typeof card !== 'string'
+    ? await Promise.all([getTrustStory(card.id), builderContext(card), isItem ? getArpUsage(card.id) : undefined, spoken ? getHonestWarnings(card.id) : undefined, checkReadOf(card)])
+    : [null, null, undefined, undefined, undefined]
   // A trust link names its context (`?for=<slug>`); an unknown slug names none.
   const forParam = Array.isArray(searchParams?.for) ? searchParams?.for[0] : searchParams?.for
   const ask = contextBySlug(forParam)
@@ -64,6 +66,7 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
               askSlug={ask?.slug ?? null}
               usage={usage}
               warnings={warnings}
+              read={read}
               footer={<CheckShare id={card.id} name={card.name} people={card.attesters ? card.attesters.length : null} />}
             />
           ) : card === 'not-found' ? (

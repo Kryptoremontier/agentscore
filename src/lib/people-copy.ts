@@ -1550,3 +1550,16 @@ export const readyListContext = (label: string) => ({ label: `Most trusted for $
 /** "Be the first" groups: a heading per category, then none declared, then not read. */
 export const BE_FIRST_NONE = 'No category declared'
 export const BE_FIRST_UNREAD = 'Couldn’t read its category'
+
+// ─── "What we read about it" on the /check card (Etap 14c) ──────────────────
+export const CHECK_READ_HEADING = 'What we read about it'
+/** Nobody types a label: each is read, and a person can only tell us when one is wrong. */
+export const CHECK_READ_NOTE = 'Nobody sets these. We read them from its address and from what it says about itself.'
+export const CHECK_READ_ATOM_LABEL = 'On Intuition'
+export const CHECK_READ_ATOM_YES = 'Already there'
+export const CHECK_READ_ATOM_NO = 'Not yet: the first person to say something about it creates it'
+/** Where its category was read, after the category's name. */
+export const categoryFrom = (source: CategorySourceKey) => `from ${CATEGORY_SOURCE_WORDS[source]}`
+export const CHECK_READ_WRONG = 'Something is wrong here'
+/** The report form's first words when it is opened from a card (the person writes the rest). */
+export const checkReadReport = (name: string) => `Something is wrong in what AgentScore read about ${name}: `

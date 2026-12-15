@@ -12,6 +12,7 @@ import { checkPermalink, BUILDER_ANCHOR } from '@/components/check/CheckShare'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { encodeForCache } from '@/lib/json-codec'
 import type { CheckLookup } from '@/lib/check-data'
+import { checkReadOf, type CheckRead } from '@/lib/check-read'
 import {
   CHECK_TITLE, CHECK_SUB, CHECK_TRY,
   CHECK_PICK, checkPickMore, CHECK_NOT_FOUND, CHECK_WALLET_NOT_FOUND, CHECK_WALLET_PROFILE, CHECK_BROWSE,
@@ -53,6 +54,8 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
   if (lookup?.resolution.status === 'found') {
     redirect(checkPermalink(lookup.resolution.id) + (ask ? `?for=${ask.slug}` : '') + (builder ? `#${BUILDER_ANCHOR}` : ''))
   }
+  // Etap 14c — what we read about it (kind, declared category, atom): never throws, a failed read says so.
+  const read = lookup?.address?.status === 'no-atom' ? await checkReadOf(lookup.address.card) : undefined
   return (
     <PageBackground image="wave" opacity={0.2}>
       <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16">
@@ -65,7 +68,7 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
 
         <div className="mt-8">
           {lookup?.address ? (
-            <AddressAnswer answer={lookup.address} askSlug={ask?.slug ?? null} />
+            <AddressAnswer answer={lookup.address} askSlug={ask?.slug ?? null} read={read} />
           ) : lookup ? (
             <CheckAnswer resolution={lookup.resolution} anchor={builder ? `#${BUILDER_ANCHOR}` : ''} />
           ) : (
@@ -88,12 +91,12 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
 }
 
 /** An address with no card at a permalink: nobody has said anything yet, or we can't make an item of it. */
-function AddressAnswer({ answer, askSlug }: { answer: NonNullable<CheckLookup['address']>; askSlug: string | null }) {
+function AddressAnswer({ answer, askSlug, read }: { answer: NonNullable<CheckLookup['address']>; askSlug: string | null; read?: CheckRead }) {
   if (answer.status === 'no-atom') {
     const { card } = answer
     return (
       <div className="space-y-4">
-        <CheckResultCard encoded={encodeForCache(card)} askSlug={askSlug} lookedUp={answer.checked} />
+        <CheckResultCard encoded={encodeForCache(card)} askSlug={askSlug} lookedUp={answer.checked} read={read} />
         <BuilderDoor id={card.id} name={card.name} people={0} initialSlug={askSlug} address={card.name} />
       </div>
     )

@@ -43,7 +43,7 @@ function reach(entry: string): Set<string> {
   return new Set([...seen].map((f) => path.relative(SRC, f)))
 }
 
-const CATEGORY_MODULES = ['lib/item-category.ts', 'lib/item-category-read.ts', 'lib/browse.ts', 'lib/use-labels.ts', 'lib/item-labels-data.ts', 'lib/gate-labels.ts']
+const CATEGORY_MODULES = ['lib/item-category.ts', 'lib/item-category-read.ts', 'lib/browse.ts', 'lib/use-labels.ts', 'lib/item-labels-data.ts', 'lib/check-read.ts', 'lib/gate-labels.ts']
 
 // The rules: the tier, the gate's decision and lookup, the attestation reader, the people headline and
 // order, the item tiles (the stats' items), the North Star and the stats route.
