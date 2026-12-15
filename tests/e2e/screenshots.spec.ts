@@ -765,7 +765,7 @@ async function landingChecks(page: Page) {
     const grid = page.getByTestId('context-grid')
     const shown = Number(await grid.getAttribute('data-shown'))
     const open = Number(await grid.getAttribute('data-open'))
-    expect(shown + open, 'shown + open = all 8 trust contexts').toBe(8)
+    expect(shown + open, 'shown + open = every trust context of the registry').toBe(TRUST_CONTEXTS.length)
     await expect(page.getByTestId('context-tile'), 'one tile per context someone trusts an agent for').toHaveCount(shown)
     await expect(page.locator('[data-testid="context-tile"][data-people="0"]'), 'no empty tile on the landing').toHaveCount(0)
     if (open > 0) {
@@ -1544,7 +1544,7 @@ async function builderDoorChecks(page: Page) {
   await expect(door).toHaveAttribute('data-context', 'social')
   await expect(door.getByTestId('builder-link')).toHaveValue(new RegExp(`/check/${AGENTS.luda}\\?for=social$`))
   await expect(door.getByTestId('builder-send')).toHaveText('Send this to 3 people who have used it. Two people make it Established. Three make it Verified. Each counts after 7 days.')
-  await expect(door.getByTestId('builder-context').locator('option')).toHaveCount(8)
+  await expect(door.getByTestId('builder-context').locator('option')).toHaveCount(TRUST_CONTEXTS.length)
   await expect(door.getByTestId('badge-markdown')).toHaveValue(/^\[!\[AgentScore\]\(https:\/\/[^)]+\/badge\/0x[0-9a-f]{64}\.svg\)\]\(https:\/\/[^)]+\/check\/0x[0-9a-f]{64}\)$/)
   await expect(door.getByTestId('badge-html')).toHaveValue(/^<a href="[^"]+"><img src="[^"]+\.svg" alt="AgentScore" height="20"><\/a>$/)
   const drawn = await door.getByTestId('badge-preview').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
