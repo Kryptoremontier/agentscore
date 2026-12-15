@@ -67,6 +67,16 @@ describe('what agents report, and the live page', () => {
     expect(readFileSync('src/app/docs/page.tsx', 'utf8')).toMatch(/<code>usage<\/code> <code>\{GATE_USAGE_FIELDS\}<\/code>: \{GATE_USAGE_MEANING/)
     expect(readFileSync('src/app/api/mcp/[transport]/route.ts', 'utf8')).toMatch(/`usage \$\{GATE_USAGE_FIELDS\} is \$\{GATE_USAGE_MEANING/)
   })
+  it('Etap 14c: the labels, in the same words on all four, declared and never a rating', async () => {
+    const { GATE_LABELS_FIELDS, GATE_LABELS_MEANING } = await import('../gate-docs')
+    expect(GATE_LABELS_FIELDS).toBe('kind, category { id, name, source, words } | null, categoryStatus')
+    expect(GATE_LABELS_MEANING).toMatch(/A category is declared, not a rating: nobody types one, no code guesses one, and it never enters the people count, the tier or the decision\./)
+    expect(GATE_LABELS_MEANING).toMatch(/"unread" \(the read failed: never "none", never a guess\)/)
+    expect(await llmsText()).toContain(GATE_LABELS_MEANING.replace(/`/g, '"'))
+    expect(readFileSync('SKILL.md', 'utf8')).toContain(`(\`${GATE_LABELS_FIELDS}\`; also on every agent object): ${GATE_LABELS_MEANING}`)
+    expect(readFileSync('src/app/docs/page.tsx', 'utf8')).toMatch(/<code>\{GATE_LABELS_FIELDS\}<\/code>[^:]*: \{GATE_LABELS_MEANING/)
+    expect(readFileSync('src/app/api/mcp/[transport]/route.ts', 'utf8')).toMatch(/`\$\{GATE_LABELS_FIELDS\}: \$\{GATE_LABELS_MEANING/)
+  })
 
   it('the live page is linked with a real address and a policy, on this site', async () => {
     const { GATE_LIVE_PAGE, GATE_LIVE_PAGE_EXAMPLE, ASK_FIRST_HREF } = await import('../gate-docs')

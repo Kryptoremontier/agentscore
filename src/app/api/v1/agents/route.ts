@@ -1,6 +1,7 @@
 import { type NextRequest } from 'next/server'
 import { apiSuccess, apiError, corsOptions, parsePagination, withReadLedger } from '@/lib/api-helpers'
 import { getAgentsWithScores, AGENT_SORTS, type AgentSort } from '@/lib/api-data'
+import { NATIVE_AGENT_LABELS } from '@/lib/gate-labels'
 
 // Dynamic: caching lives in the data layer (lib/server-cache.ts), where only complete reads
 // are stored and every answer carries meta.dataAgeSeconds. A route-level `revalidate` here was
@@ -38,7 +39,9 @@ async function handleGET(request: NextRequest) {
     })
 
     // truncated: the corpus fetch hit its cap, so `total` counts only fetched rows (REPO_MAP §7 rule 1).
-    return apiSuccess(agents, { total, limit, offset, junkFiltered, truncated })
+    // Etap 14c: kind and the declared category on each agent, after every older key (lib/gate-labels.ts):
+    // these are agents registered here, and no source we read says what they do.
+    return apiSuccess(agents.map((a) => ({ ...a, ...NATIVE_AGENT_LABELS })), { total, limit, offset, junkFiltered, truncated })
   } catch (error) {
     console.error('[API] /agents error:', error)
     return apiError('Internal server error', 500)

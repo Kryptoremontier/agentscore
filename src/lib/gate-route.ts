@@ -11,6 +11,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { apiError, cacheControlFor, freshnessMeta, NO_STORE } from './api-helpers'
 import { trustGateFor } from './gate-any-id'
 import { recordGateCall } from './gate-calls'
+import { withGateLabels } from './gate-labels'
 import { parseGatePolicy } from './trust-gate'
 
 export async function gateResponse(request: NextRequest, id: string): Promise<NextResponse> {
@@ -29,7 +30,8 @@ export async function gateResponse(request: NextRequest, id: string): Promise<Ne
 
   // One outside call counted (stats `gateCalls7d`), beside the read — never after it, never able to fail it.
   const [data] = await Promise.all([
-    trustGateFor(id, parsed.policy, { trustedWallets: parsed.trustedWallets }),
+    // Etap 14c: kind and the declared category, read after the decision and added after every older key.
+    trustGateFor(id, parsed.policy, { trustedWallets: parsed.trustedWallets }).then(withGateLabels),
     recordGateCall(request.headers),
   ])
   return NextResponse.json(

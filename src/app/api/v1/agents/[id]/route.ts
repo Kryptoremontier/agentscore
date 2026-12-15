@@ -1,6 +1,7 @@
 import { type NextRequest } from 'next/server'
 import { apiSuccess, apiError, corsOptions, withReadLedger, readFailedResponse } from '@/lib/api-helpers'
 import { getAgentDetail, getCohortAgentDetail } from '@/lib/api-data'
+import { NATIVE_AGENT_LABELS, cohortAgentLabels } from '@/lib/gate-labels'
 
 async function handleGET(
   _request: NextRequest,
@@ -13,10 +14,11 @@ async function handleGET(
     // The scored AgentScore corpus first, then the ERC-8004 cohort (e.g. Captain Dackie): an
     // attested agent is never a 404. A genuinely unknown id is; a failed read throws → 503 read_failed.
     const data = await getAgentDetail(id)
-    if (data) return apiSuccess(data)
+    // Etap 14c: kind and the declared category, after every older key (lib/gate-labels.ts).
+    if (data) return apiSuccess({ ...data, ...NATIVE_AGENT_LABELS })
     const cohort = await getCohortAgentDetail(id)
     if (!cohort) return apiError('Agent not found', 404)
-    return apiSuccess(cohort)
+    return apiSuccess({ ...cohort, ...cohortAgentLabels(cohort) })
   } catch (error) {
     console.error('[API] /agents/:id error:', error)
     return readFailedResponse()

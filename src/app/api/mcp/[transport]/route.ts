@@ -13,11 +13,12 @@ import {
   trustQuery,
 } from '@/lib/api-data'
 import { trustGateFor } from '@/lib/gate-any-id'
+import { withGateLabels, NATIVE_AGENT_LABELS, cohortAgentLabels } from '@/lib/gate-labels'
 import { mcpReadFailed } from '@/lib/api-helpers'
 import { headersOfRecord, recordGateCall } from '@/lib/gate-calls'
 import { getStatsWithNorthStar } from '@/lib/north-star'
 import { GATE_AREAS, parseGatePolicy } from '@/lib/trust-gate'
-import { GATE_USAGE_FIELDS, GATE_USAGE_MEANING } from '@/lib/gate-docs'
+import { GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING } from '@/lib/gate-docs'
 import { fetchTimelineDataCached as fetchTimelineData } from '@/lib/timeline-data'
 import { buildAgentTimeline } from '@/lib/trust-timeline'
 import { publishedAgentScore } from '@/lib/score-basis'
@@ -116,6 +117,8 @@ const handler = createMcpHandler(
                   ...(a.junkReason ? { junkReason: a.junkReason } : {}),
                   people: a.people,
                   peoplePending: a.peoplePending,
+                  // Etap 14c: kind and the declared category (lib/gate-labels.ts), after every older key.
+                  ...NATIVE_AGENT_LABELS,
                 })),
                 // Corpus total after filters — was agents.length, i.e. the page size.
                 total,
@@ -164,7 +167,7 @@ const handler = createMcpHandler(
             // Not in the scored corpus: an ERC-8004 cohort agent still answers (tier from attestations).
             const cohort = await getCohortAgentDetail(agentId)
             if (!cohort) return { content: [{ type: 'text' as const, text: 'Agent not found' }] }
-            return { content: [{ type: 'text' as const, text: JSON.stringify({ agent: cohort }, null, 2) }] }
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ agent: { ...cohort, ...cohortAgentLabels(cohort) } }, null, 2) }] }
           }
           return {
             content: [{
@@ -181,6 +184,7 @@ const handler = createMcpHandler(
                   disputed: detail.disputed,
                   people: detail.people,
                   peoplePending: detail.peoplePending,
+                  ...NATIVE_AGENT_LABELS,
                 },
                 skillBreakdown: detail.skillBreakdown,
                 trustAnalysis: trust,
@@ -762,6 +766,7 @@ const handler = createMcpHandler(
           '"deny" with "Nobody has said anything about this yet." means the address is fine and nobody has spoken. ' +
           '`agentId` in the answer is the term ID the decision is about; an id that fits more than one agent gets "unknown" and `candidates` (ask again with one term ID). ' +
           `usage ${GATE_USAGE_FIELDS} is ${GATE_USAGE_MEANING.replace(/`/g, '')} ` +
+          `${GATE_LABELS_FIELDS}: ${GATE_LABELS_MEANING.replace(/`/g, '')} ` +
           'The address is never fetched by AgentScore. People are counted, never money: an amount past 0.01 tTRUST decides nothing, ' +
           'no price or position value is in any answer, and no parameter or payment can change a decision.',
         inputSchema: {
@@ -795,7 +800,8 @@ const handler = createMcpHandler(
         if (!parsed.ok) return refuse(parsed.error)
         // Counted for stats `gateCalls7d` (lib/gate-calls.ts) unless the request says it is our own (X-AgentScore-Internal).
         const [decision] = await Promise.all([
-          trustGateFor(asked[0], parsed.policy, { trustedWallets: parsed.trustedWallets }),
+          // Etap 14c: kind and the declared category, read after the decision and added after every older key.
+          trustGateFor(asked[0], parsed.policy, { trustedWallets: parsed.trustedWallets }).then(withGateLabels),
           recordGateCall(headersOfRecord(extra?.requestInfo?.headers)),
         ])
         return { content: [{ type: 'text' as const, text: JSON.stringify(decision, null, 2) }] }
