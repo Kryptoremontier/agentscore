@@ -38,6 +38,8 @@ const proxy = parseAbi([
   'function depositPercentageFee() view returns (uint256)',
   'function getAtomCost() view returns (uint256)',
   'function getTripleCost() view returns (uint256)',
+  'function getTotalDepositCost(uint256 depositAmount) view returns (uint256)',
+  'function getTotalCreationCost(uint256 depositCount, uint256 totalDeposit, uint256 multiVaultCost) view returns (uint256)',
 ]) as Abi
 const mv = MultiVaultAbi as Abi
 const client = createPublicClient({ transport: http(RPC) }) as PublicClient
@@ -69,10 +71,12 @@ async function main() {
   console.log(`triple id ${tripleId}  (item — is skilled in — AI / Coding)`)
   if (atomExists) throw new Error('this item already has its atom: pick an address without one')
 
-  // The value each call carries: what the app's write rail sends (lib/intuition.ts calcFeeProxyValue).
-  const withFee = (base: bigint) => (base * (10000n + bps)) / 10000n + fixedFee
-  const atomValue = withFee(atomCost)
-  const tripleValue = withFee(tripleCost + AMOUNT)
+  // The value each call carries: what the app's write rail sends, the FeeProxy's own answer (Etap 14i,
+  // lib/intuition.ts feeProxyCreationQuote). Nothing is deposited on the atom, so it carries no fee.
+  const [atomValue, tripleValue] = await Promise.all([
+    read<bigint>(FEE_PROXY, proxy, 'getTotalCreationCost', [0n, 0n, atomCost]),
+    read<bigint>(FEE_PROXY, proxy, 'getTotalCreationCost', [1n, AMOUNT, tripleCost + AMOUNT]),
+  ])
   const calls: Call[] = [
     { to: MULTIVAULT, abi: mv, fn: 'approve', args: [FEE_PROXY, 1], value: 0n },
     { to: FEE_PROXY, abi: proxy, fn: 'createAtoms', args: [ACCOUNT, [stringToHex(item.atomUri)], [0n], 1n], value: atomValue },

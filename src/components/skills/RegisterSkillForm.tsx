@@ -622,9 +622,10 @@ export function RegisterSkillForm({ onSuccess }: RegisterSkillFormProps) {
                 style={{ background: 'rgba(200,150,60,0.06)', border: '1px solid rgba(200,150,60,0.2)' }}>
                 <p className="font-medium text-[#C8963C]">Registration Fee</p>
                 {platformFee && minimums ? (() => {
-                  // The contract's own numbers, read: its atom cost and its minimum deposit. The fee is
-                  // counted on both, as the write sends it (lib/intuition.ts createAtomViaProxy).
-                  const cost = getFeeBreakdown(minimums.atomCostWei + minimums.minDepositWei, platformFee)
+                  // The contract's own numbers, read: its atom cost and its minimum deposit. The FeeProxy's
+                  // fee is on the deposit only (Etap 14i); the write sends the contract's own total.
+                  const onDeposit = getFeeBreakdown(minimums.minDepositWei, platformFee)
+                  const cost = { ...onDeposit, totalCost: minimums.atomCostWei + onDeposit.totalCost }
                   const t = (wei: bigint) => Number(formatEther(wei)).toFixed(4)
                   return (
                     <div className="space-y-1 text-sm">

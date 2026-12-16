@@ -54,7 +54,7 @@
 import { MultiVaultAbi } from '@0xintuition/protocol'
 import { formatEther, type Abi, type PublicClient } from 'viem'
 import {
-  createTriple, depositToVault, redeemFromVault, getFeeConfig, getFeeBreakdown, getMultiVaultAddress,
+  createTriple, depositToVault, redeemFromVault, getFeeConfig, feeProxyCreationQuote, feeProxyDepositQuote, feePartsOf, type FeeProxyQuote, getMultiVaultAddress,
   getContractMinimums, isFeeProxyApproved, type ContractMinimums, type WriteConfig,
 } from './intuition'
 import { IS_SKILLED_IN, type CanonicalDomainDef } from './canonical-domains'
@@ -221,7 +221,7 @@ export interface AgainstCostPreview extends AttestCostPreview {
 
 /**
  * Each signature of the plan and the whole cost, with the formulas the write path uses
- * (getFeeBreakdown mirrors calcFeeProxyValue). The fee is the FeeProxy's, read live; what the
+ * (the FeeProxy's own answer for each transaction, Etap 14i). The fee is the FeeProxy's, read live; what the
  * redeem pays back is the contract's `previewRedeem` in the simulated state right before it.
  * Throws `FEE_UNREAD` / `READ_FAILED`: never a number that was not read.
  */
@@ -244,13 +244,14 @@ export async function previewAgainstCost(
   let newItemWei = 0n
   let openingWei = 0n
   let backWei = 0n
-  /** One FeeProxy transaction carrying `base`: its fee is added to the sums, and it is one signature. */
-  const viaProxy = (kind: AgainstSignatureKind, base: bigint, label?: string): bigint => {
-    const b = getFeeBreakdown(base, fees)
-    fixedFeeWei += b.fixedFee
-    percentageFeeWei += b.percentageFee
-    signatures.push({ kind, sendsWei: b.totalCost, backWei: 0n, ...(label ? { label } : {}) })
-    return b.totalCost
+  /** One FeeProxy transaction: the contract's own answer for it (Etap 14i); its fee is added to the sums, and it is one signature. */
+  const viaProxy = async (kind: AgainstSignatureKind, quote: Promise<FeeProxyQuote>, depositedWei: bigint, label?: string): Promise<bigint> => {
+    const q = await quote.catch(() => { throw new AttestError('FEE_UNREAD', FEE_UNREAD) })
+    const parts = feePartsOf(q, depositedWei, fees)
+    fixedFeeWei += parts.fixedFee
+    percentageFeeWei += parts.percentageFee
+    signatures.push({ kind, sendsWei: q.valueWei, backWei: 0n, ...(label ? { label } : {}) })
+    return q.valueWei
   }
 
   try {
@@ -258,24 +259,24 @@ export async function previewAgainstCost(
       const opening = await publicClient.getBlockNumber().then((block) => openingCalls(publicClient, account, agentTermId, domain, plan, block, minDepositWei))
       if (plan.statement.newItem) {
         creationCostWei += atomCost
-        newItemWei = viaProxy('create_item', atomCost)
+        newItemWei = await viaProxy('create_item', feeProxyCreationQuote(publicClient, atomCost, [0n]), 0n)
       }
       for (const atom of plan.statement.missingAtoms) {
         // createSimpleAtom puts the contract's minimum deposit on a registry atom it creates.
         creationCostWei += atomCost + minDepositWei
-        viaProxy('create_context', atomCost + minDepositWei, atom.label)
+        await viaProxy('create_context', feeProxyCreationQuote(publicClient, atomCost, [minDepositWei]), minDepositWei, atom.label)
       }
       openingWei = plan.opening ? minDepositWei : 0n
       backWei = opening.backWei
       if (plan.shape === 'create_statement') {
         creationCostWei += tripleCost
-        viaProxy('create_statement', tripleCost + openingWei)
+        await viaProxy('create_statement', feeProxyCreationQuote(publicClient, tripleCost, [openingWei]), openingWei)
       } else {
-        viaProxy('open_side', openingWei)
+        await viaProxy('open_side', feeProxyDepositQuote(publicClient, openingWei), openingWei)
       }
       if (plan.opening) signatures.push({ kind: 'redeem', sendsWei: 0n, backWei })
     }
-    viaProxy('against', stakeWei)
+    await viaProxy('against', feeProxyDepositQuote(publicClient, stakeWei), stakeWei)
   } catch (err) {
     if (err instanceof AttestError) throw err
     throw new AttestError('READ_FAILED', SIDE_UNREAD)

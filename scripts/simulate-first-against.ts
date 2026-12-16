@@ -69,6 +69,8 @@ const proxy = parseAbi([
   'function depositPercentageFee() view returns (uint256)',
   'function getAtomCost() view returns (uint256)',
   'function getTripleCost() view returns (uint256)',
+  'function getTotalDepositCost(uint256 depositAmount) view returns (uint256)',
+  'function getTotalCreationCost(uint256 depositCount, uint256 totalDeposit, uint256 multiVaultCost) view returns (uint256)',
 ]) as Abi
 const mv = MultiVaultAbi as Abi
 const client = createPublicClient({ transport: http(RPC) }) as PublicClient
@@ -131,29 +133,35 @@ async function one(subjectArg: string, context: `0x${string}`, block: bigint, fe
   console.log(`counter   ${counterId}`)
   if (!atomExists && !atomUri) throw new Error('a subject with no atom needs its address, not a term id')
 
-  const withFee = (base: bigint) => (base * (10000n + fees.bps)) / 10000n + fees.fixedFee
+  // What each call carries is the FeeProxy's own answer (Etap 14i, lib/intuition.ts feeProxyCreationQuote /
+  // feeProxyDepositQuote): its fee is on what is deposited, never on a creation cost.
+  const creation = (cost: bigint, deposit: bigint) => read<bigint>(FEE_PROXY, proxy, 'getTotalCreationCost', [deposit > 0n ? 1n : 0n, deposit, cost + deposit])
+  const depositing = (amount: bigint) => read<bigint>(FEE_PROXY, proxy, 'getTotalDepositCost', [amount])
+  const [againstValue, atomValue, bareTripleValue, openedTripleValue, openingValue] = await Promise.all([
+    depositing(AMOUNT), creation(fees.atomCost, 0n), creation(fees.tripleCost, 0n), creation(fees.tripleCost, OPENING), depositing(OPENING),
+  ])
   const approve: Call = { to: MULTIVAULT, abi: mv, fn: 'approve', args: [FEE_PROXY, 1], value: 0n, label: 'approve FeeProxy (once per wallet)' }
-  const against: Call = { to: FEE_PROXY, abi: proxy, fn: 'deposit', args: [ACCOUNT, counterId, TRUST_CURVE, 0n], value: withFee(AMOUNT), label: 'deposit — Against on curve 2' }
+  const against: Call = { to: FEE_PROXY, abi: proxy, fn: 'deposit', args: [ACCOUNT, counterId, TRUST_CURVE, 0n], value: againstValue, label: 'deposit — Against on curve 2' }
   const sharesOf = (term: `0x${string}`): Call => ({ to: MULTIVAULT, abi: mv, fn: 'getShares', args: [ACCOUNT, term, TRUST_CURVE], value: 0n })
 
   let steps: Call[]
   let shape: string
   if (!tripleExists) {
     shape = atomExists ? 'C: the statement does not exist yet' : 'C: the item and the statement do not exist yet'
-    const createAtom: Call[] = !atomExists ? [{ to: FEE_PROXY, abi: proxy, fn: 'createAtoms', args: [ACCOUNT, [stringToHex(atomUri!)], [0n], 1n], value: withFee(fees.atomCost), label: 'createAtoms — the item' }] : []
+    const createAtom: Call[] = !atomExists ? [{ to: FEE_PROXY, abi: proxy, fn: 'createAtoms', args: [ACCOUNT, [stringToHex(atomUri!)], [0n], 1n], value: atomValue, label: 'createAtoms — the item' }] : []
     // With nothing deposited the contract still refuses the counter-triple: asked, and printed.
     const empty = await run(block, [approve, ...createAtom,
-      { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [0n], TRUST_CURVE], value: withFee(fees.tripleCost) },
+      { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [0n], TRUST_CURVE], value: bareTripleValue },
       against])
     const emptyOk = empty[empty.length - 1].ok
     console.log(`createTriples with nothing deposited, then Against: ${emptyOk ? 'accepted' : (empty[empty.length - 1] as { error: string }).error}`)
     if (emptyOk && !FORCE_OPENING) {
       shape += '; the contract takes the Against right after'
       steps = [...createAtom,
-        { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [0n], TRUST_CURVE], value: withFee(fees.tripleCost), label: 'createTriples — the statement, nothing deposited' },
+        { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [0n], TRUST_CURVE], value: bareTripleValue, label: 'createTriples — the statement, nothing deposited' },
         against]
     } else {
-    const create: Call = { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [OPENING], TRUST_CURVE], value: withFee(fees.tripleCost + OPENING), label: `createTriples — the statement, ${f(OPENING)} on curve 2` }
+    const create: Call = { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [OPENING], TRUST_CURVE], value: openedTripleValue, label: `createTriples — the statement, ${f(OPENING)} on curve 2` }
     const created = await run(block, [approve, ...createAtom, create, sharesOf(tripleId)])
     const last = created[created.length - 1]
     if (!last.ok) throw new Error(`createTriples: ${(created[created.length - 2] as { error?: string }).error}`)
@@ -174,7 +182,7 @@ async function one(subjectArg: string, context: `0x${string}`, block: bigint, fe
       steps = [against]
     } else if (direct[1].error === 'MultiVault_CannotDirectlyInitializeCounterTriple') {
       shape = `B: the contract refuses the deposit (${direct[1].error}); the statement's side on curve 2 is opened first`
-      const opening: Call = { to: FEE_PROXY, abi: proxy, fn: 'deposit', args: [ACCOUNT, tripleId, TRUST_CURVE, 0n], value: withFee(OPENING), label: `deposit — ${f(OPENING)} on the statement, curve 2` }
+      const opening: Call = { to: FEE_PROXY, abi: proxy, fn: 'deposit', args: [ACCOUNT, tripleId, TRUST_CURVE, 0n], value: openingValue, label: `deposit — ${f(OPENING)} on the statement, curve 2` }
       const opened = await run(block, [approve, opening, sharesOf(tripleId)])
       if (!opened[2].ok) throw new Error(`opening deposit: ${(opened[1] as { error?: string }).error}`)
       const shares = opened[2].out as bigint

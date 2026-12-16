@@ -246,8 +246,9 @@ export async function smallestDeposit(publicClient: PublicClient): Promise<bigin
 }
 
 /**
- * Calculate fee breakdown for a deposit amount.
- * Use this in UI to show the user what they'll pay.
+ * The fee on a DEPOSIT, for a line on a screen: the FeeProxy charges its percentage on what is
+ * deposited and its fixed fee per deposit, never on a creation cost (Etap 14i). What a transaction
+ * carries is never this sum: it is the contract's answer (`feeProxyDepositQuote` / `feeProxyCreationQuote`).
  */
 export function getFeeBreakdown(
   depositAmount: bigint,
@@ -342,6 +343,13 @@ const FeeProxyAbi = [
     outputs: [{ name: '', type: 'uint256' }],
   },
   {
+    name: 'getTotalDepositCost',
+    type: 'function',
+    stateMutability: 'view',
+    inputs: [{ name: 'depositAmount', type: 'uint256' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
     name: 'calculateAtomId',
     type: 'function',
     stateMutability: 'pure',
@@ -351,39 +359,74 @@ const FeeProxyAbi = [
 ] as const
 
 /**
- * Calculate total value to send to FeeProxy.deposit() so that exactly
- * `depositAmount` reaches MultiVault after fees are deducted.
+ * What a FeeProxy transaction must carry is the FeeProxy's own answer, read when it is used (Etap 14i).
  *
- * Formula (inverse of proxy's fee extraction):
- *   totalValue = depositAmount * (10000 + percentage) / 10000 + fixedFee
+ * Until Etap 14i the app worked the value out itself and added the percentage to the creation cost
+ * as well as to the deposit. The contract charges its fee on deposits only
+ * (`fee = fixedFee × deposits that are not zero + total deposited × bps / 10000`), forwards exactly
+ * what the MultiVault needs and keeps whatever else arrived: the difference stayed in the proxy.
+ * Nothing here computes a value any more: no formula of ours can drift from the contract's.
+ *
+ * A read that fails is a `FeeReadError`: no transaction is offered with a guessed value.
  */
-function calcFeeProxyValue(depositAmount: bigint, fees: { fixedFee: bigint; bps: bigint }): bigint {
-  return (depositAmount * (10000n + fees.bps)) / 10000n + fees.fixedFee
+
+/** One creation call's numbers: what the MultiVault needs, the proxy's fee, and the value to send. */
+export interface FeeProxyQuote {
+  /** Creation cost × items + everything deposited: what the proxy forwards to the MultiVault. */
+  multiVaultWei: bigint
+  /** The proxy's fee: `valueWei - multiVaultWei`. */
+  feeWei: bigint
+  /** The contract's answer: what the transaction must carry. */
+  valueWei: bigint
 }
 
 /**
- * Correct fee calculation for batch createAtoms / createTriples calls.
- *
- * FeeProxy contract formula (IntuitionFeeProxy.sol):
- *   fee          = fixedFee * depositCount + totalDeposit * bps / 10000
- *   multiVaultCost = protocolCostPerItem * count + totalDeposit
- *   totalRequired  = multiVaultCost + fee
- *
- * Key difference from calcFeeProxyValue: fixedFee is multiplied by depositCount
- * (number of non-zero deposits), NOT added once. For N=1 both formulas agree;
- * for N>1 calcFeeProxyValue underestimates and causes InsufficientValue reverts.
+ * `createAtoms` / `createTriples` with these deposits (one per item; zero = nothing deposited on it):
+ * the FeeProxy's `getTotalCreationCost(deposits that are not zero, total deposited, cost × items + total)`.
+ * `costPerItemWei` is the contract's `getAtomCost` / `getTripleCost`.
  */
-function calcBatchCreationValue(
-  protocolCostPerItem: bigint,
-  count: bigint,
-  deposits: bigint[],
-  fees: { fixedFee: bigint; bps: bigint },
-): bigint {
-  const totalDeposit   = deposits.reduce((a, b) => a + b, 0n)
-  const depositCount   = BigInt(deposits.filter(d => d > 0n).length)
-  const multiVaultCost = protocolCostPerItem * count + totalDeposit
-  const fee            = fees.fixedFee * depositCount + (totalDeposit * fees.bps) / 10000n
-  return multiVaultCost + fee
+export async function feeProxyCreationQuote(
+  publicClient: PublicClient,
+  costPerItemWei: bigint,
+  deposits: readonly bigint[],
+): Promise<FeeProxyQuote> {
+  const totalDeposit = deposits.reduce((a, b) => a + b, 0n)
+  const depositCount = BigInt(deposits.filter((d) => d > 0n).length)
+  const multiVaultWei = costPerItemWei * BigInt(deposits.length) + totalDeposit
+  try {
+    const valueWei = await publicClient.readContract({
+      address: FEE_PROXY_ADDRESS, abi: FeeProxyAbi, functionName: 'getTotalCreationCost', args: [depositCount, totalDeposit, multiVaultWei],
+    }) as bigint
+    if (typeof valueWei !== 'bigint' || valueWei < multiVaultWei) throw new Error('unexpected creation cost')
+    return { multiVaultWei, feeWei: valueWei - multiVaultWei, valueWei }
+  } catch (err) {
+    console.warn('[feeProxyCreationQuote] the cost could not be read:', err)
+    throw new FeeReadError(err)
+  }
+}
+
+/** A `deposit` of `amountWei` through the FeeProxy: its `getTotalDepositCost(amount)`. */
+export async function feeProxyDepositQuote(publicClient: PublicClient, amountWei: bigint): Promise<FeeProxyQuote> {
+  try {
+    const valueWei = await publicClient.readContract({
+      address: FEE_PROXY_ADDRESS, abi: FeeProxyAbi, functionName: 'getTotalDepositCost', args: [amountWei],
+    }) as bigint
+    if (typeof valueWei !== 'bigint' || valueWei < amountWei) throw new Error('unexpected deposit cost')
+    return { multiVaultWei: amountWei, feeWei: valueWei - amountWei, valueWei }
+  } catch (err) {
+    console.warn('[feeProxyDepositQuote] the cost could not be read:', err)
+    throw new FeeReadError(err)
+  }
+}
+
+/**
+ * A quote's fee in the two parts the dialogs print: the percentage is the contract's own rule on what
+ * is deposited, and the fixed part is the rest of the contract's answer (never a second formula).
+ */
+export function feePartsOf(quote: FeeProxyQuote, depositedWei: bigint, fees: { bps: bigint }): { fixedFee: bigint; percentageFee: bigint } {
+  const byRule = (depositedWei * fees.bps) / 10000n
+  const percentageFee = byRule < quote.feeWei ? byRule : quote.feeWei
+  return { fixedFee: quote.feeWei - percentageFee, percentageFee }
 }
 
 function assertTransactionSucceeded(
@@ -417,26 +460,17 @@ async function createAtomViaProxy(
   // Pre-compute termId using SDK (correct salt + double keccak256)
   const termId = sdkCalculateAtomId(atomData as Hex) as `0x${string}`
 
-  // Get protocol atom cost — fee must be calculated on (atomCost + depositAmount),
-  // because FeeProxy forwards (msg.value - fee) to MultiVault which needs both.
+  // The contract's atom cost, read now: the FeeProxy forwards it and the deposit to the MultiVault.
   const atomCost = await config.publicClient.readContract({
     address: FEE_PROXY_ADDRESS,
     abi: FeeProxyAbi,
     functionName: 'getAtomCost',
   }) as bigint
 
-  const baseCost = atomCost + depositAmount
-  const fees = await getFeeConfig(config.publicClient)
-  const totalValue = calcFeeProxyValue(baseCost, fees)
+  // What the transaction carries is the FeeProxy's own answer for this atom and this deposit.
+  const totalValue = (await feeProxyCreationQuote(config.publicClient, atomCost, [depositAmount])).valueWei
 
-  debugLog('createAtom fee debug:', {
-    atomCost: atomCost.toString(),
-    depositAmount: depositAmount.toString(),
-    baseCost: baseCost.toString(),
-    fixedFee: fees.fixedFee.toString(),
-    bps: fees.bps.toString(),
-    totalValue: totalValue.toString(),
-  })
+  debugLog('createAtom value:', { atomCost: atomCost.toString(), depositAmount: depositAmount.toString(), totalValue: totalValue.toString() })
 
   const hash = await config.walletClient.writeContract({
     address: FEE_PROXY_ADDRESS,
@@ -915,7 +949,7 @@ export async function registerAgentBatch(
     debugLog('AGENT_PAYLOAD:', agentPayload)
     debugLog('DATAS (first):', datas[0]?.slice(0, 80))
 
-    const [atomCost, fees] = await Promise.all([
+    const [atomCost] = await Promise.all([
       config.publicClient.readContract({
         address: FEE_PROXY_ADDRESS,
         abi: FeeProxyAbi,
@@ -924,7 +958,7 @@ export async function registerAgentBatch(
       getFeeConfig(config.publicClient),
     ])
 
-    const totalValue = calcBatchCreationValue(atomCost, BigInt(toCreate.length), deposits, fees)
+    const totalValue = (await feeProxyCreationQuote(config.publicClient, atomCost, deposits)).valueWei
     // Scale gas for batches — 3-atom metadata batch estimates ~1.27M on testnet (500k OOG reverts)
     const atomGas =
       toCreate.length > 5 ? 2_000_000n
@@ -1007,7 +1041,7 @@ export async function registerAgentBatch(
   const objects:   `0x${string}`[] = missing.map(c => c.o)
   const tDeposits: bigint[]        = missing.map(c => c.dep)
 
-  const [tripleCost, fees] = await Promise.all([
+  const [tripleCost] = await Promise.all([
     config.publicClient.readContract({
       address: FEE_PROXY_ADDRESS,
       abi: FeeProxyAbi,
@@ -1022,7 +1056,7 @@ export async function registerAgentBatch(
     onProgress?.(`Linking ${missing.length} relationship(s)…`)
 
     const M      = BigInt(missing.length)
-    const tTotal = calcBatchCreationValue(tripleCost, M, tDeposits, fees)
+    const tTotal = (await feeProxyCreationQuote(config.publicClient, tripleCost, tDeposits)).valueWei
     // Scale gas for triple batches — 4 triples estimates ~2.15M on testnet (500k OOG reverts)
     const tripleGas =
       missing.length > 5 ? 2_500_000n
@@ -1146,7 +1180,7 @@ export async function registerForgeProjectBatch(
     // Only the name atom (Atom1) gets the user's deposit; metadata atom gets minimal stake
     const deposits = toCreate.map(label => label === projectName ? deposit : smallest)
 
-    const [atomCost, fees2] = await Promise.all([
+    const [atomCost] = await Promise.all([
       config.publicClient.readContract({
         address: FEE_PROXY_ADDRESS,
         abi: FeeProxyAbi,
@@ -1155,7 +1189,7 @@ export async function registerForgeProjectBatch(
       getFeeConfig(config.publicClient),
     ])
 
-    const totalValue = calcBatchCreationValue(atomCost, BigInt(toCreate.length), deposits, fees2)
+    const totalValue = (await feeProxyCreationQuote(config.publicClient, atomCost, deposits)).valueWei
 
     const hash = await config.walletClient.writeContract({
       address: FEE_PROXY_ADDRESS,
@@ -1218,14 +1252,14 @@ export async function registerForgeProjectBatch(
   if (tSubjects.length > 0) {
     onProgress?.(`Creating ${tSubjects.length} relationship triple(s)…`)
 
-    const [tripleCost, tFees] = await Promise.all([
+    const [tripleCost] = await Promise.all([
       config.publicClient.readContract({
         address: FEE_PROXY_ADDRESS, abi: FeeProxyAbi, functionName: 'getTripleCost',
       }) as Promise<bigint>,
       getFeeConfig(config.publicClient),
     ])
 
-    const tTotal = calcBatchCreationValue(tripleCost, BigInt(tSubjects.length), tDeps, tFees)
+    const tTotal = (await feeProxyCreationQuote(config.publicClient, tripleCost, tDeps)).valueWei
 
     const tripleHash = await config.walletClient.writeContract({
       address: FEE_PROXY_ADDRESS,
@@ -1304,25 +1338,17 @@ export async function createTriple(
   const recipientAddress = config.walletClient.account?.address
   if (!recipientAddress) throw new Error('No account address available')
 
-  // Get triple protocol cost — fee on (tripleCost + depositAmount), same fix as createAtom
+  // The contract's triple cost, read now: the FeeProxy forwards it and the deposit to the MultiVault.
   const tripleCost = await config.publicClient.readContract({
     address: FEE_PROXY_ADDRESS,
     abi: FeeProxyAbi,
     functionName: 'getTripleCost',
   }) as bigint
 
-  const baseCost = tripleCost + depositAmount
-  const fees = await getFeeConfig(config.publicClient)
-  const totalValue = calcFeeProxyValue(baseCost, fees)
+  // What the transaction carries is the FeeProxy's own answer for this statement and this deposit.
+  const totalValue = (await feeProxyCreationQuote(config.publicClient, tripleCost, [depositAmount])).valueWei
 
-  debugLog('createTriple fee debug:', {
-    tripleCost: tripleCost.toString(),
-    depositAmount: depositAmount.toString(),
-    baseCost: baseCost.toString(),
-    fixedFee: fees.fixedFee.toString(),
-    bps: fees.bps.toString(),
-    totalValue: totalValue.toString(),
-  })
+  debugLog('createTriple value:', { tripleCost: tripleCost.toString(), depositAmount: depositAmount.toString(), totalValue: totalValue.toString() })
 
   const hash = await config.walletClient.writeContract({
     address: FEE_PROXY_ADDRESS,
@@ -1370,8 +1396,7 @@ export async function depositToVault(
 
   // The fee first: a fee that can't be read stops here, before any wallet window (the approval
   // included). Never a deposit computed from a guessed fee.
-  const fees = await getFeeConfig(config.publicClient)
-  const totalValue = calcFeeProxyValue(amount, fees)
+  const totalValue = (await feeProxyDepositQuote(config.publicClient, amount)).valueWei
 
   // Ensure user has approved FeeProxy for DEPOSIT on MultiVault (one-time)
   await ensureFeeProxyApproved(config)

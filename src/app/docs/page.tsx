@@ -1131,14 +1131,15 @@ function TabFees() {
       <DocCard>
         <SectionTitle icon={DollarSign} color="#2ECC71" label="Platform Fee Model" />
         <p className="text-[#9BA5B0] text-sm leading-relaxed mb-5">
-          AgentScore uses a hybrid fee model. Registration is free — only staking routes through
-          the FeeProxy contract and collects a platform fee.
+          Every write goes through the FeeProxy contract. Its fee is on what is deposited, never on a
+          creation cost. The value a transaction carries is the contract’s own answer, read when you sign.
+          Today’s numbers are on <a href="/how#what-does-it-cost" className="underline">How it works</a>.
         </p>
 
         <div className="grid sm:grid-cols-3 gap-4 mb-6">
           {[
-            { label: 'Registration', status: 'FREE', desc: 'Creating agents, skills, and claims. Direct through Intuition MultiVault.', color: '#2ECC71' },
-            { label: 'Staking', status: 'PLATFORM FEE', desc: '0.02 tTRUST fixed + 2.5% of deposit. Routes through FeeProxy contract.', color: '#C8963C' },
+            { label: 'Registration', status: 'NO PLATFORM FEE', desc: 'Creating an agent, skill or claim costs what Intuition’s contract charges for it. AgentScore’s fee is not added to a creation cost.', color: '#2ECC71' },
+            { label: 'Staking', status: 'PLATFORM FEE', desc: 'A fixed fee per deposit plus a percentage of the deposit, both read from the FeeProxy contract.', color: '#C8963C' },
             { label: 'Redeem / Sell', status: 'FREE', desc: 'Redeeming shares goes directly through MultiVault. No platform fee.', color: '#2ECC71' },
           ].map(f => (
             <div key={f.label} className="rounded-xl p-4"
@@ -1166,7 +1167,7 @@ function TabFees() {
                 { op: 'Agent registration (createAtom)', fee: 'the contract’s atom cost, read when you register', color: '#C8963C' },
                 { op: 'Skill registration (createAtom)', fee: 'the contract’s atom cost, read when you register', color: '#2EE6D6' },
                 { op: 'Claim / Triple creation', fee: 'the contract’s triple cost, read when you create it', color: '#38B6FF' },
-                { op: 'Staking Support / Oppose', fee: '0.02 tTRUST + 2.5%', color: '#C8963C' },
+                { op: 'A deposit (Trust, Against, backing)', fee: 'fixed fee + a percentage of the deposit, read from the FeeProxy', color: '#C8963C' },
                 { op: 'Redeem / Sell shares', fee: 'FREE', color: '#2ECC71' },
                 { op: 'Reading data', fee: 'FREE', color: '#2ECC71' },
               ].map((row, i) => (
@@ -1182,11 +1183,11 @@ function TabFees() {
         {/* Staking example */}
         <div className="rounded-xl p-4 mb-5"
           style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-          <div className="text-xs font-bold text-[#B5BDC6] mb-2">Example: Staking 1 tTRUST</div>
+          <div className="text-xs font-bold text-[#B5BDC6] mb-2">What a transaction carries</div>
           <div className="space-y-1 text-xs text-[#9BA5B0]">
-            <div className="flex justify-between"><span>You send</span><span className="text-white">~1.045 tTRUST</span></div>
-            <div className="flex justify-between"><span>Platform fee (0.02 + 2.5%)</span><span className="text-[#C8963C]">~0.045 tTRUST</span></div>
-            <div className="flex justify-between border-t border-white/5 pt-1 mt-1"><span>Deposited to vault</span><span className="text-[#2ECC71]">1.0 tTRUST</span></div>
+            <div className="flex justify-between gap-4"><span>A deposit</span><span className="text-white text-right">the deposit + the fee on it (<code>getTotalDepositCost</code>)</span></div>
+            <div className="flex justify-between gap-4"><span>A creation</span><span className="text-white text-right">the creation cost + what is deposited + the fee on what is deposited (<code>getTotalCreationCost</code>)</span></div>
+            <div className="flex justify-between gap-4 border-t border-white/5 pt-1 mt-1"><span>A creation with nothing deposited</span><span className="text-white text-right">the creation cost, no fee</span></div>
           </div>
         </div>
 

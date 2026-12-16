@@ -44,6 +44,8 @@ const proxy = parseAbi([
   'function depositFixedFee() view returns (uint256)',
   'function depositPercentageFee() view returns (uint256)',
   'function getTripleCost() view returns (uint256)',
+  'function getTotalDepositCost(uint256 depositAmount) view returns (uint256)',
+  'function getTotalCreationCost(uint256 depositCount, uint256 totalDeposit, uint256 multiVaultCost) view returns (uint256)',
 ]) as Abi
 const mv = MultiVaultAbi as Abi
 const client = createPublicClient({ transport: http(RPC) }) as PublicClient
@@ -61,8 +63,9 @@ async function main() {
     read<bigint>(FEE_PROXY, proxy, 'depositPercentageFee'),
     read<bigint>(FEE_PROXY, proxy, 'getTripleCost'),
   ])
-  // What the app's write rail sends with the call (lib/intuition.ts calcFeeProxyValue).
-  const value = ((tripleCost + AMOUNT) * (10000n + bps)) / 10000n + fixedFee
+  // What the app's write rail sends with the call: the FeeProxy's own answer (Etap 14i,
+  // lib/intuition.ts feeProxyCreationQuote). Its fee is on the amount, never on the creation cost.
+  const value = await read<bigint>(FEE_PROXY, proxy, 'getTotalCreationCost', [1n, AMOUNT, tripleCost + AMOUNT])
   console.log(`testnet 13579, block ${block}`)
   console.log(`fees read from the contract: fixed ${f(fixedFee)} tTRUST, ${Number(bps) / 100}%; a new triple costs ${f(tripleCost)} tTRUST`)
   console.log(`the amount typed: ${f(AMOUNT)} tTRUST. Sent with the one signature: ${f(value)} tTRUST (+ gas)`)

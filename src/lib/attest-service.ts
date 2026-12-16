@@ -52,7 +52,10 @@ import {
   createTriple,
   depositToVault,
   getFeeConfig,
-  getFeeBreakdown,
+  feeProxyCreationQuote,
+  feeProxyDepositQuote,
+  feePartsOf,
+  type FeeProxyQuote,
   FeeReadError,
   getMultiVaultAddress,
   isFeeProxyApproved,
@@ -302,8 +305,8 @@ export interface AttestCostPreview {
 
 /**
  * Compute the exact total the wallet will be charged for a plan, using the
- * SAME formulas the write path uses (getFeeBreakdown mirrors
- * calcFeeProxyValue: total = base * (10000 + bps)/10000 + fixedFee per tx).
+ * SAME answers the write path sends: the FeeProxy's own `getTotalCreationCost` /
+ * `getTotalDepositCost` per transaction (Etap 14i), never a formula of ours.
  *
  * @param userAddress — optional; when given, flags `approvalPending` off the
  *   same cache `ensureFeeProxyApproved` reads (read-only, no logic change).
@@ -327,41 +330,35 @@ export async function previewAttestCost(
   let txCount = 0
   let newItemWei = 0n
 
+  /** One FeeProxy transaction: the contract's own answer for it; its fee is added to the sums. */
+  const viaProxy = async (quote: Promise<FeeProxyQuote>, depositedWei: bigint): Promise<bigint> => {
+    const q = await quote.catch(() => { throw new AttestError('FEE_UNREAD', FEE_UNREAD) })
+    const parts = feePartsOf(q, depositedWei, fees)
+    fixedFeeWei += parts.fixedFee
+    percentageFeeWei += parts.percentageFee
+    txCount++
+    return q.valueWei
+  }
+
   if (plan.path === 'deposit') {
-    const b = getFeeBreakdown(stakeWei, fees)
-    fixedFeeWei += b.fixedFee
-    percentageFeeWei += b.percentageFee
-    txCount = 1
+    await viaProxy(feeProxyDepositQuote(publicClient, stakeWei), stakeWei)
   } else {
-    // The item's own atom (createItemAtom): its creation cost and nothing deposited — the same
-    // base the write path charges the fee on.
+    // The item's own atom (createItemAtom): its creation cost and nothing deposited, so no fee.
     if (plan.newItem) {
-      const b = getFeeBreakdown(atomCost, fees)
       creationCostWei += atomCost
-      fixedFeeWei += b.fixedFee
-      percentageFeeWei += b.percentageFee
-      newItemWei = b.totalCost
-      txCount++
+      newItemWei = await viaProxy(feeProxyCreationQuote(publicClient, atomCost, [0n]), 0n)
     }
 
     // One createAtoms tx per missing atom (createSimpleAtom), each with the contract's
-    // minimum deposit on it — same base the write path charges fees on.
+    // minimum deposit on it: the fee is on that deposit.
     for (let i = 0; i < plan.missingAtoms.length; i++) {
-      const base = atomCost + minDepositWei
-      const b = getFeeBreakdown(base, fees)
-      creationCostWei += base
-      fixedFeeWei += b.fixedFee
-      percentageFeeWei += b.percentageFee
-      txCount++
+      creationCostWei += atomCost + minDepositWei
+      await viaProxy(feeProxyCreationQuote(publicClient, atomCost, [minDepositWei]), minDepositWei)
     }
 
-    // createTriples tx — the user's stake rides along as the triple deposit.
-    const tripleBase = tripleCost + stakeWei
-    const b = getFeeBreakdown(tripleBase, fees)
+    // createTriples tx: the person's amount rides along as the triple's deposit; the fee is on it.
     creationCostWei += tripleCost
-    fixedFeeWei += b.fixedFee
-    percentageFeeWei += b.percentageFee
-    txCount++
+    await viaProxy(feeProxyCreationQuote(publicClient, tripleCost, [stakeWei]), stakeWei)
   }
 
   return {

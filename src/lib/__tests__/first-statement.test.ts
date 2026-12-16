@@ -32,6 +32,7 @@ import { USED_IT_MYSELF, newItemNote, WORDS_NOT_ON_AGENT_SCREENS } from '../peop
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AttestCostLine, costAmount } from '../../components/attest/AttestCost'
+import { feeProxyAnswer } from './fee-proxy-fake'
 
 const DOMAIN = CANONICAL_DOMAINS_REGISTRY[1] // AI / Coding
 const ITEM = itemOfAddress('github.com/modelcontextprotocol/servers') // a seed item with no atom (2026-12-06)
@@ -46,6 +47,8 @@ function makePublicClient(exists: Record<string, boolean>): PublicClient {
   return {
     chain: { id: ATTEST_CHAIN_ID },
     readContract: vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
+      const asked = feeProxyAnswer(functionName, args)
+      if (asked !== undefined) return asked
       if (functionName === 'calculateTripleId') return TRIPLE_ID
       if (functionName === 'isTermCreated') return !!exists[args![0] as string]
       if (functionName === 'getAtomCost') return ATOM_COST
@@ -156,9 +159,11 @@ describe('the cost, before the first wallet window', () => {
   it('the extra signature and its cost are in the preview: what is shown is what is sent', async () => {
     const pc = makePublicClient(NO_ITEM)
     const c = await previewAttestCost(pc, { path: 'create_triple', tripleId: TRIPLE_ID, missingAtoms: [], newItem: SUBJECT }, STAKE)
-    // The write rail sends calcFeeProxyValue(atomCost + 0) for the atom and (tripleCost + stake) for the triple.
-    const atomSent = (ATOM_COST * 10250n) / 10000n
-    const tripleSent = ((TRIPLE_COST + STAKE) * 10250n) / 10000n
+    // The write rail sends the FeeProxy's own answer (Etap 14i): nothing is deposited on the atom, so
+    // it carries the creation cost and no fee; the statement carries its cost, the amount and the fee
+    // on the amount.
+    const atomSent = ATOM_COST
+    const tripleSent = TRIPLE_COST + STAKE + (STAKE * 250n) / 10000n
     expect(c.newItemWei).toBe(atomSent)
     expect(c.txCount).toBe(2)
     expect(c.totalWei).toBe(atomSent + tripleSent)
