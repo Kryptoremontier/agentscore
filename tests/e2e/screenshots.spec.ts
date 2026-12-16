@@ -1216,7 +1216,7 @@ async function firstAgainstChecks(page: Page, expected: 'contract' | 'new-item')
     : new RegExp(`^${amount} tTRUST in all, plus gas\\.$`))
   // Etap 14g: when creating is most of the total, one sentence says it is paid once.
   if (expected === 'new-item') await expect(page.getByTestId('creation-paid-once')).toHaveText(
-    new RegExp(`^Most of this, ${amount} tTRUST, is what the contract charges to put it on the list and create the statement\\. It is paid once: the next person does not pay it\\.$`))
+    new RegExp(`^Most of this, ${amount} tTRUST, puts it on the list and creates the statement: the contract’s charge\\. It is paid once: the next person does not pay it\\.$`))
   await expect(page.getByTestId('trust-amount')).toHaveValue('0.04')
   await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.04 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
   // What the person would hold, and what they would get back right away: the contract's answers.
@@ -1410,7 +1410,7 @@ async function newItemDialogChecks(page: Page) {
   await expect(note).toHaveText(/^You’d be the first\. This also puts it on the list: one extra signature, [\d.]+ tTRUST\.$/)
   expect(Number(await note.getAttribute('data-signatures')), 'signatures the person will be asked for').toBeGreaterThanOrEqual(2)
   // Etap 14g: creating is most of the total here, and one sentence says it is paid once.
-  await expect(page.getByTestId('creation-paid-once')).toHaveText(/^Most of this, [\d.]+ tTRUST, is what the contract charges to put it on the list and create the statement\. It is paid once: the next person does not pay it\.$/)
+  await expect(page.getByTestId('creation-paid-once')).toHaveText(/^Most of this, [\d.]+ tTRUST, puts it on the list and creates the statement: the contract’s charge\. It is paid once: the next person does not pay it\.$/)
   await expect(page.getByTestId('trust-amount')).toHaveValue('0.04')
   await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.04 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
   await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
@@ -3267,6 +3267,8 @@ async function newContextDialogChecks(page: Page, project: string) {
   await expect(chosen).toHaveAttribute('data-context', 'payment')
   await expect(page.getByTestId('context-option-when')).toHaveText('Choose this when it worked for you on taking or sending payments, invoices or checkout.')
   await dialogFirstScreen(page, project)
+  // Etap 14g: creating the statement is most of this total, and one sentence says it is paid once.
+  await expect(page.getByTestId('creation-paid-once')).toHaveText(/^Most of this, [\d.]+ tTRUST, creates the statement: the contract’s charge\. It is paid once: the next person does not pay it\.$/)
   // The rows that add up to the total open on a tap, and the creation of the statement is one of them.
   await expect(page.getByTestId('trust-cost-rows')).toBeHidden()
   await page.getByTestId('trust-cost-rows-toggle').click()

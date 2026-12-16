@@ -103,7 +103,7 @@ export const MINIMUMS_UNREAD = 'Couldn’t read the contract’s minimum deposit
  * the contract charges for it (read). `withItem` = the tool's own entry is created too.
  */
 export const creationPaidOnce = (creation: string, withItem: boolean) =>
-  `Most of this, ${creation} tTRUST, is what the contract charges to ${withItem ? 'put it on the list and create the statement' : 'create the statement'}. It is paid once: the next person does not pay it.`
+  `Most of this, ${creation} tTRUST, ${withItem ? 'puts it on the list and creates the statement' : 'creates the statement'}: the contract’s charge. It is paid once: the next person does not pay it.`
 export const trustBelowDefault = (defaultAmount: string) => `Below ${defaultAmount}, three people may not reach Verified.`
 /** The cost preview's note when this deposit creates the claim on-chain. */
 export const firstVouchNote = (areaLabel: string, txCount: number) =>

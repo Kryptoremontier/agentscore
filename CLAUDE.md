@@ -520,7 +520,7 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   the dialog, /how and the older forms print what was read, or no number.
 - **The dialog** refuses an amount under the minimum before any wallet window (`trustBelowMinimum`,
   `trust-below-minimum`; the service refuses it too, `INVALID_STAKE`), and when creating what does not exist yet is
-  more than half of what leaves the wallet it says so once: `creationPaidOnce` ("It is paid once: the next person
+  more than half of what leaves the wallet it says so once: `creationPaidOnce` (in place of the older first-in-a-context note; "It is paid once: the next person
   does not pay it.", `creationIsMost` in `AttestCost.tsx`), on Trust and on Against.
 - **What it costs today, simulated** (`npm run simulate:costs`, `scripts/sim/costs.sim.ts`, eth_simulateV1, nothing
   sent): run it again after a change of the contract's settings rather than trusting a table.

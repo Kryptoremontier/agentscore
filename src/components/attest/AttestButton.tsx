@@ -753,7 +753,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                             <p className="text-[11px] pb-1 leading-snug" style={{ color: '#F59E0B' }} data-testid="new-item-note" data-signatures={preview.txCount}>
                               {newItemNote(fmt(preview.newItemWei))}
                             </p>
-                          ) : isFirstInDomain && (
+                          ) : isFirstInDomain && !creationIsMost(preview) && (
                             <p className="text-[10px] pb-1" style={{ color: '#F59E0B' }}>{firstVouchNote(domain.label, preview.txCount)}</p>
                           )}
                           {/* Creating what does not exist yet is most of the total: said once, with the contract's amount. */}
