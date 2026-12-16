@@ -91,5 +91,13 @@ When an item is built, delete its line in the same pull request.
   whether a new item's first Against (`create_statement`, 4 signatures) can now be shorter, what else the
   new implementation changed, and whether mainnet has it. `scripts/simulate-first-against.ts` documents
   case B, which no longer happens on testnet. (PR #64, found by the harness)
+- **Against cannot be signed on testnet since 2026-12-15 23:42 UTC** (block 9974186): the MultiVault's settings
+  changed, `minDeposit` 0.001 → 0.01 tTRUST, and creating an atom or a triple 0.001 → 0.1 tTRUST each. Our
+  `OPENING_DEPOSIT_WEI` (0.001) is now under the minimum (`MultiVault_DepositBelowMinimumDeposit`), the Against
+  plan cannot be read, and the dialog says "Couldn't read which side you are on right now, so nothing was
+  signed." (it fails closed; nothing is lost). Trust still works and prints the new costs as read: the first
+  Trust on a new tool is now 0.246 tTRUST in all for 0.04 behind it. To decide: the opening deposit read from
+  the contract's `minDeposit`, and whether 0.2 tTRUST to put a tool on the list is acceptable. The harness's
+  `against-dialog-first` and `against-dialog-new-item` fail until then. (PR #64, found by the harness)
 - MCP `outputSchema` on `should_i_trust` itself (the twelve-tool server): not added, because it is part of
   tools/list and every session would carry it. The schema is at `/api/mcp-gate/schema`. (PR #64)
