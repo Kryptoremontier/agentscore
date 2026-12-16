@@ -11,7 +11,7 @@
  * only: no logo, no brand asset. An item's own vault decides nothing, so there is no backing score.
  * With no atom yet the card says "Nobody has said anything about this yet" — not a yes, not a no.
  *
- * Etap 13 — an item with an atom also carries "Agents report (ARP)": what agents' software reported
+ * Etap 13 — an item with an atom also carries "Reports from agents: …" with "Source: ARP" (Etap 14g): what agents' software reported
  * through ARP, on its own line with a link to ARP. A separate signal: it is not in the people line,
  * the seals or the chip.
  */
@@ -23,7 +23,7 @@ import type { CheckCard } from '@/lib/check-agent'
 import {
   originLabel, DETAILS_HEADING, builderAsk,
   ADD_NOT_LISTED_YET, ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA,
-  ARP_REPORT_LABEL, ARP_REPORT_NOTE, ARP_REPORT_UNREAD, arpReportLine,
+  ARP_REPORT_SOURCE, ARP_REPORT_NOTE, arpReportSentence,
 } from '@/lib/people-copy'
 import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
 import { SEED_BY_ATOM_ID } from '@/lib/seed-items'
@@ -140,11 +140,10 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
           data-state={usage === null ? 'unread' : usage.worked + usage.failed === 0 ? 'nothing' : 'some'}
           title={usage ? `${ARP_REPORT_NOTE} ${usage.readAt}` : ARP_REPORT_NOTE}
         >
+          <span data-testid="arp-report-line">{arpReportSentence(usage)}</span>{' '}
           <a href={ARP_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-white" data-testid="arp-link">
-            {ARP_REPORT_LABEL}
+            {ARP_REPORT_SOURCE}
           </a>
-          {': '}
-          <span data-testid="arp-report-line">{usage ? arpReportLine(usage) : ARP_REPORT_UNREAD}</span>
           <span className="block mt-0.5 text-xs text-[#7A838D]">{ARP_REPORT_NOTE}</span>
         </p>
       )}

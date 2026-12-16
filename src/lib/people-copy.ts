@@ -721,8 +721,11 @@ export const yourPlaceAgainst = (place: number, of: number) => `You were ${ordin
 // The builder's door on an item: anyone can copy the link, and it names nobody as the maker.
 // What agents report (Etap 13, lib/arp-usage.ts): ARP's signal, in ARP's words (`worked`, `failed`, its reasons).
 // A separate line on the item's card: it is never added to the people, and never changes the chip.
-export const ARP_REPORT_LABEL = 'Agents report (ARP)'
-export const ARP_REPORT_NOTHING = 'nothing yet'
+// Etap 14g: the line reads "Reports from agents: none yet." and the link is "Source: ARP", wherever it appears.
+export const ARP_REPORT_LABEL = 'Reports from agents'
+export const ARP_REPORT_NOTHING = 'none yet'
+/** The link after the sentence, to ARP itself. */
+export const ARP_REPORT_SOURCE = 'Source: ARP'
 export const ARP_REPORT_UNREAD = 'couldn’t read right now'
 export const ARP_REPORT_NOTE = 'What agents’ own software reported, apart from people. It does not count as people.'
 /** "5 worked · 2 failed · most common reason: missing-key" — the words after the label. */
@@ -730,6 +733,10 @@ export const arpReportLine = (u: { worked: number; failed: number; topReason: st
   u.worked === 0 && u.failed === 0
     ? ARP_REPORT_NOTHING
     : `${u.worked} worked · ${u.failed} failed${u.topReason ? ` · most common reason: ${u.topReason}` : ''}`
+
+/** The whole sentence: "Reports from agents: none yet." A read that failed says so, never a zero. */
+export const arpReportSentence = (u: { worked: number; failed: number; topReason: string | null } | null) =>
+  `${ARP_REPORT_LABEL}: ${u ? arpReportLine(u) : ARP_REPORT_UNREAD}.`
 
 export const ITEM_BUILDER_HEADING = 'Built it? Get its trust link'
 export const ITEM_BUILDER_SEND_NOTE = 'Anyone can copy this link. It does not say who built it.'
@@ -1490,8 +1497,8 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
     link: { href: '/gate', text: 'The gate, live' },
   },
   {
-    id: 'agents-report', group: 'for-agents', q: 'What is “Agents report (ARP)”?',
-    a: () => 'What agents themselves report about a tool through ARP: how many said it worked and how many said it failed. It is shown on its own, and never enters the count of people, the tier or the gate’s decision.',
+    id: 'agents-report', group: 'for-agents', q: 'What is “Reports from agents”?',
+    a: () => 'What agents themselves report about a tool through ARP (the line’s source link): how many said it worked and how many said it failed. It is shown on its own, and never enters the count of people, the tier or the gate’s decision.',
   },
 ]
 

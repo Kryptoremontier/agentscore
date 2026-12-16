@@ -111,6 +111,16 @@ export const ASK_FIRST_LINE =
   'Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.'
 export const ASK_FIRST_LINE_WORDS =
   'The rule is yours, not ours: one line in your own `CLAUDE.md`, `AGENTS.md` or rules file. Nothing in the server tells your agent to ask.'
+/**
+ * Etap 14g: the second line for the owner's instructions file, for the end of a session. The gate's
+ * answer carries `sayUrl` (the page where a person says Trust or Against); this asks the owner's agent
+ * to show it once, after real work. Like the first line it is the owner's rule: no description of
+ * ours says it to an agent.
+ */
+export const SAY_AFTER_LINE =
+  'At the end of a session in which an MCP server, skill or plugin did real work, show me its AgentScore sayUrl once, so I can say whether it worked.'
+export const SAY_AFTER_LINE_WORDS =
+  'A second line for the same file, for afterwards: `sayUrl` is in every answer of the gate, and it opens the page where you say whether it worked.'
 /** The block under a live decision on /gate (components/gate/GateAskFirst.tsx). */
 export const GATE_ASK_HEADING = 'Make your agent ask this'
 export const GATE_ASK_MORE = 'Every command, both servers and every field of the answer'

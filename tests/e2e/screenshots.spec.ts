@@ -478,7 +478,8 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   // Both answers (Etap 11): Trust, and Against.
   await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(2)
   await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against')
-  await expect(page.getByTestId('gate-usage')).toContainText('Agents report (ARP)')
+  await expect(page.getByTestId('gate-usage')).toContainText('Reports from agents: ')
+  await expect(page.getByTestId('gate-usage-source')).toHaveText('Source: ARP')
   // People, never money: no amount beside a person or in the policy. (The reason is the gate's own sentence;
   // under a tier policy it states the tier's rule, its threshold included.)
   for (const id of ['gate-people', 'gate-policy']) await expect(page.getByTestId(id), id).not.toContainText(/tTRUST|\$\d/)
@@ -553,9 +554,9 @@ async function arpReportChecks(page: Page) {
   await expect(card.getByTestId('item-not-listed-yet')).toHaveText('It appears in the list once someone says something about it.')
   const report = card.getByTestId('arp-report')
   await expect(report).toHaveAttribute('data-state', /^(some|nothing)$/)
-  await expect(report.getByTestId('arp-link')).toHaveText('Agents report (ARP)')
+  await expect(report.getByTestId('arp-link')).toHaveText('Source: ARP')
   await expect(report.getByTestId('arp-link')).toHaveAttribute('href', 'https://arp.intuition.box')
-  await expect(report.getByTestId('arp-report-line')).toHaveText(/^(\d+ worked · \d+ failed( · most common reason: [a-z-]+)?|nothing yet)$/)
+  await expect(report.getByTestId('arp-report-line')).toHaveText(/^Reports from agents: (\d+ worked · \d+ failed( · most common reason: [a-z-]+)?|none yet)\.$/)
   await expect(report).toContainText('It does not count as people.')
   await pageFitsViewport(page)
 }

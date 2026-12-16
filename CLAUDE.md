@@ -562,7 +562,7 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **People, never money**: no price and no position value in any gate answer (a test reads the keys). Nothing
   about a decision is for sale.
 - **What agents report (ARP) is its own block** (`src/lib/arp-usage.ts`): `usage: { source: "arp", worked, failed,
-  topReason, readAt }` on every gate answer and on an item's card ("Agents report (ARP)", linked to `ARP_URL`).
+  topReason, readAt }` on every gate answer and on an item's card and on `/gate` ("Reports from agents: none yet." with "Source: ARP" as the link to `ARP_URL`, Etap 14g).
   `worked` / `failed` = distinct agents with an outcome line somebody still holds; `topReason` = the reason most
   agents gave. A failed or cut-off read is `null` ("couldn't read right now"), never 0, and the answer is then
   not cached. It never enters the people count, the tier or the decision: `agent-tier.ts`, `trust-gate.ts` and
