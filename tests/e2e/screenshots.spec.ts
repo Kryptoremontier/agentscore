@@ -124,7 +124,7 @@ const SHOTS: Shot[] = [
   // Etap 14h: "Create the missing seed atoms" up to the wallet window. The harness has no pin service, so the pin
   // route's answers are STAND-INS given in this browser (the derived URIs); the list, the simulation, the total and
   // the creator's shares are the contract's. The harness wallet refuses the signature: nothing is sent.
-  { name: 'standin-admin-seed-atoms', url: ROUTES.adminSetup, prepare: showSeedAtomsPlan, target: async (page) => page.getByTestId('setup-seed-atoms'), check: seedAtomsPlanChecks },
+  { name: 'standin-admin-seed-atoms', url: ROUTES.adminSetup, prepare: showSeedAtomsPlan, target: async (page) => withoutFixedChrome(page.getByTestId('setup-seed-atoms')), check: seedAtomsPlanChecks },
   // Etap 9: the builder's door — /check in builder mode, Luda's card opened from a trust link, and the README badge.
   { name: 'check-builder', url: ROUTES.checkBuilder, prepare: async (page) => { await page.getByTestId('check-builder-note').waitFor({ timeout: WAIT_CAP }) }, check: pageFitsViewport },
   { name: 'check-luda-builder', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social#builder`, prepare: checkCardReady, check: builderDoorChecks },
