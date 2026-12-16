@@ -85,7 +85,8 @@ describe('the policy input', () => {
     expect(asked.policyQuery).toBe('minPeople=1&maxPeopleAgainst=0')
     expect(policyOf(asked.input).policy).toEqual({ minPeople: 1, maxPeopleAgainst: 0 })
     expect(gatePolicyQuery({ minPeople: 1, maxPeopleAgainst: 0 })).toBe('minPeople=1&maxPeopleAgainst=0')
-    const mcp = readFileSync(join(__dirname, '..', '..', 'app', 'api', 'mcp', '[transport]', 'route.ts'), 'utf8')
+    // Etap 14f: the tool is registered from lib/mcp-gate-tool.ts (inputs in lib/mcp-gate-inputs.ts), on both MCP servers.
+    const mcp = readFileSync(join(__dirname, '..', 'mcp-gate-inputs.ts'), 'utf8') + readFileSync(join(__dirname, '..', 'mcp-gate-tool.ts'), 'utf8')
     expect(mcp).toMatch(/maxPeopleAgainst: z\.number\(\)\.int\(\)\.min\(0\)\.optional\(\)/)
     expect(mcp).toContain('parseGatePolicy({ minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst })')
   })

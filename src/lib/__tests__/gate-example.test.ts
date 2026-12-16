@@ -73,7 +73,7 @@ describe('every surface shows that answer', () => {
     const text = await (await GET()).text()
     expect(text).toContain(`Real answer (GET ${EXAMPLE_GATE.request}):\n${JSON.stringify(EXAMPLE_GATE.answer)}`)
     expect(text).toContain('should_i_trust')
-    expect(text).toMatch(/"unknown" = the data couldn't be read right now\. Treat it as NO/)
+    expect(text).toMatch(/"unknown" = the data couldn't be read right now\. It is not an allow/)
   })
 
   it('SKILL.md', () => {

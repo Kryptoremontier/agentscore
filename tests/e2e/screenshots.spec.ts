@@ -154,7 +154,7 @@ const SHOTS: Shot[] = [
   // key, signs nothing; the sequence is the contract's own simulation): the first Against on a statement
   // whose other side was never opened (3 signatures), on an item with no atom yet (4 signatures), and what
   // a wallet that trusts the agent is told (the owner's test wallet, presented read-only).
-  { name: 'against-dialog-first', url: `${ROUTES.checkCard(AGENTS.luda)}?for=ai-coding`, prepare: (page) => openAgainstDialog(page, checkCardReady), target: againstDialogWhole, check: (page) => firstAgainstChecks(page, 3) },
+  { name: 'against-dialog-first', url: `${ROUTES.checkCard(AGENTS.luda)}?for=ai-coding`, prepare: (page) => openAgainstDialog(page, checkCardReady, {}, 'trust-cost', false), target: againstDialogWhole, check: (page) => firstAgainstChecks(page, 'contract') },
   { name: 'against-dialog-new-item', url: ROUTES.checkAddress(ITEMS.noAtom, 'ai-coding'), prepare: (page) => openAgainstDialog(page, itemCardReady), target: againstDialogWhole, check: (page) => firstAgainstChecks(page, 4) },
   { name: 'against-dialog-you-trust-it', url: `${ROUTES.checkCard(AGENTS.luda)}?for=ai-coding`, prepare: (page) => openAgainstDialog(page, checkCardReady, { account: TRUSTING_WALLET }, 'other-side'), target: againstDialogWhole, check: otherSideChecks },
   // Etap 11, with STAND-IN data (tests/e2e/against-standin.cjs: two items and their people do not exist
@@ -470,6 +470,11 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   await expect(page.getByTestId('gate-people')).toBeVisible()
   expect(await page.getByTestId('gate-person').count(), 'the people behind the answer are named').toBeGreaterThan(0)
   await expect(page.getByTestId('gate-json')).toHaveAttribute('href', /^\/api\/v1\/gate\?q=/)
+  // Etap 14f: how an agent gets this answer. The one-tool server first, the owner's own line, the REST call for a cron.
+  await expect(page.getByTestId('gate-add')).toHaveText(/^claude mcp add --transport http agentscore https:\/\/\S+\/api\/mcp-gate\/mcp$/)
+  await expect(page.getByTestId('gate-owner-line')).toHaveText('Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.')
+  await expect(page.getByTestId('gate-curl')).toHaveText(/^curl -s "https:\/\/\S+\/api\/v1\/gate\?q=\S+"$/)
+  await expect(page.getByTestId('gate-scope')).toContainText('no market data and no signals')
   // Both answers (Etap 11): Trust, and Against.
   await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(2)
   await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against')
@@ -1141,7 +1146,7 @@ async function againstDialogWhole(page: Page): Promise<Locator> {
  * card's own second button; `until` is what the dialog shows once its reads answered: the cost with
  * every signature, or the "redeem that first" block for a wallet on the other side.
  */
-async function openAgainstDialog(page: Page, ready: (page: Page) => Promise<void>, opts: MockWalletOptions = {}, until: 'trust-cost' | 'other-side' = 'trust-cost') {
+async function openAgainstDialog(page: Page, ready: (page: Page) => Promise<void>, opts: MockWalletOptions = {}, until: 'trust-cost' | 'other-side' = 'trust-cost', expectList = true) {
   await installMockWallet(page, opts)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await ready(page)
@@ -1153,15 +1158,23 @@ async function openAgainstDialog(page: Page, ready: (page: Page) => Promise<void
   await expect(page.getByTestId('side-pick')).toHaveAttribute('data-side', 'against', { timeout: WAIT_CAP })
   // The side this wallet is on, the fee and the whole sequence are read from the chain before anything shows.
   await expect(page.getByTestId(until)).toBeVisible({ timeout: 30_000 })
-  if (until === 'trust-cost') await expect(page.getByTestId('against-signatures')).toBeVisible({ timeout: 30_000 })
+  // The list of signatures is there only when the contract asks for more than one (firstAgainstChecks reads which).
+  if (until === 'trust-cost' && expectList) await expect(page.getByTestId('against-signatures')).toBeVisible({ timeout: 30_000 })
 }
 
 /**
  * The first Against on a statement: one sentence, then every signature by name with what it carries,
  * what goes out and what comes back, all before any wallet window. Numbers are the contract's own.
  */
-async function firstAgainstChecks(page: Page, signatures: 3 | 4) {
+async function firstAgainstChecks(page: Page, expected: 'contract' | 4) {
   const dialog = page.getByTestId('trust-dialog')
+  // An existing statement nobody is against ('contract'): how many signatures is the contract's answer, read by
+  // the dialog. Until 2026-12-15 21:17 UTC testnet's MultiVault refused a first deposit on a counter-triple
+  // (3 signatures: put 0.001 on the statement, redeem it, then Against). Its implementation was replaced then
+  // (0x7b32…2f94 → 0x54a3…f76f) and it takes the deposit as it is: 1 signature, and no list. Both are checked.
+  if (expected === 'contract') await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 }) // the dialog's reads are in
+  const signatures: 1 | 3 | 4 = expected === 4 ? 4 : (await page.getByTestId('against-signatures').count()) > 0 ? 3 : 1
+  if (signatures === 1) return directAgainstChecks(page)
   await expect(page.getByTestId('trust-dialog-title')).toHaveText(/^Against /)
   // Inside the dialog: the card behind it has a list of who said what with the same two names.
   await expect(dialog.getByTestId('side-against')).toHaveAttribute('aria-pressed', 'true')
@@ -1203,6 +1216,29 @@ async function firstAgainstChecks(page: Page, signatures: 3 | 4) {
   const text = (await dialog.innerText()).replace(/\s+/g, ' ')
   expect(text, 'no market words in the dialog').not.toMatch(/\bstake|\bsell\b|\bbuy\b|bonding curve|\bmarket\b|profit|yield/i)
   console.log(`first Against (${signatures} signatures): ${(await lines.allInnerTexts()).join(' | ')} || ${await page.getByTestId('against-net').innerText()} || ${await page.getByTestId('trust-cost-line').innerText()}`)
+}
+
+/** Against in one signature: the cost line and the contract's two amounts, and no list of signatures. */
+async function directAgainstChecks(page: Page) {
+  const dialog = page.getByTestId('trust-dialog')
+  await expect(page.getByTestId('trust-dialog-title')).toHaveText(/^Against /)
+  await expect(dialog.getByTestId('side-against')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('against-signatures')).toHaveCount(0)
+  await expect(page.getByTestId('first-against-note')).toHaveCount(0)
+  await expect(page.getByTestId('trust-amount')).toHaveValue('0.04')
+  await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.04 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
+  await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
+  await expect(page.getByTestId('early-nth')).toHaveText('You’d be the 1st person against it.')
+  const box = await dialog.boundingBox()
+  expect(box!.y + box!.height, 'the dialog ends on the screen').toBeLessThanOrEqual(page.viewportSize()!.height)
+  const sign = page.getByTestId('trust-sign')
+  await expect(sign).toHaveAttribute('data-side', 'against')
+  await expect(sign).toHaveText('Against it for AI / Coding')
+  await expect(page.getByTestId('used-it-box')).not.toBeChecked()
+  await expect(sign).toBeDisabled()
+  const text = (await dialog.innerText()).replace(/\s+/g, ' ')
+  expect(text, 'no market words in the dialog').not.toMatch(/\bstake|\bsell\b|\bbuy\b|bonding curve|\bmarket\b|profit|yield/i)
+  console.log(`first Against (1 signature: the contract takes the deposit as it is): ${await page.getByTestId('trust-cost-line').innerText()}`)
 }
 
 /** One wallet, one side: a wallet that trusts it is told to redeem that first, and is offered nothing to sign. */
@@ -1499,7 +1535,7 @@ async function phoneEndOfPage(page: Page, above?: Locator) {
     // The control's lower edge 8 px above the nav: where a button floating over the nav stood.
     await above.evaluate((el: HTMLElement) => {
       const navTop = document.querySelector('[data-testid="bottom-nav"]')!.getBoundingClientRect().top
-      window.scrollBy(0, el.getBoundingClientRect().bottom - (navTop - 8))
+      window.scrollBy({ top: el.getBoundingClientRect().bottom - (navTop - 8), behavior: 'instant' })
     })
     await page.waitForTimeout(400)
     expect((await look(null)).join(' | '), 'the phone, a control just above the nav').toBe('')
@@ -1508,7 +1544,9 @@ async function phoneEndOfPage(page: Page, above?: Locator) {
     const navTop = (await page.getByTestId('bottom-nav').boundingBox())?.y ?? 0
     expect(box && box.y + box.height <= navTop + 1, 'the control is whole above the nav').toBe(true)
   }
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  // Instant: the site scrolls smoothly (globals.css), and on a long page a smooth scroll was still on its way
+  // after the wait below (Etap 14f: /gate grew, and its end was read 58 px early).
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
   await page.waitForTimeout(400)
   // One line, so the shot's report names every fault it found.
   expect((await look('end')).join(' | '), 'the phone, the end of the page').toBe('')

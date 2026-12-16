@@ -1,3 +1,4 @@
+import { GateAskFirst } from '@/components/gate/GateAskFirst'
 import type { Metadata } from 'next'
 import { PageBackground } from '@/components/shared/PageBackground'
 import { GateLive } from '@/components/gate/GateLive'
@@ -115,6 +116,7 @@ export default async function GatePage({ searchParams }: { searchParams: PageSea
             </p>
           </>
         )}
+        <GateAskFirst />
       </main>
     </PageBackground>
   )

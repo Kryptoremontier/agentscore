@@ -228,6 +228,8 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `OPENING_DEPOSIT_WEI` (0.001) on the statement, redeem all of it, then Against; `create_statement` (nobody made
   the statement) the same 3, plus 1 for a new item's atom. The dialog names every signature with what it carries
   and the net amount (`AGAINST_SIGNATURE`, `againstNetLine`); the steps signed are the steps shown (`PLAN_CHANGED`).
+  Since testnet's MultiVault was upgraded (2026-12-15 21:17 UTC, `docs/BACKLOG.md`) the contract answers `direct` for an
+  existing statement too; the plan is still read, never assumed, and the harness's `against-dialog-first` checks whichever it is.
 - **One wallet, one side, before signing**: `src/lib/statement-sides.ts` reads the wallet's shares on the
   statement and on its counter-triple over every curve (`TRUST_CURVES`). A wallet on the other side is told to
   redeem first (`other-side` block) and is offered nothing to sign: on the Trust path too. A failed read
@@ -496,7 +498,7 @@ npm run dev:fresh    # kill ports 3000-3002 + clear .next + start (nuclear optio
   pinned nothing, so Etap 12f removed it; `pinFileToIPFS` wraps the bytes and is not used. The
   answered CID must still be the derived one, and "Test pinning" names the method that pinned it; `GITHUB_TOKEN` — a higher rate limit for the GitHub existence check. See `.env.example`.
 
-## MCP Server (12 tools at `/api/mcp`)
+## MCP Server (12 tools at `/api/mcp`; `should_i_trust` alone at `/api/mcp-gate`)
 
 Tools: `search_agents`, `get_agent_trust`, `get_domain_ranking`, `list_domains`,
 `trust_query`, `get_evaluator`, `top_evaluators`, `compare_agents`,
@@ -504,6 +506,30 @@ Tools: `search_agents`, `get_agent_trust`, `get_domain_ranking`, `list_domains`,
 
 `should_i_trust` = the trust gate (`src/lib/trust-gate.ts`): allow / deny / unknown under the caller's
 policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
+
+## Two MCP servers; descriptions describe (Etap 14f)
+
+- **`/api/mcp-gate/mcp` has one tool, `should_i_trust`, read-only**, and is the one every document recommends
+  first (`MCP_GATE_SERVER_URL`, `CLAUDE_CODE_ADD`). `/api/mcp/mcp` keeps all twelve at its old address
+  (`CLAUDE_CODE_ADD_ALL`, server name `agentscore-all`). The tool is registered on both from
+  `src/lib/mcp-gate-tool.ts` (`registerShouldITrust`; inputs in `mcp-gate-inputs.ts`): one handler, so the logic
+  and the answer cannot differ. No write-shaped tool is ever added to the one-tool server.
+- **A description describes, never instructs.** Every title and description is in `src/lib/mcp-tool-text.ts`:
+  third person (what it returns, what decision it helps with), nobody addressed (no "you"), no command ("Call
+  this", "Use this", "before you", "do not"), no word in capitals for emphasis. `mcp-tool-descriptions.test.ts`
+  reads the live tools/list of both servers (titles, descriptions, parameter descriptions) and fails on any of
+  them, on a tool or parameter removed or renamed, and on the one-tool server's whole tools/list passing
+  `MCP_GATE_TOOLS_LIST_MAX` (1,500 characters; 1,4xx today, so a word added there is a word taken out elsewhere).
+- **When to ask is the owner's rule, never ours**: `ASK_FIRST_LINE` ("Before adding an MCP server, skill or
+  plugin, ask agentscore should_i_trust and show me the answer."), shown as a snippet for their own instructions
+  file; `ASK_FIRST_RULE` is the longer version. `GATE_SCOPE` (one decision; no market data, no signals) and
+  `GATE_CURL` (the REST call for a cron: no context at all) go with it on the README, /docs, /gate
+  (`GateAskFirst`), SKILL.md and llms.txt.
+- **The fields of an answer are not in a description**: `GATE_ANSWER_FIELDS` (`gate-docs.ts`) is the list, printed
+  on `/docs#gate-answer` and served as a JSON Schema at `/api/mcp-gate/schema` (with the inputs' meanings under
+  `$defs.request`). A field added to the answer is added there (a test walks the captured answers).
+- `register_agent` prepares data and signs nothing; its title and first sentence say so. Every tool carries
+  `annotations.readOnlyHint: true`.
 
 ## The gate: the agent asks first (Etap 13)
 

@@ -73,10 +73,13 @@ The address you type is never fetched. If nobody has said anything about it yet,
 
 ## Make your agent ask first
 
-Add AgentScore's MCP server to Claude Code:
+AgentScore answers one decision: whether to add or call a tool or an agent. It has no market data and no signals.
+
+Add the one-tool MCP server to Claude Code. It has one tool, `should_i_trust`, read-only: it signs
+nothing and writes nothing, and its whole tool list is under 1,500 characters.
 
 ```bash
-claude mcp add --transport http agentscore https://agentscore-gilt.vercel.app/api/mcp/mcp
+claude mcp add --transport http agentscore https://agentscore-gilt.vercel.app/api/mcp-gate/mcp
 ```
 
 Check it with:
@@ -92,7 +95,7 @@ Or give the same server to everyone who opens your repository, with a `.mcp.json
   "mcpServers": {
     "agentscore": {
       "type": "http",
-      "url": "https://agentscore-gilt.vercel.app/api/mcp/mcp"
+      "url": "https://agentscore-gilt.vercel.app/api/mcp-gate/mcp"
     }
   }
 }
@@ -100,7 +103,28 @@ Or give the same server to everyone who opens your repository, with a `.mcp.json
 
 Cursor: add a remote MCP server with the URL above, as Cursor's MCP documentation describes.
 
-Then paste this standing rule into your own `CLAUDE.md`, `AGENTS.md` or rules file:
+The rule is yours, not ours: nothing in the server tells your agent to ask. Put one line in your own
+`CLAUDE.md`, `AGENTS.md` or rules file:
+
+```markdown
+Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.
+```
+
+For a cron or a script, the same answer over REST costs no context at all: no MCP server, one line.
+
+```bash
+curl -s "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/owner/repo"
+```
+
+The server with every tool (the same `should_i_trust`, and the registry's reads: search, compare,
+statistics, timelines) is still at its old address. Its tool list is about ten times longer, and an
+agent carries it in every session:
+
+```bash
+claude mcp add --transport http agentscore-all https://agentscore-gilt.vercel.app/api/mcp/mcp
+```
+
+A longer version of the rule, if you want your agent to treat each answer the same way every time:
 
 ```markdown
 ## Ask AgentScore first
@@ -135,7 +159,9 @@ For agents and their builders:
 |------|-------|
 | Quick start for LLMs | [`/llms.txt`](https://agentscore-gilt.vercel.app/llms.txt) |
 | AgentScore as a skill | [`/skill.md`](https://agentscore-gilt.vercel.app/skill.md), the same text as [`SKILL.md`](SKILL.md) |
-| MCP server (12 tools) | `https://agentscore-gilt.vercel.app/api/mcp/mcp` |
+| MCP server, one tool (`should_i_trust`) | `https://agentscore-gilt.vercel.app/api/mcp-gate/mcp` |
+| MCP server, every tool (12) | `https://agentscore-gilt.vercel.app/api/mcp/mcp` |
+| Every field of a gate answer | [/docs#gate-answer](https://agentscore-gilt.vercel.app/docs#gate-answer), as a JSON Schema at `https://agentscore-gilt.vercel.app/api/mcp-gate/schema` |
 | REST API | `https://agentscore-gilt.vercel.app/api/v1` (the index lists every route) |
 | A gate client to paste | [`examples/trust-gate.ts`](examples/trust-gate.ts) |
 | Working on this codebase | [`CLAUDE.md`](CLAUDE.md) |

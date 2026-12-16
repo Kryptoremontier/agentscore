@@ -11,7 +11,7 @@ import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
 import { SERVER_CACHE_TTL, TTL_JITTER } from '@/lib/server-cache'
 import { GATE_AREAS_WORDS, GATE_NOBODY, GATE_NOT_FOUND, GATE_PEOPLE_MAX, GATE_TRUSTED_WALLETS_MAX, WHO_COUNTS_MAPPING, DISPUTED_MAPPING } from '@/lib/trust-gate'
 import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES } from '@/lib/gate-example'
-import { ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
+import { MCP_GATE_TOOLS_LIST_MAX, ASK_FIRST_LINE, ASK_FIRST_LINE_WORDS, ASK_FIRST_RULE, ASK_FIRST_RULE_WORDS, CLAUDE_CODE_ADD_ALL, GATE_ANSWER_DOCS_URL, GATE_ANSWER_SCHEMA_URL, GATE_CURL, GATE_CURL_WORDS, GATE_SCOPE, MCP_ALL_SERVER_WORDS, MCP_GATE_SERVER_URL, MCP_GATE_SERVER_WORDS, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { SCORE_IS_PEOPLE } from '@/lib/people-headline'
 
@@ -77,9 +77,10 @@ GET ${API_V1_ENDPOINTS.gate}?q=<address-or-id>
 GET ${API_V1_ENDPOINTS.gate}?q=github.com/owner/repo&minPeople=1
 GET ${API_V1_ENDPOINTS.agent_gate}?minTier=trusted
 GET ${API_V1_ENDPOINTS.agent_gate}?minPeople=1&area=Crypto%20%2F%20Onchain
-The trust gate: ask BEFORE you add an MCP server, a skill or a plugin, and BEFORE
-you call, pay or delegate to a tool or an agent you do not know. Answers
-decision "allow" | "deny" | "unknown" under YOUR policy, with a one-sentence
+The trust gate: one decision, whether to add or call a tool or an agent (an MCP
+server, a skill, a plugin, an agent to pay or delegate to). When to ask is the
+rule of the agent's owner ("Make your agent ask first", below). Answers
+decision "allow" | "deny" | "unknown" under the caller's policy, with a one-sentence
 reason, who trusts it and for which trust context (peopleVouching, areas),
 the tier and the data's age. Both routes give the same answer; the first takes
 anything, the second is the older form for an agent id.
@@ -131,7 +132,7 @@ ${GATE_SIGNAL_MEANINGS.map((m) => `              "${m.signal}" = ${m.meaning.rep
               ${GATE_AREA_LABELS_MEANING.replace(/`/g, '"')}
   The same answer as a page a person can watch, read again every few seconds:
     ${GATE_LIVE_PAGE_EXAMPLE}
-  "unknown" = the data couldn't be read right now. Treat it as NO: do not pay or
+  "unknown" = the data couldn't be read right now. It is not an allow: do not pay or
   delegate, do not proceed on this answer; ask again later. It is never cached
   (Cache-Control: no-store).
   "deny" + "${GATE_NOT_FOUND}" = not a known agent.
@@ -164,14 +165,25 @@ A ~20-line client to paste (fetch only, no dependencies; "unknown" and an
 unreachable AgentScore are both a no): ${TRUST_GATE_EXAMPLE_URL}
 
 Make your agent ask first.
-MCP server (Streamable HTTP): ${MCP_SERVER_URL}
+${GATE_SCOPE}
+MCP server, one tool (Streamable HTTP): ${MCP_GATE_SERVER_URL}
+  ${MCP_GATE_SERVER_WORDS.replace(/`/g, '"')}
+  Its whole tool list is under ${MCP_GATE_TOOLS_LIST_MAX} characters. This is the one to add first.
 Claude Code (${CLAUDE_CODE_MCP_DOCS}):
   ${CLAUDE_CODE_ADD}
   or, for everyone who opens the repository, ${CLAUDE_CODE_PROJECT_FILE} at its root:
 ${CLAUDE_CODE_PROJECT_JSON.split('\n').map((l) => `  ${l}`).join('\n')}
   check it: ${CLAUDE_CODE_CHECK}
 ${CURSOR_NOT_VERIFIED}
-The standing rule, to paste into your own CLAUDE.md, AGENTS.md or rules file:
+${ASK_FIRST_LINE_WORDS.replace(/`/g, '')}
+  ${ASK_FIRST_LINE}
+${GATE_CURL_WORDS}
+  ${GATE_CURL}
+MCP server, every tool (Streamable HTTP): ${MCP_SERVER_URL}
+  ${MCP_ALL_SERVER_WORDS.replace(/`/g, '"')}
+  ${CLAUDE_CODE_ADD_ALL}
+Every field of an answer: ${GATE_ANSWER_DOCS_URL} (JSON Schema: ${GATE_ANSWER_SCHEMA_URL})
+${ASK_FIRST_RULE_WORDS}
 
 ${ASK_FIRST_RULE}
 

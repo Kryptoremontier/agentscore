@@ -138,11 +138,12 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
 
   it('MCP: the same twelve tool names; should_i_trust takes agentId, minTier ("trusted" | "verified"), minPeople, area', () => {
     const mcp = readFileSync(path.join(SRC, 'app/api/mcp/[transport]/route.ts'), 'utf8')
-    expect([...mcp.matchAll(/registerTool\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual([
+    // Etap 14f: should_i_trust is registered from lib/mcp-gate-tool.ts, on this server and on the one-tool server.
+    expect([...mcp.matchAll(/registerTool\(\s*'([a-z_]+)'|register(ShouldITrust)\(server/g)].map((m) => m[1] ?? 'should_i_trust')).toEqual([
       'search_agents', 'get_agent_trust', 'get_domain_ranking', 'list_domains', 'trust_query', 'get_evaluator',
       'top_evaluators', 'compare_agents', 'register_agent', 'platform_stats', 'get_agent_timeline', 'should_i_trust',
     ])
-    const gate = mcp.slice(mcp.indexOf("'should_i_trust'"))
+    const gate = readFileSync(path.join(SRC, 'lib/mcp-gate-inputs.ts'), 'utf8') + readFileSync(path.join(SRC, 'lib/mcp-gate-tool.ts'), 'utf8')
     expect(gate).toMatch(/agentId: z\.string\(\)/)
     expect(gate).toMatch(/minTier: z\.enum\(\['trusted', 'verified'\]\)\.optional\(\)/)
     expect(gate).toMatch(/minPeople: z\.number\(\)\.int\(\)\.min\(1\)\.optional\(\)/)
@@ -151,7 +152,7 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     expect(gate).toMatch(/area: z\.string\(\)\.optional\(\)/)
     expect(gate).toMatch(/const parsed = parseGatePolicy\(\{ minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst \}\)\s*if \(!parsed\.ok\) return refuse\(parsed\.error\)/)
     // Etap 13 — additions only: the four inputs keep their names and types; the new ones stand beside them.
-    expect(gate).toMatch(/async \(\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst \}, extra\)/) // `extra` is the request (Etap 9: is the call ours?)
+    expect(gate).toMatch(/async \(\s*\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst \}: [^)]*?extra\?/) // `extra` is the request (Etap 9: is the call ours?)
     expect(gate).toMatch(/address: z\.string\(\)\.optional\(\)/)
     expect(gate).toMatch(/minPeopleITrust: z\.number\(\)\.int\(\)\.min\(1\)\.optional\(\)/)
     expect(gate).toMatch(/trustedWallets: z\.array\(z\.string\(\)\)\.optional\(\)/)

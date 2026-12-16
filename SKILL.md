@@ -1,6 +1,6 @@
 ---
 name: agentscore-reputation-check
-description: "Ask first: before you add an MCP server, a skill or a plugin, and before you call, pay or delegate to a tool or an agent you do not know, ask AgentScore's trust gate with its address or id (allow / deny / unknown under your policy, with the people who trust it named). Also: check the on-chain reputation of an AI agent, its track record on Intuition Protocol, or compare agents. One HTTP GET, no auth."
+description: "AgentScore's trust gate: allow / deny / unknown for a tool or an agent named by its address or id (an MCP server, a skill, a plugin, a package), under the caller's policy, with the people who trust it named. One decision: whether to add or call it. No market data, no signals. Also the on-chain reputation of an AI agent on Intuition Protocol. One HTTP GET, no auth."
 ---
 
 # AgentScore reputation check
@@ -31,8 +31,9 @@ Established (`trusted` in the API): at least 2 people and 0.05 tTRUST.
 
 ## Before you pay or delegate: the trust gate
 
-Ask one question before you add an MCP server, a skill or a plugin, and before you call, pay or
-hand a task to a tool or an agent you do not know — under **your** policy. Ask with its address:
+The gate answers one question about an MCP server, a skill, a plugin, or a tool or an agent to call,
+pay or hand a task to: allow, deny or unknown, under the caller's policy. When to ask is the rule of the
+agent's owner ([Make your agent ask first](#make-your-agent-ask-first)). The question, with an address:
 
 ```bash
 curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/owner/repo&minPeople=1"
@@ -150,7 +151,7 @@ Real response (Captain Dackie):
 - `data.kind`, `data.category`, `data.categoryStatus` (`kind, category { id, name, source, words } | null, categoryStatus`; also on every agent object): what it is (`kind`: "agent", "tool" or "skill"; null when the answer names nothing) and what it says it does (`category`, read from its GitHub topics, npm keywords, PyPI classifiers or ERC-8004 OASF data; `source` says which, and "list" means it says nothing itself and this is our seed list's group for it). A category is declared, not a rating: nobody types one, no code guesses one, and it never enters the people count, the tier or the decision. `categoryStatus` is "declared", "none" (nothing it says maps to a category) or "unread" (the read failed: never "none", never a guess).
 - `data.areaLabels` (`areaLabels [{ area, onChainLabel, termId }]`): every trust context the answer names (the policy's `area`, `areas`, `areasAgainst`, each person's `context`), with the name answers use (`area`), the label of its atom on Intuition (`onChainLabel`) and that atom's term id (`termId`, the same on testnet and mainnet). For most contexts the two names are the same; "Payments / Commerce" is the atom `payment`. In a request `area` takes either name, in any letter case (`area=payment` and `area=Payments / Commerce` are one policy), and every answer uses the first. An answer that names no context has an empty list. It changes no count and no decision.
 - The same answer as a page a person can watch, read again every few seconds: https://agentscore-gilt.vercel.app/gate?q=github.com/intuition-box/ARP&minPeople=1
-- Over MCP (`https://agentscore-gilt.vercel.app/api/mcp/mcp`): `should_i_trust({ agentId, minPeople: 1, area: "Crypto / Onchain" })`, or with an address: `should_i_trust({ address: "github.com/owner/repo", minPeople: 1 })`.
+- Over MCP (`https://agentscore-gilt.vercel.app/api/mcp-gate/mcp`, one tool; the same tool is on `https://agentscore-gilt.vercel.app/api/mcp/mcp` with every other): `should_i_trust({ agentId, minPeople: 1, area: "Crypto / Onchain" })`, or with an address: `should_i_trust({ address: "github.com/owner/repo", minPeople: 1 })`.
 - People are counted, never money: no price and no position value is in any answer. No parameter, header or payment changes a decision.
 
 ### Any address
@@ -279,12 +280,16 @@ A ~20-line client to paste (fetch only, no dependencies; `unknown` and an unreac
 
 ### Make your agent ask first
 
-MCP server (Streamable HTTP): `https://agentscore-gilt.vercel.app/api/mcp/mcp`
+AgentScore answers one decision: whether to add or call a tool or an agent. It has no market data and no signals.
+
+MCP server, one tool (Streamable HTTP): `https://agentscore-gilt.vercel.app/api/mcp-gate/mcp`
+
+One tool, `should_i_trust`, read-only. It signs nothing and writes nothing. Its whole tool list is under 1500 characters. This is the one to add first.
 
 Claude Code ([its MCP documentation](https://code.claude.com/docs/en/mcp)):
 
 ```bash
-claude mcp add --transport http agentscore https://agentscore-gilt.vercel.app/api/mcp/mcp
+claude mcp add --transport http agentscore https://agentscore-gilt.vercel.app/api/mcp-gate/mcp
 ```
 
 Or, for everyone who opens the repository, `.mcp.json` at its root:
@@ -294,7 +299,7 @@ Or, for everyone who opens the repository, `.mcp.json` at its root:
   "mcpServers": {
     "agentscore": {
       "type": "http",
-      "url": "https://agentscore-gilt.vercel.app/api/mcp/mcp"
+      "url": "https://agentscore-gilt.vercel.app/api/mcp-gate/mcp"
     }
   }
 }
@@ -304,7 +309,29 @@ Check it with `claude mcp get agentscore`.
 
 Cursor: add a remote MCP server with the URL above, as Cursor's MCP documentation describes.
 
-The standing rule, to paste into your own `CLAUDE.md`, `AGENTS.md` or rules file:
+The rule is yours, not ours: one line in your own `CLAUDE.md`, `AGENTS.md` or rules file. Nothing in the server tells your agent to ask.
+
+```markdown
+Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.
+```
+
+For a cron or a script, the same answer over REST costs no context at all: no MCP server, one line.
+
+```bash
+curl -s "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/owner/repo"
+```
+
+MCP server, every tool (Streamable HTTP): `https://agentscore-gilt.vercel.app/api/mcp/mcp`
+
+Every tool (the same `should_i_trust`, and the registry's reads: search, compare, statistics, timelines). Its tool list is about fifteen times longer, and an agent carries it in every session.
+
+```bash
+claude mcp add --transport http agentscore-all https://agentscore-gilt.vercel.app/api/mcp/mcp
+```
+
+Every field of an answer: [https://agentscore-gilt.vercel.app/docs#gate-answer](https://agentscore-gilt.vercel.app/docs#gate-answer) (JSON Schema: https://agentscore-gilt.vercel.app/api/mcp-gate/schema).
+
+A longer version of the same rule, if you want your agent to treat each answer the same way every time:
 
 ```markdown
 ## Ask AgentScore first
