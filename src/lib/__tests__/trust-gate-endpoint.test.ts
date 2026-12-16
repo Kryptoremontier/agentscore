@@ -19,6 +19,10 @@ import { ARP_TERMS, type ArpBecauseRow, type ArpOutcomeRow } from '../arp-usage'
  */
 
 vi.mock('../on-chain-pricing', () => ({ getOnChainSharePrice: vi.fn(async () => null) }))
+// Etap 14h: the "First 100" marks are their own read; here one wallet (Ada, the tests' first person) holds number 1.
+vi.mock('../first-100-data', () => ({
+  getFirstHundred: vi.fn(async () => ({ holders: [{ wallet: '0x00000000000000000000000000000000000000Ad', number: 1, countedAt: 0 }], pending: [] })),
+}))
 // Etap 13 — whether an address exists is asked of GitHub / npm / PyPI only; here the answer is the fixture's.
 const existence = vi.hoisted(() => ({ answer: { status: 'exists', canonical: null } as { status: string; canonical?: string | null }, asked: [] as unknown[] }))
 vi.mock('../item-existence', async (orig) => ({
@@ -476,10 +480,12 @@ describe('Etap 13 — any address: a tool is asked about like an agent', () => {
       sayUrl: 'https://agentscore-gilt.vercel.app/check?q=github.com/intuition-box/ARP&for=ai-coding',
       peopleYouTrust: null,
     })
+    // Etap 14h: `first100` after the older keys: Ada holds number 1, Bob holds no mark (the mock below).
     expect(body.data.people).toEqual([
-      { name: 'ada.eth', wallet: ADA, side: 'trust', context: 'AI / Coding', since: '2026-09-08T14:00:00.000Z', counts: true, countsFrom: null },
-      { name: null, wallet: BOB, side: 'trust', context: 'AI / Coding', since: '2026-10-16T14:00:00.000Z', counts: false, countsFrom: '2026-10-23T14:00:00.000Z' },
+      { name: 'ada.eth', wallet: ADA, side: 'trust', context: 'AI / Coding', since: '2026-09-08T14:00:00.000Z', counts: true, countsFrom: null, first100: 1 },
+      { name: null, wallet: BOB, side: 'trust', context: 'AI / Coding', since: '2026-10-16T14:00:00.000Z', counts: false, countsFrom: '2026-10-23T14:00:00.000Z', first100: false },
     ])
+    expect(Object.keys(body.data.people[0]).pop()).toBe('first100')
     // The same atom by its id, by a URL, in another letter case: one item, one answer.
     for (const q of [ARP.atomId, `https://${ARP.address}`, ARP.address.toLowerCase()]) {
       expect((await gateQ(q, 'minPeople=1&area=AI%20%2F%20Coding')).body.data, q).toEqual(body.data)

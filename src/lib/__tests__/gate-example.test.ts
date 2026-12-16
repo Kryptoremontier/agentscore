@@ -47,7 +47,11 @@ describe('the captured example', () => {
       { status: 'found', attested }, parsed.policy, EXAMPLE_GATE.answer.data.meta, Date.parse(EXAMPLE_GATE.answer.data.meta.dataReadAt),
       { about: { kind: 'agent', name: 'Captain Dackie', address: null, atom: true }, id: DACKIE },
     )
-    expect({ ...emitted, people: emitted.people.map((p) => ({ ...p, name: person.name })) }).toEqual(decision)
+    // Etap 14h: `first100` is a mark put on each person after the decision; the decision's own people have none.
+    expect(emitted.people.every((p) => !('first100' in p))).toBe(true)
+    expect(person.first100).toBe(1)
+    const withoutMark = { ...decision, people: decision.people.map(({ first100: _mark, ...p }) => p) }
+    expect({ ...emitted, people: emitted.people.map((p) => ({ ...p, name: person.name })) }).toEqual(withoutMark)
   })
 
   it('has people in it: a summary, a signal, the person by name and wallet, where to say so; nothing about money', () => {

@@ -85,6 +85,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/v1/agents/page/[id]` | One agent's modal, as the list reads it | The app | the agent modal (`src/app/agents/agents-client.tsx`) |
 | `/api/v1/refresh` | Read this again now (after a transaction) | The app | after a signed transaction (`src/lib/refresh-client.ts`) |
 | `/api/items/labels` | What each card on the list says it does (its category) | The app | the list (/agents) (`src/lib/use-labels.ts`) |
+| `/api/people/first-100` | Which wallets hold the "First 100" mark, and who is on the way? | The app | the People block, You, a public record (`src/lib/use-first-100.ts`) |
 | `/api/items/pin` | Pin a new tool's record before its atom is made | The app | the first Trust on a new address (`src/lib/attest-service.ts`) |
 | `/api/items/warnings` | The two honest warnings for one statement | The app | the card and the trust dialog (`src/components/attest/AttestButton.tsx`) |
 | `/api/names` | The names (ENS) of the wallets on a page | The app | every People block (`src/lib/person-names-client.ts`) |
@@ -124,3 +125,5 @@ archive and admin has no link from the menu, the footer or another page.
 | `/admin/setup` | What is configured on this deployment? | The owner (admin wallet) | the menu: Admin (the admin wallet only) (`src/components/layout/nav-items.ts`) |
 | `/api/admin/setup` | What is configured on this deployment? (the setup page's read) | The owner (admin wallet) | /admin/setup (`src/components/admin/SetupAdminClient.tsx`) |
 | `/api/admin/setup/test-pin` | Does pinning work? (Test pinning) | The owner (admin wallet) | /admin/setup, Test pinning (`src/components/admin/SetupAdminClient.tsx`) |
+| `/api/admin/setup/pin-seed` | Pin one seed tool's record before its atom is created (Create the missing seed atoms) | The owner (admin wallet) | /admin/setup, Create the missing seed atoms (`src/components/admin/SeedAtomsCard.tsx`) |
+| `/api/admin/setup/contract-seen` | Mark the contract's minimums as seen (the admin wallet's signature) | The owner (admin wallet) | /admin/setup, Mark these as seen (`src/components/admin/SetupAdminClient.tsx`) |

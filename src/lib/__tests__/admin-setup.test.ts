@@ -154,6 +154,8 @@ describe('readSetup (server)', () => {
       pinning: { set: ['ITEM_PIN_SPONSOR_URL', 'INTUITION_PIN_API_KEY', 'PINATA_JWT'] },
       walletConnect: { set: true },
       contract: CONTRACT_READ,
+      // Etap 14h: the store answered and held nothing, so these values became the first seen (the mock keeps nothing).
+      contractSeen: { status: 'read', seen: null },
       checkedAt: '2026-12-12T20:04:00.000Z',
     })
   })
@@ -186,10 +188,24 @@ describe('readSetup (server)', () => {
     const odd = await readSetup({ env: {}, statsFreshness: fresh(1), upstash: () => async () => null })
     expect(odd.upstash).toEqual({ status: 'unread' })
   })
-  it('asks the store one PING and writes nothing', async () => {
-    const command = vi.fn(async () => 'PONG')
-    await readSetup({ env: {}, statsFreshness: fresh(1), upstash: () => command })
-    expect(command.mock.calls).toEqual([[['PING']]])
+  it('asks the store one PING; the only key it touches is the contract\'s last values seen, written once when nothing is there', async () => {
+    const kept = new Map<string, string>()
+    const command = vi.fn(async (c: (string | number)[]) => {
+      if (c[0] === 'PING') return 'PONG'
+      if (c[0] === 'GET') return kept.get(String(c[1])) ?? null
+      if (c[0] === 'SET') { if (c[3] === 'NX' && kept.has(String(c[1]))) return null; kept.set(String(c[1]), String(c[2])); return 'OK' }
+      throw new Error(`unexpected ${c[0]}`)
+    })
+    const first = await readSetup({ env: {}, statsFreshness: fresh(1), upstash: () => command, now: () => Date.parse('2026-12-16T10:00:00Z') })
+    expect(command.mock.calls.map((c) => c[0][0])).toEqual(['PING', 'GET', 'SET', 'GET'])
+    expect(command.mock.calls.filter((c) => c[0][0] !== 'PING').every((c) => c[0][1] === 'agentscore:setup:contract-minimums-seen:testnet')).toBe(true)
+    expect(command.mock.calls[2][0][3]).toBe('NX')
+    expect(first.contractSeen).toEqual({ status: 'read', seen: { minDepositWei: CONTRACT_READ.minDepositWei, atomCostWei: CONTRACT_READ.atomCostWei, tripleCostWei: CONTRACT_READ.tripleCostWei, seenAt: '2026-12-16T10:00:00.000Z' } })
+    // A second read finds them and writes nothing.
+    command.mockClear()
+    const second = await readSetup({ env: {}, statsFreshness: fresh(1), upstash: () => command, now: () => Date.parse('2026-12-17T10:00:00Z') })
+    expect(command.mock.calls.map((c) => c[0][0])).toEqual(['PING', 'GET'])
+    expect(second.contractSeen).toEqual(first.contractSeen)
   })
 })
 
@@ -244,9 +260,13 @@ describe('"Test pinning"', () => {
     const chain = code('lib/admin-setup-contract.ts')
     expect(chain).not.toMatch(/writeContract|sendTransaction|createAtom|createTriple|WalletClient|wagmi|privateKey/)
     expect(chain.match(/import \{[^}]*\} from '\.\/intuition'/g)).toEqual(["import { getContractMinimums, type ContractMinimums } from './intuition'"])
-    for (const f of ['lib/admin-setup-data.ts', 'lib/admin-setup.ts', 'app/api/admin/setup/test-pin/route.ts', 'app/api/admin/setup/route.ts', 'components/admin/SetupAdminClient.tsx', 'app/admin/setup/page.tsx']) {
+    for (const f of ['lib/admin-setup-data.ts', 'lib/admin-setup.ts', 'app/api/admin/setup/test-pin/route.ts', 'app/api/admin/setup/route.ts', 'app/admin/setup/page.tsx']) {
       expect(code(f), f).not.toMatch(/writeContract|sendTransaction|createAtom|createTriple|from '@\/lib\/intuition'|from '\.\/intuition'|wagmi|viem|privateKey/)
     }
+    // Etap 14h: the page's own component asks the wallet for one thing, a signature of a plain message (mark as seen).
+    const client = code('components/admin/SetupAdminClient.tsx')
+    expect(client).not.toMatch(/writeContract|sendTransaction|createAtom|createTriple|from '@\/lib\/intuition'|viem|privateKey/)
+    expect(client.match(/import \{[^}]*\} from 'wagmi'/g)).toEqual(["import { useSignMessage } from 'wagmi'"])
     expect(code('lib/item-pin.ts')).not.toMatch(/writeContract|sendTransaction|viem|wagmi/)
   })
 })
@@ -355,7 +375,9 @@ describe('Etap 14g: the contract\'s minimums, the time read, and a warning when 
     expect(client).toMatch(/contractSeenOf\(window\.localStorage\.getItem\(CONTRACT_SEEN_KEY\)\)/)
     // Stored values that differ are left as they are: no write on that branch.
     expect(client).toMatch(/if \(stored\) \{ setSeen\(stored\); return \}/)
-    expect(client).toMatch(/onClick=\{markSeen\} data-testid="setup-contract-mark-seen"/)
+    expect(client).toMatch(/onClick=\{markSeen\} disabled=\{marking\} data-testid="setup-contract-mark-seen"/)
+    // Etap 14h: with the store answering, the browser's copy is not read or written.
+    expect(client).toMatch(/if \(!seenNowKey \|\| where === 'store'\) return/)
     expect(CONTRACT_SEEN_KEY).toBe('agentscore:setup:contract-minimums-seen')
     // No number of tTRUST is typed in the page's words or its code.
     for (const f of ['components/admin/SetupAdminClient.tsx', 'lib/admin-setup-contract.ts']) expect(code(f), f).not.toMatch(/\d\s*tTRUST/)

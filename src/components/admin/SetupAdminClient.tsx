@@ -8,13 +8,15 @@
  */
 
 import { useEffect, useState } from 'react'
+import { useSignMessage } from 'wagmi'
 import { Loader2, RefreshCw, Check, AlertTriangle, HelpCircle } from 'lucide-react'
 import {
   SETUP_COPY, PINGER_URLS, PINGER_INTERVAL,
   pingerLine, upstashLine, pinningLine, walletConnectLine, pinTestLine, setupAnswerOf,
-  contractLine, contractSeenOf, CONTRACT_SEEN_KEY, type ContractSeen,
+  contractLine, contractSeenOf, contractSeenMessage, CONTRACT_SEEN_KEY, type ContractSeen,
   type PinTestAnswer, type SetupAnswer, type SetupLine, type SetupTone,
 } from '@/lib/admin-setup'
+import { SeedAtomsCard } from '@/components/admin/SeedAtomsCard'
 
 type Read = { status: 'reading' } | { status: 'done'; answer: SetupAnswer | null }
 
@@ -49,6 +51,9 @@ export function SetupAdminClient() {
   const [testing, setTesting] = useState(false)
   // The contract's values this browser saw last (localStorage); undefined = not looked up yet.
   const [seen, setSeen] = useState<ContractSeen | null | undefined>(undefined)
+  const [marking, setMarking] = useState(false)
+  const [markFailed, setMarkFailed] = useState(false)
+  const { signMessageAsync } = useSignMessage()
 
   useEffect(() => {
     let cancelled = false
@@ -61,26 +66,47 @@ export function SetupAdminClient() {
   }, [nonce])
 
   const contractAnswer = read.status === 'done' ? read.answer : null
-  const contract = contractLine(contractAnswer, seen ?? null)
+  // Etap 14h: the store holds the last values seen when it answers; otherwise this browser does.
+  const stored = contractAnswer?.contractSeen?.status === 'read' ? contractAnswer.contractSeen : null
+  const where: 'store' | 'browser' = stored ? 'store' : 'browser'
+  const contract = contractLine(contractAnswer, stored ? stored.seen : seen ?? null, where)
   const seenNowKey = contract.seenNow ? `${contract.seenNow.minDepositWei}:${contract.seenNow.atomCostWei}:${contract.seenNow.tripleCostWei}` : null
-  /** Store the values read now as the ones this browser saw. */
-  function markSeen() {
-    if (!contract.seenNow) return
-    const next: ContractSeen = { ...contract.seenNow, seenAt: new Date().toISOString() }
-    try { window.localStorage.setItem(CONTRACT_SEEN_KEY, JSON.stringify(next)) } catch { /* private mode: the page still shows what was read */ }
-    setSeen(next)
+  /**
+   * Mark the values read now as seen. In the store: the admin wallet signs a plain message naming
+   * them (no transaction) and the server stores what the contract answers. In the browser: stored here.
+   */
+  async function markSeen() {
+    if (!contract.seenNow || marking) return
+    setMarkFailed(false)
+    if (where === 'browser') {
+      const next: ContractSeen = { ...contract.seenNow, seenAt: new Date().toISOString() }
+      try { window.localStorage.setItem(CONTRACT_SEEN_KEY, JSON.stringify(next)) } catch { /* private mode: the page still shows what was read */ }
+      setSeen(next)
+      return
+    }
+    setMarking(true)
+    try {
+      const issuedAt = new Date().toISOString()
+      const signature = await signMessageAsync({ message: contractSeenMessage(contract.seenNow, issuedAt) })
+      const res = await fetch('/api/admin/setup/contract-seen', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ signature, issuedAt }) })
+      if (!res.ok) throw new Error('refused')
+      setNonce((n) => n + 1) // read the page again: the store now holds these values
+    } catch {
+      setMarkFailed(true)
+    }
+    setMarking(false)
   }
-  // When an answer arrives: what did this browser see last? Nothing yet → these are the first seen.
-  // Different values stay as they are until the owner marks them: the warning is theirs to dismiss.
+  // The browser's fallback. When an answer arrives: what did this browser see last? Nothing yet →
+  // these are the first seen. Different values stay until the owner marks them.
   useEffect(() => {
-    if (!seenNowKey) return
+    if (!seenNowKey || where === 'store') return
     let stored: ContractSeen | null = null
     try { stored = contractSeenOf(window.localStorage.getItem(CONTRACT_SEEN_KEY)) } catch { /* no storage */ }
     if (stored) { setSeen(stored); return }
     setSeen(null)
     const [minDepositWei, atomCostWei, tripleCostWei] = seenNowKey.split(':')
     try { window.localStorage.setItem(CONTRACT_SEEN_KEY, JSON.stringify({ minDepositWei, atomCostWei, tripleCostWei, seenAt: new Date().toISOString() })) } catch { /* no storage */ }
-  }, [seenNowKey, nonce])
+  }, [seenNowKey, nonce, where])
 
   async function testPin() {
     if (testing) return
@@ -147,7 +173,7 @@ export function SetupAdminClient() {
       </Card>
 
       <Card title={SETUP_COPY.contractTitle} testId="setup-contract">
-        <State line={contract} reading={reading || (contract.seenNow !== null && seen === undefined)} testId="setup-contract-state" />
+        <State line={contract} reading={reading || (where === 'browser' && contract.seenNow !== null && seen === undefined)} testId="setup-contract-state" />
         {!reading && contract.values.length > 0 && (
           <dl className="mt-3 text-sm space-y-1" data-testid="setup-contract-values">
             {contract.values.map((v) => (
@@ -163,11 +189,20 @@ export function SetupAdminClient() {
             <ul className="text-xs space-y-1 break-words" style={{ color: '#F59E0B' }}>
               {contract.changes.map((line) => <li key={line}>{line}</li>)}
             </ul>
-            <button type="button" className="btn-secondary mt-3" onClick={markSeen} data-testid="setup-contract-mark-seen">{SETUP_COPY.contractMarkSeen}</button>
+            <button type="button" className="btn-secondary mt-3" onClick={markSeen} disabled={marking} data-testid="setup-contract-mark-seen">{SETUP_COPY.contractMarkSeen}</button>
+            {where === 'store' && <p className="mt-2 text-xs text-[#7A838D] break-words">{SETUP_COPY.contractSignToMark}</p>}
+            {markFailed && <p className="mt-2 text-xs break-words" style={{ color: '#F59E0B' }} data-testid="setup-contract-mark-failed">{SETUP_COPY.contractMarkFailed}</p>}
           </div>
+        )}
+        {!reading && contract.seenNow !== null && (
+          <p className="mt-3 text-xs text-[#7A838D] break-words" data-testid="setup-contract-where" data-where={where}>
+            {where === 'store' ? SETUP_COPY.contractInStore : SETUP_COPY.contractBrowserOnly}
+          </p>
         )}
         <p className="mt-3 text-xs text-[#7A838D] break-words">{SETUP_COPY.contractWhy}</p>
       </Card>
+
+      <SeedAtomsCard />
 
       <div className="flex items-center justify-between gap-3 text-xs text-[#7A838D]">
         <span data-testid="setup-checked-at">{answer ? `Checked ${answer.checkedAt}` : reading ? '' : SETUP_COPY.couldNotCheck}</span>

@@ -39,6 +39,10 @@ export type SetupUpstash =
 export type SetupContract =
   | { status: 'read'; minDepositWei: string; atomCostWei: string; tripleCostWei: string; readAt: string }
   | { status: 'unread' }
+export type SetupContractSeen =
+  | { status: 'read'; seen: ContractSeen | null }
+  | { status: 'not-connected' }
+  | { status: 'unread' }
 export interface SetupAnswer {
   pinger: SetupPinger
   upstash: SetupUpstash
@@ -46,6 +50,11 @@ export interface SetupAnswer {
   walletConnect: { set: boolean }
   /** Missing in an answer = not read ("couldn't check"). */
   contract?: SetupContract
+  /**
+   * Etap 14h — the last values the owner saw, kept in Upstash so every device compares with the same
+   * ones. `not-connected` or `unread` (or missing): the page falls back to what this browser stored.
+   */
+  contractSeen?: SetupContractSeen
   checkedAt: string
 }
 
@@ -112,6 +121,11 @@ export const SETUP_COPY = {
   contractMarkSeen: 'Mark these as seen',
   contractWhy: 'The MultiVault’s admin sets these, with no notice. The app reads them each time it uses them; nothing in the code holds one. A change moves what a first Trust or Against costs.',
   contractFirstSeen: 'First time seen in this browser: nothing to compare with yet.',
+  contractFirstSeenStore: 'First time seen: nothing to compare with yet.',
+  contractSignToMark: 'Marking them as seen asks the admin wallet for one signature of a plain message: no transaction.',
+  contractMarkFailed: 'Not marked as seen: the signature was not given, or it was not the admin wallet’s. The warning stays.',
+  contractBrowserOnly: 'The last values seen are kept in this browser only: the store is not connected or did not answer.',
+  contractInStore: 'The last values seen are kept in Upstash: the same on every device.',
 } as const
 
 /** Where this browser keeps the values it saw last (localStorage). Nothing secret: three public numbers and a time. */
@@ -126,6 +140,25 @@ export function tTrustOfWei(wei: unknown): string | null {
   const whole = padded.slice(0, -18).replace(/^0+(?=\d)/, '')
   const frac = padded.slice(-18).replace(/0+$/, '')
   return frac ? `${whole}.${frac}` : whole
+}
+
+/** How long a signed "mark as seen" request is good for. */
+export const CONTRACT_SEEN_SIGN_WINDOW_MS = 10 * 60_000
+
+/**
+ * The plain message the admin wallet signs to mark the contract's values as seen (Etap 14h). It names
+ * the three values and the time, so a signature is good for these values, for ten minutes, and for
+ * nothing else. No transaction: a signature of text.
+ */
+export function contractSeenMessage(v: Omit<ContractSeen, 'seenAt'>, issuedAt: string): string {
+  return [
+    'AgentScore setup: I have seen the contract’s minimums.',
+    `Minimum deposit: ${v.minDepositWei} wei`,
+    `Creating an atom: ${v.atomCostWei} wei`,
+    `Creating a triple: ${v.tripleCostWei} wei`,
+    `Time: ${issuedAt}`,
+    'This signs a message. It sends no transaction.',
+  ].join('\n')
 }
 
 /** What this browser stored, or null: only our own shape comes out of storage. */
@@ -161,7 +194,7 @@ export interface ContractLine extends SetupLine {
  * values this browser saw. Not read (or not in the answer) is "couldn't check": never a number.
  * `seen` = what the browser stored; null = nothing stored (the first look).
  */
-export function contractLine(answer: SetupAnswer | null, seen: ContractSeen | null): ContractLine {
+export function contractLine(answer: SetupAnswer | null, seen: ContractSeen | null, where: 'store' | 'browser' = 'browser'): ContractLine {
   const c = answer?.contract
   const amounts = c?.status === 'read' ? CONTRACT_FIELDS.map(([key, label]) => ({ key, label, amount: tTrustOfWei(c[key]) })) : null
   if (!c || c.status !== 'read' || !amounts || amounts.some((a) => a.amount === null) || typeof c.readAt !== 'string' || Number.isNaN(Date.parse(c.readAt))) {
@@ -174,9 +207,10 @@ export function contractLine(answer: SetupAnswer | null, seen: ContractSeen | nu
     : []
   const read = `Read from the contract ${c.readAt}.`
   if (changes.length > 0) {
-    return { tone: 'warn', state: SETUP_COPY.contractChanged, detail: `${read} Last seen in this browser ${seen!.seenAt}.`, values, changes, seenNow }
+    return { tone: 'warn', state: SETUP_COPY.contractChanged, detail: `${read} Last seen ${where === 'store' ? '' : 'in this browser '}${seen!.seenAt}.`, values, changes, seenNow }
   }
-  return { tone: 'ok', state: 'read', detail: seen ? `${read} The same as this browser saw ${seen.seenAt}.` : `${read} ${SETUP_COPY.contractFirstSeen}`, values, changes, seenNow }
+  const same = where === 'store' ? `The same as last seen ${seen?.seenAt}.` : `The same as this browser saw ${seen?.seenAt}.`
+  return { tone: 'ok', state: 'read', detail: seen ? `${read} ${same}` : `${read} ${where === 'store' ? SETUP_COPY.contractFirstSeenStore : SETUP_COPY.contractFirstSeen}`, values, changes, seenNow }
 }
 
 /** "4 minutes", "1 hour 5 minutes", "under a minute". */
@@ -271,3 +305,36 @@ export function setupAnswerOf(body: unknown): SetupAnswer | null {
   if (!data.pinger || !data.upstash || !data.pinning || !data.walletConnect) return null
   return data
 }
+
+// ─── "Create the missing seed atoms" (Etap 14h) ───────────────────────────────
+// Option B of docs/CREATION_COST.md. The steps are lib/seed-atoms.ts; these are the page's words.
+// No amount is typed: every number printed is read from the contract or counted from the list.
+export const SEED_ATOMS_COPY = {
+  title: 'Create the missing seed atoms',
+  why: 'A tool on our list that nobody has spoken about has no atom on Intuition yet, so the first person pays to create it. Created here ahead of time, with nothing deposited, the first person pays for the statement only and signs once.',
+  reading: 'Reading the contract…',
+  unread: "couldn't check",
+  unreadDetail: 'The contract did not answer which seed tools have an atom. Nothing can be created until it does.',
+  none: 'Every seed tool has its atom. There is nothing to create.',
+  missing: (missing: number, all: number) => `${missing} of ${all} seed tools have no atom yet`,
+  prepare: 'Pin each document and simulate',
+  preparing: 'Pinning and simulating…',
+  pinned: 'pinned, the URI is the derived one',
+  pinMismatch: (uri: string) => `pinned under ${uri}, not the derived URI`,
+  pinError: (error: string) => (error === 'pin_not_configured' ? 'no pin service is configured' : error === 'rate_limited' ? 'too many requests, try again shortly' : 'the pin service did not pin it'),
+  pinStopped: 'Not every document is pinned under its derived URI, so there is nothing to sign.',
+  connect: 'Connect the admin wallet to simulate and sign.',
+  simFailed: (error: string) => `The simulation did not go through (${error}), so there is nothing to sign.`,
+  total: (count: number, total: string, each: string) => `Creating ${count} ${count === 1 ? 'atom' : 'atoms'} costs ${total} tTRUST in all, plus gas: ${each} tTRUST each, the contract’s creation cost, and no fee because nothing is deposited.`,
+  sharesAfterSim: (shares: string) => `Simulated from your wallet, nothing sent. Your shares on them afterwards: ${shares}.`,
+  sharesNotZero: 'The simulation leaves the creator with shares, so there is nothing to sign: a creator must hold nothing.',
+  balanceShort: (have: string) => `Your wallet holds ${have} tTRUST, which is not enough.`,
+  wrongNetwork: 'Switch the wallet to Intuition Testnet to sign.',
+  sign: (count: number) => `Sign: create ${count} ${count === 1 ? 'atom' : 'atoms'}`,
+  signing: 'Waiting for your wallet, then for the transaction…',
+  signNote: 'One signature in your wallet. Nothing is deposited for anyone.',
+  rejected: 'Not signed. Nothing was sent.',
+  failed: (why: string) => `The transaction did not go through: ${why}`,
+  done: (created: number, of: number, shares: string) => `Created: the contract now has ${created} of these ${of} atoms. Your shares on them: ${shares}.`,
+  doneUnread: 'The transaction is confirmed. Couldn’t read the atoms back right now; press Check again.',
+} as const

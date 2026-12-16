@@ -15,6 +15,8 @@ import { SIDE_COLOR } from '@/lib/people-block'
 import { ContextIcon } from '@/components/trust/ContextIcon'
 import { PersonName } from '@/components/shared/PersonName'
 import { PagePurpose } from '@/components/shared/PagePurpose'
+import { FirstMark } from '@/components/people/FirstMark'
+import { useFirstHundred } from '@/lib/use-first-100'
 import {
   RECORD_PURPOSE, RECORD_NOT_RANK, RECORD_UNREAD, RECORD_EMPTY, RECORD_EMPTY_LINK, RECORD_OWN, RECORD_OWN_LINK,
   RECORD_DATES_UNREAD, recordSince, recordRedeemedOn, recordCount, countsFromLine, SIDE_LABEL, SHOWN_KIND_LABEL,
@@ -29,6 +31,7 @@ export interface PublicRecordViewProps {
 }
 
 export function PublicRecordView({ address, entries, own = false }: PublicRecordViewProps) {
+  const first = useFirstHundred()
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16" data-testid="record-page">
       <h1 className="text-3xl font-extrabold tracking-display leading-display text-white break-words">
@@ -36,6 +39,8 @@ export function PublicRecordView({ address, entries, own = false }: PublicRecord
       </h1>
       <PagePurpose className="mt-2 text-[#B5BDC6]">{RECORD_PURPOSE}</PagePurpose>
       <p className="mt-1 font-mono text-xs text-[#7A838D] break-all" data-testid="record-wallet">{address}</p>
+      {/* Etap 14h: the "First 100" mark, or the day this wallet's first statement would count. */}
+      <FirstMark wallet={address} first={first} showPending className="mt-3" />
       <p className="mt-3 text-sm text-[#C8963C]" data-testid="record-not-rank">{RECORD_NOT_RANK}</p>
       {own && (
         <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="record-own">

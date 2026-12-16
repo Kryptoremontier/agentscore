@@ -94,10 +94,21 @@ When an item is built, delete its line in the same pull request.
 - The contract's minimum deposit (0.01 tTRUST since 2026-12-15 23:42 UTC) now equals the dust floor's deposit, so
   the floor filters no new deposit. Left as it is on the owner's word; whether the floor should follow the
   contract's minimum (or stand above it) is his to decide. (Etap 14g)
-- Who pays to create a tool's atom and first statement: `docs/CREATION_COST.md` recommends that the owner creates
-  the 19 seed atoms that do not exist yet, with nothing deposited (about 1.95 tTRUST once), so the first person
-  pays for the statement only. Nothing is built or sent until he decides. (Etap 14g)
-- `/admin/setup` keeps "the last values seen" of the contract's minimums in the browser, so another browser or
-  phone starts with nothing to compare. A shared record needs a store the page can write (Upstash). (Etap 14g)
+- The seed atoms: `/admin/setup` has "Create the missing seed atoms" (option B of `docs/CREATION_COST.md`,
+  Etap 14h). It was built and simulated, never signed: the 19 atoms exist once the owner signs it there
+  (1.900000000019 tTRUST, one signature). Until then the first person on those tools still pays for the atom.
+- "First 100" is one mark per wallet, and a wallet is not a person: somebody with a hundred wallets could take
+  a hundred marks. No sybil defence was built with the mark; it stays for Etap 15. The mark counts for nothing
+  (no count, tier, decision or order reads it), so today it buys nothing but the chip. (Etap 14h, the owner's brief)
+- "On the way to First 100 · counts from <date>" is covered by unit tests only: no wallet on testnet is inside
+  its first 7 days, so there is no real picture of it. (Etap 14h)
+- The app sends more than the FeeProxy asks for when it creates something. The FeeProxy's own
+  `getTotalCreationCost` charges its percentage on deposits only (creating 19 atoms with nothing deposited is
+  1.900000000019, and one wei less reverts), while `calcFeeProxyValue` in `intuition.ts` adds the percentage to
+  the creation cost as well: a first Trust in a context sends 0.1435 where the contract's answer is
+  0.141000000002, and in simulation the difference left the wallet and did not come back. Not changed in
+  Etap 14h (it would change every cost line); the owner decides. (Etap 14h, found while simulating the seed atoms)
+- `/admin/setup`'s "last values seen" are in Upstash when it is connected (Etap 14h); the routes still answer
+  anyone, so writing "seen" asks for the admin wallet's signature. Nothing else on the page is signed.
 - MCP `outputSchema` on `should_i_trust` itself (the twelve-tool server): not added, because it is part of
   tools/list and every session would carry it. The schema is at `/api/mcp-gate/schema`. (PR #64)

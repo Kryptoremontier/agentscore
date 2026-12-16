@@ -32,6 +32,8 @@ import {
 import { PersonName } from '@/components/shared/PersonName'
 import { ContextIcon } from '@/components/trust/ContextIcon'
 import { Explainer } from '@/components/shared/Explainer'
+import { FirstMark } from '@/components/people/FirstMark'
+import { useFirstHundred, type FirstHundredState } from '@/lib/use-first-100'
 
 
 const tTrust = (wei: bigint) => (Number(wei) / 1e18).toFixed(4)
@@ -88,9 +90,11 @@ export function PeopleBlock({ sides, count, actions, nobodyNote, framed = true, 
 
 function Groups({ sides }: { sides: StatementSides }) {
   const groups = peopleGroups(sides)
+  // Etap 14h: the "First 100" marks arrive after the block is drawn; none is drawn until then.
+  const first = useFirstHundred()
   return (
     <div className="mt-4 space-y-4">
-      {groups.map((g) => <Group key={g.termId} group={g} />)}
+      {groups.map((g) => <Group key={g.termId} group={g} first={first} />)}
       {sides.bothSides.length > 0 && (
         <div data-testid="both-sides" aria-label={BOTH_SIDES_HEADING}>
           <h3 className="text-sm font-medium text-white">{BOTH_SIDES_HEADING}</h3>
@@ -109,7 +113,7 @@ function Groups({ sides }: { sides: StatementSides }) {
   )
 }
 
-function Group({ group }: { group: PeopleGroup }) {
+function Group({ group, first }: { group: PeopleGroup; first: FirstHundredState }) {
   const [open, setOpen] = useState(false)
   const { shown } = shownPeople(group.people, open)
   const { trust, against } = group.putInWei
@@ -131,7 +135,7 @@ function Group({ group }: { group: PeopleGroup }) {
         </span>
       </div>
       <ul className="mt-2 space-y-1.5">
-        {shown.map((p) => <Person key={`${p.side}:${p.wallet.toLowerCase()}`} person={p} />)}
+        {shown.map((p) => <Person key={`${p.side}:${p.wallet.toLowerCase()}`} person={p} first={first} />)}
       </ul>
       {group.people.length > PEOPLE_SHOWN && (
         <button
@@ -152,12 +156,13 @@ function Group({ group }: { group: PeopleGroup }) {
   )
 }
 
-function Person({ person: p }: { person: PeopleGroupPerson }) {
+function Person({ person: p, first }: { person: PeopleGroupPerson; first: FirstHundredState }) {
   return (
     <li className="text-sm leading-6 text-[#B5BDC6] break-words" data-testid="side-person" data-side={p.side} data-counts={String(p.counts)}>
       <Link href={`/profile/${p.wallet}`} className="font-mono text-[#C8963C] hover:underline">
         <PersonName wallet={p.wallet} />
       </Link>
+      <FirstMark wallet={p.wallet} first={first} className="ml-1.5" />
       {' · '}
       <span className="font-medium" style={{ color: SIDE_COLOR[p.side] }} data-testid="side-label" data-side-word>{SIDE_LABEL[p.side]}</span>
       {' · '}

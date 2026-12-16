@@ -229,6 +229,10 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'the list (/agents)', file: 'src/lib/use-labels.ts', needle: '/api/items/labels' }],
   },
   {
+    route: '/api/people/first-100', question: 'Which wallets hold the "First 100" mark, and who is on the way?', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the People block, You, a public record', file: 'src/lib/use-first-100.ts', needle: "fetch('/api/people/first-100')" }],
+  },
+  {
     route: '/api/items/pin', question: 'Pin a new tool\'s record before its atom is made', who: 'The app', group: 'app', kind: 'route',
     linkedFrom: [{ where: 'the first Trust on a new address', file: 'src/lib/attest-service.ts', needle: '/api/items/pin' }],
   },
@@ -262,6 +266,14 @@ export const SITE_MAP: readonly MapEntry[] = [
   {
     route: '/api/admin/setup/test-pin', question: 'Does pinning work? (Test pinning)', who: OWNER, group: 'admin', kind: 'route',
     linkedFrom: [{ where: '/admin/setup, Test pinning', file: 'src/components/admin/SetupAdminClient.tsx', needle: "fetch('/api/admin/setup/test-pin'" }],
+  },
+  {
+    route: '/api/admin/setup/pin-seed', question: 'Pin one seed tool\'s record before its atom is created (Create the missing seed atoms)', who: OWNER, group: 'admin', kind: 'route',
+    linkedFrom: [{ where: '/admin/setup, Create the missing seed atoms', file: 'src/components/admin/SeedAtomsCard.tsx', needle: "fetch('/api/admin/setup/pin-seed'" }],
+  },
+  {
+    route: '/api/admin/setup/contract-seen', question: 'Mark the contract\'s minimums as seen (the admin wallet\'s signature)', who: OWNER, group: 'admin', kind: 'route',
+    linkedFrom: [{ where: '/admin/setup, Mark these as seen', file: 'src/components/admin/SetupAdminClient.tsx', needle: "fetch('/api/admin/setup/contract-seen'" }],
   },
   // ── Archive ──────────────────────────────────────────────────────────────────────────────────
   {

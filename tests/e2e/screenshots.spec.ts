@@ -25,6 +25,7 @@ import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from '.
 import { paceIndexer } from './indexer-pace'
 import { TRUST_CONTEXTS } from '../../src/lib/trust-contexts'
 import { CONTRACT_SEEN_KEY } from '../../src/lib/admin-setup'
+import { SEED_ENTRIES } from '../../src/lib/seed-items'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
@@ -120,6 +121,10 @@ const SHOTS: Shot[] = [
   // Etap 12c: /admin/setup, the admin wallet presented read-only (it signs nothing): what this deployment has
   // configured, read live. Next to the other admin shots (the same wallet, the same connect).
   { name: 'admin-setup', url: ROUTES.adminSetup, prepare: showAdminSetup, check: adminSetupChecks },
+  // Etap 14h: "Create the missing seed atoms" up to the wallet window. The harness has no pin service, so the pin
+  // route's answers are STAND-INS given in this browser (the derived URIs); the list, the simulation, the total and
+  // the creator's shares are the contract's. The harness wallet refuses the signature: nothing is sent.
+  { name: 'standin-admin-seed-atoms', url: ROUTES.adminSetup, prepare: showSeedAtomsPlan, target: async (page) => withoutFixedChrome(page.getByTestId('setup-seed-atoms')), check: seedAtomsPlanChecks },
   // Etap 9: the builder's door — /check in builder mode, Luda's card opened from a trust link, and the README badge.
   { name: 'check-builder', url: ROUTES.checkBuilder, prepare: async (page) => { await page.getByTestId('check-builder-note').waitFor({ timeout: WAIT_CAP }) }, check: pageFitsViewport },
   { name: 'check-luda-builder', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social#builder`, prepare: checkCardReady, check: builderDoorChecks },
@@ -277,6 +282,8 @@ const SHOTS: Shot[] = [
   // test wallet: four statements), a record, not a rank. Right after the wallet shots: the same wallets' reads.
   { name: 'you-evaluator', url: ROUTES.profile, prepare: (page) => withWallet(page, EVALUATOR_WALLET_12E, youPageOpen).then(() => youReady(page)), check: youEvaluatorChecks },
   { name: 'you-empty-wallet', url: ROUTES.profile, prepare: (page) => withWallet(page, MOCK_ACCOUNT, youPageOpen).then(() => youReady(page)), check: youEmptyChecks },
+  // Etap 14h: You with the owner's test wallet, the first wallet whose statement came to count: its mark.
+  { name: 'you-owner', url: ROUTES.profile, prepare: (page) => withWallet(page, OWNER_WALLET_12E, youPageOpen).then(() => youReady(page)), check: youOwnerChecks },
   { name: 'record-owner', url: ROUTES.record(OWNER_WALLET_12E), prepare: async (page) => { await page.getByTestId('record-page').waitFor({ timeout: WAIT_CAP * 2 }) }, check: recordChecks },
   // Etap 12e: what a real render error leaves on the page. The harness trips a wire inside a boundary (development
   // builds only: components/shared/BlockBoundary.tsx Tripwire). One block: its place says "couldn't read" and the
@@ -1585,6 +1592,8 @@ async function checkCardChecks(page: Page) {
   await expect(page.getByTestId('check-details')).not.toHaveAttribute('open', /.*/)
   await expect(page.getByTestId('check-result').getByTestId('backing-score')).toBeHidden()
   await expect(page.getByTestId('builder-door')).toBeVisible()
+  // Etap 14h: beside the name of the first wallet whose statement came to count, its mark.
+  await firstMarkIs(page.getByTestId('people-block'), 1)
   await pageFitsViewport(page)
   await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'the /check card')
 }
@@ -1887,6 +1896,66 @@ async function showAdminSetup(page: Page) {
     await page.getByTestId('setup-test-pin-result').waitFor({ timeout: 20_000 })
   }
 }
+/**
+ * Etap 14h, "Create the missing seed atoms" up to the wallet window. First the page as this harness has it (no pin
+ * service: the card stops and offers nothing to sign), then with the pin route answered in this browser by the
+ * derived URI of each seed (a stand-in for the pin service only: the simulation is the contract's own).
+ */
+async function showSeedAtomsPlan(page: Page) {
+  // The admin wallet held 0.08 tTRUST on testnet on 2026-12-16, less than the atoms cost, and a wallet that is short
+  // is offered no signature. To reach the wallet window the balance is a stand-in too (3 tTRUST), and the shot says so.
+  await installMockWallet(page, { account: ADMIN_WALLET, balanceStandIn: 3n * 10n ** 18n })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await connectFromTopBar(page)
+  const card = page.locator('[data-testid="setup-seed-atoms"][data-state="read"]')
+  await card.waitFor({ timeout: 30_000 })
+  // No pin service here: the first document is refused and nothing can be signed.
+  await page.getByTestId('seed-atoms-prepare').click()
+  await expect(page.getByTestId('seed-atoms-pin-stopped')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('seed-atom-pin').first()).toContainText('no pin service is configured')
+  await expect(page.getByTestId('seed-atoms-sign')).toHaveCount(0)
+  // The stand-in: each seed's pin answers the URI derived from its address.
+  const uriOf = new Map(SEED_ENTRIES.map((s) => [s.item.address, s.item.atomUri]))
+  await page.route('**/api/admin/setup/pin-seed', async (route) => {
+    const asked = (route.request().postDataJSON() as { address?: string } | null)?.address ?? ''
+    const uri = uriOf.get(asked)
+    await route.fulfill(uri
+      ? { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { uri } }) }
+      : { status: 400, contentType: 'application/json', body: '{"success":false,"error":"not_a_seed"}' })
+  })
+  await page.getByTestId('seed-atoms-prepare').click()
+  await page.getByTestId('seed-atoms-plan').or(page.getByTestId('seed-atoms-sim-failed')).first().waitFor({ timeout: 60_000 })
+  await card.evaluate((node: HTMLElement) => {
+    const mark = document.createElement('p')
+    mark.setAttribute('data-shot-stand-in', '')
+    mark.textContent = 'Stand-in: the pin service’s answers and the wallet’s balance (3 tTRUST) are given by the harness. The list, the simulation and the total are the contract’s.'
+    mark.style.cssText = 'margin:0 0 12px;padding:6px 10px;border:1px dashed #F59E0B;border-radius:8px;color:#F59E0B;font:600 12px/1.4 ui-sans-serif,system-ui,sans-serif;'
+    node.prepend(mark)
+  })
+}
+/** Every document "pinned" under its derived URI, the total read, the creator left with no shares, and a refused signature. */
+async function seedAtomsPlanChecks(page: Page) {
+  const missing = Number(await page.getByTestId('seed-atoms-count').getAttribute('data-missing'))
+  expect(missing, 'seed tools with no atom').toBeGreaterThan(0)
+  await expect(page.locator('[data-testid="seed-atom"][data-pin="match"]')).toHaveCount(missing)
+  await expect(page.getByTestId('seed-atoms-sim-failed')).toHaveCount(0)
+  const total = page.getByTestId('seed-atoms-total')
+  await expect(total).toContainText(new RegExp(`^Creating ${missing} atoms? costs [\\d.]+ tTRUST in all, plus gas: [\\d.]+ tTRUST each`))
+  await expect(total).toContainText('no fee because nothing is deposited')
+  await expect(page.getByTestId('seed-atoms-sim-shares')).toHaveAttribute('data-shares', '0')
+  const said = (await total.innerText()).replace(/\s+/g, ' ').trim()
+  const sign = page.getByTestId('seed-atoms-sign')
+  await expect(sign).toHaveText(`Sign: create ${missing} ${missing === 1 ? 'atom' : 'atoms'}`)
+  await expect(page.getByTestId('seed-atoms-balance-short')).toHaveCount(0)
+  // The wallet window is where the harness stops: its wallet signs nothing, and the page says nothing was sent.
+  await expect(sign).toBeEnabled()
+  await sign.click()
+  await expect(page.getByTestId('seed-atoms-error')).toHaveText('Not signed. Nothing was sent.', { timeout: 30_000 })
+  await expect(page.getByTestId('seed-atoms-done')).toHaveCount(0)
+  console.log(`seed atoms: ${said} | signature refused by the harness wallet: nothing sent`)
+  await expect(page.locator('[data-shot-stand-in]')).toBeVisible()
+  await pageFitsViewport(page)
+}
 /** What the testnet MultiVault answered until 2026-12-15 23:42 UTC (block 9974186): the harness's "last seen". */
 const SETUP_SEEN_BEFORE = { minDepositWei: '1000000000000000', atomCostWei: '1000000000001000', tripleCostWei: '1000000000002000', seenAt: '2026-12-15T12:00:00.000Z' }
 /**
@@ -1962,7 +2031,24 @@ async function adminSetupChecks(page: Page) {
   // Names and states only: nothing on the page looks like a token or a key.
   const all = await page.getByTestId('setup-admin').innerText()
   expect(all, 'no value of a variable on the page').not.toMatch(/eyJ[A-Za-z0-9_-]{10,}|Bearer |upstash\.io|[A-Za-z0-9_-]{32,}/)
-  console.log(`admin setup: ${lines.join(' | ')} | contract: ${contractSaid}`)
+  // Etap 14h: the seed tools with no atom, the contract's answer; nothing to sign before the documents are pinned.
+  const seeds = page.getByTestId('setup-seed-atoms')
+  await expect(seeds).not.toHaveAttribute('data-state', 'reading', { timeout: WAIT_CAP })
+  let seedsSaid = "couldn't check"
+  if ((await seeds.getAttribute('data-state')) === 'read') {
+    const count = page.getByTestId('seed-atoms-count')
+    await expect(count).toHaveAttribute('data-all', String(SEED_ENTRIES.length))
+    const missing = Number(await count.getAttribute('data-missing'))
+    await expect(page.getByTestId('seed-atom')).toHaveCount(missing)
+    await expect(page.getByTestId('seed-atoms-prepare')).toBeEnabled()
+    await expect(page.getByTestId('seed-atoms-sign')).toHaveCount(0)
+    seedsSaid = (await count.innerText()).trim()
+  } else {
+    await expect(page.getByTestId('seed-atoms-unread')).toContainText("couldn't check")
+  }
+  // Where "last seen" is kept: this harness has no store, so it is this browser, and the page says so.
+  if ((await page.getByTestId('setup-contract-state').getAttribute('data-tone')) !== 'unknown') await expect(page.getByTestId('setup-contract-where')).toHaveAttribute('data-where', 'browser')
+  console.log(`admin setup: ${lines.join(' | ')} | contract: ${contractSaid} | seeds: ${seedsSaid}`)
   await pageFitsViewport(page)
   await phoneEndOfPage(page, page.getByTestId('setup-refresh'))
 }
@@ -2973,6 +3059,25 @@ async function youEmptyChecks(page: Page) {
   await pageFitsViewport(page)
   await phoneEndOfPage(page)
 }
+/** Etap 14h: the "First 100" mark with its number, a link to its answer on /how; never green or red. */
+async function firstMarkIs(within: Locator, number: number) {
+  const mark = within.getByTestId('first-mark').first()
+  await expect(mark, 'the mark arrives with its own read').toBeVisible({ timeout: WAIT_CAP * 2 })
+  await expect(mark).toHaveText(`First 100 · #${number}`)
+  await expect(mark).toHaveAttribute('data-number', String(number))
+  await expect(mark).toHaveAttribute('href', '/how#first-mark')
+}
+/** You, the owner's test wallet: what it said, and its mark under the wallet line. */
+async function youOwnerChecks(page: Page) {
+  await onePurposeLine(page)
+  expect(await page.locator('[data-testid="you-row"][data-block="said"]').count(), 'the owner\'s test wallet has said something').toBeGreaterThan(0)
+  await firstMarkIs(page.locator('main').first(), 1)
+  await expect(page.getByTestId('first-on-the-way')).toHaveCount(0)
+  console.log(`you (owner): ${(await page.getByTestId('first-mark').first().innerText()).trim()}`)
+  await pageFitsViewport(page)
+  await phoneEndOfPage(page)
+  await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'You')
+}
 /** A person's public record: what they said and when; a record, not a rank; no amount anywhere. */
 async function recordChecks(page: Page) {
   await onePurposeLine(page)
@@ -2982,6 +3087,8 @@ async function recordChecks(page: Page) {
   for (const t of await lines.allInnerTexts()) expect(t).toMatch(/(Trust|Against)/)
   for (const t of await page.getByTestId('record-when').allInnerTexts()) expect(t).toMatch(/^since [A-Z][a-z]{2} \d{1,2}, \d{4}/)
   await expect(page.locator('main').first()).not.toContainText(/tTRUST|\b\d+(st|nd|rd|th) of\b|score/i)
+  // Etap 14h: the first wallet whose statement came to count carries its mark, under its address.
+  await firstMarkIs(page.locator('main').first(), 1)
   console.log(`record: ${(await page.getByTestId('record-list').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`)
   await pageFitsViewport(page)
   await phoneEndOfPage(page)
@@ -3212,6 +3319,10 @@ async function howChecks(page: Page) {
   const firstCost = page.locator('section#first-trust-cost')
   await expect(firstCost).toContainText('Why did my first Trust cost more?')
   if ((await page.getByTestId('how-page').getAttribute('data-contract')) === 'read') await expect(firstCost).toContainText(/[\d.]+ tTRUST/)
+  // Etap 14h: the mark's question, with the number read from the rule (never typed in the copy).
+  const firstMark = page.locator('section#first-mark')
+  await expect(firstMark).toContainText('What is the mark next to some names?')
+  await expect(firstMark).toContainText(/first \d+ /i)
   console.log(`how: fee ${await page.getByTestId('how-page').getAttribute('data-fee')}, contract ${await page.getByTestId('how-page').getAttribute('data-contract')}`)
   await pageFitsViewport(page)
 }

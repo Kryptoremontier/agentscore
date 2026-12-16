@@ -21,6 +21,8 @@ import { seedOfAddress } from './seed-items'
 import { categoryForApi, categoryOf, type CategoryView } from './item-category'
 import { categoryOfAddress, categoryOfOasf } from './item-category-read'
 import { loadErc8004Cohort } from './api-data'
+import { first100Field, type First100Field, type FirstHundred } from './first-100'
+import { getFirstHundred } from './first-100-data'
 
 export type ApiLabels = { kind: ShownKind | null } & ReturnType<typeof categoryForApi>
 
@@ -69,12 +71,29 @@ export async function gateLabelsOf(answer: Pick<GateAnswer, 'subject' | 'agentId
   return (await agentLabels([answer.agentId])).get(answer.agentId.toLowerCase())!
 }
 
+/** Etap 14h — `first100` after every older key of a people entry: the wallet's number, false, or null (not read). */
+function withFirst100<P extends { wallet: string }>(people: readonly P[] | undefined, first: FirstHundred | null): Array<P & { first100: First100Field }> | undefined {
+  return people?.map((p) => ({ ...p, first100: first100Field(first, p.wallet) }))
+}
+
 /**
  * A gate answer with `kind`, `category` and `categoryStatus` after every older key, and after them
  * `areaLabels` (Etap 14e): every area the answer names with its on-chain label and atom id.
+ *
+ * Etap 14h: each entry of `people` (and of `peopleYouTrust.people`) gains `first100`, the "First 100"
+ * mark of that wallet (lib/first-100.ts). It is read here, after the decision, and nothing the
+ * decision reads ever sees it.
  */
 export async function withGateLabels<T extends Pick<GateAnswer, 'subject' | 'agentId' | 'decision'> & Partial<Pick<GateAnswer, 'policy' | 'areas' | 'areasAgainst' | 'people' | 'peopleYouTrust'>>>(
   answer: T,
+  loadFirst: () => Promise<FirstHundred | null> = getFirstHundred,
 ): Promise<T & ApiLabels & { areaLabels: GateAreaLabel[] }> {
-  return { ...answer, ...(await gateLabelsOf(answer)), areaLabels: gateAreaLabels(answer) }
+  const listsPeople = (answer.people?.length ?? 0) + (answer.peopleYouTrust?.people?.length ?? 0) > 0
+  const [labels, first] = await Promise.all([gateLabelsOf(answer), listsPeople ? loadFirst() : null])
+  const marked = {
+    ...answer,
+    ...(answer.people ? { people: withFirst100(answer.people, first) } : {}),
+    ...(answer.peopleYouTrust ? { peopleYouTrust: { ...answer.peopleYouTrust, people: withFirst100(answer.peopleYouTrust.people, first) } } : {}),
+  } as T
+  return { ...marked, ...labels, areaLabels: gateAreaLabels(answer) }
 }
