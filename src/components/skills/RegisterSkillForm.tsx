@@ -13,7 +13,8 @@ import { useAccount, useWalletClient, usePublicClient, useSwitchChain } from 'wa
 import { intuitionTestnet } from '@0xintuition/protocol'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
-import { createWriteConfig, createSkillAtom, getFeeConfig } from '@/lib/intuition'
+import { formatEther } from 'viem'
+import { createWriteConfig, createSkillAtom, getFeeConfig, getFeeBreakdown, getContractMinimums, type ContractMinimums } from '@/lib/intuition'
 import { SKILL_CATEGORIES, SKILL_COMPATIBILITIES, type SkillCategory, type SkillCompatibility } from '@/types/skill'
 import { REGISTER_GROW_SKILL } from '@/lib/people-copy'
 
@@ -72,6 +73,7 @@ export function RegisterSkillForm({ onSuccess }: RegisterSkillFormProps) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [mounted, setMounted] = useState(false)
   const [platformFee, setPlatformFee] = useState<{ fixedFee: bigint; bps: bigint } | null>(null)
+  const [minimums, setMinimums] = useState<ContractMinimums | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -79,6 +81,9 @@ export function RegisterSkillForm({ onSuccess }: RegisterSkillFormProps) {
     if (publicClient) {
       getFeeConfig(publicClient)
         .then(fee => { if (!cancelled) setPlatformFee(fee) })
+        .catch(() => {})
+      getContractMinimums(publicClient)
+        .then(m => { if (!cancelled) setMinimums(m) })
         .catch(() => {})
     }
     return () => { cancelled = true }
@@ -616,31 +621,31 @@ export function RegisterSkillForm({ onSuccess }: RegisterSkillFormProps) {
               <div className="rounded-xl p-4 space-y-2"
                 style={{ background: 'rgba(200,150,60,0.06)', border: '1px solid rgba(200,150,60,0.2)' }}>
                 <p className="font-medium text-[#C8963C]">Registration Fee</p>
-                {platformFee ? (() => {
-                  const depositAmt = 0.001
-                  const pctFee = depositAmt * Number(platformFee.bps) / 10000
-                  const fixedFee = Number(platformFee.fixedFee) / 1e18
-                  const protocolCost = 0.001
+                {platformFee && minimums ? (() => {
+                  // The contract's own numbers, read: its atom cost and its minimum deposit. The fee is
+                  // counted on both, as the write sends it (lib/intuition.ts createAtomViaProxy).
+                  const cost = getFeeBreakdown(minimums.atomCostWei + minimums.minDepositWei, platformFee)
+                  const t = (wei: bigint) => Number(formatEther(wei)).toFixed(4)
                   return (
                     <div className="space-y-1 text-sm">
                       <div className="flex justify-between text-text-muted">
-                        <span>Protocol cost</span><span>~{protocolCost.toFixed(3)} tTRUST</span>
+                        <span>Protocol cost</span><span>{t(minimums.atomCostWei)} tTRUST</span>
                       </div>
                       <div className="flex justify-between text-text-muted">
-                        <span>Initial deposit</span><span>{depositAmt.toFixed(3)} tTRUST</span>
+                        <span>Initial deposit</span><span>{t(minimums.minDepositWei)} tTRUST</span>
                       </div>
                       <div className="flex justify-between text-text-muted">
-                        <span>Platform fee ({Number(platformFee.bps)/100}% + {fixedFee.toFixed(3)})</span>
-                        <span>{(pctFee + fixedFee).toFixed(4)} tTRUST</span>
+                        <span>Platform fee ({Number(platformFee.bps)/100}% + {t(platformFee.fixedFee)})</span>
+                        <span>{t(cost.fixedFee + cost.percentageFee)} tTRUST</span>
                       </div>
                       <div className="flex justify-between font-bold text-base border-t border-white/10 pt-1">
                         <span>Total</span>
-                        <span className="font-mono">{(protocolCost + depositAmt + pctFee + fixedFee).toFixed(4)} tTRUST</span>
+                        <span className="font-mono">{t(cost.totalCost)} tTRUST</span>
                       </div>
                     </div>
                   )
                 })() : (
-                  <p className="text-sm text-text-muted">~0.21 tTRUST (protocol + deposit + fee)</p>
+                  <p className="text-sm text-text-muted">Read from the contract when you sign (protocol cost + deposit + fee).</p>
                 )}
               </div>
 

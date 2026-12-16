@@ -12,7 +12,7 @@ import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { parseEther, type PublicClient } from 'viem'
-import { getFeeConfig, FeeReadError, FEE_CONFIG_TTL_MS, resetFeeConfigCacheForTests, depositToVault, type WriteConfig } from '../intuition'
+import { getFeeConfig, FeeReadError, FEE_CONFIG_TTL_MS, resetFeeConfigCacheForTests, resetContractMinimumsCacheForTests, depositToVault, type WriteConfig } from '../intuition'
 import { previewAttestCost, mapWriteError, AttestError, type AttestPlan } from '../attest-service'
 import { DEFAULT_TRUST_WEI } from '../agent-tier'
 import { FEE_UNREAD } from '../people-copy'
@@ -28,6 +28,10 @@ function client(fees: { fixedFee: bigint; bps: bigint } | null) {
     if (!fees) throw new Error('RPC down')
     if (functionName === 'depositFixedFee') return fees.fixedFee
     if (functionName === 'depositPercentageFee') return fees.bps
+    // The contract's settings (Etap 14g), as testnet answered them on 2026-12-16.
+    if (functionName === 'generalConfig') return ['0x0', '0x0', 10_000n, '0x0', parseEther('0.01'), 1_000_000n, 1_000n, 0n]
+    if (functionName === 'getAtomCost') return 100_000_000_001_000_000n
+    if (functionName === 'getTripleCost') return 100_000_000_002_000_000n
     throw new Error(`unexpected read ${functionName}`)
   })
   return { readContract, chain: { id: 13579 } } as unknown as PublicClient & { readContract: typeof readContract }
@@ -35,7 +39,7 @@ function client(fees: { fixedFee: bigint; bps: bigint } | null) {
 const LIVE = { fixedFee: parseEther('0.02'), bps: 250n } // what the FeeProxy answered on 2026-11-22
 const PLAN: AttestPlan = { path: 'deposit', tripleId: `0x${'ab'.repeat(32)}`, missingAtoms: [] }
 
-beforeEach(() => { resetFeeConfigCacheForTests(); vi.spyOn(console, 'warn').mockImplementation(() => {}) })
+beforeEach(() => { resetFeeConfigCacheForTests(); resetContractMinimumsCacheForTests(); vi.spyOn(console, 'warn').mockImplementation(() => {}) })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('getFeeConfig — the contract, or an error', () => {
@@ -89,7 +93,7 @@ describe('the dialog\'s cost, before the first wallet window', () => {
     expect(html).toContain('>Try again</button>')
     const dialog = code('components/attest/AttestButton.tsx')
     expect(dialog).toMatch(/\{errorCode === 'FEE_UNREAD' && <FeeUnread onRetry=/)
-    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !!blocked \|\| !sideRead \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
+    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !!blocked \|\| !sideRead \|\| belowMinimum \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
     expect(canSignTrust(false, { status: 'ok', redeemRightAwayWei: 1n, redeemAfterOthersWei: 1n }, false)).toBe(false) // no cost read → no signing
     expect(dialog).toMatch(/\.catch\(err => \{\s*if \(cancelled\) return\s*setPreview\(null\)/) // a failed read leaves no stale preview
     expect(dialog).toMatch(/<AttestCostLine preview=\{preview\} \/>/)

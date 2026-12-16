@@ -1163,9 +1163,9 @@ function TabFees() {
             </thead>
             <tbody>
               {[
-                { op: 'Agent registration (createAtom)', fee: '~0.002 tTRUST (protocol)', color: '#C8963C' },
-                { op: 'Skill registration (createAtom)', fee: '~0.002 tTRUST (protocol)', color: '#2EE6D6' },
-                { op: 'Claim / Triple creation', fee: '~0.002 tTRUST (protocol)', color: '#38B6FF' },
+                { op: 'Agent registration (createAtom)', fee: 'the contract’s atom cost, read when you register', color: '#C8963C' },
+                { op: 'Skill registration (createAtom)', fee: 'the contract’s atom cost, read when you register', color: '#2EE6D6' },
+                { op: 'Claim / Triple creation', fee: 'the contract’s triple cost, read when you create it', color: '#38B6FF' },
                 { op: 'Staking Support / Oppose', fee: '0.02 tTRUST + 2.5%', color: '#C8963C' },
                 { op: 'Redeem / Sell shares', fee: 'FREE', color: '#2ECC71' },
                 { op: 'Reading data', fee: 'FREE', color: '#2ECC71' },

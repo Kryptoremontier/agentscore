@@ -820,7 +820,7 @@ export function CreateClaimForm({ onSuccess, onClose }: Props) {
                   {selectedPredicate?.id === 'custom'
                     ? 'Custom predicate may require 2 transactions (create predicate + create triple).'
                     : '1 transaction — predicate already registered on-chain.'
-                  }{' '}Cost ~0.02 tTRUST + platform fee.
+                  }{' '}Cost: the contract’s creation cost and minimum deposit (read when you sign) + platform fee.
                 </span>
               </div>
 

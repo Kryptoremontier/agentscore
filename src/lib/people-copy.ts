@@ -91,6 +91,19 @@ export const COST_ROW = {
 export const COST_ROWS_TOGGLE = { show: 'What’s in the total', hide: 'Hide the rows' } as const
 export const TRUST_NO_FUNDS = 'Not enough tTRUST for the amount and the fees.'
 export const TRUST_AMOUNT_INVALID = 'The amount must be greater than zero.'
+/**
+ * The contract's own minimum deposit, read from it (Etap 14g): an amount under it is refused by the
+ * contract, so the dialog says so and offers nothing to sign. The number is the contract's, never ours.
+ */
+export const trustBelowMinimum = (minimum: string) => `The contract takes no less than ${minimum} tTRUST. Choose a larger amount.`
+/** The minimum deposit and the creation costs couldn't be read: nothing is shown, nothing is signed. */
+export const MINIMUMS_UNREAD = 'Couldn’t read the contract’s minimum deposit and creation costs right now, so nothing was signed. Try again in a minute.'
+/**
+ * When creating what does not exist yet is most of the total: one plain sentence, with the amount
+ * the contract charges for it (read). `withItem` = the tool's own entry is created too.
+ */
+export const creationPaidOnce = (creation: string, withItem: boolean) =>
+  `Most of this, ${creation} tTRUST, is what the contract charges to ${withItem ? 'put it on the list and create the statement' : 'create the statement'}. It is paid once: the next person does not pay it.`
 export const trustBelowDefault = (defaultAmount: string) => `Below ${defaultAmount}, three people may not reach Verified.`
 /** The cost preview's note when this deposit creates the claim on-chain. */
 export const firstVouchNote = (areaLabel: string, txCount: number) =>
@@ -455,7 +468,7 @@ export const NO_STAKERS_YET = 'No stakers yet'
 /** The agent modal's and the skill page's claim picker (support / oppose a claim about something). */
 export const CLAIM_PICK = 'Choose the claim to back, about'
 /** The report form's cost notice, after its bold "On-chain report:". */
-export const REPORT_COST_NOTE = 'Submitting this report creates an on-chain claim (a triple) and costs ~0.03 tTRUST (atom creation + triple deposit).'
+export const REPORT_COST_NOTE = 'Submitting this report creates an on-chain claim (a triple). Its cost (atom creation + triple deposit) is the contract’s, read when you sign.'
 /** The trust dialog's progress line while the deposit goes through. */
 export const trustingFor = (areaLabel: string) => `Trusting it for ${areaLabel}…`
 export const TRUST_TESTNET_ONLY = 'Trust is testnet-only.'
@@ -657,7 +670,7 @@ export const YOU_ARE_AGAINST_REDEEM_FIRST = 'You’re against it. Redeem that fi
 export const ON_OTHER_SIDE = 'You are on the other side of this statement. Redeem that first.'
 export const ONE_SIDE_WHERE = `A wallet is on one side of a statement at a time. “${WORDS.yourEarlyTrust}” on its page has the ${WORDS.redeem} button.`
 export const ONE_SIDE_OPEN = 'Open its page'
-/** The cost block's row for the 0.001 tTRUST that opens the statement's side. */
+/** The cost block's row for the deposit that opens the statement's side (the contract's minimum, read). */
 export const AGAINST_OPENING_ROW = 'On the statement, redeemed right after'
 export const SIDE_UNREAD = 'Couldn’t read which side you are on right now, so nothing was signed. Try again in a minute.'
 export const SIDE_RETRY = 'Try again'
@@ -665,33 +678,38 @@ export const SIDE_RETRY = 'Try again'
  * The first Against for a statement takes more than one signature (docs/NEW_CORE_PLAN.md §7.6): said in
  * one sentence, above the list that names each of them, before the first wallet window.
  */
-export const firstAgainstNote = (signatures: number) =>
-  `You’d be the first against it here: the contract first needs 0.001 tTRUST put on the statement and redeemed, so this takes ${count(signatures, 'signature', 'signatures')}.`
+export const firstAgainstNote = (signatures: number, opening: string | null) =>
+  opening
+    ? `You’d be the first against it here: the contract first needs ${opening} tTRUST put on the statement and redeemed, so this takes ${count(signatures, 'signature', 'signatures')}.`
+    : `Nobody has said anything about it here yet: the statement is created first, so this takes ${count(signatures, 'signature', 'signatures')}.`
 export const signaturesHeading = (n: number) => `${count(n, 'signature', 'signatures')} in your wallet, in this order`
 /** One line per signature: what it is and what it carries. */
 export const AGAINST_SIGNATURE = {
   create_item: (amount: string) => `Put it on the list: ${amount} tTRUST`,
   create_context: (label: string, amount: string) => `Create “${label}” (one time): ${amount} tTRUST`,
-  create_statement: (amount: string) => `Create the statement with 0.001 tTRUST on it: ${amount} tTRUST`,
-  open_side: (amount: string) => `Put 0.001 tTRUST on the statement: ${amount} tTRUST`,
+  create_statement: (amount: string, opening: string | null) =>
+    opening ? `Create the statement with ${opening} tTRUST on it: ${amount} tTRUST` : `Create the statement: ${amount} tTRUST`,
+  open_side: (amount: string, opening: string) => `Put ${opening} tTRUST on the statement: ${amount} tTRUST`,
   redeem: (amount: string) => `Redeem it: ${amount} tTRUST comes back`,
   against: (amount: string) => `Against: ${amount} tTRUST`,
 } as const
 /** Under the list: what is gone from the wallet when every signature is done. */
 export const againstNetLine = (total: string, back: string, net: string) =>
   `${total} tTRUST goes out, ${back} comes back: ${net} tTRUST in the end, plus gas.`
+/** The same line when no signature brings anything back. */
+export const againstTotalLine = (total: string) => `${total} tTRUST in all, plus gas.`
 /** The pending step's words: "Signature 2 of 3: redeeming it…". */
 export const signatureProgress = (i: number, of: number, what: string) => `Signature ${i} of ${of}: ${what}`
 export const AGAINST_STEP = {
   create_item: 'putting it on the list…',
-  create_statement: 'creating the statement with 0.001 tTRUST on it…',
-  open_side: 'putting 0.001 tTRUST on the statement…',
+  create_statement: 'creating the statement…',
+  open_side: 'putting the opening amount on the statement…',
   redeem: 'redeeming it…',
   against: (areaLabel: string) => `against it for ${areaLabel}…`,
 } as const
 export const AGAINST_PLAN_CHANGED = 'The steps changed while you were reading. Nothing was signed. Check them again.'
 /** A stop in the middle of the first Against: what is where now, and what to do. */
-export const AGAINST_STOPPED_OPENED = `It stopped after the 0.001 tTRUST went on the statement: that is yours, as Trust. Redeem it in “${WORDS.yourEarlyTrust}”, then say Against again (one signature).`
+export const AGAINST_STOPPED_OPENED = `It stopped after the opening amount went on the statement: that is yours, as Trust. Redeem it in “${WORDS.yourEarlyTrust}”, then say Against again (one signature).`
 export const AGAINST_STOPPED_REDEEMED = 'It stopped before the last signature: nothing of yours is on either side. Say Against again (one signature).'
 /** A row of "Your early Trust" on the Against side. */
 export const YOUR_AGAINST_LABEL = 'Against it'
@@ -1304,6 +1322,7 @@ export const HOW_MORE = 'More in How it works'
 export const HOW_ALL_QUESTIONS = 'All the questions'
 export const HOW_FEE_UNREAD = 'Couldn’t read the fee from the contract right now. The dialog reads it again before you sign, and signs nothing it could not read.'
 export const HOW_FEE_READ_AT = 'read from the contract'
+export const HOW_CONTRACT_UNREAD = 'Couldn’t read the contract’s minimum deposit and creation costs right now. The dialog reads them again before you sign, and signs nothing it could not read.'
 
 /** The numbers the answers print, each from a constant or a live read. */
 export interface HowNumbers {
@@ -1316,7 +1335,11 @@ export interface HowNumbers {
   disputed: { people: number; amount: string; oneIn: number }
   defaultTrust: string
   vaultFeesMaxPct: string
-  openingDeposit: string
+  /**
+   * Etap 14g — the contract's own settings, read live (lib/intuition.ts `getContractMinimums`):
+   * its minimum deposit and what creating an atom and a statement cost. null = not read.
+   */
+  contract: { minDeposit: string; atomCost: string; tripleCost: string } | null
   gatePeopleMax: number
   pollSeconds: number
   /** The FeeProxy's deposit fee, read live; null = not read. */
@@ -1387,7 +1410,7 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'against-signatures', group: 'trust-and-against', q: 'Why does Against sometimes ask for more than one signature?',
-    a: (n) => `Intuition opens the Against side of a statement only after its Trust side has been used. When nobody has, the dialog first puts ${n.openingDeposit} tTRUST on the Trust side, takes all of it back, and then signs your Against (and when nobody has made the statement yet, it makes it first). Every signature is named in the dialog before your wallet opens, with what it carries.`,
+    a: (n) => `An Against goes on a statement that exists. When nobody has made the statement yet, the dialog makes it first: one more signature, and one more again when the agent, tool or skill is not on the list yet. On some statements the contract also wants the Trust side used before the Against side: the dialog then puts the smallest deposit the contract takes${n.contract ? ` (${n.contract.minDeposit} tTRUST, ${HOW_FEE_READ_AT})` : ''} on the Trust side, takes all of it back, and then signs your Against. Which of these it is, is the contract’s answer, read before your wallet opens. Every signature is named in the dialog first, with what it carries.`,
   },
   {
     id: 'take-it-back', group: 'trust-and-against', q: 'Can I take it back?',
@@ -1423,6 +1446,10 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   {
     id: 'what-does-it-cost', group: 'money', q: 'What does it cost?',
     a: (n) => `The dialog starts at ${n.defaultTrust} tTRUST: the smallest round amount with which the fewest people reach each tier. ${n.fee ? `AgentScore’s fee on a deposit is ${n.fee.fixed} tTRUST plus ${n.fee.pct}%, ${HOW_FEE_READ_AT}.` : HOW_FEE_UNREAD} Intuition’s own vault keeps up to ${n.vaultFeesMaxPct}% of a deposit. The dialog shows the exact cost before you sign.`,
+  },
+  {
+    id: 'first-trust-cost', group: 'money', q: 'Why did my first Trust cost more?',
+    a: (n) => `The first statement about something has to be created on Intuition, and the contract charges for that. ${n.contract ? `Creating the statement costs ${n.contract.tripleCost} tTRUST, and putting an agent, tool or skill on the list costs ${n.contract.atomCost} tTRUST more when it is not there yet (${HOW_FEE_READ_AT}; AgentScore’s fee is counted on the whole amount sent). The contract also takes no deposit under ${n.contract.minDeposit} tTRUST.` : HOW_CONTRACT_UNREAD} It is paid once, by the first person: the next person who trusts it for the same trust context pays their own amount and the fee, nothing for creation. The first Trust for another trust context creates that statement, once. None of it counts for anything: people count. The dialog shows the whole cost, and says when most of it is creation, before you sign.`,
   },
   {
     id: 'backing', group: 'money', q: 'What is backing?',

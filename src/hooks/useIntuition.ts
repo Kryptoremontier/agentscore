@@ -18,8 +18,6 @@ import {
   getAtom,
   searchGraph,
   parseStakeAmount,
-  DEFAULT_ATOM_DEPOSIT,
-  DEFAULT_STAKE_AMOUNT,
   type WriteConfig,
   type ReadConfig,
 } from '@/lib/intuition'
@@ -109,7 +107,7 @@ export function useCreateSimpleAtom() {
       deposit?: bigint
     }) => {
       if (!config) throw new Error('Wallet not connected')
-      return await createSimpleAtom(config, text, deposit || DEFAULT_ATOM_DEPOSIT)
+      return await createSimpleAtom(config, text, deposit || undefined)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['atoms'] })
@@ -133,7 +131,7 @@ export function useCreateAccountAtom() {
       deposit?: bigint
     }) => {
       if (!config) throw new Error('Wallet not connected')
-      return await createAccountAtom(config, address, deposit || DEFAULT_ATOM_DEPOSIT)
+      return await createAccountAtom(config, address, deposit || undefined)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['atoms'] })

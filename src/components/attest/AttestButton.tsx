@@ -69,7 +69,7 @@ import {
 } from '@/lib/against-service'
 import { readWalletSides } from '@/lib/statement-sides'
 import { attestStep, balanceReadOf, type AttestStep } from '@/lib/attest-gate'
-import { AttestCostLine, FeeUnread, costAmount, backAmount } from './AttestCost'
+import { creationIsMost, AttestCostLine, FeeUnread, costAmount, backAmount } from './AttestCost'
 import { EarlyTrustLines, canSignTrust, nthPerson, type EarlyState } from './EarlyTrust'
 import { HonestWarningLines } from '@/components/items/HonestWarningLines'
 import { warningsFor, type HonestWarning } from '@/lib/honest-warnings'
@@ -87,7 +87,7 @@ import {
   SIDE_QUESTION, TRUST_MEANS, AGAINST_CTA, AGAINST_MEANS, againstTitle, connectToAgainst, againstIn,
   AGAINST_SUCCESS, AGAINST_READBACK, youCountAgainstFrom, YOU_TRUST_REDEEM_FIRST, YOU_ARE_AGAINST_REDEEM_FIRST,
   ONE_SIDE_WHERE, ONE_SIDE_OPEN, SIDE_UNREAD, SIDE_RETRY, firstAgainstNote, signaturesHeading, AGAINST_SIGNATURE,
-  againstNetLine, AGAINST_OPENING_ROW,
+  againstNetLine, againstTotalLine, AGAINST_OPENING_ROW, trustBelowMinimum, creationPaidOnce,
 } from '@/lib/people-copy'
 
 /** The two sides of a statement (thesis §4): "it worked for me" / "it didn't work for me". */
@@ -397,7 +397,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
       const cfg = createWriteConfig(walletClient, publicClient)
       const res = signedSide === 'against'
         // The steps signed are the steps this dialog named: a plan of another shape stops before any wallet window.
-        ? await againstAgentSkill(cfg, agentId as `0x${string}`, domain, stakeWei, againstPlan!.shape, step => setProgressStep(step), { item: subject })
+        ? await againstAgentSkill(cfg, agentId as `0x${string}`, domain, stakeWei, againstPlan!, step => setProgressStep(step), { item: subject })
         : await attestAgentSkill(
           cfg,
           agentId as `0x${string}`,
@@ -440,6 +440,10 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
   const sideUnread = side === 'trust' && heldAgainst === 'unread'
   const sideRead = side === 'against' ? !!againstPlan : heldAgainst === false
   const againstCost = side === 'against' && preview && 'signatures' in preview ? preview : null
+  // The deposit that opens the statement's side, when the contract asks for one: its minimum, read.
+  const openingAmount = againstCost && againstCost.openingWei > 0n ? formatEther(againstCost.openingWei) : null
+  // An amount under the contract's minimum deposit (read with the cost): nothing to sign.
+  const belowMinimum = !!preview && stakeWei !== null && stakeWei < preview.minDepositWei
   const openTrigger = (on: Side) => {
     if (!isConnected) {
       // Connect first, then straight into this agent's dialog, on the side that was asked for.
@@ -690,8 +694,8 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                             <input
                               id={`trust-amount-${agentId}`}
                               type="number"
-                              min="0.001"
-                              step="0.001"
+                              min={preview ? formatEther(preview.minDepositWei) : undefined}
+                              step={preview ? formatEther(preview.minDepositWei) : 'any'}
                               value={amount}
                               onChange={e => setAmount(e.target.value)}
                               className="w-36 px-3 py-2 rounded-lg text-sm outline-none"
@@ -699,7 +703,13 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                               data-testid="trust-amount"
                             />
                           </div>
-                          {side === 'trust' && stakeWei !== null && stakeWei < DEFAULT_TRUST_WEI && (
+                          {/* The contract's own minimum, read with the cost: under it nothing can be signed. */}
+                          {belowMinimum && preview && (
+                            <p className="text-[11px] mt-1.5" style={{ color: '#F59E0B' }} data-testid="trust-below-minimum">
+                              {trustBelowMinimum(formatEther(preview.minDepositWei))}
+                            </p>
+                          )}
+                          {side === 'trust' && !belowMinimum && stakeWei !== null && stakeWei < DEFAULT_TRUST_WEI && (
                             <p className="text-[11px] mt-1.5" style={{ color: '#F59E0B' }} data-testid="trust-below-default">
                               {trustBelowDefault(DEFAULT_TRUST_AMOUNT)}
                             </p>
@@ -714,7 +724,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                           {/* The first Against on a statement: one sentence, then every signature by name, with what it carries. */}
                           {againstCost && againstCost.signatures.length > 1 && (
                             <div className="pb-1 space-y-1.5" data-testid="against-signatures" data-signatures={againstCost.signatures.length}>
-                              <p className="text-[11px] leading-snug" style={{ color: '#F59E0B' }} data-testid="first-against-note">{firstAgainstNote(againstCost.signatures.length)}</p>
+                              <p className="text-[11px] leading-snug" style={{ color: '#F59E0B' }} data-testid="first-against-note">{firstAgainstNote(againstCost.signatures.length, openingAmount)}</p>
                               <p className="text-[11px] text-white">{signaturesHeading(againstCost.signatures.length)}</p>
                               <ol className="list-decimal pl-4 space-y-0.5 text-[11px]" style={{ color: 'rgba(255,255,255,0.75)' }}>
                                 {againstCost.signatures.map((sig, i) => (
@@ -723,12 +733,18 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                                       ? AGAINST_SIGNATURE.redeem(backAmount(sig.backWei))
                                       : sig.kind === 'create_context'
                                         ? AGAINST_SIGNATURE.create_context(sig.label ?? '', costAmount(sig.sendsWei))
-                                        : AGAINST_SIGNATURE[sig.kind](costAmount(sig.sendsWei))}
+                                        : sig.kind === 'create_statement'
+                                          ? AGAINST_SIGNATURE.create_statement(costAmount(sig.sendsWei), openingAmount)
+                                          : sig.kind === 'open_side'
+                                            ? AGAINST_SIGNATURE.open_side(costAmount(sig.sendsWei), openingAmount ?? '')
+                                            : AGAINST_SIGNATURE[sig.kind](costAmount(sig.sendsWei))}
                                   </li>
                                 ))}
                               </ol>
                               <p className="text-[11px] text-white" data-testid="against-net" title={formatEther(againstCost.netWei)}>
-                                {againstNetLine(costAmount(againstCost.totalWei), backAmount(againstCost.backWei), costAmount(againstCost.netWei))}
+                                {againstCost.backWei > 0n
+                                  ? againstNetLine(costAmount(againstCost.totalWei), backAmount(againstCost.backWei), costAmount(againstCost.netWei))
+                                  : againstTotalLine(costAmount(againstCost.totalWei))}
                               </p>
                             </div>
                           )}
@@ -739,6 +755,12 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                             </p>
                           ) : isFirstInDomain && (
                             <p className="text-[10px] pb-1" style={{ color: '#F59E0B' }}>{firstVouchNote(domain.label, preview.txCount)}</p>
+                          )}
+                          {/* Creating what does not exist yet is most of the total: said once, with the contract's amount. */}
+                          {creationIsMost(preview) && (
+                            <p className="text-[11px] pb-1 leading-snug text-white" data-testid="creation-paid-once" title={formatEther(preview.creationCostWei)}>
+                              {creationPaidOnce(costAmount(preview.creationCostWei), preview.newItemWei > 0n)}
+                            </p>
                           )}
                           {/* The rows that add up to the total are folded under the line above (which holds the amount,
                               the fee and the total), so the two amounts below and the button stay on the first screen
@@ -779,7 +801,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                         </div>
                       )}
                       {/* Being early: two amounts from the contract, or no number at all. */}
-                      {domain && preview && !blocked && (
+                      {domain && preview && !blocked && !belowMinimum && (
                         <EarlyTrustLines early={early} nth={nth} side={side} onRetry={() => setEarlyRetry(n => n + 1)} />
                       )}
                       {/* Two honest warnings (Etap 12), for this side and trust context: each only when true. */}
@@ -825,7 +847,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                     {/* Confirm */}
                     <button
                       onClick={execute}
-                      disabled={!domain || !stakeWei || !usedIt || !!blocked || !sideRead || !canSignTrust(!!preview, early, wrongNetwork)}
+                      disabled={!domain || !stakeWei || !usedIt || !!blocked || !sideRead || belowMinimum || !canSignTrust(!!preview, early, wrongNetwork)}
                       className="btn-primary w-full"
                       data-testid="trust-sign"
                       data-side={side}

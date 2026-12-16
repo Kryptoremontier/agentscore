@@ -20,6 +20,13 @@
  *        0. FeeProxy.createAtoms(receiver, [atom data], [0], 1)                  only when the item is new
  *        1. FeeProxy.createTriples(receiver, [s], [p], [o], [0], 2)              the statement, nothing deposited
  *        2. FeeProxy.deposit(receiver, counter, 2, minShares)
+ *      when the contract takes that (testnet since 2026-12-15 21:17 UTC); when it refuses step 2 as
+ *      in B, the statement is created with the opening deposit on it and redeemed before the Against.
+ *
+ * The opening deposit is the contract's `generalConfig().minDeposit`, read here as the app reads it
+ * (Etap 14g): it was a constant, 0.001, until the minimum became 0.01 and every first Against failed.
+ * `FORCE_OPENING=1` prints path C with the opening deposit and its redeem even when the contract
+ * does not ask for them (what the 3- and 4-signature paths would cost).
  *
  * and `MultiVault.approve(FeeProxy, DEPOSIT)` before the first of them, once per wallet.
  *
@@ -41,8 +48,9 @@ const IS_SKILLED_IN = '0xe332e7d663cda20970d2e9a9278b6a5be9575c0514379e8574aa612
 const AI_CODING = '0x0caa623ae3f31ffaa9bf4e27acd1c25d1f7fe3a141145fd77c82cd21b4f59226' as const
 /** The dialog's default amount (lib/agent-tier.ts DEFAULT_TRUST_AMOUNT). */
 const AMOUNT = parseEther('0.04')
-/** The deposit that opens the statement's side on curve 2 (lib/against-service.ts OPENING_DEPOSIT_WEI). */
-const OPENING = parseEther('0.001')
+/** The deposit that opens the statement's side on curve 2: the contract's minimum deposit, read in main(). */
+let OPENING = 0n
+const FORCE_OPENING = process.env.FORCE_OPENING === '1'
 const TRUST_CURVE = 2n
 const ACCOUNT = '0x00000000000000000000000000000000a11ce102' as const // no key exists
 
@@ -137,8 +145,15 @@ async function one(subjectArg: string, context: `0x${string}`, block: bigint, fe
     const empty = await run(block, [approve, ...createAtom,
       { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [0n], TRUST_CURVE], value: withFee(fees.tripleCost) },
       against])
-    console.log(`createTriples with nothing deposited, then Against: ${empty[empty.length - 1].ok ? 'accepted' : (empty[empty.length - 1] as { error: string }).error}`)
-    const create: Call = { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [OPENING], TRUST_CURVE], value: withFee(fees.tripleCost + OPENING), label: 'createTriples — the statement, 0.001 on curve 2' }
+    const emptyOk = empty[empty.length - 1].ok
+    console.log(`createTriples with nothing deposited, then Against: ${emptyOk ? 'accepted' : (empty[empty.length - 1] as { error: string }).error}`)
+    if (emptyOk && !FORCE_OPENING) {
+      shape += '; the contract takes the Against right after'
+      steps = [...createAtom,
+        { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [0n], TRUST_CURVE], value: withFee(fees.tripleCost), label: 'createTriples — the statement, nothing deposited' },
+        against]
+    } else {
+    const create: Call = { to: FEE_PROXY, abi: proxy, fn: 'createTriples', args: [ACCOUNT, [subject], [IS_SKILLED_IN], [context], [OPENING], TRUST_CURVE], value: withFee(fees.tripleCost + OPENING), label: `createTriples — the statement, ${f(OPENING)} on curve 2` }
     const created = await run(block, [approve, ...createAtom, create, sharesOf(tripleId)])
     const last = created[created.length - 1]
     if (!last.ok) throw new Error(`createTriples: ${(created[created.length - 2] as { error?: string }).error}`)
@@ -151,6 +166,7 @@ async function one(subjectArg: string, context: `0x${string}`, block: bigint, fe
     ]
     const skipped = await run(block, [approve, ...createAtom, create, against])
     console.log(`without the redeem the last step answers: ${skipped[skipped.length - 1].ok ? 'accepted' : (skipped[skipped.length - 1] as { error: string }).error}`)
+    }
   } else {
     const direct = await run(block, [approve, against])
     if (direct[1].ok) {
@@ -158,7 +174,7 @@ async function one(subjectArg: string, context: `0x${string}`, block: bigint, fe
       steps = [against]
     } else if (direct[1].error === 'MultiVault_CannotDirectlyInitializeCounterTriple') {
       shape = `B: the contract refuses the deposit (${direct[1].error}); the statement's side on curve 2 is opened first`
-      const opening: Call = { to: FEE_PROXY, abi: proxy, fn: 'deposit', args: [ACCOUNT, tripleId, TRUST_CURVE, 0n], value: withFee(OPENING), label: 'deposit — 0.001 on the statement, curve 2' }
+      const opening: Call = { to: FEE_PROXY, abi: proxy, fn: 'deposit', args: [ACCOUNT, tripleId, TRUST_CURVE, 0n], value: withFee(OPENING), label: `deposit — ${f(OPENING)} on the statement, curve 2` }
       const opened = await run(block, [approve, opening, sharesOf(tripleId)])
       if (!opened[2].ok) throw new Error(`opening deposit: ${(opened[1] as { error?: string }).error}`)
       const shares = opened[2].out as bigint
@@ -206,6 +222,8 @@ async function one(subjectArg: string, context: `0x${string}`, block: bigint, fe
 }
 
 async function main() {
+  const general = await read<readonly unknown[]>(MULTIVAULT, mv, 'generalConfig')
+  OPENING = general[4] as bigint
   const [block, fixedFee, bps, atomCost, tripleCost, gasPrice] = await Promise.all([
     client.getBlockNumber(),
     read<bigint>(FEE_PROXY, proxy, 'depositFixedFee'),
@@ -216,6 +234,7 @@ async function main() {
   ])
   console.log(`testnet 13579, block ${block}; gas price ${gasPrice} wei`)
   console.log(`fees read from the contract: fixed ${f(fixedFee)}, ${Number(bps) / 100}%; atom ${f(atomCost)}, triple ${f(tripleCost)}`)
+  console.log(`minimum deposit read from the contract: ${f(OPENING)} (the opening deposit, when one is needed)`)
   console.log(`the amount against: ${f(AMOUNT)} tTRUST`)
   const targets: Array<[string, string]> = process.argv[2] ? [[process.argv[2], process.argv[3] ?? AI_CODING]] : DEFAULTS
   for (const [subject, context] of targets) await one(subject, context as `0x${string}`, block, { fixedFee, bps, atomCost, tripleCost })

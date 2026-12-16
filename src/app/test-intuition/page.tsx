@@ -153,7 +153,7 @@ export default function TestIntuitionPage() {
           <h2 className="text-xl font-bold mb-2">0️⃣ Register Real AI Agents on Testnet</h2>
           <p className="text-sm text-text-secondary mb-4">
             Register well-known AI agents as Atoms on Intuition testnet.
-            Each registration costs ~0.001 tTRUST in gas.
+            Each registration pays the contract’s creation cost (read from it) and gas.
             You have ~0.6 tTRUST — enough for all 8 agents.
           </p>
 
@@ -246,7 +246,6 @@ export default function TestIntuitionPage() {
                 try {
                   const result = await intuition.createSimpleAtomAsync({
                     text: testText,
-                    deposit: parseEther('0.001'),
                   })
 
                   // Refetch creator atoms to show new atom
@@ -309,7 +308,6 @@ export default function TestIntuitionPage() {
                       name: agentName,
                       description: agentDescription,
                     },
-                    deposit: parseEther('0.001'),
                   })
 
                   // Refetch creator atoms to show new atom
