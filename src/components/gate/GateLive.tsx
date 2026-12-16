@@ -27,7 +27,7 @@ import { itemOfAddress } from '@/lib/item-address'
 import { personName } from '@/lib/person-names'
 import type { GatePerson, StatedGatePolicy } from '@/lib/trust-gate'
 import {
-  ARP_REPORT_LABEL, ARP_REPORT_NOTE, ARP_REPORT_UNREAD, arpReportLine,
+  ARP_REPORT_SOURCE, ARP_REPORT_NOTE, arpReportSentence,
   GATE_PAGE_ASKED_ABOUT, GATE_PAGE_COUNTS, GATE_PAGE_DECISION, GATE_PAGE_DOCS, GATE_PAGE_FAILED, GATE_PAGE_JSON, GATE_PAGE_NO_PEOPLE,
   GATE_PAGE_PAUSED, GATE_PAGE_PEOPLE, GATE_PAGE_POLICY, GATE_PAGE_POLICY_NOTE, GATE_PAGE_YOUR_PEOPLE,
   gatePageAge, gatePageCountsFrom, gatePageEvery, gatePageFailedAt, gatePageMore, gatePageSince, gatePolicyWords,
@@ -203,9 +203,8 @@ export function GateLive({ q, policyQuery, policy, initial }: {
       {/* What agents report through ARP: its own line, a separate signal. It is no part of the decision above. */}
       {answer && subject && subject.atom && (
         <p className="mt-4 text-sm text-[#B5BDC6]" data-testid="gate-usage" data-state={answer.usage ? 'read' : 'unread'} title={ARP_REPORT_NOTE}>
-          <a href={ARP_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-white">{ARP_REPORT_LABEL}</a>
-          {': '}
-          {answer.usage ? arpReportLine(answer.usage) : ARP_REPORT_UNREAD}
+          <span data-testid="gate-usage-line">{arpReportSentence(answer.usage)}</span>{' '}
+          <a href={ARP_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-white" data-testid="gate-usage-source">{ARP_REPORT_SOURCE}</a>
           <span className="block mt-0.5 text-xs text-[#7A838D]">{ARP_REPORT_NOTE}</span>
         </p>
       )}

@@ -237,8 +237,8 @@ export function ForgeStakeButtons({
         </div>
         <input
           type="number"
-          min="0.001"
-          step="0.001"
+          min="0"
+          step="any"
           value={amount}
           onChange={e => setAmount(e.target.value)}
           disabled={status === 'pending'}

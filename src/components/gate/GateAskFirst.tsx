@@ -7,7 +7,7 @@
 import Link from 'next/link'
 
 import {
-  ASK_FIRST_HREF, GATE_ASK_HEADING, GATE_ASK_MORE, ASK_FIRST_LINE, ASK_FIRST_LINE_WORDS, CLAUDE_CODE_ADD, GATE_CURL, GATE_CURL_WORDS, GATE_SCOPE,
+  ASK_FIRST_HREF, GATE_ASK_HEADING, GATE_ASK_MORE, ASK_FIRST_LINE, ASK_FIRST_LINE_WORDS, SAY_AFTER_LINE, SAY_AFTER_LINE_WORDS, CLAUDE_CODE_ADD, GATE_CURL, GATE_CURL_WORDS, GATE_SCOPE,
   MCP_GATE_SERVER_WORDS,
 } from '@/lib/gate-docs'
 
@@ -32,6 +32,8 @@ export function GateAskFirst() {
       <Paste testid="gate-add">{CLAUDE_CODE_ADD}</Paste>
       <p className="mt-4 text-sm text-[#B5BDC6]">{plain(ASK_FIRST_LINE_WORDS)}</p>
       <Paste testid="gate-owner-line">{ASK_FIRST_LINE}</Paste>
+      <p className="mt-4 text-sm text-[#B5BDC6]">{plain(SAY_AFTER_LINE_WORDS)}</p>
+      <Paste testid="gate-say-after-line">{SAY_AFTER_LINE}</Paste>
       <p className="mt-4 text-sm text-[#B5BDC6]">{GATE_CURL_WORDS}</p>
       <Paste testid="gate-curl">{GATE_CURL}</Paste>
       <p className="mt-4 text-sm">

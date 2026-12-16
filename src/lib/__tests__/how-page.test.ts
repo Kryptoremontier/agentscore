@@ -13,12 +13,12 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { formatEther, type PublicClient } from 'viem'
 import {
-  HOW_GROUPS, HOW_QUESTIONS, HOW_FEE_UNREAD, EXPLAINERS, EXPLAINER_HOW, WORDS_NOT_ON_AGENT_SCREENS, type HowNumbers, type ExplainerTerm,
+  HOW_GROUPS, HOW_QUESTIONS, HOW_FEE_UNREAD, HOW_CONTRACT_UNREAD, EXPLAINERS, EXPLAINER_HOW, WORDS_NOT_ON_AGENT_SCREENS, type HowNumbers, type ExplainerTerm,
 } from '../people-copy'
-import { howNumbers, howView, pctOfBps, readHowFee, feeWords } from '../how-questions'
+import { howNumbers, howView, pctOfBps, readHowFee, readHowMinimums, feeWords, contractWords } from '../how-questions'
 import { AGENT_TIER_LADDER, DISPUTED_RULE, DUST_FLOOR_DEPOSIT_WEI, DEFAULT_TRUST_AMOUNT, VAULT_DEPOSIT_FEES_MAX_BPS } from '../agent-tier'
 import { COUNTS_AFTER_DAYS } from '../trust-age'
-import { OPENING_DEPOSIT_WEI } from '../against-service'
+import { resetContractMinimumsCacheForTests, type ContractMinimums } from '../intuition'
 import { GATE_PEOPLE_MAX } from '../trust-gate'
 import { GATE_PAGE_POLL_SECONDS } from '../gate-page'
 import { TRUST_CONTEXTS } from '../trust-contexts'
@@ -31,8 +31,10 @@ const read = (f: string) => readFileSync(path.join(SRC, f), 'utf8')
 const code = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
 const FEE = { fixedFee: 10n ** 16n, bps: 150n } // 0.01 tTRUST + 1.5%
-const answer = (id: string, fee: Parameters<typeof howNumbers>[0] = null) =>
-  howView(fee).groups.flatMap((g) => g.questions).find((q) => q.id === id)!.a
+// The contract's settings as testnet answered them on 2026-12-16 (Etap 14g): a read, here a stand-in for one.
+const MINIMUMS: ContractMinimums = { minDepositWei: 10n ** 16n, atomCostWei: 100_000_000_001_000_000n, tripleCostWei: 100_000_000_002_000_000n, readAt: 0 }
+const answer = (id: string, fee: Parameters<typeof howNumbers>[0] = null, minimums: ContractMinimums | null = null) =>
+  howView(fee, minimums).groups.flatMap((g) => g.questions).find((q) => q.id === id)!.a
 
 describe('the groups and the questions', () => {
   it('six groups in the brief\'s order, each with its questions; every anchor unique and URL-safe', () => {
@@ -57,8 +59,9 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     contexts: ['CTX'], contextCount: 'COUNT' as unknown as number, dustFloor: 'DUST', countsAfterDays: 'DAYS' as unknown as number,
     established: { people: 'EP' as unknown as number, amount: 'EA' }, verified: { people: 'VP' as unknown as number, amount: 'VA' },
     disputed: { people: 'DP' as unknown as number, amount: 'DA', oneIn: 'ONEIN' as unknown as number },
-    defaultTrust: 'DEFAULT', vaultFeesMaxPct: 'VAULTPCT', openingDeposit: 'OPENING', gatePeopleMax: 'GATEMAX' as unknown as number,
+    defaultTrust: 'DEFAULT', vaultFeesMaxPct: 'VAULTPCT', gatePeopleMax: 'GATEMAX' as unknown as number,
     pollSeconds: 'POLL' as unknown as number, fee, categoryCount: 'CATS' as unknown as number,
+    contract: fee ? { minDeposit: 'MIN', atomCost: 'ATOM', tripleCost: 'TRIPLE' } : null,
   })
   it.each([['fee read', { fixed: 'FIXED', pct: 'PCT' }], ['fee not read', null]] as const)('%s', (_, fee) => {
     // Names that hold digits are names, not numbers: the ERC-8004 registry and the API's path.
@@ -88,11 +91,40 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     expect(answer('what-does-it-cost', FEE)).toContain('fee on a deposit is 0.01 tTRUST plus 1.5%, read from the contract')
     expect(answer('what-does-it-cost', null)).toContain(HOW_FEE_UNREAD)
     expect(answer('what-does-it-cost', null)).not.toMatch(/plus [\d.]+%/)
-    expect(answer('against-signatures')).toContain(`puts ${formatEther(OPENING_DEPOSIT_WEI)} tTRUST on the Trust side`)
+    // Etap 14g: the opening deposit is the contract's minimum, read; not read, the answer names no amount.
+    expect(answer('against-signatures', null, MINIMUMS)).toContain('puts the smallest deposit the contract takes (0.01 tTRUST, read from the contract) on the Trust side')
+    expect(answer('against-signatures')).toContain('puts the smallest deposit the contract takes on the Trust side')
+    expect(answer('against-signatures')).not.toMatch(/\d/)
     expect(pctOfBps(200n)).toBe('2')
     expect(pctOfBps(150n)).toBe('1.5')
     expect(pctOfBps(5n)).toBe('0.05')
     expect(feeWords(null)).toBeNull()
+  })
+  it('Etap 14g: "Why did my first Trust cost more?" is answered with the contract\'s numbers, or says it could not read them', async () => {
+    const q = HOW_QUESTIONS.find((x) => x.id === 'first-trust-cost')!
+    expect(q).toMatchObject({ group: 'money', q: 'Why did my first Trust cost more?' })
+    const read = answer('first-trust-cost', null, MINIMUMS)
+    // A cost rounds up to six decimals, as the dialog prints it: never less than the wallet is asked for.
+    expect(read).toContain('Creating the statement costs 0.100001 tTRUST, and putting an agent, tool or skill on the list costs 0.100001 tTRUST more when it is not there yet')
+    expect(read).toContain('The contract also takes no deposit under 0.01 tTRUST.')
+    expect(read).toContain('It is paid once, by the first person: the next person who trusts it for the same trust context pays their own amount and the fee, nothing for creation.')
+    const unread = answer('first-trust-cost')
+    expect(unread).toContain(HOW_CONTRACT_UNREAD)
+    expect(unread).not.toMatch(/\d/)
+    expect(contractWords(null)).toBeNull()
+    expect(howView(null, MINIMUMS).contractRead).toBe(true)
+    expect(howView(null).contractRead).toBe(false)
+    // The read: MultiVault's generalConfig and the two costs; failed or slow → null, never a number.
+    resetContractMinimumsCacheForTests()
+    const ok = { chain: { id: 13579 }, readContract: vi.fn(async ({ functionName }: { functionName: string }) => (functionName === 'generalConfig' ? ['0x0', '0x0', 10_000n, '0x0', MINIMUMS.minDepositWei, 1n, 1n, 0n] : functionName === 'getAtomCost' ? MINIMUMS.atomCostWei : MINIMUMS.tripleCostWei)) } as unknown as PublicClient
+    expect(await readHowMinimums(ok)).toMatchObject({ minDepositWei: MINIMUMS.minDepositWei, atomCostWei: MINIMUMS.atomCostWei, tripleCostWei: MINIMUMS.tripleCostWei })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    resetContractMinimumsCacheForTests()
+    const down = { chain: { id: 13579 }, readContract: vi.fn(async () => { throw new Error('rpc down') }) } as unknown as PublicClient
+    expect(await readHowMinimums(down)).toBeNull()
+    const slow = { chain: { id: 13579 }, readContract: vi.fn(() => new Promise(() => {})) } as unknown as PublicClient
+    expect(await readHowMinimums(slow, 20)).toBeNull()
+    vi.restoreAllMocks()
   })
   it('for agents: the gate\'s people cap and the live page\'s interval', () => {
     expect(answer('agent-asks')).toContain(`up to ${GATE_PEOPLE_MAX} of the people`)
@@ -123,8 +155,8 @@ describe('the page', () => {
   it('server-rendered, regenerated, the fee read live through readHowFee', () => {
     const page = code('app/how/page.tsx')
     expect(page).toMatch(/export const revalidate = \d+/)
-    expect(page).toMatch(/const fee = await readHowFee\(pub\)/)
-    expect(page).toMatch(/<HowPageView view=\{howView\(fee\)\} \/>/)
+    expect(page).toMatch(/const \[fee, minimums\] = await Promise\.all\(\[readHowFee\(pub\), readHowMinimums\(pub\)\]\)/)
+    expect(page).toMatch(/<HowPageView view=\{howView\(fee, minimums\)\} \/>/)
   })
 })
 

@@ -619,7 +619,7 @@ function TestnetTabContent() {
         <ul className="space-y-1.5 list-disc pl-5">
           <li>Each predicate registers as a <strong>Schema.org JSON-LD <code>Thing</code></strong> — same format as Saulo&apos;s core predicates.</li>
           <li>5 predicates are <strong>required for mainnet launch</strong>; 11 are optional / post-launch.</li>
-          <li>Registration cost ≈ <strong>0.001 tTRUST</strong> default deposit + protocol fee. Routed through FeeProxy.</li>
+          <li>Registration cost = the contract&apos;s atom cost and its minimum deposit (both read from the contract when you sign) + the FeeProxy fee. Routed through FeeProxy.</li>
           <li>Atoms are <strong>permanent and immutable</strong> — same JSON-LD payload = same term_id = collision error.</li>
           <li>Active label set is controlled by <code>NEXT_PUBLIC_NETWORK</code>.</li>
         </ul>

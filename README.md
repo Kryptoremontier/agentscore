@@ -110,6 +110,13 @@ The rule is yours, not ours: nothing in the server tells your agent to ask. Put 
 Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.
 ```
 
+A second line for the same file, for afterwards: `sayUrl` is in every answer of the gate, and it opens the
+page where you say whether it worked.
+
+```markdown
+At the end of a session in which an MCP server, skill or plugin did real work, show me its AgentScore sayUrl once, so I can say whether it worked.
+```
+
 For a cron or a script, the same answer over REST costs no context at all: no MCP server, one line.
 
 ```bash

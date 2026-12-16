@@ -3274,7 +3274,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             {/* Cost notice */}
             <div className="bg-[#f9731610] border border-[#f9731625] rounded-lg px-3 py-2 mb-4">
               <p className="text-[#f97316] text-xs">
-                <strong>On-chain report:</strong> Submitting this report creates an on-chain report triple and costs ~0.03 tTRUST (atom creation + triple deposit).
+                <strong>On-chain report:</strong> Submitting this report creates an on-chain report triple. Its cost (atom creation + triple deposit) is the contract’s, read when you sign.
               </p>
             </div>
 

@@ -28,7 +28,7 @@ import {
   createTriple,
   depositToVault,
   getFeeBreakdown,
-  DEFAULT_ATOM_DEPOSIT,
+  resetContractMinimumsCacheForTests,
   type WriteConfig,
 } from '../intuition'
 import { CANONICAL_DOMAINS_REGISTRY, IS_SKILLED_IN } from '../canonical-domains'
@@ -40,6 +40,8 @@ const TRIPLE_ID = '0x11111111111111111111111111111111111111111111111111111111111
 const ATOM_COST = parseEther('0.1')
 const TRIPLE_COST = parseEther('0.2')
 const STAKE = parseEther('1')
+/** generalConfig().minDeposit as this test's contract answers it: read, never a constant of the app. */
+const MIN_DEPOSIT = parseEther('0.01')
 
 /** publicClient stub: chain 13579 + readContract driven by an existence map. */
 function makePublicClient(exists: Record<string, boolean>, chainId: number = ATTEST_CHAIN_ID): PublicClient {
@@ -50,6 +52,7 @@ function makePublicClient(exists: Record<string, boolean>, chainId: number = ATT
       if (functionName === 'isTermCreated') return !!exists[args![0] as string]
       if (functionName === 'getAtomCost') return ATOM_COST
       if (functionName === 'getTripleCost') return TRIPLE_COST
+      if (functionName === 'generalConfig') return ['0x0', '0x0', 10_000n, '0x0', MIN_DEPOSIT, 1_000_000n, 1_000n, 0n]
       // One wallet, one side (Etap 11): the Trust path reads what this wallet holds against the statement.
       if (functionName === 'getCounterIdFromTripleId') return ('0x' + 'cc'.repeat(32)) as `0x${string}`
       if (functionName === 'getShares') return 0n
@@ -81,6 +84,7 @@ const ALL_EXIST = {
 }
 
 beforeEach(() => {
+  resetContractMinimumsCacheForTests()
   vi.mocked(depositToVault).mockReset().mockResolvedValue({ transactionHash: '0xdep', receipt: {} } as never)
   vi.mocked(createTriple).mockReset().mockResolvedValue({ transactionHash: '0xtri' } as never)
   vi.mocked(createSimpleAtom).mockReset().mockResolvedValue({ termId: DOMAIN.termId, transactionHash: '0xatm', state: { termId: DOMAIN.termId } } as never)
@@ -287,7 +291,7 @@ describe('previewAttestCost — displayed total equals what the write path charg
       { path: 'create_atoms_and_triple', tripleId: TRIPLE_ID, missingAtoms: [DOMAIN] },
       STAKE,
     )
-    const atomBase = ATOM_COST + DEFAULT_ATOM_DEPOSIT
+    const atomBase = ATOM_COST + MIN_DEPOSIT // a registry atom gets the contract's minimum deposit
     const atomCharged = (atomBase * (10000n + fees.bps)) / 10000n + fees.fixedFee
     const tripleBase = TRIPLE_COST + STAKE
     const tripleCharged = (tripleBase * (10000n + fees.bps)) / 10000n + fees.fixedFee

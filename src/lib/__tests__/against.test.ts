@@ -35,12 +35,12 @@ vi.mock('../intuition', async (importOriginal) => {
 
 import {
   resolveAgainstPlan, previewAgainstCost, previewEarlyAgainst, againstAgentSkill, trustsIt,
-  OPENING_DEPOSIT_WEI, type AgainstPlan,
+  againstSignatureCount, type AgainstPlan,
 } from '../against-service'
 import { attestAgentSkill, AttestError, mapWriteError } from '../attest-service'
 import { readWalletSides } from '../statement-sides'
 import { simulateCalls } from '../early-trust'
-import { createTriple, depositToVault, redeemFromVault, createItemAtom, getMultiVaultAddress, type WriteConfig } from '../intuition'
+import { createTriple, depositToVault, redeemFromVault, createItemAtom, getMultiVaultAddress, resetContractMinimumsCacheForTests, type WriteConfig } from '../intuition'
 import { rowsFromIndex, withdrawTrust, placeOf, type YourTrustRow } from '../your-trust'
 import { YourTrustView, rowKey } from '../../components/trust/YourTrust'
 import { EarlyTrustLines } from '../../components/attest/EarlyTrust'
@@ -74,6 +74,16 @@ const OPENING_BACK = 980_099_998_039_796n      // what the redeem of the 0.001 p
 const OPENING_SHARES = 989_021_833_830_227n
 const AGAINST_SHARES = 38_144_961_882_877_530n // 0.04 tTRUST on the counter-triple, curve 2
 const AGAINST_NOW = 39_203_999_999_999_998n
+// The contract's minimum deposit at that block. It is read (generalConfig), so the mock answers it;
+// the Etap 14g tests below answer today's values instead and the same code follows them.
+const MIN_THEN = parseEther('0.001')
+/** What the dialog showed, as againstAgentSkill is told it. */
+const SHOWN = {
+  direct: { shape: 'direct', opening: false },
+  open_side: { shape: 'open_side', opening: true },
+  create_statement: { shape: 'create_statement', opening: true },
+  create_bare: { shape: 'create_statement', opening: false },
+} as const
 
 interface Sim { from: string; to: string; value: string; data: `0x${string}` }
 interface Chain {
@@ -85,6 +95,10 @@ interface Chain {
   shares?: (term: string, curve: bigint) => bigint
   failRead?: string
   simulateFails?: boolean
+  /** generalConfig().minDeposit, getAtomCost(), getTripleCost(): the contract's settings. */
+  min?: bigint
+  atomCost?: bigint
+  tripleCost?: bigint
 }
 
 function chain(o: Chain = {}) {
@@ -129,8 +143,9 @@ function chain(o: Chain = {}) {
     if (functionName === 'getCounterIdFromTripleId') return COUNTER
     if (functionName === 'isTermCreated') return !!exists[args![0] as string]
     if (functionName === 'getShares') return o.shares?.(args![1] as string, args![2] as bigint) ?? 0n
-    if (functionName === 'getAtomCost') return ATOM_COST
-    if (functionName === 'getTripleCost') return TRIPLE_COST
+    if (functionName === 'getAtomCost') return o.atomCost ?? ATOM_COST
+    if (functionName === 'getTripleCost') return o.tripleCost ?? TRIPLE_COST
+    if (functionName === 'generalConfig') return [ME, ME, 10_000n, ME, o.min ?? MIN_THEN, 1_000_000n, 1_000n, 0n]
     if (functionName === 'getBondingCurveConfig') return { registry: REGISTRY, defaultCurveId: 1n }
     throw new Error(`unexpected read ${functionName}`)
   })
@@ -158,6 +173,7 @@ const order = () => [
 ].sort((a, b) => a[0] - b[0]).map(([, name]) => name)
 
 beforeEach(() => {
+  resetContractMinimumsCacheForTests()
   for (const fn of [createItemAtom, createTriple, depositToVault, redeemFromVault]) rail(fn).mockReset()
   rail(createTriple).mockResolvedValue({ transactionHash: '0xcreate' })
   rail(depositToVault).mockResolvedValue({ transactionHash: '0xdeposit' })
@@ -168,7 +184,9 @@ describe('which signatures there are is the contract\'s answer', () => {
   it('the side on curve 2 was opened before → the deposit goes as it is: one signature', async () => {
     const { client, sims } = chain({ counter: 'ok' })
     const plan = await resolveAgainstPlan(client, ME, LUDA, CODING)
-    expect(plan).toMatchObject({ shape: 'direct', tripleId: TRIPLE, counterId: COUNTER, trustShares: 0n })
+    expect(plan).toMatchObject({ shape: 'direct', opening: false, tripleId: TRIPLE, counterId: COUNTER, trustShares: 0n })
+    // The probe deposits the contract's minimum, read from it: never a number of ours.
+    expect(BigInt(sims[0][0].value)).toBe(MIN_THEN)
     // Asked of the contract: a deposit on the counter-triple, on the trust curve, from this wallet. Nothing sent.
     expect(names(sims)).toEqual([['deposit']])
     expect(decodeFunctionData({ abi: MV, data: sims[0][0].data }).args).toEqual([ME, COUNTER, TRUST_CURVE_ID, 0n])
@@ -176,14 +194,27 @@ describe('which signatures there are is the contract\'s answer', () => {
   })
   it('nobody ever deposited on curve 2 → the contract refuses the counter-triple: three signatures', async () => {
     const { client } = chain({ counter: 'MultiVault_CannotDirectlyInitializeCounterTriple' })
-    expect((await resolveAgainstPlan(client, ME, LUDA, CODING)).shape).toBe('open_side')
+    expect(await resolveAgainstPlan(client, ME, LUDA, CODING)).toMatchObject({ shape: 'open_side', opening: true })
   })
-  it('nobody has made the statement → it is created first; the contract is not asked about a triple that is not there', async () => {
-    const { client, sims } = chain({ exists: { [LUDA]: true, [CODING.termId]: true, [IS_SKILLED_IN.termId]: true } })
-    const plan = await resolveAgainstPlan(client, ME, LUDA, CODING)
-    expect(plan.shape).toBe('create_statement')
+  it('nobody has made the statement → it is created first, and whether its side then needs opening is asked too', async () => {
+    const missing = { exists: { [LUDA]: true, [CODING.termId]: true, [IS_SKILLED_IN.termId]: true } }
+    // The contract takes the Against right after the creation (testnet since 2026-12-15): two signatures.
+    const a = chain({ ...missing, counter: 'ok' })
+    const plan = await resolveAgainstPlan(a.client, ME, LUDA, CODING)
+    expect(plan).toMatchObject({ shape: 'create_statement', opening: false })
     expect(plan.statement.path).toBe('create_triple')
-    expect(sims).toEqual([])
+    expect(names(a.sims)).toEqual([['createTriples', 'deposit']])
+    expect(againstSignatureCount(plan)).toBe(2)
+    // The contract refuses it as it refuses a side never used: the statement is created with the opening deposit.
+    const b = chain({ ...missing, counter: 'MultiVault_CannotDirectlyInitializeCounterTriple' })
+    const opened = await resolveAgainstPlan(b.client, ME, LUDA, CODING)
+    expect(opened).toMatchObject({ shape: 'create_statement', opening: true })
+    expect(againstSignatureCount(opened)).toBe(3)
+    // Any other answer is no plan.
+    await expect(resolveAgainstPlan(chain({ ...missing, counter: 'MultiVault_HasCounterStake' }).client, ME, LUDA, CODING)).rejects.toMatchObject({ code: 'READ_FAILED' })
+  })
+  it('the contract\'s minimum could not be read → no plan, with its own sentence', async () => {
+    await expect(resolveAgainstPlan(chain({ failRead: 'generalConfig' }).client, ME, LUDA, CODING)).rejects.toMatchObject({ code: 'READ_FAILED', message: copy.MINIMUMS_UNREAD })
   })
   it('an answer this module does not know, or a read that failed, is no plan at all', async () => {
     for (const o of [{ counter: 'MultiVault_DepositBelowMinimumDeposit' as const }, { simulateFails: true }, { failRead: 'getShares' }, { failRead: 'getCounterIdFromTripleId' }]) {
@@ -205,7 +236,7 @@ describe('one wallet, one side', () => {
     const plan = await resolveAgainstPlan(client, ME, LUDA, CODING)
     expect(trustsIt(plan)).toBe(true)
     expect(sims).toEqual([]) // not even asked: the answer is already no
-    await expect(againstAgentSkill(config(client), LUDA, CODING, STAKE, 'direct')).rejects.toMatchObject({ code: 'ON_OTHER_SIDE', message: 'You trust it. Redeem that first.' })
+    await expect(againstAgentSkill(config(client), LUDA, CODING, STAKE, SHOWN.direct)).rejects.toMatchObject({ code: 'ON_OTHER_SIDE', message: 'You trust it. Redeem that first.' })
     expect(order()).toEqual([])
   })
   it('a wallet that is against it, on any curve, is never taken to Trust', async () => {
@@ -238,7 +269,7 @@ describe('one wallet, one side', () => {
 
 describe('every signature and the whole cost, before the first wallet window', () => {
   const plan = (shape: AgainstPlan['shape'], statement: Partial<AgainstPlan['statement']> = {}): AgainstPlan => ({
-    shape, tripleId: TRIPLE, counterId: COUNTER, trustShares: 0n,
+    shape, opening: shape !== 'direct', tripleId: TRIPLE, counterId: COUNTER, trustShares: 0n,
     statement: { path: shape === 'create_statement' ? 'create_triple' : 'deposit', tripleId: TRIPLE, missingAtoms: [], newItem: null, ...statement },
   })
 
@@ -262,8 +293,8 @@ describe('every signature and the whole cost, before the first wallet window', (
     expect(cost.backWei).toBe(OPENING_BACK)
     expect(cost.netWei).toBe(41_044_900_001_960_204n)
     expect(cost.totalWei).toBe(cost.signatures.reduce((sum, s) => sum + s.sendsWei, 0n))
-    expect(cost.openingWei).toBe(OPENING_DEPOSIT_WEI)
-    expect(OPENING_DEPOSIT_WEI).toBe(parseEther('0.001'))
+    expect(cost.openingWei).toBe(MIN_THEN)
+    expect(cost.minDepositWei).toBe(MIN_THEN)
     // What comes back is the contract's previewRedeem in the state right after the opening deposit.
     expect(names(sims)).toEqual([['deposit'], ['deposit', 'previewRedeem']])
     expect(decodeFunctionData({ abi: MV, data: sims[1][1].data }).args).toEqual([TRIPLE, TRUST_CURVE_ID, OPENING_SHARES])
@@ -301,12 +332,18 @@ describe('every signature and the whole cost, before the first wallet window', (
   })
   it('the dialog prints them: one sentence, the list by name, what is gone in the end', () => {
     const dialog = code('components/attest/AttestButton.tsx')
-    expect(dialog).toMatch(/againstCost\.signatures\.length > 1 && \(\s*<div[^>]*data-testid="against-signatures" data-signatures=\{againstCost\.signatures\.length\}>\s*<p[^>]*data-testid="first-against-note">\{firstAgainstNote\(againstCost\.signatures\.length\)\}<\/p>/)
+    expect(dialog).toMatch(/againstCost\.signatures\.length > 1 && \(\s*<div[^>]*data-testid="against-signatures" data-signatures=\{againstCost\.signatures\.length\}>\s*<p[^>]*data-testid="first-against-note">\{firstAgainstNote\(againstCost\.signatures\.length, openingAmount\)\}<\/p>/)
+    expect(dialog).toMatch(/const openingAmount = againstCost && againstCost\.openingWei > 0n \? formatEther\(againstCost\.openingWei\) : null/)
     expect(dialog).toMatch(/<li key=\{i\} data-testid="against-signature" data-kind=\{sig\.kind\}/)
-    expect(dialog).toMatch(/data-testid="against-net"[^>]*>\s*\{againstNetLine\(costAmount\(againstCost\.totalWei\), backAmount\(againstCost\.backWei\), costAmount\(againstCost\.netWei\)\)\}/)
-    expect(copy.firstAgainstNote(3)).toBe('You’d be the first against it here: the contract first needs 0.001 tTRUST put on the statement and redeemed, so this takes 3 signatures.')
-    expect(copy.firstAgainstNote(3).match(/[.!?](\s|$)/g)).toHaveLength(1) // one sentence
-    expect(copy.AGAINST_SIGNATURE.open_side(costAmount(parseEther('0.001025')))).toBe('Put 0.001 tTRUST on the statement: 0.001025 tTRUST')
+    expect(dialog).toMatch(/data-testid="against-net"[^>]*>\s*\{againstCost\.backWei > 0n\s*\? againstNetLine\(costAmount\(againstCost\.totalWei\), backAmount\(againstCost\.backWei\), costAmount\(againstCost\.netWei\)\)\s*: againstTotalLine\(costAmount\(againstCost\.totalWei\)\)\}/)
+    // The opening amount is a parameter: the sentence prints what the contract's minimum is.
+    expect(copy.firstAgainstNote(3, '0.01')).toBe('You’d be the first against it here: the contract first needs 0.01 tTRUST put on the statement and redeemed, so this takes 3 signatures.')
+    expect(copy.firstAgainstNote(2, null)).toBe('Nobody has said anything about it here yet: the statement is created first, so this takes 2 signatures.')
+    for (const note of [copy.firstAgainstNote(3, '0.01'), copy.firstAgainstNote(2, null)]) expect(note.replace('0.01', 'X').match(/[.!?](\s|$)/g)).toHaveLength(1) // one sentence
+    expect(copy.AGAINST_SIGNATURE.open_side(costAmount(parseEther('0.001025')), '0.001')).toBe('Put 0.001 tTRUST on the statement: 0.001025 tTRUST')
+    expect(copy.AGAINST_SIGNATURE.create_statement('0.1125', '0.01')).toBe('Create the statement with 0.01 tTRUST on it: 0.1125 tTRUST')
+    expect(copy.AGAINST_SIGNATURE.create_statement('0.1025', null)).toBe('Create the statement: 0.1025 tTRUST')
+    expect(copy.againstTotalLine('0.246001')).toBe('0.246001 tTRUST in all, plus gas.')
     expect(copy.AGAINST_SIGNATURE.redeem(backAmount(OPENING_BACK))).toBe('Redeem it: 0.00098 tTRUST comes back')
     expect(copy.AGAINST_SIGNATURE.against(costAmount(parseEther('0.041')))).toBe('Against: 0.041 tTRUST')
     expect(copy.againstNetLine(costAmount(42_025_000_000_000_000n), backAmount(OPENING_BACK), costAmount(41_044_900_001_960_204n)))
@@ -320,12 +357,12 @@ describe('every signature and the whole cost, before the first wallet window', (
 describe('the sequence the wallet signs', () => {
   it('direct: one deposit on the counter-triple, on the trust curve, through the FeeProxy rail', async () => {
     const { client } = chain()
-    const out = await againstAgentSkill(config(client), LUDA, CODING, STAKE, 'direct')
+    const out = await againstAgentSkill(config(client), LUDA, CODING, STAKE, SHOWN.direct)
     expect(order()).toEqual(['depositToVault'])
     expect(rail(depositToVault).mock.calls[0].slice(1)).toEqual([COUNTER, STAKE, undefined, TRUST_CURVE_ID])
     expect(out).toEqual({ tripleId: TRIPLE, counterId: COUNTER, transactionHash: '0xdeposit', shape: 'direct' })
   })
-  it('the first Against: 0.001 on the statement → redeem every share the chain says is held → Against', async () => {
+  it('the first Against: the contract\'s minimum on the statement → redeem every share the chain says is held → Against', async () => {
     const { client } = chain({ counter: 'MultiVault_CannotDirectlyInitializeCounterTriple' })
     // After the opening deposit the chain says what the wallet holds; that, and nothing else, is redeemed.
     rail(depositToVault).mockImplementationOnce(async () => {
@@ -336,60 +373,115 @@ describe('the sequence the wallet signs', () => {
       return { transactionHash: '0xopen' }
     })
     const steps: string[] = []
-    const out = await againstAgentSkill(config(client), LUDA, CODING, STAKE, 'open_side', (s) => steps.push(s))
+    const out = await againstAgentSkill(config(client), LUDA, CODING, STAKE, SHOWN.open_side, (s) => steps.push(s))
     expect(order()).toEqual(['depositToVault', 'redeemFromVault', 'depositToVault'])
-    expect(rail(depositToVault).mock.calls[0].slice(1)).toEqual([TRIPLE, OPENING_DEPOSIT_WEI, undefined, TRUST_CURVE_ID])
+    expect(rail(depositToVault).mock.calls[0].slice(1)).toEqual([TRIPLE, MIN_THEN, undefined, TRUST_CURVE_ID])
     expect(rail(redeemFromVault).mock.calls[0].slice(1)).toEqual([TRIPLE, OPENING_SHARES, ME, TRUST_CURVE_ID])
     expect(rail(depositToVault).mock.calls[1].slice(1)).toEqual([COUNTER, STAKE, undefined, TRUST_CURVE_ID])
     expect(out.shape).toBe('open_side')
     expect(steps.slice(1)).toEqual([
-      'Signature 1 of 3: putting 0.001 tTRUST on the statement…',
+      'Signature 1 of 3: putting the opening amount on the statement…',
       'Signature 2 of 3: redeeming it…',
       'Signature 3 of 3: against it for AI / Coding…',
     ])
   })
-  it('nobody made the statement: it is created with 0.001 on curve 2, redeemed, then the Against', async () => {
-    const { client } = chain({ exists: { [LUDA]: true, [CODING.termId]: true, [IS_SKILLED_IN.termId]: true }, shares: (term, curve) => (term === TRIPLE && curve === 2n ? OPENING_SHARES : 0n) })
+  it('nobody made the statement and the contract wants the side opened: created with its minimum on curve 2, redeemed, then the Against', async () => {
+    const { client } = chain({ counter: 'MultiVault_CannotDirectlyInitializeCounterTriple', exists: { [LUDA]: true, [CODING.termId]: true, [IS_SKILLED_IN.termId]: true }, shares: (term, curve) => (term === TRIPLE && curve === 2n ? OPENING_SHARES : 0n) })
     // The plan is resolved before the statement exists (nothing held); afterwards the chain holds the opening shares.
     const held = rail(client.readContract).getMockImplementation() as (req: { functionName: string }) => Promise<unknown>
     let created = false
     rail(client.readContract).mockImplementation(async (req: { functionName: string }) => (req.functionName === 'getShares' && !created ? 0n : held(req)))
     rail(createTriple).mockImplementationOnce(async () => { created = true; return { transactionHash: '0xcreate' } })
-    await againstAgentSkill(config(client), LUDA, CODING, STAKE, 'create_statement')
+    await againstAgentSkill(config(client), LUDA, CODING, STAKE, SHOWN.create_statement)
     expect(order()).toEqual(['createTriple', 'redeemFromVault', 'depositToVault'])
-    expect(rail(createTriple).mock.calls[0].slice(1)).toEqual([LUDA, IS_SKILLED_IN.termId, CODING.termId, OPENING_DEPOSIT_WEI, TRUST_CURVE_ID])
+    expect(rail(createTriple).mock.calls[0].slice(1)).toEqual([LUDA, IS_SKILLED_IN.termId, CODING.termId, MIN_THEN, TRUST_CURVE_ID])
     expect(rail(redeemFromVault).mock.calls[0].slice(1)).toEqual([TRIPLE, OPENING_SHARES, ME, TRUST_CURVE_ID])
+  })
+  it('nobody made the statement and the contract takes the Against right after: created with nothing on it, then the Against', async () => {
+    const { client } = chain({ counter: 'ok', exists: { [LUDA]: true, [CODING.termId]: true, [IS_SKILLED_IN.termId]: true } })
+    const steps: string[] = []
+    await againstAgentSkill(config(client), LUDA, CODING, STAKE, SHOWN.create_bare, (s) => steps.push(s))
+    expect(order()).toEqual(['createTriple', 'depositToVault'])
+    expect(rail(createTriple).mock.calls[0].slice(1)).toEqual([LUDA, IS_SKILLED_IN.termId, CODING.termId, 0n, TRUST_CURVE_ID])
+    expect(rail(depositToVault).mock.calls[0].slice(1)).toEqual([COUNTER, STAKE, undefined, TRUST_CURVE_ID])
+    expect(steps.slice(1)).toEqual(['Signature 1 of 2: creating the statement…', 'Signature 2 of 2: against it for AI / Coding…'])
+    // The dialog showed the opening and the contract no longer asks for it (or the reverse): nothing is signed.
+    rail(createTriple).mockClear(); rail(depositToVault).mockClear()
+    await expect(againstAgentSkill(config(client), LUDA, CODING, STAKE, SHOWN.create_statement)).rejects.toMatchObject({ code: 'PLAN_CHANGED' })
+    expect(order()).toEqual([])
+    // It stops after the statement was made: nothing of theirs is on either side.
+    rail(depositToVault).mockRejectedValueOnce(new Error('User rejected the request.'))
+    const stopped = await againstAgentSkill(config(client), LUDA, CODING, STAKE, SHOWN.create_bare).catch((e) => e) as AttestError
+    expect(stopped.message).toContain(copy.AGAINST_STOPPED_REDEEMED)
   })
   it('the steps are no longer the ones the dialog named → nothing is signed', async () => {
     // The dialog showed three signatures; by now somebody opened the side and it is one.
     const { client } = chain({ counter: 'ok' })
-    await expect(againstAgentSkill(config(client), LUDA, CODING, STAKE, 'open_side')).rejects.toMatchObject({ code: 'PLAN_CHANGED', message: copy.AGAINST_PLAN_CHANGED })
+    await expect(againstAgentSkill(config(client), LUDA, CODING, STAKE, SHOWN.open_side)).rejects.toMatchObject({ code: 'PLAN_CHANGED', message: copy.AGAINST_PLAN_CHANGED })
     expect(order()).toEqual([])
   })
   it('a stop in the middle says what is where, and what to do', async () => {
     const opened = () => chain({ counter: 'MultiVault_CannotDirectlyInitializeCounterTriple', shares: (term, curve) => (term === TRIPLE && curve === 2n && rail(depositToVault).mock.calls.length > 0 ? OPENING_SHARES : 0n) })
     // The person cancels the redeem: the 0.001 is theirs, on the statement.
     rail(redeemFromVault).mockRejectedValueOnce(new Error('User rejected the request.'))
-    const a = await againstAgentSkill(config(opened().client), LUDA, CODING, STAKE, 'open_side').catch((e) => e) as AttestError
+    const a = await againstAgentSkill(config(opened().client), LUDA, CODING, STAKE, SHOWN.open_side).catch((e) => e) as AttestError
     expect(a).toMatchObject({ code: 'USER_REJECTED' })
     expect(a.message).toContain(copy.AGAINST_STOPPED_OPENED)
     // The redeem went through, the last signature did not: nothing of theirs is on either side.
     rail(depositToVault).mockReset()
     rail(depositToVault).mockResolvedValueOnce({ transactionHash: '0xopen' }).mockRejectedValueOnce(new Error('User rejected the request.'))
-    const b = await againstAgentSkill(config(opened().client), LUDA, CODING, STAKE, 'open_side').catch((e) => e) as AttestError
+    const b = await againstAgentSkill(config(opened().client), LUDA, CODING, STAKE, SHOWN.open_side).catch((e) => e) as AttestError
     expect(b.message).toContain(copy.AGAINST_STOPPED_REDEEMED)
   })
   it('a transaction that reverted is never a success', async () => {
     const { client } = chain()
     rail(client.waitForTransactionReceipt).mockResolvedValueOnce({ status: 'reverted' })
-    await expect(againstAgentSkill(config(client), LUDA, CODING, STAKE, 'direct')).rejects.toMatchObject({ code: 'TX_FAILED', step: 'deposit' })
+    await expect(againstAgentSkill(config(client), LUDA, CODING, STAKE, SHOWN.direct)).rejects.toMatchObject({ code: 'TX_FAILED', step: 'deposit' })
   })
   it('testnet only, an amount above zero, a connected wallet: refused before any read', async () => {
     const { client, readContract } = chain()
-    await expect(againstAgentSkill(config(client), LUDA, CODING, 0n, 'direct')).rejects.toMatchObject({ code: 'INVALID_STAKE' })
-    await expect(againstAgentSkill({ ...config(client), walletClient: { account: { address: ME }, chain: { id: 1 } } as unknown as WalletClient }, LUDA, CODING, STAKE, 'direct')).rejects.toMatchObject({ code: 'WRONG_NETWORK' })
-    await expect(againstAgentSkill({ ...config(client), walletClient: { chain: { id: 13579 } } as unknown as WalletClient }, LUDA, CODING, STAKE, 'direct')).rejects.toMatchObject({ code: 'WALLET_NOT_CONNECTED' })
+    await expect(againstAgentSkill(config(client), LUDA, CODING, 0n, SHOWN.direct)).rejects.toMatchObject({ code: 'INVALID_STAKE' })
+    await expect(againstAgentSkill({ ...config(client), walletClient: { account: { address: ME }, chain: { id: 1 } } as unknown as WalletClient }, LUDA, CODING, STAKE, SHOWN.direct)).rejects.toMatchObject({ code: 'WRONG_NETWORK' })
+    await expect(againstAgentSkill({ ...config(client), walletClient: { chain: { id: 13579 } } as unknown as WalletClient }, LUDA, CODING, STAKE, SHOWN.direct)).rejects.toMatchObject({ code: 'WALLET_NOT_CONNECTED' })
     expect(readContract).not.toHaveBeenCalled()
+  })
+})
+
+describe('Etap 14g: the contract\'s settings are read when they are used, never a constant', () => {
+  // Testnet since 2026-12-15 23:42 UTC (block 9,974,186), as scripts/simulate-first-against.ts read them at block 9,988,656.
+  const NOW = { min: parseEther('0.01'), atomCost: 100_000_000_001_000_000n, tripleCost: 100_000_000_002_000_000n }
+  const bare = (statement: Partial<AgainstPlan['statement']> = {}): AgainstPlan => ({
+    shape: 'create_statement', opening: false, tripleId: TRIPLE, counterId: COUNTER, trustShares: 0n,
+    statement: { path: 'create_triple', tripleId: TRIPLE, missingAtoms: [], newItem: null, ...statement },
+  })
+  it('the probe and the opening deposit are the minimum the contract answers', async () => {
+    const { client, sims } = chain({ ...NOW, counter: 'MultiVault_CannotDirectlyInitializeCounterTriple' })
+    expect((await resolveAgainstPlan(client, ME, LUDA, CODING)).shape).toBe('open_side')
+    expect(BigInt(sims[0][0].value)).toBe(NOW.min)
+    const cost = await previewAgainstCost(client, ME, LUDA, CODING, { ...bare(), shape: 'open_side', opening: true, statement: { path: 'deposit', tripleId: TRIPLE, missingAtoms: [], newItem: null } }, STAKE)
+    expect(cost.openingWei).toBe(NOW.min)
+    expect(cost.signatures[0]).toEqual({ kind: 'open_side', sendsWei: parseEther('0.01025'), backWei: 0n })
+  })
+  it('a new tool, first Against: three signatures and the script\'s total to the wei', async () => {
+    const item = itemOfAddress('https://github.com/modelcontextprotocol/servers')
+    const { client } = chain(NOW)
+    const cost = await previewAgainstCost(client, ME, item.atomId, CODING, bare({ newItem: { address: item.address, atomUri: item.atomUri } }), STAKE)
+    expect(cost.signatures.map((s) => s.kind)).toEqual(['create_item', 'create_statement', 'against'])
+    expect(cost.signatures.map((s) => s.sendsWei)).toEqual([102_500_000_001_025_000n, 102_500_000_002_050_000n, 41_000_000_000_000_000n])
+    expect(cost).toMatchObject({ totalWei: 246_000_000_003_075_000n, netWei: 246_000_000_003_075_000n, backWei: 0n, openingWei: 0n, txCount: 3, minDepositWei: NOW.min })
+    expect(cost.creationCostWei).toBe(NOW.atomCost + NOW.tripleCost)
+  })
+  it('an amount under the minimum is refused before any wallet window, with the contract\'s number', async () => {
+    const { client } = chain(NOW)
+    await expect(againstAgentSkill(config(client), LUDA, CODING, parseEther('0.005'), SHOWN.direct)).rejects.toMatchObject({ code: 'INVALID_STAKE', message: 'The contract takes no less than 0.01 tTRUST. Choose a larger amount.' })
+    await expect(attestAgentSkill(config(client), LUDA, CODING, parseEther('0.005'))).rejects.toMatchObject({ code: 'INVALID_STAKE', message: copy.trustBelowMinimum('0.01') })
+    expect(order()).toEqual([])
+  })
+  it('no file of the two services holds an amount of tTRUST as a number', () => {
+    for (const f of ['lib/against-service.ts', 'lib/attest-service.ts']) {
+      expect(code(f), f).not.toMatch(/parseEther\(|10n \*\* 1[0-9]n|\b0\.0\d+\b|OPENING_DEPOSIT_WEI|DEFAULT_ATOM_DEPOSIT/)
+    }
+    expect(code('lib/intuition.ts')).not.toMatch(/parseEther\('|DEFAULT_ATOM_DEPOSIT|DEFAULT_STAKE_AMOUNT/)
   })
 })
 

@@ -294,7 +294,7 @@ describe('the page itself', () => {
   it('what agents report is its own line with ARP\'s link, outside the decision', () => {
     expect(live).toMatch(/data-testid="gate-usage"/)
     expect(live).toMatch(/href=\{ARP_URL\}/)
-    expect(live).toMatch(/answer\.usage \? arpReportLine\(answer\.usage\) : ARP_REPORT_UNREAD/)
+    expect(live).toMatch(/\{arpReportSentence\(answer\.usage\)\}/)
   })
 
   it('no money on the page: no price, no value, no amount', () => {

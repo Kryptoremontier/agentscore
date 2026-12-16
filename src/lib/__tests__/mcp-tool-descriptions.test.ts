@@ -292,6 +292,17 @@ describe('the rule to ask first is the owner\'s line, never ours', () => {
   it('one sentence, for the owner to copy', () => {
     expect(ASK_FIRST_LINE).toBe('Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.')
   })
+  it('Etap 14g: a second line for the same file, on /docs, /gate, the README and SKILL.md, word for word', async () => {
+    const { SAY_AFTER_LINE, SAY_AFTER_LINE_WORDS } = await import('../gate-docs')
+    expect(SAY_AFTER_LINE).toBe('At the end of a session in which an MCP server, skill or plugin did real work, show me its AgentScore sayUrl once, so I can say whether it worked.')
+    for (const f of ['README.md', 'SKILL.md']) expect(readFileSync(f, 'utf8'), f).toContain(`\`\`\`markdown\n${SAY_AFTER_LINE}\n\`\`\``)
+    expect(readFileSync('SKILL.md', 'utf8')).toContain(SAY_AFTER_LINE_WORDS)
+    expect(readFileSync('src/app/docs/page.tsx', 'utf8')).toMatch(/data-testid="docs-say-after-line">\s*\{SAY_AFTER_LINE\}/)
+    expect(readFileSync('src/components/gate/GateAskFirst.tsx', 'utf8')).toMatch(/<Paste testid="gate-say-after-line">\{SAY_AFTER_LINE\}<\/Paste>/)
+    // It is the owner's rule too: no tool text on either server carries it.
+    const text = readFileSync('src/lib/mcp-tool-text.ts', 'utf8') + readFileSync('src/lib/mcp-gate-tool.ts', 'utf8')
+    expect(text).not.toContain('At the end of a session')
+  })
   it('no tool text on either server carries it', () => {
     const text = readFileSync('src/lib/mcp-tool-text.ts', 'utf8') + readFileSync('src/lib/mcp-gate-tool.ts', 'utf8')
     expect(text).not.toMatch(/ASK_FIRST/)

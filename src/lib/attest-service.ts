@@ -44,7 +44,7 @@
 
 import { MultiVaultAbi } from '@0xintuition/protocol'
 import { ATTEST_CHAIN_ID } from './attest-gate'
-import { stringToHex, type Hex, type PublicClient } from 'viem'
+import { formatEther, stringToHex, type Hex, type PublicClient } from 'viem'
 import { calculateAtomId as sdkCalculateAtomId } from '@0xintuition/sdk'
 import {
   createItemAtom,
@@ -57,7 +57,8 @@ import {
   getMultiVaultAddress,
   isFeeProxyApproved,
   FEE_PROXY_ADDRESS,
-  DEFAULT_ATOM_DEPOSIT,
+  getContractMinimums,
+  MinimumsReadError,
   type WriteConfig,
 } from './intuition'
 import { IS_SKILLED_IN, type CanonicalDomainDef } from './canonical-domains'
@@ -65,7 +66,7 @@ import { TRUST_CURVE_ID } from './curves'
 import {
   trustingFor, TRUST_TESTNET_ONLY, FEE_UNREAD, TRUST_NO_FUNDS, TRUST_AMOUNT_INVALID,
   ITEM_PUBLISHING, ITEM_CREATING, ITEM_PIN_UNAVAILABLE, ITEM_PIN_MISMATCH, ITEM_PIN_REFUSED,
-  ON_OTHER_SIDE, YOU_ARE_AGAINST_REDEEM_FIRST, SIDE_UNREAD,
+  ON_OTHER_SIDE, YOU_ARE_AGAINST_REDEEM_FIRST, SIDE_UNREAD, MINIMUMS_UNREAD, trustBelowMinimum,
 } from './people-copy'
 import { readWalletSides } from './statement-sides'
 import { atomIdOfUri, toolAtomUri } from './item-address'
@@ -124,6 +125,7 @@ export async function assertTxSucceeded(
 export function mapWriteError(err: unknown): AttestError {
   if (err instanceof AttestError) return err
   if (err instanceof FeeReadError) return new AttestError('FEE_UNREAD', FEE_UNREAD)
+  if (err instanceof MinimumsReadError) return new AttestError('READ_FAILED', MINIMUMS_UNREAD)
   const msg = err instanceof Error ? err.message : String(err)
   const lower = msg.toLowerCase()
   if (lower.includes('user rejected') || lower.includes('user denied') || lower.includes('rejected the request')) {
@@ -269,12 +271,6 @@ export async function resolveAttestPlan(
 
 // ─── Honest cost preview (displayed BEFORE signing = what is charged) ────────
 
-/** Minimal read-only FeeProxy ABI for protocol creation costs. */
-const FeeProxyCostAbi = [
-  { name: 'getAtomCost',   type: 'function', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'uint256' }] },
-  { name: 'getTripleCost', type: 'function', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'uint256' }] },
-] as const
-
 export interface AttestCostPreview {
   /** The user's stake — what lands in the triple vault. */
   stakeWei: bigint
@@ -291,6 +287,11 @@ export interface AttestCostPreview {
    * on it), already inside the sums above. 0n = the item exists; no extra signature.
    */
   newItemWei: bigint
+  /**
+   * Etap 14g — the smallest deposit the contract takes, read with the costs above. An amount under
+   * it is refused by the contract: the dialog says so and cannot sign.
+   */
+  minDepositWei: bigint
   /** Number of transactions the user will sign (excl. one-time approval). */
   txCount: number
   /** True when this wallet has no cached FeeProxy DEPOSIT approval yet — an
@@ -316,6 +317,9 @@ export async function previewAttestCost(
   assertTestnet(publicClient.chain?.id, 'RPC client')
   // The live fee, or no preview at all: the dialog then says so and can't sign.
   const fees = await getFeeConfig(publicClient).catch(() => { throw new AttestError('FEE_UNREAD', FEE_UNREAD) })
+  // The contract's minimum deposit and creation costs, read (kept a minute, as the fee is) or no preview.
+  const { minDepositWei, atomCostWei: atomCost, tripleCostWei: tripleCost } = await getContractMinimums(publicClient)
+    .catch(() => { throw new AttestError('READ_FAILED', MINIMUMS_UNREAD) })
 
   let creationCostWei = 0n
   let fixedFeeWei = 0n
@@ -329,13 +333,6 @@ export async function previewAttestCost(
     percentageFeeWei += b.percentageFee
     txCount = 1
   } else {
-    const [atomCost, tripleCost] = await Promise.all([
-      plan.missingAtoms.length > 0 || plan.newItem
-        ? publicClient.readContract({ address: FEE_PROXY_ADDRESS, abi: FeeProxyCostAbi, functionName: 'getAtomCost' }) as Promise<bigint>
-        : Promise.resolve(0n),
-      publicClient.readContract({ address: FEE_PROXY_ADDRESS, abi: FeeProxyCostAbi, functionName: 'getTripleCost' }) as Promise<bigint>,
-    ])
-
     // The item's own atom (createItemAtom): its creation cost and nothing deposited — the same
     // base the write path charges the fee on.
     if (plan.newItem) {
@@ -347,10 +344,10 @@ export async function previewAttestCost(
       txCount++
     }
 
-    // One createAtoms tx per missing atom (createSimpleAtom), each with the
-    // registry default deposit — same base the write path charges fees on.
+    // One createAtoms tx per missing atom (createSimpleAtom), each with the contract's
+    // minimum deposit on it — same base the write path charges fees on.
     for (let i = 0; i < plan.missingAtoms.length; i++) {
-      const base = atomCost + DEFAULT_ATOM_DEPOSIT
+      const base = atomCost + minDepositWei
       const b = getFeeBreakdown(base, fees)
       creationCostWei += base
       fixedFeeWei += b.fixedFee
@@ -374,6 +371,7 @@ export async function previewAttestCost(
     percentageFeeWei,
     totalWei: stakeWei + creationCostWei + fixedFeeWei + percentageFeeWei,
     newItemWei,
+    minDepositWei,
     txCount,
     approvalPending: userAddress ? !isFeeProxyApproved(userAddress) : false,
   }
@@ -494,6 +492,9 @@ export async function attestAgentSkill(
   try {
     // The fee before any wallet window: unreadable → FEE_UNREAD, and nothing is signed.
     await getFeeConfig(config.publicClient)
+    // The contract's minimum deposit, read now: an amount under it is refused here, not by a revert.
+    const { minDepositWei } = await getContractMinimums(config.publicClient)
+    if (stakeWei < minDepositWei) throw new AttestError('INVALID_STAKE', trustBelowMinimum(formatEther(minDepositWei)))
 
     // One wallet, one side (Etap 11): a wallet that is against this statement, on any curve,
     // redeems that first. Read from the chain before any wallet window; a failed read signs nothing.

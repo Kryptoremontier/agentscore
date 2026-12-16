@@ -14,7 +14,7 @@ export const feeOf = (p: Pick<AttestCostPreview, 'fixedFeeWei' | 'percentageFeeW
 
 /**
  * A charged amount with at most 6 decimals, rounded up: the line never says less than the wallet is
- * asked for. Creating an atom or a triple costs a few wei past a round number (0.001000000001), which
+ * asked for. Creating an atom or a triple costs a few wei past a round number (…000000001), which
  * printed in full is fifteen digits nobody can read; the exact amount stays in the line's title.
  */
 export function costAmount(wei: bigint): string {
@@ -26,6 +26,15 @@ export function costAmount(wei: bigint): string {
 export function backAmount(wei: bigint): string {
   const unit = 10n ** 12n
   return formatEther((wei / unit) * unit)
+}
+
+/**
+ * Is creating what does not exist yet (the statement, and a new tool's own entry) more than half of
+ * what is gone from the wallet in the end? Then the dialog says, once, that it is paid once (Etap 14g).
+ */
+export function creationIsMost(p: Pick<AttestCostPreview, 'creationCostWei' | 'totalWei'> & { netWei?: bigint }): boolean {
+  const end = p.netWei ?? p.totalWei
+  return p.creationCostWei > 0n && p.creationCostWei * 2n > end
 }
 
 export function AttestCostLine({ preview }: { preview: AttestCostPreview }) {

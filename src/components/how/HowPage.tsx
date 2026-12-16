@@ -11,7 +11,7 @@ import { OpenFromHash } from './OpenFromHash'
 
 export function HowPageView({ view }: { view: HowView }) {
   return (
-    <div className="max-w-3xl" data-testid="how-page" data-fee={view.feeRead ? 'read' : 'unread'}>
+    <div className="max-w-3xl" data-testid="how-page" data-fee={view.feeRead ? 'read' : 'unread'} data-contract={view.contractRead ? 'read' : 'unread'}>
       <h1 className="text-4xl sm:text-5xl font-extrabold tracking-display leading-display text-white">{HOW_TITLE}</h1>
       <p className="mt-4 text-[#B5BDC6] leading-relaxed" data-page-purpose>{HOW_PURPOSE}</p>
 

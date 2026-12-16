@@ -24,6 +24,7 @@ import { installMockWallet, MOCK_ACCOUNT, type MockWalletOptions } from './mock-
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 import { paceIndexer } from './indexer-pace'
 import { TRUST_CONTEXTS } from '../../src/lib/trust-contexts'
+import { CONTRACT_SEEN_KEY } from '../../src/lib/admin-setup'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
@@ -152,10 +153,10 @@ const SHOTS: Shot[] = [
   { name: 'item-arp-report', url: ARP_ITEM_CARD, prepare: itemCardReady, check: arpReportChecks },
   // Etap 11 — Against ("it didn't work for me"). The dialog's shots are live reads with the harness wallet (no
   // key, signs nothing; the sequence is the contract's own simulation): the first Against on a statement
-  // whose other side was never opened (3 signatures), on an item with no atom yet (4 signatures), and what
+  // whose other side was never opened, on an item with no atom yet (as many signatures as the contract asks), and what
   // a wallet that trusts the agent is told (the owner's test wallet, presented read-only).
   { name: 'against-dialog-first', url: `${ROUTES.checkCard(AGENTS.luda)}?for=ai-coding`, prepare: (page) => openAgainstDialog(page, checkCardReady, {}, 'trust-cost', false), target: againstDialogWhole, check: (page) => firstAgainstChecks(page, 'contract') },
-  { name: 'against-dialog-new-item', url: ROUTES.checkAddress(ITEMS.noAtom, 'ai-coding'), prepare: (page) => openAgainstDialog(page, itemCardReady), target: againstDialogWhole, check: (page) => firstAgainstChecks(page, 4) },
+  { name: 'against-dialog-new-item', url: ROUTES.checkAddress(ITEMS.noAtom, 'ai-coding'), prepare: (page) => openAgainstDialog(page, itemCardReady), target: againstDialogWhole, check: (page) => firstAgainstChecks(page, 'new-item') },
   { name: 'against-dialog-you-trust-it', url: `${ROUTES.checkCard(AGENTS.luda)}?for=ai-coding`, prepare: (page) => openAgainstDialog(page, checkCardReady, { account: TRUSTING_WALLET }, 'other-side'), target: againstDialogWhole, check: otherSideChecks },
   // Etap 11, with STAND-IN data (tests/e2e/against-standin.cjs: two items and their people do not exist
   // on chain; testnet has no Against position on anything we read). The card with both sides, its
@@ -473,12 +474,15 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   // Etap 14f: how an agent gets this answer. The one-tool server first, the owner's own line, the REST call for a cron.
   await expect(page.getByTestId('gate-add')).toHaveText(/^claude mcp add --transport http agentscore https:\/\/\S+\/api\/mcp-gate\/mcp$/)
   await expect(page.getByTestId('gate-owner-line')).toHaveText('Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.')
+  // Etap 14g: the second line for the owner's file, word for word.
+  await expect(page.getByTestId('gate-say-after-line')).toHaveText('At the end of a session in which an MCP server, skill or plugin did real work, show me its AgentScore sayUrl once, so I can say whether it worked.')
   await expect(page.getByTestId('gate-curl')).toHaveText(/^curl -s "https:\/\/\S+\/api\/v1\/gate\?q=\S+"$/)
   await expect(page.getByTestId('gate-scope')).toContainText('no market data and no signals')
   // Both answers (Etap 11): Trust, and Against.
   await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(2)
   await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against')
-  await expect(page.getByTestId('gate-usage')).toContainText('Agents report (ARP)')
+  await expect(page.getByTestId('gate-usage')).toContainText('Reports from agents: ')
+  await expect(page.getByTestId('gate-usage-source')).toHaveText('Source: ARP')
   // People, never money: no amount beside a person or in the policy. (The reason is the gate's own sentence;
   // under a tier policy it states the tier's rule, its threshold included.)
   for (const id of ['gate-people', 'gate-policy']) await expect(page.getByTestId(id), id).not.toContainText(/tTRUST|\$\d/)
@@ -553,9 +557,9 @@ async function arpReportChecks(page: Page) {
   await expect(card.getByTestId('item-not-listed-yet')).toHaveText('It appears in the list once someone says something about it.')
   const report = card.getByTestId('arp-report')
   await expect(report).toHaveAttribute('data-state', /^(some|nothing)$/)
-  await expect(report.getByTestId('arp-link')).toHaveText('Agents report (ARP)')
+  await expect(report.getByTestId('arp-link')).toHaveText('Source: ARP')
   await expect(report.getByTestId('arp-link')).toHaveAttribute('href', 'https://arp.intuition.box')
-  await expect(report.getByTestId('arp-report-line')).toHaveText(/^(\d+ worked · \d+ failed( · most common reason: [a-z-]+)?|nothing yet)$/)
+  await expect(report.getByTestId('arp-report-line')).toHaveText(/^Reports from agents: (\d+ worked · \d+ failed( · most common reason: [a-z-]+)?|none yet)\.$/)
   await expect(report).toContainText('It does not count as people.')
   await pageFitsViewport(page)
 }
@@ -1166,40 +1170,53 @@ async function openAgainstDialog(page: Page, ready: (page: Page) => Promise<void
  * The first Against on a statement: one sentence, then every signature by name with what it carries,
  * what goes out and what comes back, all before any wallet window. Numbers are the contract's own.
  */
-async function firstAgainstChecks(page: Page, expected: 'contract' | 4) {
+async function firstAgainstChecks(page: Page, expected: 'contract' | 'new-item') {
   const dialog = page.getByTestId('trust-dialog')
-  // An existing statement nobody is against ('contract'): how many signatures is the contract's answer, read by
-  // the dialog. Until 2026-12-15 21:17 UTC testnet's MultiVault refused a first deposit on a counter-triple
-  // (3 signatures: put 0.001 on the statement, redeem it, then Against). Its implementation was replaced then
-  // (0x7b32…2f94 → 0x54a3…f76f) and it takes the deposit as it is: 1 signature, and no list. Both are checked.
+  // How many signatures there are is the contract's answer, read by the dialog (Etap 14g: nothing here types it).
+  // An existing statement nobody is against ('contract'): 1 signature since testnet's MultiVault takes a first
+  // deposit on a counter-triple (2026-12-15 21:17 UTC), 3 on a contract that refuses it (put its minimum deposit on
+  // the statement, redeem it, then Against). A tool with no atom ('new-item'): its atom, the statement, Against (3),
+  // or 4 with the opening deposit redeemed in between. The amounts are the contract's own, whatever they are today.
   if (expected === 'contract') await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 }) // the dialog's reads are in
-  const signatures: 1 | 3 | 4 = expected === 4 ? 4 : (await page.getByTestId('against-signatures').count()) > 0 ? 3 : 1
-  if (signatures === 1) return directAgainstChecks(page)
+  const listed = (await page.getByTestId('against-signatures').count()) > 0
+  if (expected === 'new-item') expect(listed, 'a new tool needs more than one signature').toBe(true)
+  if (!listed) return directAgainstChecks(page)
   await expect(page.getByTestId('trust-dialog-title')).toHaveText(/^Against /)
   // Inside the dialog: the card behind it has a list of who said what with the same two names.
   await expect(dialog.getByTestId('side-against')).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog.getByTestId('side-against')).toHaveText('Against: it didn’t work for me')
   await expect(dialog.getByTestId('side-trust')).toHaveText('Trust: it worked for me')
   const list = page.getByTestId('against-signatures')
-  await expect(list).toHaveAttribute('data-signatures', String(signatures))
-  await expect(page.getByTestId('first-against-note')).toHaveText(
-    `You’d be the first against it here: the contract first needs 0.001 tTRUST put on the statement and redeemed, so this takes ${signatures} signatures.`)
-  await expect(list).toContainText(`${signatures} signatures in your wallet, in this order`)
+  const signatures = Number(await list.getAttribute('data-signatures'))
   const lines = page.getByTestId('against-signature')
   await expect(lines).toHaveCount(signatures)
   const kinds = await lines.evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))
-  expect(kinds).toEqual(signatures === 3 ? ['open_side', 'redeem', 'against'] : ['create_item', 'create_statement', 'redeem', 'against'])
+  const opening = kinds.includes('redeem')
+  const shapes = expected === 'new-item'
+    ? [['create_item', 'create_statement', 'against'], ['create_item', 'create_statement', 'redeem', 'against']]
+    : [['open_side', 'redeem', 'against']]
+  expect(shapes.map((k) => k.join()), 'the signatures the contract asks for').toContain(kinds.join())
+  const small = '\\d+\\.\\d{1,6}'
+  await expect(page.getByTestId('first-against-note')).toHaveText(opening
+    ? new RegExp(`^You’d be the first against it here: the contract first needs ${small} tTRUST put on the statement and redeemed, so this takes ${signatures} signatures\\.$`)
+    : `Nobody has said anything about it here yet: the statement is created first, so this takes ${signatures} signatures.`)
+  await expect(list).toContainText(`${signatures} signatures in your wallet, in this order`)
   // At most 6 decimals: what goes out is rounded up, what comes back is rounded down (AttestCost.tsx).
   const amount = '\\d+\\.\\d{1,6}'
   const words: Record<string, RegExp> = {
     create_item: new RegExp(`^Put it on the list: ${amount} tTRUST$`),
-    create_statement: new RegExp(`^Create the statement with 0\\.001 tTRUST on it: ${amount} tTRUST$`),
-    open_side: new RegExp(`^Put 0\\.001 tTRUST on the statement: ${amount} tTRUST$`),
+    create_statement: opening ? new RegExp(`^Create the statement with ${amount} tTRUST on it: ${amount} tTRUST$`) : new RegExp(`^Create the statement: ${amount} tTRUST$`),
+    open_side: new RegExp(`^Put ${amount} tTRUST on the statement: ${amount} tTRUST$`),
     redeem: new RegExp(`^Redeem it: ${amount} tTRUST comes back$`),
     against: new RegExp(`^Against: ${amount} tTRUST$`),
   }
   for (let i = 0; i < signatures; i++) await expect(lines.nth(i), kinds[i]!).toHaveText(words[kinds[i]!])
-  await expect(page.getByTestId('against-net')).toHaveText(new RegExp(`^${amount} tTRUST goes out, ${amount} comes back: ${amount} tTRUST in the end, plus gas\\.$`))
+  await expect(page.getByTestId('against-net')).toHaveText(opening
+    ? new RegExp(`^${amount} tTRUST goes out, ${amount} comes back: ${amount} tTRUST in the end, plus gas\\.$`)
+    : new RegExp(`^${amount} tTRUST in all, plus gas\\.$`))
+  // Etap 14g: when creating is most of the total, one sentence says it is paid once.
+  if (expected === 'new-item') await expect(page.getByTestId('creation-paid-once')).toHaveText(
+    new RegExp(`^Most of this, ${amount} tTRUST, puts it on the list and creates the statement: the contract’s charge\\. It is paid once: the next person does not pay it\\.$`))
   await expect(page.getByTestId('trust-amount')).toHaveValue('0.04')
   await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.04 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
   // What the person would hold, and what they would get back right away: the contract's answers.
@@ -1392,6 +1409,8 @@ async function newItemDialogChecks(page: Page) {
   const note = page.getByTestId('new-item-note')
   await expect(note).toHaveText(/^You’d be the first\. This also puts it on the list: one extra signature, [\d.]+ tTRUST\.$/)
   expect(Number(await note.getAttribute('data-signatures')), 'signatures the person will be asked for').toBeGreaterThanOrEqual(2)
+  // Etap 14g: creating is most of the total here, and one sentence says it is paid once.
+  await expect(page.getByTestId('creation-paid-once')).toHaveText(/^Most of this, [\d.]+ tTRUST, puts it on the list and creates the statement: the contract’s charge\. It is paid once: the next person does not pay it\.$/)
   await expect(page.getByTestId('trust-amount')).toHaveValue('0.04')
   await expect(page.getByTestId('trust-cost-line')).toHaveText(/^0\.04 tTRUST behind it · fee [\d.]+ tTRUST · total [\d.]+ tTRUST, plus gas$/)
   await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
@@ -1857,6 +1876,8 @@ async function undoAfterChange(page: Page) {
 /** /admin/setup with the admin wallet: every line has answered (a state, never the spinner). */
 async function showAdminSetup(page: Page) {
   await installMockWallet(page, { account: ADMIN_WALLET })
+  // Etap 14g: this browser "saw" the contract's values from before 2026-12-15 23:42 UTC, so the page has a change to name.
+  await page.evaluate(([key, value]) => window.localStorage.setItem(key!, value!), [CONTRACT_SEEN_KEY, JSON.stringify(SETUP_SEEN_BEFORE)])
   await page.reload({ waitUntil: 'domcontentloaded' })
   await connectFromTopBar(page)
   await page.locator('[data-testid="setup-admin"][data-read="done"]').waitFor({ timeout: 30_000 })
@@ -1866,8 +1887,47 @@ async function showAdminSetup(page: Page) {
     await page.getByTestId('setup-test-pin-result').waitFor({ timeout: 20_000 })
   }
 }
+/** What the testnet MultiVault answered until 2026-12-15 23:42 UTC (block 9974186): the harness's "last seen". */
+const SETUP_SEEN_BEFORE = { minDepositWei: '1000000000000000', atomCostWei: '1000000000001000', tripleCostWei: '1000000000002000', seenAt: '2026-12-15T12:00:00.000Z' }
+/**
+ * The contract's minimums on /admin/setup (Etap 14g): three values read now with the time read; a browser that
+ * saw other values is told which changed, from what to what, until the owner marks them as seen. A read that
+ * failed is "couldn't check" with no number.
+ */
+async function setupContractChecks(page: Page): Promise<string> {
+  const state = page.getByTestId('setup-contract-state')
+  const tone = await state.getAttribute('data-tone')
+  if (tone === 'unknown') {
+    await expect(state).toContainText("couldn't check")
+    await expect(page.getByTestId('setup-contract-values')).toHaveCount(0)
+    return "couldn't check"
+  }
+  const values = page.getByTestId('setup-contract-values')
+  await expect(values.locator('dt')).toHaveText(['Minimum deposit', 'Creating an atom', 'Creating a triple'])
+  for (const amount of await values.locator('dd').allInnerTexts()) expect(amount).toMatch(/^\d+(\.\d+)? tTRUST$/)
+  await expect(state).toContainText(/Read from the contract \d{4}-\d\d-\d\dT/)
+  const now = (await values.innerText()).replace(/\s+/g, ' ')
+  const changes = page.getByTestId('setup-contract-changes')
+  if (tone === 'warn') {
+    await expect(state).toContainText('Changed since you last looked')
+    await expect(state).toContainText('Last seen in this browser 2026-12-15T12:00:00.000Z.')
+    expect(await changes.locator('li').count(), 'each changed value has its line').toBeGreaterThanOrEqual(1)
+    for (const line of await changes.locator('li').allInnerTexts()) expect(line).toMatch(/^.+: [\d.]+ → [\d.]+ tTRUST$/)
+    const said = (await changes.locator('li').allInnerTexts()).join(' | ')
+    // Only the owner dismisses it: after "Mark these as seen" the same values are no longer a change.
+    await page.getByTestId('setup-contract-mark-seen').click()
+    await expect(state).toHaveAttribute('data-tone', 'ok')
+    await expect(changes).toHaveCount(0)
+    await expect(state).toContainText('The same as this browser saw')
+    return `changed (${said}), then seen: ${now}`
+  }
+  // The contract answers the old values again: nothing to say.
+  await expect(changes).toHaveCount(0)
+  return `same as seen: ${now}`
+}
 async function adminSetupChecks(page: Page) {
   await onePurposeLine(page)
+  const contractSaid = await setupContractChecks(page)
   const lines: string[] = []
   for (const name of ['pinger', 'upstash', 'pinning', 'walletconnect']) {
     const state = page.getByTestId(`setup-${name}-state`)
@@ -1902,7 +1962,7 @@ async function adminSetupChecks(page: Page) {
   // Names and states only: nothing on the page looks like a token or a key.
   const all = await page.getByTestId('setup-admin').innerText()
   expect(all, 'no value of a variable on the page').not.toMatch(/eyJ[A-Za-z0-9_-]{10,}|Bearer |upstash\.io|[A-Za-z0-9_-]{32,}/)
-  console.log(`admin setup: ${lines.join(' | ')}`)
+  console.log(`admin setup: ${lines.join(' | ')} | contract: ${contractSaid}`)
   await pageFitsViewport(page)
   await phoneEndOfPage(page, page.getByTestId('setup-refresh'))
 }
@@ -3148,7 +3208,11 @@ async function howChecks(page: Page) {
   await expect(page.getByTestId('how-toc').locator('a')).toHaveCount(6)
   await expect(page.getByTestId('how-group')).toHaveCount(6)
   expect(await page.locator('details[data-testid="how-group"][open]').count(), 'groups closed at the top').toBe(0)
-  console.log(`how: fee ${await page.getByTestId('how-page').getAttribute('data-fee')}`)
+  // Etap 14g: "Why did my first Trust cost more?" is answered with the contract's numbers, read for this page.
+  const firstCost = page.locator('section#first-trust-cost')
+  await expect(firstCost).toContainText('Why did my first Trust cost more?')
+  if ((await page.getByTestId('how-page').getAttribute('data-contract')) === 'read') await expect(firstCost).toContainText(/[\d.]+ tTRUST/)
+  console.log(`how: fee ${await page.getByTestId('how-page').getAttribute('data-fee')}, contract ${await page.getByTestId('how-page').getAttribute('data-contract')}`)
   await pageFitsViewport(page)
 }
 /** /how#tiers: the group that holds it opens, and the answer prints the ladder's numbers (never typed). */
@@ -3203,6 +3267,8 @@ async function newContextDialogChecks(page: Page, project: string) {
   await expect(chosen).toHaveAttribute('data-context', 'payment')
   await expect(page.getByTestId('context-option-when')).toHaveText('Choose this when it worked for you on taking or sending payments, invoices or checkout.')
   await dialogFirstScreen(page, project)
+  // Etap 14g: creating the statement is most of this total, and one sentence says it is paid once.
+  await expect(page.getByTestId('creation-paid-once')).toHaveText(/^Most of this, [\d.]+ tTRUST, creates the statement: the contract’s charge\. It is paid once: the next person does not pay it\.$/)
   // The rows that add up to the total open on a tap, and the creation of the statement is one of them.
   await expect(page.getByTestId('trust-cost-rows')).toBeHidden()
   await page.getByTestId('trust-cost-rows-toggle').click()

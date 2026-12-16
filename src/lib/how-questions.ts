@@ -8,7 +8,7 @@
 import { formatEther, type PublicClient } from 'viem'
 import { AGENT_TIER_LADDER, DISPUTED_RULE, DUST_FLOOR_DEPOSIT_WEI, DEFAULT_TRUST_AMOUNT, VAULT_DEPOSIT_FEES_MAX_BPS } from './agent-tier'
 import { COUNTS_AFTER_DAYS } from './trust-age'
-import { OPENING_DEPOSIT_WEI } from './against-service'
+import { getContractMinimums, type ContractMinimums } from './intuition'
 import { GATE_PEOPLE_MAX } from './trust-gate'
 import { GATE_PAGE_POLL_SECONDS } from './gate-page'
 import { TRUST_CONTEXTS } from './trust-contexts'
@@ -28,8 +28,19 @@ export function feeWords(fee: FeeNow | null): HowNumbers['fee'] {
   return fee ? { fixed: formatEther(fee.fixedFee), pct: pctOfBps(fee.bps) } : null
 }
 
-/** Every number the answers print, from the constants of the rules (and the fee, when read). */
-export function howNumbers(fee: FeeNow | null): HowNumbers {
+/** An amount the contract charges, with at most 6 decimals, rounded up (as the dialog prints a cost). */
+const chargedAmount = (wei: bigint): string => {
+  const unit = 10n ** 12n
+  return formatEther(((wei + unit - 1n) / unit) * unit)
+}
+
+/** The contract's minimum deposit and creation costs as the answers print them; null = not read. */
+export function contractWords(m: Pick<ContractMinimums, 'minDepositWei' | 'atomCostWei' | 'tripleCostWei'> | null): HowNumbers['contract'] {
+  return m ? { minDeposit: formatEther(m.minDepositWei), atomCost: chargedAmount(m.atomCostWei), tripleCost: chargedAmount(m.tripleCostWei) } : null
+}
+
+/** Every number the answers print, from the constants of the rules (and the fee and the contract's settings, when read). */
+export function howNumbers(fee: FeeNow | null, minimums: ContractMinimums | null = null): HowNumbers {
   return {
     // Etap 14e: a context shown under a display name is listed with its atom's label on Intuition.
     contexts: TRUST_CONTEXTS.map((c) => contextWithOnChain(c.label, c.onChainLabel)),
@@ -41,7 +52,7 @@ export function howNumbers(fee: FeeNow | null): HowNumbers {
     disputed: { people: DISPUTED_RULE.minAgainst, amount: formatEther(DISPUTED_RULE.minAgainstWei), oneIn: DISPUTED_RULE.oneIn },
     defaultTrust: DEFAULT_TRUST_AMOUNT,
     vaultFeesMaxPct: pctOfBps(VAULT_DEPOSIT_FEES_MAX_BPS),
-    openingDeposit: formatEther(OPENING_DEPOSIT_WEI),
+    contract: contractWords(minimums),
     gatePeopleMax: GATE_PEOPLE_MAX,
     pollSeconds: GATE_PAGE_POLL_SECONDS,
     fee: feeWords(fee),
@@ -53,11 +64,13 @@ export interface HowView {
   groups: Array<{ id: HowGroupId; title: string; questions: Array<{ id: string; q: string; a: string; link?: { href: string; text: string } }> }>
   /** The fee was read from the contract. */
   feeRead: boolean
+  /** The contract's minimum deposit and creation costs were read. */
+  contractRead: boolean
 }
 
 /** The page, as data: the groups in order, each question with its answer written out. */
-export function howView(fee: FeeNow | null): HowView {
-  const n = howNumbers(fee)
+export function howView(fee: FeeNow | null, minimums: ContractMinimums | null = null): HowView {
+  const n = howNumbers(fee, minimums)
   return {
     groups: HOW_GROUPS.map((g) => ({
       id: g.id,
@@ -65,6 +78,7 @@ export function howView(fee: FeeNow | null): HowView {
       questions: HOW_QUESTIONS.filter((q) => q.group === g.id).map((q) => ({ id: q.id, q: q.q, a: q.a(n), ...(q.link ? { link: q.link } : {}) })),
     })),
     feeRead: fee !== null,
+    contractRead: minimums !== null,
   }
 }
 
@@ -76,6 +90,18 @@ export async function readHowFee(pub: PublicClient, timeoutMs = HOW_FEE_TIMEOUT_
   try {
     return await Promise.race([
       readFeeNow(pub),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), timeoutMs)),
+    ])
+  } catch {
+    return null
+  }
+}
+
+/** The contract's minimum deposit and creation costs, read live; null on any failure or after the same wait. */
+export async function readHowMinimums(pub: PublicClient, timeoutMs = HOW_FEE_TIMEOUT_MS): Promise<ContractMinimums | null> {
+  try {
+    return await Promise.race([
+      getContractMinimums(pub),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), timeoutMs)),
     ])
   } catch {

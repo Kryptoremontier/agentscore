@@ -23,7 +23,7 @@ vi.mock('../intuition', async (importOriginal) => {
 })
 
 import { attestAgentSkill, resolveAttestPlan, previewAttestCost, assertItemSubject, ATTEST_CHAIN_ID, type ItemSubject } from '../attest-service'
-import { createItemAtom, createSimpleAtom, createTriple, depositToVault, ITEM_ATOM_GAS, CREATE_ATOM_GAS, type WriteConfig } from '../intuition'
+import { createItemAtom, createSimpleAtom, createTriple, depositToVault, resetContractMinimumsCacheForTests, ITEM_ATOM_GAS, CREATE_ATOM_GAS, type WriteConfig } from '../intuition'
 import { CANONICAL_DOMAINS_REGISTRY, IS_SKILLED_IN } from '../canonical-domains'
 import { TRUST_CURVE_ID } from '../curves'
 import { itemOfAddress } from '../item-address'
@@ -40,6 +40,7 @@ const TRIPLE_ID = '0x11111111111111111111111111111111111111111111111111111111111
 const ATOM_COST = parseEther('0.001')
 const TRIPLE_COST = parseEther('0.001')
 const STAKE = parseEther('0.04')
+const MIN_DEPOSIT = parseEther('0.001')
 
 function makePublicClient(exists: Record<string, boolean>): PublicClient {
   return {
@@ -49,6 +50,7 @@ function makePublicClient(exists: Record<string, boolean>): PublicClient {
       if (functionName === 'isTermCreated') return !!exists[args![0] as string]
       if (functionName === 'getAtomCost') return ATOM_COST
       if (functionName === 'getTripleCost') return TRIPLE_COST
+      if (functionName === 'generalConfig') return ['0x0', '0x0', 10_000n, '0x0', MIN_DEPOSIT, 1_000_000n, 1_000n, 0n]
       // One wallet, one side (Etap 11): the Trust path reads what this wallet holds against the statement.
       if (functionName === 'getCounterIdFromTripleId') return ('0x' + 'cc'.repeat(32)) as `0x${string}`
       if (functionName === 'getShares') return 0n
@@ -67,6 +69,7 @@ const NO_ITEM = { [DOMAIN.termId]: true, [IS_SKILLED_IN.termId]: true }
 
 const order: string[] = []
 beforeEach(() => {
+  resetContractMinimumsCacheForTests()
   order.length = 0
   vi.mocked(createItemAtom).mockReset().mockImplementation(async () => { order.push('atom'); return { termId: ITEM.atomId, transactionHash: '0xatom', state: { termId: ITEM.atomId } } as never })
   vi.mocked(createTriple).mockReset().mockImplementation(async () => { order.push('triple'); return { transactionHash: '0xtri' } as never })
@@ -229,7 +232,7 @@ describe('the dialog', () => {
 
   it('"I\'ve used this myself." is required: unticked, the button is disabled and nothing runs', () => {
     expect(USED_IT_MYSELF).toBe('I’ve used this myself.')
-    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !!blocked \|\| !sideRead \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
+    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !!blocked \|\| !sideRead \|\| belowMinimum \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
     expect(dialog).toMatch(/if \(!walletClient \|\| !publicClient \|\| !domain \|\| !stakeWei \|\| !usedIt \|\| blocked\) return/)
     expect(dialog).toMatch(/const \[usedIt, setUsedIt\] = useState\(false\)/) // never ticked for the person
     expect(dialog).toMatch(/setUsedIt\(false\)/) // and cleared when the dialog closes

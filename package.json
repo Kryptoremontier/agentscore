@@ -20,6 +20,7 @@
     "shots:dead-indexer": "playwright test -c tests/e2e/resilience.config.ts",
     "demo:gate": "node --experimental-strip-types --no-warnings scripts/demo-trust-gate.ts",
     "demo:install": "node --experimental-strip-types --no-warnings scripts/demo-install.ts",
+    "simulate:costs": "vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept",
     "site-map": "node --experimental-strip-types --no-warnings scripts/write-site-map.ts"
   },
   "dependencies": {

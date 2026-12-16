@@ -167,6 +167,85 @@ export async function getFeeConfig(publicClient: PublicClient): Promise<{ fixedF
 }
 
 /**
+ * What the MultiVault asks for today (Etap 14g): the smallest deposit it takes, and what creating an
+ * atom and a triple cost. Settings of the contract, changed by its admin with no notice (testnet,
+ * 2026-12-15 23:42 UTC: 0.001 -> 0.01, and 0.001 -> 0.1 for each creation). They are READ, at the
+ * time of use, and never written in this repository as a number.
+ */
+export interface ContractMinimums {
+  /** `generalConfig().minDeposit`: a deposit under it is refused (MultiVault_DepositBelowMinimumDeposit). */
+  minDepositWei: bigint
+  /** `getAtomCost()`: what creating one atom costs, before the FeeProxy's fee. */
+  atomCostWei: bigint
+  /** `getTripleCost()`: what creating one triple (a statement) costs, before the FeeProxy's fee. */
+  tripleCostWei: bigint
+  /** When this was read (ms since epoch). */
+  readAt: number
+}
+
+/** The contract's minimums could not be read. There is no fallback: no number, no signature. */
+export class MinimumsReadError extends Error {
+  constructor(public readonly reason: unknown) {
+    super('Could not read the minimum deposit and the creation costs from the contract.')
+    this.name = 'MinimumsReadError'
+  }
+}
+
+/** Kept as long as the fee is, for the same reason: what the dialog shows is what the write sends. */
+export const MINIMUMS_TTL_MS = FEE_CONFIG_TTL_MS
+const _minimumsCache = new Map<number, ContractMinimums>()
+
+/** Tests only: forget the last read. */
+export function resetContractMinimumsCacheForTests(): void {
+  _minimumsCache.clear()
+}
+
+const GeneralConfigAbi = [{
+  name: 'generalConfig', type: 'function', stateMutability: 'view', inputs: [],
+  outputs: [
+    { name: 'admin', type: 'address' }, { name: 'protocolMultisig', type: 'address' },
+    { name: 'feeDenominator', type: 'uint256' }, { name: 'trustBonding', type: 'address' },
+    { name: 'minDeposit', type: 'uint256' }, { name: 'minShare', type: 'uint256' },
+    { name: 'atomDataMaxLength', type: 'uint256' }, { name: 'feeThreshold', type: 'uint256' },
+  ],
+}] as const
+
+/**
+ * Read the minimum deposit (MultiVault) and both creation costs (through the FeeProxy, as every
+ * write reads them). A complete read is kept for a minute per chain; a failed read is never kept
+ * and throws MinimumsReadError: never a guessed value.
+ */
+export async function getContractMinimums(publicClient: PublicClient): Promise<ContractMinimums> {
+  const chainId = publicClient.chain?.id ?? 0
+  const kept = _minimumsCache.get(chainId)
+  if (kept && Date.now() - kept.readAt < MINIMUMS_TTL_MS) return kept
+  try {
+    const [general, atomCostWei, tripleCostWei] = await Promise.all([
+      publicClient.readContract({ address: getMultiVaultAddress(publicClient.chain?.id), abi: GeneralConfigAbi, functionName: 'generalConfig' }) as Promise<readonly unknown[]>,
+      publicClient.readContract({ address: FEE_PROXY_ADDRESS, abi: FeeProxyAbi, functionName: 'getAtomCost' }) as Promise<bigint>,
+      publicClient.readContract({ address: FEE_PROXY_ADDRESS, abi: FeeProxyAbi, functionName: 'getTripleCost' }) as Promise<bigint>,
+    ])
+    const minDepositWei = general?.[4]
+    if (typeof minDepositWei !== 'bigint' || typeof atomCostWei !== 'bigint' || typeof tripleCostWei !== 'bigint') throw new Error('unexpected values')
+    if (minDepositWei <= 0n) throw new Error('unexpected minimum deposit')
+    const value: ContractMinimums = { minDepositWei, atomCostWei, tripleCostWei, readAt: Date.now() }
+    _minimumsCache.set(chainId, value)
+    return value
+  } catch (err) {
+    console.warn('[getContractMinimums] the contract could not be read:', err)
+    throw new MinimumsReadError(err)
+  }
+}
+
+/**
+ * The smallest deposit the contract takes now: what goes on an atom or a triple this app creates
+ * when the caller names no amount (the registrant's own position). Read, never a constant.
+ */
+export async function smallestDeposit(publicClient: PublicClient): Promise<bigint> {
+  return (await getContractMinimums(publicClient)).minDepositWei
+}
+
+/**
  * Calculate fee breakdown for a deposit amount.
  * Use this in UI to show the user what they'll pay.
  */
@@ -610,7 +689,7 @@ export async function createSimpleAtom(
   text: string,
   initialDeposit?: bigint
 ) {
-  return await createAtomViaProxy(config, text, initialDeposit ?? DEFAULT_ATOM_DEPOSIT)
+  return await createAtomViaProxy(config, text, initialDeposit ?? await smallestDeposit(config.publicClient))
 }
 
 /**
@@ -622,7 +701,7 @@ export async function createAccountAtom(
   address: `0x${string}`,
   initialDeposit?: bigint
 ) {
-  return await createAtomViaProxy(config, address.toLowerCase(), initialDeposit ?? DEFAULT_ATOM_DEPOSIT)
+  return await createAtomViaProxy(config, address.toLowerCase(), initialDeposit ?? await smallestDeposit(config.publicClient))
 }
 
 /**
@@ -632,7 +711,7 @@ export async function createAccountAtom(
  * Atom payload = schema.org Thing JSON (name + description + image only).
  * Endpoints, source, and social go as separate triples via registerAgentBatch().
  *
- * @param initialDeposit — optional; defaults to 0.001 tTRUST. Pass more to auto-stake.
+ * @param initialDeposit — optional; defaults to the smallest deposit the contract takes (read). Pass more to auto-stake.
  */
 export async function createAgentAtom(
   config: WriteConfig,
@@ -640,7 +719,7 @@ export async function createAgentAtom(
   initialDeposit?: bigint
 ) {
   const atomText = serializeAgentCard({ name: cardData.name, description: cardData.description, image: cardData.image })
-  const deposit = initialDeposit ?? DEFAULT_ATOM_DEPOSIT
+  const deposit = initialDeposit ?? await smallestDeposit(config.publicClient)
   const result = await createAtomViaProxy(config, atomText, deposit)
   const userAddress = config.walletClient.account?.address
   if (userAddress) saveRegistration(result.termId, userAddress, 'agent')
@@ -669,7 +748,7 @@ export async function linkSkillToAgent(
 ): Promise<void> {
   const skillTermId     = await findOrCreateAtom(config, skillName, onProgress)
   const predicateTermId = await findOrCreateAtom(config, 'hasAgentSkill', onProgress)
-  await createTriple(config, agentTermId, predicateTermId, skillTermId, DEFAULT_ATOM_DEPOSIT)
+  await createTriple(config, agentTermId, predicateTermId, skillTermId, await smallestDeposit(config.publicClient))
   // Tag as Agent Skill type so it appears in the Skills tab
   await tagSkillType(config, skillTermId)
 }
@@ -689,7 +768,7 @@ export async function linkSkillToAgent(
  * Predicates ('is', 'hasAgentSkill', 'AI Agent', 'Agent Skill') are shared
  * across all agents and are usually pre-existing after the first registration.
  *
- * @param initialDeposit — optional extra stake on the agent atom (default 0.001 tTRUST)
+ * @param initialDeposit — optional extra stake on the agent atom (default: the contract's minimum deposit, read)
  * @param onProgress — optional callback for loading UI updates
  */
 export async function registerAgentBatch(
@@ -701,7 +780,8 @@ export async function registerAgentBatch(
 ): Promise<{ termId: `0x${string}`; transactionHash: `0x${string}` }> {
   await ensureFeeProxyApproved(config, onProgress)
 
-  const deposit = initialDeposit ?? DEFAULT_ATOM_DEPOSIT
+  const smallest = await smallestDeposit(config.publicClient)
+  const deposit = initialDeposit ?? smallest
   const mvAddress = getMultiVaultAddress(config.publicClient.chain?.id)
 
   // ── Step 1: Pre-compute all termIds (pure, no tx) ─────────────────────────
@@ -774,7 +854,7 @@ export async function registerAgentBatch(
     onProgress?.(`Creating ${toCreate.length} atom(s) on-chain…`)
 
     const datas    = toCreate.map(label => stringToHex(label))
-    const deposits = toCreate.map(label => label === agentPayload ? deposit : DEFAULT_ATOM_DEPOSIT)
+    const deposits = toCreate.map(label => label === agentPayload ? deposit : smallest)
     debugLog('AGENT_PAYLOAD:', agentPayload)
     debugLog('DATAS (first):', datas[0]?.slice(0, 80))
 
@@ -822,20 +902,20 @@ export async function registerAgentBatch(
   // Build candidate triples
   type TripleCandidate = { s: `0x${string}`; p: `0x${string}`; o: `0x${string}`; dep: bigint }
   const candidates: TripleCandidate[] = [
-    { s: agentTermId, p: isId, o: aiAgentId, dep: DEFAULT_ATOM_DEPOSIT },
+    { s: agentTermId, p: isId, o: aiAgentId, dep: smallest },
   ]
   for (const skill of skills) {
     const skillId = atomMap.get(skill)!.termId
     candidates.push(
-      { s: agentTermId, p: hasSkillId, o: skillId,    dep: DEFAULT_ATOM_DEPOSIT },
-      { s: skillId,     p: isId,       o: agSkillId,  dep: DEFAULT_ATOM_DEPOSIT },
+      { s: agentTermId, p: hasSkillId, o: skillId,    dep: smallest },
+      { s: skillId,     p: isId,       o: agSkillId,  dep: smallest },
     )
   }
   // Add metadata triples: [agent][hasXxx][value]
   for (const { predicate, value } of metadataFields) {
     const predicateId = atomMap.get(predicate)!.termId
     const valueId     = atomMap.get(value)!.termId
-    candidates.push({ s: agentTermId, p: predicateId, o: valueId, dep: DEFAULT_ATOM_DEPOSIT })
+    candidates.push({ s: agentTermId, p: predicateId, o: valueId, dep: smallest })
   }
 
   // Compute all triple IDs in parallel (pure view, no tx)
@@ -940,7 +1020,7 @@ export async function registerAgentBatch(
  * @param projectName     Clean project name — stored as plain bytes (Portal-friendly)
  * @param metadataJson    Full JSON from serializeForgeProject() — stored in metadata atom
  * @param categoryLabel   Human-readable category, e.g. "AI Agents"
- * @param initialDeposit  Optional initial stake on the name atom (default 0.001 tTRUST)
+ * @param initialDeposit  Optional initial stake on the name atom (default: the contract's minimum deposit, read)
  * @param onProgress      Optional UI callback
  */
 export async function registerForgeProjectBatch(
@@ -953,7 +1033,8 @@ export async function registerForgeProjectBatch(
 ): Promise<{ termId: `0x${string}`; transactionHash: `0x${string}` }> {
   await ensureFeeProxyApproved(config, onProgress)
 
-  const deposit   = initialDeposit ?? DEFAULT_ATOM_DEPOSIT
+  const smallest = await smallestDeposit(config.publicClient)
+  const deposit   = initialDeposit ?? smallest
   const mvAddress = getMultiVaultAddress(config.publicClient.chain?.id)
 
   // ── Step 1: Pre-compute all termIds (pure view, no tx) ────────────────────
@@ -1006,7 +1087,7 @@ export async function registerForgeProjectBatch(
 
     const datas = toCreate.map(label => stringToHex(label))
     // Only the name atom (Atom1) gets the user's deposit; metadata atom gets minimal stake
-    const deposits = toCreate.map(label => label === projectName ? deposit : DEFAULT_ATOM_DEPOSIT)
+    const deposits = toCreate.map(label => label === projectName ? deposit : smallest)
 
     const [atomCost, fees2] = await Promise.all([
       config.publicClient.readContract({
@@ -1071,9 +1152,9 @@ export async function registerForgeProjectBatch(
   const tObjects:    `0x${string}`[] = []
   const tDeps:       bigint[]        = []
 
-  if (!typeExists)       { tSubjects.push(projectTermId); tPredicates.push(isId);              tObjects.push(ipId);       tDeps.push(DEFAULT_ATOM_DEPOSIT) }
-  if (!metaTripleExists) { tSubjects.push(projectTermId); tPredicates.push(RELATED_TO_TERM_ID); tObjects.push(metaTermId); tDeps.push(DEFAULT_ATOM_DEPOSIT) }
-  if (!catExists)        { tSubjects.push(projectTermId); tPredicates.push(hfcId);             tObjects.push(catId);      tDeps.push(DEFAULT_ATOM_DEPOSIT) }
+  if (!typeExists)       { tSubjects.push(projectTermId); tPredicates.push(isId);              tObjects.push(ipId);       tDeps.push(smallest) }
+  if (!metaTripleExists) { tSubjects.push(projectTermId); tPredicates.push(RELATED_TO_TERM_ID); tObjects.push(metaTermId); tDeps.push(smallest) }
+  if (!catExists)        { tSubjects.push(projectTermId); tPredicates.push(hfcId);             tObjects.push(catId);      tDeps.push(smallest) }
 
   let lastHash: `0x${string}` = '0x0'
 
@@ -1111,14 +1192,14 @@ export async function registerForgeProjectBatch(
 /**
  * Create Skill Atom via FeeProxy.
  * Label format: "Skill: Name - description" (matches ILIKE 'Skill:%' filter)
- * @param initialDeposit — optional; defaults to 0.001 tTRUST. Pass more to auto-stake.
+ * @param initialDeposit — optional; defaults to the smallest deposit the contract takes (read). Pass more to auto-stake.
  */
 export async function createSkillAtom(
   config: WriteConfig,
   metadata: { name: string; description: string; category: string; compatibilities: string[]; requiresApiKey?: boolean; pricing?: string; githubUrl?: string; installCommand?: string },
   initialDeposit?: bigint
 ) {
-  const deposit = initialDeposit ?? DEFAULT_ATOM_DEPOSIT
+  const deposit = initialDeposit ?? await smallestDeposit(config.publicClient)
 
   // Check if a skill atom with this name already exists (mainnet dedup)
   // On testnet this will usually return null → creates new as before
@@ -1641,7 +1722,7 @@ async function tagCreatedVia(cfg: WriteConfig, newTermId: string): Promise<void>
       newTermId as `0x${string}`,
       CREATED_VIA_TERM_ID as `0x${string}`,
       AGENTSCORE_ATOM_TERM_ID as `0x${string}`,
-      DEFAULT_ATOM_DEPOSIT
+      await smallestDeposit(cfg.publicClient)
     )
   } catch (err) {
     console.warn('[tagCreatedVia] Failed to tag atom — continuing:', err)
@@ -1667,7 +1748,7 @@ async function tagAgentType(cfg: WriteConfig, agentTermId: `0x${string}`): Promi
     })
     const data = await res.json()
     if (data.data?.triples?.length > 0) return // already tagged
-    await createTriple(cfg, agentTermId, isPredicateTermId, TRUST_OBJECT_TERM_ID as `0x${string}`, DEFAULT_ATOM_DEPOSIT)
+    await createTriple(cfg, agentTermId, isPredicateTermId, TRUST_OBJECT_TERM_ID as `0x${string}`, await smallestDeposit(cfg.publicClient))
   } catch (err) {
     console.warn('[tagAgentType] Failed to tag agent type — continuing:', err)
   }
@@ -1692,7 +1773,7 @@ async function tagSkillType(cfg: WriteConfig, skillTermId: `0x${string}`): Promi
     })
     const data = await res.json()
     if (data.data?.triples?.length > 0) return // already tagged
-    await createTriple(cfg, skillTermId, isPredicateTermId, agentSkillTermId, DEFAULT_ATOM_DEPOSIT)
+    await createTriple(cfg, skillTermId, isPredicateTermId, agentSkillTermId, await smallestDeposit(cfg.publicClient))
   } catch (err) {
     console.warn('[tagSkillType] Failed to tag skill type — continuing:', err)
   }
@@ -1712,15 +1793,7 @@ export const INTUITION_TESTNET = {
   hub: INTUITION_HUB_URL,
 }
 
-/**
- * Default initial deposit for new Atoms (0.001 tTRUST)
- */
-export const DEFAULT_ATOM_DEPOSIT = parseEther('0.001')
 
-/**
- * Default stake amount (0.01 tTRUST)
- */
-export const DEFAULT_STAKE_AMOUNT = parseEther('0.01')
 
 // ============================================================================
 // Trust Triple — FOR/AGAINST Vault Setup
@@ -1795,8 +1868,8 @@ export async function createTrustTriple(
   cfg: WriteConfig
 ): Promise<{ termId: `0x${string}`; counterTermId: `0x${string}` }> {
   // Create the triple — predicate and object atoms already exist
-  // Use 0.01 tTRUST: MultiVault requires minimum deposit above protocol fee threshold
-  const TRIPLE_DEPOSIT = parseEther('0.01')
+  // The smallest deposit the contract takes, read from it (Etap 14g): never a constant.
+  const TRIPLE_DEPOSIT = await smallestDeposit(cfg.publicClient)
   await createTriple(
     cfg,
     agentTermId,
@@ -1841,7 +1914,7 @@ export async function createTripleClaim(
 
   // 2. Create the Triple — no artificial delay needed, atom is confirmed on-chain
   onProgress?.('Creating triple on-chain...')
-  const CLAIM_DEPOSIT = parseEther('0.01')
+  const CLAIM_DEPOSIT = await smallestDeposit(cfg.publicClient) // the contract's minimum, read
   await createTriple(cfg, subjectTermId, predicateTermId, objectTermId, CLAIM_DEPOSIT)
 
   // 3. Triple confirmed on-chain — try a quick indexer poll (best-effort, not blocking)
@@ -2044,7 +2117,7 @@ export async function findOrCreateAtom(
   // 3. Atom doesn't exist — create it (this is a wallet tx)
   onProgress?.(`Creating predicate atom "${label}"...`)
   debugLog(`[findOrCreateAtom] Creating atom "${label}"...`)
-  const atomResult = await createAtomViaProxy(cfg, label, parseEther('0.001'))
+  const atomResult = await createAtomViaProxy(cfg, label, await smallestDeposit(cfg.publicClient))
   return atomResult.termId
 }
 
@@ -2061,7 +2134,7 @@ export async function submitReport(
   cfg: WriteConfig
 ): Promise<void> {
   const IS_MAINNET = (process.env['NEXT_PUBLIC_NETWORK'] ?? 'testnet') === 'mainnet'
-  const REPORT_DEPOSIT = parseEther('0.01')
+  const REPORT_DEPOSIT = await smallestDeposit(cfg.publicClient) // the contract's minimum, read
 
   if (IS_MAINNET) {
     const { MAINNET_TERM_IDS, REPORT_CATEGORY_TO_MAINNET_OBJECT } = await import('./predicate-mainnet-ids')

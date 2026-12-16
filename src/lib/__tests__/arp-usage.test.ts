@@ -160,10 +160,20 @@ describe('on the item\'s card: a separate line, never part of the people', () =>
   const card = readFileSync('src/components/check/CheckResultCard.tsx', 'utf8')
   const copy = readFileSync('src/lib/people-copy.ts', 'utf8')
 
-  it('the label is "Agents report (ARP)", with a link to ARP, and the line says a failed read is not a zero', async () => {
-    const { ARP_REPORT_LABEL, ARP_REPORT_UNREAD, ARP_REPORT_NOTHING, ARP_REPORT_NOTE, arpReportLine } = await import('../people-copy')
+  it('the line reads "Reports from agents: none yet." with "Source: ARP" as the link, and the line says a failed read is not a zero', async () => {
+    const { ARP_REPORT_LABEL, ARP_REPORT_SOURCE, ARP_REPORT_UNREAD, ARP_REPORT_NOTHING, ARP_REPORT_NOTE, arpReportLine, arpReportSentence } = await import('../people-copy')
     const { ARP_URL } = await import('../arp-usage')
-    expect(ARP_REPORT_LABEL).toBe('Agents report (ARP)')
+    expect(ARP_REPORT_LABEL).toBe('Reports from agents')
+    expect(ARP_REPORT_SOURCE).toBe('Source: ARP')
+    // Etap 14g, the owner's words, wherever the line appears (the card and /gate draw the same sentence).
+    expect(arpReportSentence({ worked: 0, failed: 0, topReason: null })).toBe('Reports from agents: none yet.')
+    expect(arpReportSentence({ worked: 5, failed: 2, topReason: 'missing-key' })).toBe('Reports from agents: 5 worked · 2 failed · most common reason: missing-key.')
+    expect(arpReportSentence(null)).toBe('Reports from agents: couldn’t read right now.')
+    const gate = readFileSync('src/components/gate/GateLive.tsx', 'utf8')
+    for (const src of [card, gate]) {
+      expect(src).toMatch(/\{arpReportSentence\((answer\.)?usage\)\}<\/span>\{' '\}\s*<a href=\{ARP_URL\}[^>]*>\s*\{ARP_REPORT_SOURCE\}\s*<\/a>/)
+      expect(src).not.toMatch(/Agents report/)
+    }
     expect(ARP_URL).toBe('https://arp.intuition.box')
     expect(arpReportLine({ worked: 5, failed: 2, topReason: 'missing-key' })).toBe('5 worked · 2 failed · most common reason: missing-key')
     expect(arpReportLine({ worked: 2, failed: 0, topReason: null })).toBe('2 worked · 0 failed')
@@ -171,8 +181,7 @@ describe('on the item\'s card: a separate line, never part of the people', () =>
     expect(ARP_REPORT_UNREAD).toMatch(/couldn’t read/)
     expect(ARP_REPORT_NOTE).toMatch(/does not count as people/)
     expect(card).toContain('<a href={ARP_URL}')
-    expect(card).toContain('{usage ? arpReportLine(usage) : ARP_REPORT_UNREAD}')
-    expect(copy).toContain("export const ARP_REPORT_LABEL = 'Agents report (ARP)'")
+    expect(copy).toContain("export const ARP_REPORT_LABEL = 'Reports from agents'")
   })
 
   it('the card draws it only for an item, and only when the page handed a read (or its failure) over', () => {

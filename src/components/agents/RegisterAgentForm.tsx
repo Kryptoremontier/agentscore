@@ -347,7 +347,7 @@ export function RegisterAgentForm({ onSuccess }: RegisterAgentFormProps) {
   // ── Cost display ────────────────────────────────────────────────────────
 
   const costDisplay = useMemo(() => {
-    if (!platformFee) return '~0.02 tTRUST + gas'
+    if (!platformFee) return 'read from the contract when you sign, + gas'
     const fixedEth = Number(platformFee.fixedFee) / 1e18
     const pct = Number(platformFee.bps) / 100
     return `~${fixedEth.toFixed(3)} tTRUST fixed + ${pct}% + gas`
@@ -776,7 +776,7 @@ export function RegisterAgentForm({ onSuccess }: RegisterAgentFormProps) {
               <Input
                 value={initialStake}
                 onChange={setInitialStake}
-                placeholder="0.001"
+                placeholder="the contract’s minimum"
                 type="number"
               />
             </div>

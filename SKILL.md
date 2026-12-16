@@ -315,6 +315,12 @@ The rule is yours, not ours: one line in your own `CLAUDE.md`, `AGENTS.md` or ru
 Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.
 ```
 
+A second line for the same file, for afterwards: `sayUrl` is in every answer of the gate, and it opens the page where you say whether it worked.
+
+```markdown
+At the end of a session in which an MCP server, skill or plugin did real work, show me its AgentScore sayUrl once, so I can say whether it worked.
+```
+
 For a cron or a script, the same answer over REST costs no context at all: no MCP server, one line.
 
 ```bash
@@ -323,7 +329,7 @@ curl -s "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/owner/repo"
 
 MCP server, every tool (Streamable HTTP): `https://agentscore-gilt.vercel.app/api/mcp/mcp`
 
-Every tool (the same `should_i_trust`, and the registry's reads: search, compare, statistics, timelines). Its tool list is about fifteen times longer, and an agent carries it in every session.
+Every tool (the same `should_i_trust`, and the registry's reads: search, compare, statistics, timelines). Its tool list is about ten times longer, and an agent carries it in every session.
 
 ```bash
 claude mcp add --transport http agentscore-all https://agentscore-gilt.vercel.app/api/mcp/mcp

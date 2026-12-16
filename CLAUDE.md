@@ -222,14 +222,15 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   It adds no `writeContract` call: it plans and sequences the rails of `intuition.ts` (explicit gas on each;
   the redeem in the middle goes straight to MultiVault, no gas override).
 - **Which signatures there are is the contract's answer**, read before any wallet window (`resolveAgainstPlan`,
-  measured with `scripts/simulate-first-against.ts`, an `eth_simulateV1`, nothing sent): `direct` (the side on
-  curve 2 was opened before) 1 signature; `open_side` (the statement exists, curve 2 never used: the contract
-  refuses the counter-triple with `MultiVault_CannotDirectlyInitializeCounterTriple`) 3 signatures: put
-  `OPENING_DEPOSIT_WEI` (0.001) on the statement, redeem all of it, then Against; `create_statement` (nobody made
-  the statement) the same 3, plus 1 for a new item's atom. The dialog names every signature with what it carries
-  and the net amount (`AGAINST_SIGNATURE`, `againstNetLine`); the steps signed are the steps shown (`PLAN_CHANGED`).
-  Since testnet's MultiVault was upgraded (2026-12-15 21:17 UTC, `docs/BACKLOG.md`) the contract answers `direct` for an
-  existing statement too; the plan is still read, never assumed, and the harness's `against-dialog-first` checks whichever it is.
+  measured with `scripts/simulate-first-against.ts`, an `eth_simulateV1`, nothing sent). The plan is a `shape` and
+  `opening` (Etap 14g): `direct` (the statement exists and the contract takes the deposit) 1 signature;
+  `create_statement` (nobody made the statement) 2: create it with nothing on it, then Against, plus 1 for a new
+  tool's atom; `opening: true` when the contract refuses the counter-triple with
+  `MultiVault_CannotDirectlyInitializeCounterTriple`: put the contract's own minimum deposit on the statement,
+  redeem all of it, then Against (`open_side` 3 signatures, `create_statement` 3 or 4). Testnet's MultiVault has
+  not asked for an opening since 2026-12-15 21:17 UTC; the path stays for a contract that does. The dialog names
+  every signature with what it carries and the amount in the end (`AGAINST_SIGNATURE`, `againstNetLine`,
+  `againstTotalLine`); the steps signed are the steps shown (`PLAN_CHANGED`, on the shape or the opening).
 - **One wallet, one side, before signing**: `src/lib/statement-sides.ts` reads the wallet's shares on the
   statement and on its counter-triple over every curve (`TRUST_CURVES`). A wallet on the other side is told to
   redeem first (`other-side` block) and is offered nothing to sign: on the Trust path too. A failed read
@@ -326,8 +327,9 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `domains` (`/api/v1/domains`, MCP `list_domains`, stats `domains` / `topDomain`) count these, names and values unchanged.
 - **`/how` (Etap 14 Run B)**: the questions people ask, six groups (`HOW_GROUPS`, `HOW_QUESTIONS` in `people-copy.ts`).
   Each answer is a template that takes its numbers as parameters: `src/lib/how-questions.ts` passes the rule constants
-  (the ladder, `DISPUTED_RULE`, the dust floor, `COUNTS_AFTER_DAYS`, `DEFAULT_TRUST_AMOUNT`, `OPENING_DEPOSIT_WEI`,
-  `GATE_PEOPLE_MAX`, …) and the FeeProxy's fee read live (`readHowFee`; failed → said, never a number). No number is
+  (the ladder, `DISPUTED_RULE`, the dust floor, `COUNTS_AFTER_DAYS`, `DEFAULT_TRUST_AMOUNT`,
+  `GATE_PEOPLE_MAX`, …), the FeeProxy's fee read live (`readHowFee`) and the contract's minimum deposit and creation
+  costs read live (`readHowMinimums`, Etap 14g); a failed read is said, never a number. No number is
   typed in the copy (a test renders every answer with words in place of the numbers). Every "?" explainer links to its
   answer (`EXPLAINER_HOW`); More, the footer and the landing's How it works link to `/how` (`HOW_IT_WORKS_HREF`).
 - **Every empty page says what to do next (Etap 14 Run B)**: one sentence and one way forward (`EmptyNextCopy` in
@@ -507,6 +509,30 @@ Tools: `search_agents`, `get_agent_trust`, `get_domain_ranking`, `list_domains`,
 `should_i_trust` = the trust gate (`src/lib/trust-gate.ts`): allow / deny / unknown under the caller's
 policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 
+## The contract's minimums are read, never typed (Etap 14g)
+
+- **`getContractMinimums(publicClient)`** (`src/lib/intuition.ts`): the MultiVault's minimum deposit
+  (`generalConfig`) and what creating an atom and a triple costs (`getAtomCost`, `getTripleCost`), cached per chain
+  as the fee is (`MINIMUMS_TTL_MS`); a failed read is `MinimumsReadError`, never a fallback number. Its admin changed
+  all three on testnet on 2026-12-15 with no notice (0.001 → 0.01, 0.001 → 0.1 each); mainnet answers the same values.
+- **No constant holds one**: `OPENING_DEPOSIT_WEI`, `DEFAULT_ATOM_DEPOSIT` and `DEFAULT_STAKE_AMOUNT` are gone;
+  every write that needs "the smallest deposit" asks `smallestDeposit()`. No sentence on a screen types one either:
+  the dialog, /how and the older forms print what was read, or no number.
+- **The dialog** refuses an amount under the minimum before any wallet window (`trustBelowMinimum`,
+  `trust-below-minimum`; the service refuses it too, `INVALID_STAKE`), and when creating what does not exist yet is
+  more than half of what leaves the wallet it says so once: `creationPaidOnce` (in place of the older first-in-a-context note; "It is paid once: the next person
+  does not pay it.", `creationIsMost` in `AttestCost.tsx`), on Trust and on Against.
+- **What it costs today, simulated** (`npm run simulate:costs`, `scripts/sim/costs.sim.ts`, eth_simulateV1, nothing
+  sent): run it again after a change of the contract's settings rather than trusting a table.
+- **The dust floor (a 0.01 tTRUST deposit) now equals the contract's minimum deposit**: every new deposit passes
+  it. The floor, the tier thresholds and the default amount were not changed (the owner's rule for this etap).
+- **`/admin/setup`, "The contract's minimums"**: the three values with the time read (`admin-setup-contract.ts`, the
+  only setup module that reaches the chain), and a warning naming each value that differs from the last values this
+  browser saw (`CONTRACT_SEEN_KEY` in localStorage; only "Mark these as seen" dismisses it). Not read: "couldn't check".
+- **Who pays for creating a tool's atom and first statement**: `docs/CREATION_COST.md` (a design note; nothing built).
+- **A second line for the owner's file**: `SAY_AFTER_LINE` (`gate-docs.ts`), beside `ASK_FIRST_LINE` on /docs, /gate,
+  the README and SKILL.md.
+
 ## Two MCP servers; descriptions describe (Etap 14f)
 
 - **`/api/mcp-gate/mcp` has one tool, `should_i_trust`, read-only**, and is the one every document recommends
@@ -562,7 +588,7 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **People, never money**: no price and no position value in any gate answer (a test reads the keys). Nothing
   about a decision is for sale.
 - **What agents report (ARP) is its own block** (`src/lib/arp-usage.ts`): `usage: { source: "arp", worked, failed,
-  topReason, readAt }` on every gate answer and on an item's card ("Agents report (ARP)", linked to `ARP_URL`).
+  topReason, readAt }` on every gate answer and on an item's card and on `/gate` ("Reports from agents: none yet." with "Source: ARP" as the link to `ARP_URL`, Etap 14g).
   `worked` / `failed` = distinct agents with an outcome line somebody still holds; `topReason` = the reason most
   agents gave. A failed or cut-off read is `null` ("couldn't read right now"), never 0, and the answer is then
   not cached. It never enters the people count, the tier or the decision: `agent-tier.ts`, `trust-gate.ts` and

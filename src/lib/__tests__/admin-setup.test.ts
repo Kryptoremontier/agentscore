@@ -2,12 +2,13 @@
  * Etap 12c — /admin/setup: what is configured on this deployment, read live. Each state of each
  * line; a check that failed is "couldn't check", never "ok"; no secret value reaches the client.
  */
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import {
   PINGER_URLS, PINGER_INTERVAL, PINGER_STALE_SECONDS, PIN_VARIABLES, SETUP_COPY,
   ageWords, pingerLine, upstashLine, pinningLine, walletConnectLine, pinTestLine, setupAnswerOf,
+  contractLine, contractSeenOf, tTrustOfWei, CONTRACT_SEEN_KEY,
   type PinTestError, type SetupAnswer,
 } from '../admin-setup'
 import { readSetup, testPinning } from '../admin-setup-data'
@@ -28,6 +29,13 @@ const answer = (over: Partial<SetupAnswer> = {}): SetupAnswer => ({
 })
 const fresh = (ageSeconds: number) => async () => ({ dataAgeSeconds: ageSeconds, dataReadAt: '2026-12-12T20:00:00.000Z', complete: true })
 const pong = () => async () => 'PONG'
+// Etap 14g: the contract's settings as testnet answered them on 2026-12-16. Every readSetup of this
+// file reads these (the module that asks the chain is mocked: no test goes to the network).
+const MINIMUMS = { minDepositWei: 10n ** 16n, atomCostWei: 100_000_000_001_000_000n, tripleCostWei: 100_000_000_002_000_000n, readAt: Date.parse('2026-12-16T08:02:47.000Z') }
+const CONTRACT_READ = { status: 'read', minDepositWei: '10000000000000000', atomCostWei: '100000000001000000', tripleCostWei: '100000000002000000', readAt: '2026-12-16T08:02:47.000Z' } as const
+const { contractMinimumsNow } = vi.hoisted(() => ({ contractMinimumsNow: vi.fn() }))
+vi.mock('../admin-setup-contract', () => ({ contractMinimumsNow, SETUP_CONTRACT_TIMEOUT_MS: 50 }))
+beforeEach(() => { contractMinimumsNow.mockReset().mockResolvedValue(MINIMUMS) })
 
 /** Marked values: none of them may be in anything that goes to the browser. */
 const SECRETS = {
@@ -145,8 +153,17 @@ describe('readSetup (server)', () => {
       upstash: { status: 'connected' },
       pinning: { set: ['ITEM_PIN_SPONSOR_URL', 'INTUITION_PIN_API_KEY', 'PINATA_JWT'] },
       walletConnect: { set: true },
+      contract: CONTRACT_READ,
       checkedAt: '2026-12-12T20:04:00.000Z',
     })
+  })
+  it('Etap 14g: the contract read failed, timed out or answered something else → unread; the other lines still answer', async () => {
+    for (const bad of [async () => { throw new Error('rpc down') }, () => new Promise<never>(() => {}), async () => ({ minDepositWei: 1, atomCostWei: 2n, tripleCostWei: 3n, readAt: 0 }) as never]) {
+      const got = await readSetup({ env: {}, statsFreshness: fresh(1), upstash: pong, contractMinimums: bad })
+      expect(got.contract).toEqual({ status: 'unread' })
+      expect(got.upstash).toEqual({ status: 'connected' })
+      expect(contractLine(got, null)).toMatchObject({ tone: 'unknown', state: "couldn't check", values: [], changes: [], seenNow: null })
+    }
   })
   it('nothing configured', async () => {
     const got = await readSetup({ env: {}, statsFreshness: fresh(5000), upstash: () => null })
@@ -223,6 +240,10 @@ describe('"Test pinning"', () => {
     expect(pinTestLine({ status: 'error', error: 'something-new' as never }).state).toBe('error')
   })
   it('sends no transaction and creates no atom: no write rail, no wallet and no chain client is in its code', () => {
+    // Etap 14g: the one module that asks the chain is reads only, and takes one read from lib/intuition.ts.
+    const chain = code('lib/admin-setup-contract.ts')
+    expect(chain).not.toMatch(/writeContract|sendTransaction|createAtom|createTriple|WalletClient|wagmi|privateKey/)
+    expect(chain.match(/import \{[^}]*\} from '\.\/intuition'/g)).toEqual(["import { getContractMinimums, type ContractMinimums } from './intuition'"])
     for (const f of ['lib/admin-setup-data.ts', 'lib/admin-setup.ts', 'app/api/admin/setup/test-pin/route.ts', 'app/api/admin/setup/route.ts', 'components/admin/SetupAdminClient.tsx', 'app/admin/setup/page.tsx']) {
       expect(code(f), f).not.toMatch(/writeContract|sendTransaction|createAtom|createTriple|from '@\/lib\/intuition'|from '\.\/intuition'|wagmi|viem|privateKey/)
     }
@@ -280,6 +301,64 @@ describe('no secret value reaches the client', () => {
     const data = code('lib/admin-setup-data.ts')
     expect(data.match(/env\.[A-Z_]+/g)).toEqual(['env.NEXT_PUBLIC_WC_PROJECT_ID'])
     expect(data).toMatch(/walletConnect: \{ set: Boolean\(wc\) && !WC_PLACEHOLDERS\.includes\(wc!\) \}/)
+  })
+})
+
+describe('Etap 14g: the contract\'s minimums, the time read, and a warning when they changed', () => {
+  const read = answer({ contract: CONTRACT_READ })
+  const before = { minDepositWei: '1000000000000000', atomCostWei: '1000000001000000', tripleCostWei: '1000000002000000', seenAt: '2026-12-15T20:00:00.000Z' }
+  it('prints the three values exactly, with the time they were read', () => {
+    const line = contractLine(read, null)
+    expect(line.values).toEqual([
+      { label: 'Minimum deposit', amount: '0.01 tTRUST' },
+      { label: 'Creating an atom', amount: '0.100000000001 tTRUST' },
+      { label: 'Creating a triple', amount: '0.100000000002 tTRUST' },
+    ])
+    expect(line).toMatchObject({ tone: 'ok', state: 'read', changes: [] })
+    expect(line.detail).toBe(`Read from the contract 2026-12-16T08:02:47.000Z. ${SETUP_COPY.contractFirstSeen}`)
+    expect(line.seenNow).toEqual({ minDepositWei: CONTRACT_READ.minDepositWei, atomCostWei: CONTRACT_READ.atomCostWei, tripleCostWei: CONTRACT_READ.tripleCostWei })
+  })
+  it('differs from the last values seen: a warning that names each change, old → new', () => {
+    const line = contractLine(read, before)
+    expect(line).toMatchObject({ tone: 'warn', state: 'Changed since you last looked' })
+    expect(line.changes).toEqual([
+      'Minimum deposit: 0.001 → 0.01 tTRUST',
+      'Creating an atom: 0.001000000001 → 0.100000000001 tTRUST',
+      'Creating a triple: 0.001000000002 → 0.100000000002 tTRUST',
+    ])
+    expect(line.detail).toContain('Last seen in this browser 2026-12-15T20:00:00.000Z.')
+    // One value moved: one line.
+    expect(contractLine(read, { ...CONTRACT_READ, minDepositWei: '1000000000000000', seenAt: before.seenAt }).changes).toEqual(['Minimum deposit: 0.001 → 0.01 tTRUST'])
+  })
+  it('the same as last seen: no warning', () => {
+    const line = contractLine(read, { ...CONTRACT_READ, seenAt: '2026-12-16T07:00:00.000Z' })
+    expect(line).toMatchObject({ tone: 'ok', changes: [] })
+    expect(line.detail).toContain('The same as this browser saw 2026-12-16T07:00:00.000Z.')
+  })
+  it('not read, missing or malformed is "couldn\'t check": never a number, never a warning', () => {
+    for (const contract of [undefined, { status: 'unread' } as const, { ...CONTRACT_READ, minDepositWei: '0.01' }, { ...CONTRACT_READ, readAt: 'yesterday' }, { ...CONTRACT_READ, atomCostWei: '-1' }]) {
+      expect(contractLine(answer({ contract }), before)).toMatchObject({ tone: 'unknown', values: [], changes: [], seenNow: null })
+    }
+    expect(contractLine(null, before).tone).toBe('unknown')
+  })
+  it('what the browser stored: only our own shape comes out', () => {
+    expect(contractSeenOf(JSON.stringify(before))).toEqual(before)
+    for (const raw of [null, '', 'x', '{}', JSON.stringify({ ...before, seenAt: 'x' }), JSON.stringify({ ...before, minDepositWei: 1 }), JSON.stringify({ ...before, atomCostWei: '<b>' })]) expect(contractSeenOf(raw)).toBeNull()
+    expect(tTrustOfWei('10000000000000000')).toBe('0.01')
+    expect(tTrustOfWei('1000000000000000000')).toBe('1')
+    expect(tTrustOfWei('0')).toBe('0')
+    expect(tTrustOfWei('1')).toBe('0.000000000000000001')
+    expect(tTrustOfWei(10n as never)).toBeNull()
+  })
+  it('the component keeps what it saw in this browser, and only the owner dismisses a change', () => {
+    const client = code('components/admin/SetupAdminClient.tsx')
+    expect(client).toMatch(/contractSeenOf\(window\.localStorage\.getItem\(CONTRACT_SEEN_KEY\)\)/)
+    // Stored values that differ are left as they are: no write on that branch.
+    expect(client).toMatch(/if \(stored\) \{ setSeen\(stored\); return \}/)
+    expect(client).toMatch(/onClick=\{markSeen\} data-testid="setup-contract-mark-seen"/)
+    expect(CONTRACT_SEEN_KEY).toBe('agentscore:setup:contract-minimums-seen')
+    // No number of tTRUST is typed in the page's words or its code.
+    for (const f of ['components/admin/SetupAdminClient.tsx', 'lib/admin-setup-contract.ts']) expect(code(f), f).not.toMatch(/\d\s*tTRUST/)
   })
 })
 
