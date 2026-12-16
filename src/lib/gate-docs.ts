@@ -144,6 +144,7 @@ const PERSON: JsonSchema = {
   properties: {
     name: { type: 'string' }, wallet: { type: 'string' }, side: { enum: ['trust', 'against'] }, context: { type: 'string' },
     since: { type: ['string', 'null'] }, counts: { type: 'boolean' }, countsFrom: { type: ['string', 'null'] },
+    first100: { type: ['integer', 'boolean', 'null'] },
   },
 }
 export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; meaning: string; schema: JsonSchema }> = [
@@ -167,8 +168,8 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
     meaning: 'one plain sentence about what people have said. Not the decision.' },
   { name: 'signal', type: '"trusted" | "none" | "unknown" | "pending" | "mixed" | "against" | "disputed"', schema: { enum: ['trusted', 'none', 'unknown', 'pending', 'mixed', 'against', 'disputed'] },
     meaning: 'what people have said, apart from the policy; each value is explained under `signal` on this page.' },
-  { name: 'people', type: '[{ name, wallet, side, context, since, counts, countsFrom }]', schema: { type: 'array', items: PERSON },
-    meaning: 'the people behind it, the ones who count first: `name` (ENS when there is one), `wallet`, `side` (`trust`: it worked for them; `against`: it did not), the trust `context`, `since`, whether they count yet (`counts`) and from when (`countsFrom`).' },
+  { name: 'people', type: '[{ name, wallet, side, context, since, counts, countsFrom, first100 }]', schema: { type: 'array', items: PERSON },
+    meaning: 'the people behind it, the ones who count first: `name` (ENS when there is one), `wallet`, `side` (`trust`: it worked for them; `against`: it did not), the trust `context`, `since`, whether they count yet (`counts`) and from when (`countsFrom`). `first100`: the wallet’s number among the first hundred people whose first statement came to count, `false` when it has no such mark, null when that could not be read; it is a mark and never part of a count, a tier or the decision.' },
   { name: 'peopleMore', type: 'number', schema: { type: 'integer', minimum: 0 },
     meaning: 'how many more people there are than `people` lists.' },
   { name: 'sayUrl', type: 'string | null', schema: { type: ['string', 'null'] },

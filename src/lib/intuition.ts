@@ -11,7 +11,7 @@ import {
   calculateAtomId as sdkCalculateAtomId,
 } from '@0xintuition/sdk'
 import { calculateBuy } from './bonding-curve'
-import { type PublicClient, type WalletClient, parseEther, stringToHex, type Hex } from 'viem'
+import { type Abi, type PublicClient, type WalletClient, parseEther, stringToHex, type Hex } from 'viem'
 import { intuitionTestnet, MultiVaultAbi } from '@0xintuition/protocol'
 import { APP_CONFIG } from './app-config'
 import { fetchAllRows, SERVER_ROW_CAP } from './gql-pager'
@@ -460,6 +460,63 @@ async function createAtomViaProxy(
  */
 export async function createItemAtom(config: WriteConfig, atomUri: string) {
   return await createAtomViaProxy(config, atomUri, 0n, ITEM_ATOM_GAS)
+}
+
+/**
+ * Etap 14h — creating several items' atoms with NOTHING deposited on any of them (option B of
+ * docs/CREATION_COST.md: the owner puts the seed tools on Intuition ahead of time, so the first
+ * person pays for the statement only).
+ *
+ * What it costs is the FeeProxy's own answer: `getTotalCreationCost(0, 0, atomCost × n)`. With no
+ * deposit there is no fee, so nothing above the contract's creation cost is sent (measured
+ * 2026-12-16: the call takes exactly that value and reverts one wei under it). A failed read
+ * throws: never a guessed total.
+ */
+export async function undepositedAtomsCost(publicClient: PublicClient, count: number): Promise<{ atomCostWei: bigint; totalWei: bigint }> {
+  if (!Number.isInteger(count) || count < 1) throw new Error('No atoms to create')
+  const atomCostWei = await publicClient.readContract({ address: FEE_PROXY_ADDRESS, abi: FeeProxyAbi, functionName: 'getAtomCost' }) as bigint
+  const totalWei = await publicClient.readContract({
+    address: FEE_PROXY_ADDRESS, abi: FeeProxyAbi, functionName: 'getTotalCreationCost', args: [0n, 0n, atomCostWei * BigInt(count)],
+  }) as bigint
+  return { atomCostWei, totalWei }
+}
+
+/** The one call that creates them: every deposit is zero, the receiver is the signer. For a simulation and for the write. */
+export function undepositedAtomsCall(receiver: `0x${string}`, atomUris: readonly string[], totalWei: bigint) {
+  return {
+    to: FEE_PROXY_ADDRESS as `0x${string}`,
+    abi: FeeProxyAbi as Abi,
+    fn: 'createAtoms',
+    args: [receiver, atomUris.map((u) => stringToHex(u)), atomUris.map(() => 0n), 1n] as const,
+    value: totalWei,
+  }
+}
+
+/** Gas for creating `count` atoms in one transaction (measured: 463k for one, about 253k for each further one). */
+export const undepositedAtomsGas = (count: number): bigint => ITEM_ATOM_GAS * BigInt(Math.max(1, count))
+
+/**
+ * Create the atoms (one transaction, one signature). No approval is needed: nothing is deposited
+ * for anyone. `totalWei` is the value the page simulated and showed; it is sent as it is.
+ */
+export async function createUndepositedItemAtoms(config: WriteConfig, atomUris: readonly string[], totalWei: bigint): Promise<`0x${string}`> {
+  const account = config.walletClient.account
+  if (!account) throw new Error('Wallet account not available. Please reconnect your wallet.')
+  if (atomUris.length === 0) throw new Error('No atoms to create')
+  const call = undepositedAtomsCall(account.address, atomUris, totalWei)
+  const hash = await config.walletClient.writeContract({
+    address: FEE_PROXY_ADDRESS,
+    abi: FeeProxyAbi,
+    functionName: 'createAtoms',
+    args: call.args as unknown as [`0x${string}`, `0x${string}`[], bigint[], bigint],
+    value: totalWei,
+    account,
+    chain: config.walletClient.chain ?? intuitionTestnet,
+    gas: undepositedAtomsGas(atomUris.length),
+  })
+  const receipt = await config.publicClient.waitForTransactionReceipt({ hash })
+  assertTransactionSucceeded(receipt, 'createAtoms')
+  return hash
 }
 
 // ============================================================================

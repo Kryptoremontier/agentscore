@@ -95,7 +95,13 @@ describe('areaLabels: every context an answer names, with its atom', () => {
     const keys = Object.keys(labelled)
     expect(keys.slice(0, Object.keys(answer).length)).toEqual(Object.keys(answer))
     expect(keys[keys.length - 1]).toBe('areaLabels')
-    for (const k of Object.keys(answer) as Array<keyof typeof answer>) expect(labelled[k]).toBe(answer[k])
+    // Etap 14h: an entry of `people` gains `first100` after its older keys; every other key is the same value.
+    const withoutMark = (list: unknown) => (list as Array<Record<string, unknown>>).map(({ first100: _mark, ...older }) => older)
+    for (const k of Object.keys(answer) as Array<keyof typeof answer>) {
+      if (k === 'people') expect(withoutMark(labelled.people)).toEqual(answer.people)
+      else expect(labelled[k]).toBe(answer[k])
+    }
+    for (const p of labelled.people as unknown as Array<Record<string, unknown>>) expect(Object.keys(p)[Object.keys(p).length - 1]).toBe('first100')
     expect(labelled.areaLabels).toEqual([{ area: 'Payments / Commerce', onChainLabel: 'payment', termId: PAYMENT }])
     // An item of `areas` keeps its three keys.
     expect(Object.keys(labelled.areas![0])).toEqual(['area', 'people', 'tTrust'])
@@ -104,7 +110,7 @@ describe('areaLabels: every context an answer names, with its atom', () => {
     const gate = read('src/lib/trust-gate.ts')
     const decideBody = gate.slice(gate.indexOf('export function decideTrustGate'))
     expect(decideBody).not.toMatch(/gateAreaLabels|onChainLabel/)
-    expect(read('src/lib/gate-labels.ts')).toMatch(/return \{ \.\.\.answer, \.\.\.\(await gateLabelsOf\(answer\)\), areaLabels: gateAreaLabels\(answer\) \}/)
+    expect(read('src/lib/gate-labels.ts')).toMatch(/return \{ \.\.\.marked, \.\.\.labels, areaLabels: gateAreaLabels\(answer\) \}/)
   })
   it('one sentence for llms.txt, SKILL.md, /docs and the MCP tool', async () => {
     expect(GATE_AREA_LABELS_FIELDS).toBe('areaLabels [{ area, onChainLabel, termId }]')

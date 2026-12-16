@@ -11,6 +11,7 @@ import { pinBackends, pinItemDocument, type PinBackend } from './item-pin'
 import { readSeedAtomIds } from './items-list'
 import { SEED_ENTRIES, type SeedEntry } from './seed-items'
 import { contractMinimumsNow, SETUP_CONTRACT_TIMEOUT_MS, type ContractMinimumsRead } from './admin-setup-contract'
+import { readContractSeen } from './admin-setup-seen'
 import type { PinTestAnswer, PinVariable, SetupAnswer, SetupContract, SetupPinger, SetupUpstash } from './admin-setup'
 
 type Env = Record<string, string | undefined>
@@ -34,7 +35,7 @@ export interface SetupDeps {
   contractMinimums?: () => Promise<ContractMinimumsRead>
 }
 
-async function readContract(read: () => Promise<ContractMinimumsRead>, timeoutMs = SETUP_CONTRACT_TIMEOUT_MS): Promise<SetupContract> {
+export async function readContract(read: () => Promise<ContractMinimumsRead>, timeoutMs = SETUP_CONTRACT_TIMEOUT_MS): Promise<SetupContract> {
   try {
     const m = await Promise.race([
       read(),
@@ -82,11 +83,15 @@ async function readUpstash(command: UpstashCommand | null): Promise<SetupUpstash
 
 export async function readSetup(deps: SetupDeps = {}): Promise<SetupAnswer> {
   const env = deps.env ?? process.env
+  const command = (deps.upstash ?? upstashCommandFromEnv)()
+  const now = (deps.now ?? Date.now)()
   const [pinger, upstash, contract] = await Promise.all([
     readPinger(deps.statsFreshness ?? statsFreshnessNow),
-    readUpstash((deps.upstash ?? upstashCommandFromEnv)()),
+    readUpstash(command),
     readContract(deps.contractMinimums ?? contractMinimumsNow),
   ])
+  // Etap 14h: the last values seen are in the store when there is one (the first read stores them).
+  const contractSeen = await readContractSeen(command, contract, now)
   const wc = env.NEXT_PUBLIC_WC_PROJECT_ID
   return {
     pinger,
@@ -94,7 +99,8 @@ export async function readSetup(deps: SetupDeps = {}): Promise<SetupAnswer> {
     pinning: { set: pinBackends(env).map((b) => VARIABLE_OF[b]) },
     walletConnect: { set: Boolean(wc) && !WC_PLACEHOLDERS.includes(wc!) },
     contract,
-    checkedAt: new Date((deps.now ?? Date.now)()).toISOString(),
+    contractSeen,
+    checkedAt: new Date(now).toISOString(),
   }
 }
 

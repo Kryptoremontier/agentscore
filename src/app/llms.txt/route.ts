@@ -113,7 +113,9 @@ anything, the second is the older form for an agent id.
 ${GATE_SIGNAL_MEANINGS.map((m) => `              "${m.signal}" = ${m.meaning.replace(/`/g, '"')}`).join('\n')}
     people    up to ${GATE_PEOPLE_MAX}: name (ENS when there is one), wallet, side ("trust" = it
               worked for them, "against" = it did not), context, since, counts,
-              countsFrom. peopleMore = how many more there are.
+              countsFrom, first100 (their number among the first 100 wallets whose
+              first statement came to count, false = none, null = not read; a mark,
+              never part of the decision). peopleMore = how many more there are.
     disputed  true | false: Disputed by the tier rule (then "tier" is "unverified")
     peopleAgainst / peopleAgainstPending   the people against it who count / who do
               not count yet (in "area" when the policy names one).

@@ -13,6 +13,7 @@ import { GATE_PEOPLE_MAX } from './trust-gate'
 import { GATE_PAGE_POLL_SECONDS } from './gate-page'
 import { TRUST_CONTEXTS } from './trust-contexts'
 import { CATEGORY_IDS } from './item-category'
+import { FIRST_HUNDRED } from './first-100'
 import { readFeeNow, type FeeNow } from './fee-admin-reads'
 import { HOW_GROUPS, HOW_QUESTIONS, contextWithOnChain, type HowGroupId, type HowNumbers } from './people-copy'
 
@@ -57,6 +58,7 @@ export function howNumbers(fee: FeeNow | null, minimums: ContractMinimums | null
     pollSeconds: GATE_PAGE_POLL_SECONDS,
     fee: feeWords(fee),
     categoryCount: CATEGORY_IDS.length,
+    firstHundred: FIRST_HUNDRED,
   }
 }
 

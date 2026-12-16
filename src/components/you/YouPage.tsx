@@ -42,6 +42,8 @@ import {
 import { trustAmount, canSignWithdraw, type PreviewState } from '@/components/trust/YourTrust'
 import { ContextIcon } from '@/components/trust/ContextIcon'
 import { PagePurpose } from '@/components/shared/PagePurpose'
+import { FirstMark } from '@/components/people/FirstMark'
+import { useFirstHundred } from '@/lib/use-first-100'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
 
 /** Archive rows shown per kind before "Show all N". */
@@ -272,6 +274,7 @@ function isUserRejection(err: unknown): boolean {
 
 /** The page with the wallet: reads, previews, signs. */
 export function YouPage() {
+  const first = useFirstHundred()
   const { address, isConnected, chainId } = useAccount()
   const publicClient = usePublicClient()
   const { data: walletClient } = useWalletClient()
@@ -354,6 +357,8 @@ export function YouPage() {
       <h1 className="text-4xl sm:text-5xl font-extrabold tracking-display leading-display text-white">{YOU_TITLE}</h1>
       <PagePurpose className="mt-3 text-[#B5BDC6]">{YOU_PURPOSE}</PagePurpose>
       {mounted && isConnected && address && <p className="mt-2 font-mono text-xs text-[#7A838D]" data-testid="you-wallet">{address}</p>}
+      {/* Etap 14h: your "First 100" mark, or the day your first statement would count. */}
+      {mounted && isConnected && address && <FirstMark wallet={address} first={first} showPending className="mt-3" />}
 
       {!mounted ? null : !isConnected || !address ? (
         <section className="mt-8 rounded-2xl border border-white/10 bg-[#111318]/85 p-5" data-testid="you-connect">

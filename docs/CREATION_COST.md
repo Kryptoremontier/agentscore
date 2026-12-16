@@ -65,8 +65,11 @@ creation. The dialog now says so in one sentence when creation is most of the to
 
 ### B. The owner creates the seed atoms ahead of time, with nothing deposited
 
-- Cost to the owner: 19 missing atoms, 1.9475 tTRUST through the FeeProxy (1.9 after the fee comes
-  back). For all 44, if none existed: 4.51 (4.4).
+- Cost to the owner: 19 missing atoms, 1.900000000019 tTRUST through the FeeProxy, in one signature.
+  For all 44, if none existed: 4.400000000044. (Corrected in Etap 14h: the first version of this note said
+  1.9475, with the FeeProxy's 2.5% on top. The FeeProxy's own `getTotalCreationCost` takes its
+  percentage on deposits only, and here nothing is deposited: the simulation accepts exactly
+  0.100000000001 per atom and reverts one wei below.)
 - The first person then pays 0.1435 on every seed, in one signature for Trust (two for Against),
   and no document has to be pinned at the moment they speak, so a pin service that is down no longer
   stops a first statement on the list.
@@ -114,6 +117,9 @@ A tool that is not on the seed list is created by the first person who speaks ab
 chosen here: 0.246 tTRUST. Only option E would change that. The dialog says what is paid once.
 
 ## Recommendation
+
+Built in Etap 14h as `/admin/setup`, "Create the missing seed atoms": it lists the missing atoms, pins each
+document, checks each URI, simulates the call and waits for the owner's signature. Nothing was sent by the run.
 
 **B: the owner creates the 19 missing seed atoms, with nothing deposited, and statements stay with
 the first person.**

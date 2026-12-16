@@ -1235,6 +1235,20 @@ export const kindResultsLine = (n: number, kind: 'agent' | 'tool' | 'skill') => 
 export const RECORD_TITLE = 'Public record'
 export const RECORD_PURPOSE = 'What this person has said about agents and tools, and when.'
 export const RECORD_NOT_RANK = 'This is a record, not a rank.'
+
+// ─── "First 100" (Etap 14h) ───────────────────────────────────────────────────
+// A permanent mark for the first wallets whose first statement came to count (lib/first-100.ts).
+// The count is the rule's (FIRST_HUNDRED), passed in: nothing here types it.
+/** "First 100 · #7". */
+export const firstMark = (total: number, n: number) => `First ${total} · #${n}`
+/** "First 100": the mark's name, for a title and the /how question. */
+export const firstMarkName = (total: number) => `First ${total}`
+/** A wallet inside its first days: "On the way to First 100 · counts from Dec 23, 2026". */
+export const firstOnTheWay = (total: number, countsFrom: number) => `On the way to First ${total} · ${countsFromLine(countsFrom)}`
+/** The chip's title (hover, screen readers). */
+export const firstMarkTitle = (total: number, n: number) =>
+  `Number ${n} of the first ${total} people whose first statement came to count. It stays for good and counts for nothing.`
+export const FIRST_MARK_HOW = '/how#first-mark'
 export const RECORD_UNREAD = 'Couldn’t read this record right now.'
 export const RECORD_EMPTY = 'This wallet hasn’t said anything about an agent or a tool yet.'
 export const RECORD_EMPTY_LINK = 'See what people use and trust'
@@ -1353,6 +1367,8 @@ export interface HowNumbers {
   fee: { fixed: string; pct: string } | null
   /** Etap 14c — how many categories "What it does" maps to (lib/item-category.ts). */
   categoryCount: number
+  /** Etap 14h — how many wallets get the "First …" mark (lib/first-100.ts FIRST_HUNDRED). */
+  firstHundred: number
 }
 
 export type HowGroupId = 'basics' | 'trust-and-against' | 'who-counts' | 'money' | 'adding' | 'for-agents'
@@ -1444,6 +1460,10 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   {
     id: 'open-seat', group: 'who-counts', q: 'What is an open seat?',
     a: (n) => `A place for the next person who trusts it. ${n.established.people} people who count make it ${TIER_LABEL.trusted}, ${n.verified.people} make it ${TIER_LABEL.verified}. A seat is taken by a person, never by a larger amount.`,
+  },
+  {
+    id: 'first-mark', group: 'who-counts', q: 'What is the mark next to some names?',
+    a: (n) => `${firstMarkName(n.firstHundred)}. The first ${n.firstHundred} wallets whose first Trust or Against came to count, which means it was held for ${n.countsAfterDays} days and was at least ${n.dustFloor} tTRUST, carry a mark with their number, in the order they came to count. It is given once and it stays, after a redeem too. Saying more earns nothing more. It is a mark and not a weight: no count, no tier, no decision and no order reads it. One wallet is one mark.`,
   },
   {
     id: 'public-record', group: 'who-counts', q: 'Who can see what I said?',

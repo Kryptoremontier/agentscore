@@ -527,11 +527,47 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **The dust floor (a 0.01 tTRUST deposit) now equals the contract's minimum deposit**: every new deposit passes
   it. The floor, the tier thresholds and the default amount were not changed (the owner's rule for this etap).
 - **`/admin/setup`, "The contract's minimums"**: the three values with the time read (`admin-setup-contract.ts`, the
-  only setup module that reaches the chain), and a warning naming each value that differs from the last values this
-  browser saw (`CONTRACT_SEEN_KEY` in localStorage; only "Mark these as seen" dismisses it). Not read: "couldn't check".
+  only setup module that reaches the chain), and a warning naming each value that differs from the last values seen
+  (in Upstash when connected, else this browser's `CONTRACT_SEEN_KEY`, Etap 14h; only "Mark these as seen" dismisses it). Not read: "couldn't check".
 - **Who pays for creating a tool's atom and first statement**: `docs/CREATION_COST.md` (a design note; nothing built).
 - **A second line for the owner's file**: `SAY_AFTER_LINE` (`gate-docs.ts`), beside `ASK_FIRST_LINE` on /docs, /gate,
   the README and SKILL.md.
+
+## The "First 100" mark, and the seed atoms (Etap 14h)
+
+- **The mark is a mark, never a weight** (`src/lib/first-100.ts`, pure; it imports only `trust-age` and
+  `agent-tier`): the first `FIRST_HUNDRED` distinct wallets, in the order their first Trust or Against on a
+  trust-context statement **came to count** (held `COUNTS_AFTER_MS` with no full exit, and past the dust floor;
+  replayed from the indexer's `deposits` / `redemptions`, every curve of a vault together; ties by block, log
+  index, address). Given once: it stays after a redeem, and more statements earn nothing. A wallet inside its
+  first 7 days is "on the way" only while marks are left. The FeeProxy is never a person. Rows that do not add
+  up give no mark. `first-100-never-counts.test.ts` walks the imports of the tier, the gate's decision, the
+  attestation reader, the people order, the public record, the item tiles, the North Star and the stats route:
+  none reaches a first-100 module.
+- **Read** (`first-100-data.ts`, `completeReadCache`, 300 s; a cut-off or failed read is null, never an empty
+  list), `GET /api/people/first-100` (app route) and `useFirstHundred()` (one request per page load).
+  `npm run first-100` prints who holds a mark today.
+- **Shown** by `components/people/FirstMark.tsx` ("First 100 · #7", a neutral chip, a link to `/how#first-mark`):
+  beside the name in the People block, and under the wallet line on the public record and on You, where a wallet
+  on its way reads "On the way to First 100 · counts from <date>" (`firstOnTheWay`). A failed read draws nothing.
+- **API (additions only)**: `first100` on each entry of the gate's `people` and `peopleYouTrust.people`
+  (`withGateLabels`, after the decision) and on `/api/v1/evaluators/:address`: the number, `false` when the wallet
+  holds none, `null` when it could not be read.
+- **"Create the missing seed atoms"** on `/admin/setup` (`components/admin/SeedAtomsCard.tsx`, rules in
+  `src/lib/seed-atoms.ts`; option B of `docs/CREATION_COST.md`): which seeds have no atom is the contract's
+  `isTermCreated`; each document is pinned by `POST /api/admin/setup/pin-seed` (a seed's address and nothing
+  else) and its URI compared in the browser with the derived one; `createAtoms` with every deposit at zero is
+  simulated from the connected wallet (`eth_simulateV1`: the ids returned must be the derived ones and the
+  creator's shares after it zero on every curve); the total is the FeeProxy's `getTotalCreationCost` for no
+  deposit (no fee: the creation cost times the count). Only then the one signature
+  (`createUndepositedItemAtoms` in `intuition.ts`, explicit gas `ITEM_ATOM_GAS` per atom, no approval needed).
+  After it the atoms and the creator's shares are read back and printed. It is the page's only transaction, and
+  only the owner's wallet sends it; the harness stops at the wallet window with a stand-in for the pin service.
+- **"Last values seen" are in Upstash when it is connected** (`src/lib/admin-setup-seen.ts`, key
+  `agentscore:setup:contract-minimums-seen:<network>`), the browser's localStorage otherwise; the page says which
+  (`setup-contract-where`). The setup routes answer anyone, so `POST /api/admin/setup/contract-seen` stores only
+  the values the contract answers at that moment, and only with the admin wallet's signature of
+  `contractSeenMessage(values, issuedAt)` made within `CONTRACT_SEEN_SIGN_WINDOW_MS`.
 
 ## Two MCP servers; descriptions describe (Etap 14f)
 
