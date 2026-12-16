@@ -10,7 +10,8 @@ import { upstashCommandFromEnv, type UpstashCommand } from './snapshot-store'
 import { pinBackends, pinItemDocument, type PinBackend } from './item-pin'
 import { readSeedAtomIds } from './items-list'
 import { SEED_ENTRIES, type SeedEntry } from './seed-items'
-import type { PinTestAnswer, PinVariable, SetupAnswer, SetupPinger, SetupUpstash } from './admin-setup'
+import { contractMinimumsNow, SETUP_CONTRACT_TIMEOUT_MS, type ContractMinimumsRead } from './admin-setup-contract'
+import type { PinTestAnswer, PinVariable, SetupAnswer, SetupContract, SetupPinger, SetupUpstash } from './admin-setup'
 
 type Env = Record<string, string | undefined>
 
@@ -29,6 +30,27 @@ export interface SetupDeps {
   /** The store's command function, or null when it is not configured. */
   upstash?: () => UpstashCommand | null
   now?: () => number
+  /** The contract's minimum deposit and creation costs, read now. Throws when they could not be read. */
+  contractMinimums?: () => Promise<ContractMinimumsRead>
+}
+
+async function readContract(read: () => Promise<ContractMinimumsRead>, timeoutMs = SETUP_CONTRACT_TIMEOUT_MS): Promise<SetupContract> {
+  try {
+    const m = await Promise.race([
+      read(),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), timeoutMs)),
+    ])
+    if (typeof m.minDepositWei !== 'bigint' || typeof m.atomCostWei !== 'bigint' || typeof m.tripleCostWei !== 'bigint' || !Number.isFinite(m.readAt)) return { status: 'unread' }
+    return {
+      status: 'read',
+      minDepositWei: m.minDepositWei.toString(),
+      atomCostWei: m.atomCostWei.toString(),
+      tripleCostWei: m.tripleCostWei.toString(),
+      readAt: new Date(m.readAt).toISOString(),
+    }
+  } catch {
+    return { status: 'unread' }
+  }
 }
 
 /** The same read as GET /api/v1/stats, in its own ledger: how old the data it answers with is. */
@@ -60,9 +82,10 @@ async function readUpstash(command: UpstashCommand | null): Promise<SetupUpstash
 
 export async function readSetup(deps: SetupDeps = {}): Promise<SetupAnswer> {
   const env = deps.env ?? process.env
-  const [pinger, upstash] = await Promise.all([
+  const [pinger, upstash, contract] = await Promise.all([
     readPinger(deps.statsFreshness ?? statsFreshnessNow),
     readUpstash((deps.upstash ?? upstashCommandFromEnv)()),
+    readContract(deps.contractMinimums ?? contractMinimumsNow),
   ])
   const wc = env.NEXT_PUBLIC_WC_PROJECT_ID
   return {
@@ -70,6 +93,7 @@ export async function readSetup(deps: SetupDeps = {}): Promise<SetupAnswer> {
     upstash,
     pinning: { set: pinBackends(env).map((b) => VARIABLE_OF[b]) },
     walletConnect: { set: Boolean(wc) && !WC_PLACEHOLDERS.includes(wc!) },
+    contract,
     checkedAt: new Date((deps.now ?? Date.now)()).toISOString(),
   }
 }

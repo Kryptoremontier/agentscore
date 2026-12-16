@@ -31,11 +31,21 @@ export type SetupUpstash =
   | { status: 'not-connected' }
   /** Configured, and it did not answer: we do not know. */
   | { status: 'unread' }
+/**
+ * Etap 14g — the MultiVault's own settings, read from the contract now: its minimum deposit and what
+ * creating an atom and a triple cost (wei, as decimal strings), with the time they were read. Its
+ * admin changes them with no notice (testnet, 2026-12-15: every first Against failed for a night).
+ */
+export type SetupContract =
+  | { status: 'read'; minDepositWei: string; atomCostWei: string; tripleCostWei: string; readAt: string }
+  | { status: 'unread' }
 export interface SetupAnswer {
   pinger: SetupPinger
   upstash: SetupUpstash
   pinning: { set: PinVariable[] }
   walletConnect: { set: boolean }
+  /** Missing in an answer = not read ("couldn't check"). */
+  contract?: SetupContract
   checkedAt: string
 }
 
@@ -97,7 +107,77 @@ export const SETUP_COPY = {
   testPinningNote: 'Pins the document of one seed item that has no atom and compares the returned URI with the derived one. It sends no transaction and creates no atom.',
   testing: 'Pinning…',
   walletConnectTitle: 'WalletConnect project id',
+  contractTitle: 'The contract’s minimums',
+  contractChanged: 'Changed since you last looked',
+  contractMarkSeen: 'Mark these as seen',
+  contractWhy: 'The MultiVault’s admin sets these, with no notice. The app reads them each time it uses them; nothing in the code holds one. A change moves what a first Trust or Against costs.',
+  contractFirstSeen: 'First time seen in this browser: nothing to compare with yet.',
 } as const
+
+/** Where this browser keeps the values it saw last (localStorage). Nothing secret: three public numbers and a time. */
+export const CONTRACT_SEEN_KEY = 'agentscore:setup:contract-minimums-seen'
+export interface ContractSeen { minDepositWei: string; atomCostWei: string; tripleCostWei: string; seenAt: string }
+
+const WEI_RE = /^\d{1,40}$/
+/** Wei (a decimal string) as tTRUST, exact: "100000000001000000" → "0.100000000001". null for anything else. */
+export function tTrustOfWei(wei: unknown): string | null {
+  if (typeof wei !== 'string' || !WEI_RE.test(wei)) return null
+  const padded = wei.padStart(19, '0')
+  const whole = padded.slice(0, -18).replace(/^0+(?=\d)/, '')
+  const frac = padded.slice(-18).replace(/0+$/, '')
+  return frac ? `${whole}.${frac}` : whole
+}
+
+/** What this browser stored, or null: only our own shape comes out of storage. */
+export function contractSeenOf(raw: string | null | undefined): ContractSeen | null {
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as Partial<ContractSeen> | null
+    if (!v || !tTrustOfWei(v.minDepositWei) || !tTrustOfWei(v.atomCostWei) || !tTrustOfWei(v.tripleCostWei)) return null
+    if (typeof v.seenAt !== 'string' || Number.isNaN(Date.parse(v.seenAt))) return null
+    return { minDepositWei: v.minDepositWei!, atomCostWei: v.atomCostWei!, tripleCostWei: v.tripleCostWei!, seenAt: v.seenAt }
+  } catch {
+    return null
+  }
+}
+
+const CONTRACT_FIELDS = [
+  ['minDepositWei', 'Minimum deposit'],
+  ['atomCostWei', 'Creating an atom'],
+  ['tripleCostWei', 'Creating a triple'],
+] as const
+
+export interface ContractLine extends SetupLine {
+  /** The three values as printed, when read. */
+  values: Array<{ label: string; amount: string }>
+  /** One line per value that differs from the last one this browser saw: "Minimum deposit: 0.001 → 0.01 tTRUST". */
+  changes: string[]
+  /** What to store as seen (the values read now), or null when nothing was read. */
+  seenNow: Omit<ContractSeen, 'seenAt'> | null
+}
+
+/**
+ * The contract's three values with the time read, and a warning when any differs from the last
+ * values this browser saw. Not read (or not in the answer) is "couldn't check": never a number.
+ * `seen` = what the browser stored; null = nothing stored (the first look).
+ */
+export function contractLine(answer: SetupAnswer | null, seen: ContractSeen | null): ContractLine {
+  const c = answer?.contract
+  const amounts = c?.status === 'read' ? CONTRACT_FIELDS.map(([key, label]) => ({ key, label, amount: tTrustOfWei(c[key]) })) : null
+  if (!c || c.status !== 'read' || !amounts || amounts.some((a) => a.amount === null) || typeof c.readAt !== 'string' || Number.isNaN(Date.parse(c.readAt))) {
+    return { ...unknown(), values: [], changes: [], seenNow: null }
+  }
+  const values = amounts.map((a) => ({ label: a.label, amount: `${a.amount} tTRUST` }))
+  const seenNow = { minDepositWei: c.minDepositWei, atomCostWei: c.atomCostWei, tripleCostWei: c.tripleCostWei }
+  const changes = seen
+    ? amounts.filter((a) => seen[a.key] !== c[a.key]).map((a) => `${a.label}: ${tTrustOfWei(seen[a.key])} → ${a.amount} tTRUST`)
+    : []
+  const read = `Read from the contract ${c.readAt}.`
+  if (changes.length > 0) {
+    return { tone: 'warn', state: SETUP_COPY.contractChanged, detail: `${read} Last seen in this browser ${seen!.seenAt}.`, values, changes, seenNow }
+  }
+  return { tone: 'ok', state: 'read', detail: seen ? `${read} The same as this browser saw ${seen.seenAt}.` : `${read} ${SETUP_COPY.contractFirstSeen}`, values, changes, seenNow }
+}
 
 /** "4 minutes", "1 hour 5 minutes", "under a minute". */
 export function ageWords(seconds: number): string {

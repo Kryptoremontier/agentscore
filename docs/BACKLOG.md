@@ -87,17 +87,17 @@ When an item is built, delete its line in the same pull request.
 - Testnet's MultiVault got a new implementation on 2026-12-15 at 21:17 UTC (block 9969963, proxy
   `0x2Ece…AB91`: `0x7b32…2f94` → `0x54a3…f76f`). It now takes a first deposit on a counter-triple as it
   is, so the first Against on an existing statement is 1 signature where it was 3 (`open_side`). The app
-  reads the plan from the contract and shows the right one; nothing was changed for it. Not looked at:
-  whether a new item's first Against (`create_statement`, 4 signatures) can now be shorter, what else the
-  new implementation changed, and whether mainnet has it. `scripts/simulate-first-against.ts` documents
-  case B, which no longer happens on testnet. (PR #64, found by the harness)
-- **Against cannot be signed on testnet since 2026-12-15 23:42 UTC** (block 9974186): the MultiVault's settings
-  changed, `minDeposit` 0.001 → 0.01 tTRUST, and creating an atom or a triple 0.001 → 0.1 tTRUST each. Our
-  `OPENING_DEPOSIT_WEI` (0.001) is now under the minimum (`MultiVault_DepositBelowMinimumDeposit`), the Against
-  plan cannot be read, and the dialog says "Couldn't read which side you are on right now, so nothing was
-  signed." (it fails closed; nothing is lost). Trust still works and prints the new costs as read: the first
-  Trust on a new tool is now 0.246 tTRUST in all for 0.04 behind it. To decide: the opening deposit read from
-  the contract's `minDeposit`, and whether 0.2 tTRUST to put a tool on the list is acceptable. The harness's
-  `against-dialog-first` and `against-dialog-new-item` fail until then. (PR #64, found by the harness)
+  reads the plan from the contract and shows the right one. Since Etap 14g a new statement is created with
+  nothing on it (2 signatures, 3 with a new tool's atom); the opening deposit is kept for a contract that refuses.
+  Not looked at: what else the new implementation changed. Mainnet answers the same three minimums (read
+  2026-12-16), its Against paths were not simulated. (PR #64, found by the harness; Etap 14g)
+- The contract's minimum deposit (0.01 tTRUST since 2026-12-15 23:42 UTC) now equals the dust floor's deposit, so
+  the floor filters no new deposit. Left as it is on the owner's word; whether the floor should follow the
+  contract's minimum (or stand above it) is his to decide. (Etap 14g)
+- Who pays to create a tool's atom and first statement: `docs/CREATION_COST.md` recommends that the owner creates
+  the 19 seed atoms that do not exist yet, with nothing deposited (about 1.95 tTRUST once), so the first person
+  pays for the statement only. Nothing is built or sent until he decides. (Etap 14g)
+- `/admin/setup` keeps "the last values seen" of the contract's minimums in the browser, so another browser or
+  phone starts with nothing to compare. A shared record needs a store the page can write (Upstash). (Etap 14g)
 - MCP `outputSchema` on `should_i_trust` itself (the twelve-tool server): not added, because it is part of
   tools/list and every session would carry it. The schema is at `/api/mcp-gate/schema`. (PR #64)
