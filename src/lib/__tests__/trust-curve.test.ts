@@ -16,6 +16,7 @@ import {
   FEE_PROXY_ADDRESS, DEPOSIT_GAS, CREATE_TRIPLE_GAS, type WriteConfig,
 } from '../intuition'
 import * as pricing from '../on-chain-pricing'
+import { feeProxyAnswer } from './fee-proxy-fake'
 
 const ACCOUNT = '0x00000000000000000000000000000000000000A1' as const
 const TERM = ('0x' + '11'.repeat(32)) as `0x${string}`
@@ -23,7 +24,9 @@ const MULTIVAULT = '0x2Ece8D4dEdcB9918A398528f3fa4688b1d2CAB91' as const
 
 function makeConfig() {
   const writeContract = vi.fn(async (_req: { functionName: string; args: readonly unknown[]; gas?: bigint; address: string; value?: bigint }) => '0xhash' as `0x${string}`)
-  const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+  const readContract = vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
+    const asked = feeProxyAnswer(functionName, args)
+    if (asked !== undefined) return asked
     if (functionName === 'depositFixedFee') return 0n
     if (functionName === 'depositPercentageFee') return 250n
     if (functionName === 'getTripleCost') return parseEther('0.001')
@@ -100,7 +103,7 @@ describe('FeeProxy createTriples on the given curve', () => {
     expect(req.address).toBe(FEE_PROXY_ADDRESS)
     expect(req.functionName).toBe('createTriples')
     expect(req.args).toEqual([ACCOUNT, [S], [P], [O], [parseEther('0.04')], 2n])
-    expect(req.value).toBe(parseEther('0.042025')) // (0.001 + 0.04) + 2.5%: the value simulated on testnet
+    expect(req.value).toBe(parseEther('0.042')) // 0.001 + 0.04 + 2.5% of the 0.04: the FeeProxy's getTotalCreationCost (Etap 14i)
     expect(req.gas).toBe(CREATE_TRIPLE_GAS)
     vi.unstubAllGlobals()
   })

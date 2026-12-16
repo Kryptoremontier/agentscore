@@ -23,9 +23,9 @@ Mainnet (chain 1155, block 12,570,152, read the same day) answers the same three
 does now: 0.01, 0.100000000001, 0.100000000002. Testnet was brought in line with mainnet, so this is
 the cost to plan for, not a testnet accident.
 
-Through the FeeProxy one creation is 0.1025 tTRUST (0.1 and the 2.5% on it). The fee part comes back
-to AgentScore's own fee recipient, so when the owner is the one creating, the money that really
-leaves is 0.1 per creation.
+Through the FeeProxy one creation is 0.1 tTRUST: the FeeProxy takes its 2.5% on what is deposited, never
+on a creation cost (`getTotalCreationCost`). Until Etap 14i the app sent 0.1025 for it; the 0.0025 did
+not reach the fee recipient, it stayed in the proxy (see "What the app sent before Etap 14i" below).
 
 ## What a person pays today (option A in practice)
 
@@ -34,8 +34,10 @@ A default Trust or Against is 0.04 tTRUST.
 | | signatures | leaves the wallet | of it, creation |
 |---|---|---|---|
 | The statement exists | 1 | 0.041 | 0 |
-| First in a trust context (the tool has an atom) | 1 for Trust, 2 for Against | 0.1435 | 0.1 (70%) |
-| First on a new tool (atom and statement) | 2 for Trust, 3 for Against | 0.246 | 0.2 (81%) |
+| First in a trust context (the tool has an atom) | 1 for Trust, 2 for Against | 0.141 | 0.1 (71%) |
+| First on a new tool (atom and statement) | 2 for Trust, 3 for Against | 0.241 | 0.2 (83%) |
+
+(Since Etap 14i, `npm run simulate:costs` on 2026-12-16, block 10,006,887. Before it the app sent 0.1435 and 0.246.)
 
 The first person pays six times what the second person pays, and the second person pays nothing for
 creation. The dialog now says so in one sentence when creation is most of the total.
@@ -55,13 +57,13 @@ creation. The dialog now says so in one sentence when creation is most of the to
 ### A. The first person pays, as today
 
 - Cost to the owner for the 44 seeds: 0.
-- The first person then pays: 0.246 on the 19 seeds without an atom, 0.1435 on the 25 with one, and
+- The first person then pays: 0.241 on the 19 seeds without an atom, 0.141 on the 25 with one, and
   0.041 only where somebody was already first in that trust context.
 - Can the creator count as a person? The creator is the first person, and they count because of the
   0.04 they put behind their own statement, exactly as intended. Nobody else is involved.
 - For: no wallet of ours touches anything; every tool on Intuition is there because a person spoke.
   Against: the price of being first is a wall in front of the North Star. A builder who sends a link
-  to three people is asking the first of them for 0.246 instead of 0.041.
+  to three people is asking the first of them for 0.241 instead of 0.041.
 
 ### B. The owner creates the seed atoms ahead of time, with nothing deposited
 
@@ -70,7 +72,7 @@ creation. The dialog now says so in one sentence when creation is most of the to
   1.9475, with the FeeProxy's 2.5% on top. The FeeProxy's own `getTotalCreationCost` takes its
   percentage on deposits only, and here nothing is deposited: the simulation accepts exactly
   0.100000000001 per atom and reverts one wei below.)
-- The first person then pays 0.1435 on every seed, in one signature for Trust (two for Against),
+- The first person then pays 0.141 on every seed, in one signature for Trust (two for Against),
   and no document has to be pinned at the moment they speak, so a pin service that is down no longer
   stops a first statement on the list.
 - Can the creator count as a person? No, and it was simulated: an atom and a statement created with
@@ -114,7 +116,7 @@ no key and signs nothing, and anyone could make that wallet pay by typing addres
 ## What none of these covers
 
 A tool that is not on the seed list is created by the first person who speaks about it, whatever is
-chosen here: 0.246 tTRUST. Only option E would change that. The dialog says what is paid once.
+chosen here: 0.241 tTRUST. Only option E would change that. The dialog says what is paid once.
 
 ## Recommendation
 
@@ -124,7 +126,7 @@ document, checks each URI, simulates the call and waits for the owner's signatur
 **B: the owner creates the 19 missing seed atoms, with nothing deposited, and statements stay with
 the first person.**
 
-- It is the cheapest step that removes a whole signature, the pin step and 0.1025 tTRUST from the
+- It is the cheapest step that removes a whole signature, the pin step and 0.1 tTRUST from the
   first Trust on any listed tool, for about 1.9 tTRUST once.
 - An atom is a fact about the tool (its address). A statement is something a person says. Creating
   atoms ahead of time puts the list on Intuition; creating statements ahead of time would put our
@@ -132,7 +134,7 @@ the first person.**
 - The creator's wallet cannot count as a person, be shown as a registrant or add backing, because it
   holds no shares anywhere. That is a property read from the contract, not a rule we would have to
   add to the tier.
-- It leaves 0.1435 for the first person in a trust context. If that still proves to be the wall,
+- It leaves 0.141 for the first person in a trust context. If that still proves to be the wall,
   C can be done later for the contexts people really use, one context at a time, with the numbers
   from the list rather than a guess.
 
@@ -152,3 +154,26 @@ cost and nothing more.
 - The tier thresholds (Established: 2 people and 0.05 put in; Verified: 3 people and 0.1) are not
   touched. Two people at the minimum deposit put in under 0.02 after the vault's fee, which is under
   0.05, so the amount rule still asks for more than the minimum from somebody. Not changed.
+
+## What the app sent before Etap 14i, and where it went
+
+Until Etap 14i the two single-create rails (`createAtoms` for one atom, `createTriples` for one statement) sent
+`(creation cost + deposit) × 1.025`, the percentage on the creation cost too. The FeeProxy asks for
+`creation cost + deposit + 2.5% of the deposit`. Read from chain data on 2026-12-16 (every transaction the
+FeeProxy ever took on testnet 13579, 146 of them, the last on 2026-12-08; each one's value compared with the
+contract's own answer at the block before it, and with the proxy's event):
+
+- The proxy forwarded to the MultiVault exactly what it needed, and paid its fee recipient exactly the fee it
+  asks. The rest **stayed in the FeeProxy contract**: 0.002150000002975 tTRUST over 86 transactions, which is
+  the proxy's balance to the wei.
+- `createAtoms`: 53 of 67 transactions carried too much, 0.001325000001325 in all. `createTriples`: 33 of 46,
+  0.00082500000165. `deposit`: 0 of 33 (a deposit was always exact, and so were the batch registrations).
+- By wallet: 0x1392…0006 0.00180000000245 · 0xfbfc…9efc 0.0002000000003 · 0x25d5…2ba8 0.000075000000125 ·
+  0xcca0…a21c 0.00002500000005 · 0xd04d…96a1 0.000025000000025 · 0xd4f7…c646 0.000025000000025.
+- The sums are small because every one of these was sent while a creation cost 0.001. At today's 0.1 the same
+  rule would have left 0.0025 per creation in the proxy. No transaction was sent at the new cost.
+- The proxy's bytecode holds none of the usual names for taking a balance out (twenty were looked for:
+  withdraw, sweep, rescue, recover and their variants), so the amount is taken to stay there.
+
+Since Etap 14i every value sent is the contract's own answer, read when it is used
+(`feeProxyCreationQuote`, `feeProxyDepositQuote` in `src/lib/intuition.ts`).

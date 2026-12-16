@@ -18,14 +18,17 @@ import { DEFAULT_TRUST_WEI } from '../agent-tier'
 import { FEE_UNREAD } from '../people-copy'
 import { AttestCostLine, FeeUnread } from '../../components/attest/AttestCost'
 import { canSignTrust } from '../../components/attest/EarlyTrust'
+import { feeProxyAnswer } from './fee-proxy-fake'
 
 const SRC = path.join(__dirname, '..', '..')
 const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
 /** A public client whose FeeProxy answers `fees` (or fails when null). */
 function client(fees: { fixedFee: bigint; bps: bigint } | null) {
-  const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+  const readContract = vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
     if (!fees) throw new Error('RPC down')
+    const asked = feeProxyAnswer(functionName, args, fees)
+    if (asked !== undefined) return asked
     if (functionName === 'depositFixedFee') return fees.fixedFee
     if (functionName === 'depositPercentageFee') return fees.bps
     // The contract's settings (Etap 14g), as testnet answered them on 2026-12-16.

@@ -49,6 +49,7 @@ import { CANONICAL_DOMAINS_REGISTRY, IS_SKILLED_IN } from '../canonical-domains'
 import { TRUST_CURVE_ID } from '../curves'
 import { itemOfAddress } from '../item-address'
 import * as copy from '../people-copy'
+import { feeProxyAnswer } from './fee-proxy-fake'
 
 const SRC = path.join(__dirname, '..', '..')
 const ROOT = path.join(SRC, '..')
@@ -139,6 +140,8 @@ function chain(o: Chain = {}) {
   const readContract = vi.fn(async ({ address, functionName, args }: { address: string; functionName: string; args?: readonly unknown[] }) => {
     if (functionName === o.failRead) throw new Error('rpc down')
     if (address === REGISTRY) return 33_160_000_000_000_000n
+    const asked = feeProxyAnswer(functionName, args)
+    if (asked !== undefined) return asked
     if (functionName === 'calculateTripleId') return TRIPLE
     if (functionName === 'getCounterIdFromTripleId') return COUNTER
     if (functionName === 'isTermCreated') return !!exists[args![0] as string]
@@ -288,7 +291,7 @@ describe('every signature and the whole cost, before the first wallet window', (
       { kind: 'redeem', sendsWei: 0n, backWei: OPENING_BACK },
       { kind: 'against', sendsWei: parseEther('0.041'), backWei: 0n },
     ])
-    // 0.042025 leaves the wallet, 0.00098… comes back: 0.0410449… in the end — the script's numbers.
+    // 0.042025 leaves the wallet, 0.00098… comes back: 0.0410449… in the end (two deposits: the fee is on both).
     expect(cost.totalWei).toBe(42_025_000_000_000_000n)
     expect(cost.backWei).toBe(OPENING_BACK)
     expect(cost.netWei).toBe(41_044_900_001_960_204n)
@@ -305,11 +308,13 @@ describe('every signature and the whole cost, before the first wallet window', (
     const p = plan('create_statement', { newItem: { address: item.address, atomUri: item.atomUri } })
     const cost = await previewAgainstCost(client, ME, item.atomId, CODING, p, STAKE)
     expect(cost.signatures.map((s) => s.kind)).toEqual(['create_item', 'create_statement', 'redeem', 'against'])
-    // The script's "value sent" column, to the wei: 0.001025000001025 · 0.00205000000205 · 0 · 0.041.
-    expect(cost.signatures.map((s) => s.sendsWei)).toEqual([1_025_000_001_025_000n, 2_050_000_002_050_000n, 0n, 41_000_000_000_000_000n])
-    expect(cost.totalWei).toBe(44_075_000_003_075_000n)
-    expect(cost.netWei).toBe(43_094_900_005_035_204n)
-    expect(cost.newItemWei).toBe(1_025_000_001_025_000n)
+    // What the FeeProxy asks (Etap 14i: its fee is on what is deposited, never on a creation cost):
+    // the atom's cost alone · the statement's cost, the opening deposit and 2.5% of the deposit · 0 · 0.041.
+    expect(cost.signatures.map((s) => s.sendsWei)).toEqual([ATOM_COST, TRIPLE_COST + MIN_THEN + MIN_THEN / 40n, 0n, 41_000_000_000_000_000n])
+    expect(cost.signatures.map((s) => s.sendsWei)).toEqual([1_000_000_001_000_000n, 2_025_000_002_000_000n, 0n, 41_000_000_000_000_000n])
+    expect(cost.totalWei).toBe(44_025_000_003_000_000n)
+    expect(cost.netWei).toBe(43_044_900_004_960_204n)
+    expect(cost.newItemWei).toBe(ATOM_COST)
     expect(cost.txCount).toBe(4)
     // The simulation creates what the app creates, then the opening deposit on curve 2.
     expect(names(sims)[0]).toEqual(['createAtoms', 'createTriples', 'deposit'])
@@ -467,8 +472,9 @@ describe('Etap 14g: the contract\'s settings are read when they are used, never 
     const { client } = chain(NOW)
     const cost = await previewAgainstCost(client, ME, item.atomId, CODING, bare({ newItem: { address: item.address, atomUri: item.atomUri } }), STAKE)
     expect(cost.signatures.map((s) => s.kind)).toEqual(['create_item', 'create_statement', 'against'])
-    expect(cost.signatures.map((s) => s.sendsWei)).toEqual([102_500_000_001_025_000n, 102_500_000_002_050_000n, 41_000_000_000_000_000n])
-    expect(cost).toMatchObject({ totalWei: 246_000_000_003_075_000n, netWei: 246_000_000_003_075_000n, backWei: 0n, openingWei: 0n, txCount: 3, minDepositWei: NOW.min })
+    // Etap 14i: the two creations carry their cost and no fee (nothing is deposited on either).
+    expect(cost.signatures.map((s) => s.sendsWei)).toEqual([NOW.atomCost, NOW.tripleCost, 41_000_000_000_000_000n])
+    expect(cost).toMatchObject({ totalWei: 241_000_000_003_000_000n, netWei: 241_000_000_003_000_000n, backWei: 0n, openingWei: 0n, txCount: 3, minDepositWei: NOW.min })
     expect(cost.creationCostWei).toBe(NOW.atomCost + NOW.tripleCost)
   })
   it('an amount under the minimum is refused before any wallet window, with the contract\'s number', async () => {

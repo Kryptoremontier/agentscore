@@ -102,12 +102,10 @@ When an item is built, delete its line in the same pull request.
   (no count, tier, decision or order reads it), so today it buys nothing but the chip. (Etap 14h, the owner's brief)
 - "On the way to First 100 · counts from <date>" is covered by unit tests only: no wallet on testnet is inside
   its first 7 days, so there is no real picture of it. (Etap 14h)
-- The app sends more than the FeeProxy asks for when it creates something. The FeeProxy's own
-  `getTotalCreationCost` charges its percentage on deposits only (creating 19 atoms with nothing deposited is
-  1.900000000019, and one wei less reverts), while `calcFeeProxyValue` in `intuition.ts` adds the percentage to
-  the creation cost as well: a first Trust in a context sends 0.1435 where the contract's answer is
-  0.141000000002, and in simulation the difference left the wallet and did not come back. Not changed in
-  Etap 14h (it would change every cost line); the owner decides. (Etap 14h, found while simulating the seed atoms)
+- 0.002150000002975 tTRUST sits in the FeeProxy contract: what 86 transactions sent above the contract's own
+  answer before Etap 14i (six wallets, 0.0018 of it the owner's; the list is in `docs/CREATION_COST.md`). The
+  proxy's bytecode shows no function that takes a balance out, so nothing was built to return it; whether to
+  make the six wallets whole another way is the owner's call. (Etap 14i, from chain data)
 - `/admin/setup`'s "last values seen" are in Upstash when it is connected (Etap 14h); the routes still answer
   anyone, so writing "seen" asks for the admin wallet's signature. Nothing else on the page is signed.
 - MCP `outputSchema` on `should_i_trust` itself (the twelve-tool server): not added, because it is part of

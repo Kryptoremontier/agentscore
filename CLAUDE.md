@@ -161,7 +161,8 @@ Detail calls warm it; list calls read it. Automatic invalidation on new stake.
 - ALL write operations (createAtom, createTriple, deposit) route through FeeProxy,
   NOT directly to MultiVault. The FeeProxy address is `FEE_PROXY_ADDRESS` in `src/lib/intuition.ts`;
   its fee (fixed + percentage) is read from the contract, never from config, and a failed read is an
-  error (no fallback fee). Changing the fee: `docs/FEE_CHANGE_RUNBOOK.md` (the owner signs it).
+  error (no fallback fee). The value a write carries is the FeeProxy's own answer, read when it is used
+  (Etap 14i, below): never a sum made in the app. Changing the fee: `docs/FEE_CHANGE_RUNBOOK.md` (the owner signs it).
   Redeem (sell) goes direct to MultiVault — no fee.
 
 ## Backing score (legacy, API only)
@@ -568,6 +569,27 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   (`setup-contract-where`). The setup routes answer anyone, so `POST /api/admin/setup/contract-seen` stores only
   the values the contract answers at that moment, and only with the admin wallet's signature of
   `contractSeenMessage(values, issuedAt)` made within `CONTRACT_SEEN_SIGN_WINDOW_MS`.
+
+## The value sent is the FeeProxy's answer (Etap 14i)
+
+- **The FeeProxy takes its fee on what is deposited, never on a creation cost**: `fixed fee × deposits that
+  are not zero + total deposited × percentage`. Until Etap 14i the single-create rails added the percentage to
+  the creation cost too; the difference stayed in the proxy (0.002150000002975 tTRUST over 86 transactions,
+  `docs/CREATION_COST.md`).
+- **Two quotes, no formula** (`src/lib/intuition.ts`): `feeProxyCreationQuote(publicClient, costPerItem,
+  deposits)` reads `getTotalCreationCost`, `feeProxyDepositQuote(publicClient, amount)` reads
+  `getTotalDepositCost`; both are read when the value is needed and a failed read is `FeeReadError`.
+  `calcFeeProxyValue` and `calcBatchCreationValue` are gone. Every `writeContract` to the FeeProxy takes its
+  `value` from one of the two (`createUndepositedItemAtoms` is handed the same contract's answer by its card).
+- **The dialogs print the same answers**: `previewAttestCost` and `previewAgainstCost` ask the same quotes per
+  signature; the two fee rows are the answer's parts (`feePartsOf`), never a second sum. `getFeeBreakdown` is
+  for a line about a deposit on an older form only.
+- **`fee-proxy-value.test.ts`** runs the real services and rails against a fake chain and compares each value
+  sent with the contract's answer for that call: Trust on an existing statement, first in a context, first on a
+  new tool, the three Against paths and the two with an opening deposit, under two fees. A test's fake client
+  answers the two reads with `feeProxyAnswer` (`__tests__/fee-proxy-fake.ts`).
+- Today (`npm run simulate:costs`, 0.04 behind it): statement exists 0.041 · first in a context 0.141000000002 ·
+  new tool 0.241000000003, Trust and Against alike.
 
 ## Two MCP servers; descriptions describe (Etap 14f)
 

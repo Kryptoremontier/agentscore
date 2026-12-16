@@ -33,6 +33,7 @@ import {
 } from '../intuition'
 import { CANONICAL_DOMAINS_REGISTRY, IS_SKILLED_IN } from '../canonical-domains'
 import { TRUST_CURVE_ID } from '../curves'
+import { feeProxyAnswer } from './fee-proxy-fake'
 
 const DOMAIN = CANONICAL_DOMAINS_REGISTRY[0] // Crypto / Onchain
 const AGENT_ID = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as const
@@ -48,6 +49,8 @@ function makePublicClient(exists: Record<string, boolean>, chainId: number = ATT
   return {
     chain: { id: chainId },
     readContract: vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
+      const asked = feeProxyAnswer(functionName, args, { fixedFee: parseEther('0.02'), bps: 250n })
+      if (asked !== undefined) return asked
       if (functionName === 'calculateTripleId') return TRIPLE_ID
       if (functionName === 'isTermCreated') return !!exists[args![0] as string]
       if (functionName === 'getAtomCost') return ATOM_COST
@@ -265,11 +268,14 @@ describe('resolveAttestPlan', () => {
 describe('previewAttestCost — displayed total equals what the write path charges', () => {
   const fees = { fixedFee: parseEther('0.02'), bps: 250n }
 
-  it('deposit path: total = stake + 2.5% + fixed (same formula as calcFeeProxyValue)', async () => {
+  // Etap 14i: what is charged is the FeeProxy's own answer (getTotalDepositCost /
+  // getTotalCreationCost): its fee is on what is deposited, never on a creation cost.
+  const feeOn = (deposit: bigint) => (deposit * fees.bps) / 10000n + fees.fixedFee
+
+  it('deposit path: total = stake + 2.5% + fixed (the contract\'s getTotalDepositCost)', async () => {
     const pc = makePublicClient(ALL_EXIST)
     const c = await previewAttestCost(pc, { path: 'deposit', tripleId: TRIPLE_ID, missingAtoms: [] }, STAKE)
-    // The write path sends calcFeeProxyValue(stake) = stake*(10000+bps)/10000 + fixed
-    const charged = (STAKE * (10000n + fees.bps)) / 10000n + fees.fixedFee
+    const charged = STAKE + feeOn(STAKE)
     expect(c.totalWei).toBe(charged)
     expect(c.totalWei).toBe(getFeeBreakdown(STAKE, fees).totalCost)
     expect(c.txCount).toBe(1)
@@ -278,9 +284,10 @@ describe('previewAttestCost — displayed total equals what the write path charg
   it('create_triple path: total = charged value of createTriple(tripleCost + stake)', async () => {
     const pc = makePublicClient(ALL_EXIST)
     const c = await previewAttestCost(pc, { path: 'create_triple', tripleId: TRIPLE_ID, missingAtoms: [] }, STAKE)
-    const base = TRIPLE_COST + STAKE
-    const charged = (base * (10000n + fees.bps)) / 10000n + fees.fixedFee
+    const charged = TRIPLE_COST + STAKE + feeOn(STAKE)
     expect(c.totalWei).toBe(charged)
+    // Not the sum from before Etap 14i, which took the percentage on the creation cost too.
+    expect(c.totalWei).not.toBe(((TRIPLE_COST + STAKE) * (10000n + fees.bps)) / 10000n + fees.fixedFee)
     expect(c.txCount).toBe(2 - 1) // one tx: createTriples
   })
 
@@ -291,10 +298,9 @@ describe('previewAttestCost — displayed total equals what the write path charg
       { path: 'create_atoms_and_triple', tripleId: TRIPLE_ID, missingAtoms: [DOMAIN] },
       STAKE,
     )
-    const atomBase = ATOM_COST + MIN_DEPOSIT // a registry atom gets the contract's minimum deposit
-    const atomCharged = (atomBase * (10000n + fees.bps)) / 10000n + fees.fixedFee
-    const tripleBase = TRIPLE_COST + STAKE
-    const tripleCharged = (tripleBase * (10000n + fees.bps)) / 10000n + fees.fixedFee
+    // a registry atom gets the contract's minimum deposit
+    const atomCharged = ATOM_COST + MIN_DEPOSIT + feeOn(MIN_DEPOSIT)
+    const tripleCharged = TRIPLE_COST + STAKE + feeOn(STAKE)
     expect(c.totalWei).toBe(atomCharged + tripleCharged)
     expect(c.txCount).toBe(2)
     // components add up exactly — nothing hidden
