@@ -44,6 +44,8 @@ export const CREATE_ATOM_GAS = 300_000n
  * 410,952 used in simulation on testnet 13579, block 9,593,273 (scripts/simulate-first-statement.ts).
  */
 export const ITEM_ATOM_GAS = 700_000n
+/** Gas for the one-time `approve` of the FeeProxy on the MultiVault. */
+export const FEE_PROXY_APPROVAL_GAS = 100_000n
 
 // ============================================================================
 // Fee Proxy
@@ -114,7 +116,7 @@ export async function ensureFeeProxyApproved(
     args: [FEE_PROXY_ADDRESS, 1], // 1 = DEPOSIT approval
     account,
     chain: config.walletClient.chain ?? intuitionTestnet,
-    gas: 100_000n, // explicit gas limit — testnet eth_estimateGas sometimes fails
+    gas: FEE_PROXY_APPROVAL_GAS, // explicit gas limit — testnet eth_estimateGas sometimes fails
   })
 
   onProgress?.('Waiting for approval confirmation…')

@@ -73,7 +73,10 @@ import { creationIsMost, AttestCostLine, FeeUnread, costAmount, backAmount } fro
 import { EarlyTrustLines, canSignTrust, nthPerson, type EarlyState } from './EarlyTrust'
 import { HonestWarningLines } from '@/components/items/HonestWarningLines'
 import { warningsFor, type HonestWarning } from '@/lib/honest-warnings'
-import { INTUITION_HUB_URL } from '@/lib/intuition-links'
+import { INTUITION_HUB_URL, faucetFor } from '@/lib/intuition-links'
+import { enoughFor, readGasPrice, type GasPriceRead } from '@/lib/enough-balance'
+import { FaucetButton } from '@/components/wallet/FaucetButton'
+import { shownBalance } from '@/lib/shown-balance'
 import { requestRefresh } from '@/lib/refresh-client'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
 import { ContextIcon } from '@/components/trust/ContextIcon'
@@ -88,6 +91,7 @@ import {
   AGAINST_SUCCESS, AGAINST_READBACK, youCountAgainstFrom, YOU_TRUST_REDEEM_FIRST, YOU_ARE_AGAINST_REDEEM_FIRST,
   ONE_SIDE_WHERE, ONE_SIDE_OPEN, SIDE_UNREAD, SIDE_RETRY, firstAgainstNote, signaturesHeading, AGAINST_SIGNATURE,
   againstNetLine, againstTotalLine, AGAINST_OPENING_ROW, trustBelowMinimum, creationPaidOnce,
+  walletShort, BALANCE_UNREAD, BALANCE_RETRY,
 } from '@/lib/people-copy'
 
 /** The two sides of a statement (thesis §4): "it worked for me" / "it didn't work for me". */
@@ -146,6 +150,8 @@ type Status = 'pick' | 'preview' | 'pending' | 'success' | 'error'
 
 /** How long the picker waits for "who already said what" before it draws in the registry's order. */
 const PICKER_ORDER_WAIT_MS = 1_200
+/** How often a balance that is not enough is read again while the dialog is open. */
+const BALANCE_RECHECK_MS = 8_000
 
 const fmt = (wei: bigint) => parseFloat(formatEther(wei)).toFixed(4)
 
@@ -170,9 +176,16 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
   // At 0 tTRUST the balance is re-read while this flow is open: coming back from the Hub, the
   // step moves on by itself. One retry: an RPC outage shouldn't hold "Checking…" through the
   // default three (the step then doesn't block — lib/attest-gate.ts).
+  // Etap 14j: the same while the balance is short of what the dialog asks, and every time the person
+  // comes back to this tab (from the faucet): the sign button returns by itself once it is enough.
+  const [shortNow, setShortNow] = useState(false)
   const balanceQuery = useBalance({
     address,
-    query: { retry: 1, refetchInterval: (q) => (open && q.state.data?.value === 0n ? 8_000 : false) },
+    query: {
+      retry: 1,
+      refetchOnWindowFocus: 'always',
+      refetchInterval: (q) => (open && (shortNow || q.state.data?.value === 0n) ? BALANCE_RECHECK_MS : false),
+    },
   })
   const balanceData = balanceQuery.data
   const [status, setStatus] = useState<Status>('pick')
@@ -204,6 +217,9 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
   const [picker, setPicker] = useState<readonly CanonicalDomainDef[] | null>(null)
   // The cost's rows are folded under its one line (the line holds the amount, the fee and the total) until asked for.
   const [costRows, setCostRows] = useState(false)
+  // Etap 14j: the chain's gas price, read with the cost: the margin on top of the total. Not read = nothing to sign.
+  const [gasPrice, setGasPrice] = useState<GasPriceRead>({ status: 'loading' })
+  const [gasRetry, setGasRetry] = useState(0)
   // The two honest warnings (Etap 12): read when the dialog opens. null = not read or failed → no line.
   const [warnings, setWarnings] = useState<HonestWarning[] | null>(null)
   const [result, setResult] = useState<(Pick<AttestResult, 'transactionHash'> & { side: Side; domain: CanonicalDomainDef; amount: string; countsFrom: number | null }) | null>(null)
@@ -289,6 +305,17 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
       })
     return () => { cancelled = true }
   }, [open, side, plan, againstPlan, domain, agentId, publicClient, stakeWei, wrongNetwork, address, feeRetry])
+
+  // The gas price the chain asks now (lib/enough-balance.ts): read when there is a cost to compare the balance with.
+  const hasPreview = !!preview
+  useEffect(() => {
+    let cancelled = false
+    if (!open || !hasPreview || !publicClient) { setGasPrice({ status: 'loading' }); return }
+    readGasPrice(publicClient)
+      .then(wei => { if (!cancelled) setGasPrice({ status: 'read', wei }) })
+      .catch(() => { if (!cancelled) setGasPrice({ status: 'unread' }) })
+    return () => { cancelled = true }
+  }, [open, hasPreview, publicClient, gasRetry])
 
   // Being early — the same deposit, simulated on the latest block, and the contract's answers in
   // that state. A short wait first: typing an amount should not send a simulation per keystroke.
@@ -388,7 +415,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
   }
 
   async function execute() {
-    if (!walletClient || !publicClient || !domain || !stakeWei || !usedIt || blocked) return
+    if (!walletClient || !publicClient || !domain || !stakeWei || !usedIt || blocked || enough.status !== 'enough') return
     if (side === 'against' && !againstPlan) return
     const signedSide = side
     setStatus('pending')
@@ -427,7 +454,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
     }
   }
 
-  const balanceStr = balanceData ? parseFloat(formatEther(balanceData.value)).toFixed(3) : '—'
+  const balanceStr = balanceData ? shownBalance(balanceData.value) : '—'
   const isFirstInDomain = side === 'trust' && plan != null && plan.path !== 'deposit'
   const entryHere = domain && entries ? entries.find(e => e.domain.termId === domain.termId) : undefined
   const peopleHere = domain && entries ? ((side === 'against' ? entryHere?.againstStakes : entryHere?.attesterStakes) ?? []).map(a => a.wallet) : null
@@ -444,6 +471,11 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
   const openingAmount = againstCost && againstCost.openingWei > 0n ? formatEther(againstCost.openingWei) : null
   // An amount under the contract's minimum deposit (read with the cost): nothing to sign.
   const belowMinimum = !!preview && stakeWei !== null && stakeWei < preview.minDepositWei
+  // Etap 14j: is the balance enough for the total the contract asks plus gas? Short or not read: no signature.
+  const enough = enoughFor(balanceReadOf(balanceQuery), preview, gasPrice)
+  const isShort = enough.status === 'short'
+  useEffect(() => { setShortNow(isShort) }, [isShort])
+  const faucet = faucetFor(chainId)
   const openTrigger = (on: Side) => {
     if (!isConnected) {
       // Connect first, then straight into this agent's dialog, on the side that was asked for.
@@ -844,16 +876,31 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                       </label>
                     )}
 
-                    {/* Confirm */}
-                    <button
-                      onClick={execute}
-                      disabled={!domain || !stakeWei || !usedIt || !!blocked || !sideRead || belowMinimum || !canSignTrust(!!preview, early, wrongNetwork)}
-                      className="btn-primary w-full"
-                      data-testid="trust-sign"
-                      data-side={side}
-                    >
-                      {domain ? (side === 'against' ? againstIn(domain.label) : vouchIn(domain.label)) : VOUCH_PICK_AREA}
-                    </button>
+                    {/* Etap 14j: a wallet short of the total plus gas is offered the faucet, never the signature;
+                        a balance that was not read offers no signature either. */}
+                    {domain && !blocked && enough.status === 'short' ? (
+                      <div className="space-y-2" data-testid="trust-short" data-have={enough.haveWei.toString()} data-need={enough.needWei.toString()}>
+                        <p className="text-sm text-white" title={`${formatEther(enough.haveWei)} / ${formatEther(enough.needWei)}`}>
+                          {walletShort(shownBalance(enough.haveWei), costAmount(enough.needWei))}
+                        </p>
+                        {faucet && <FaucetButton href={faucet} className="w-full" />}
+                      </div>
+                    ) : domain && !blocked && enough.status === 'unread' ? (
+                      <div className="flex items-center justify-between gap-3" data-testid="balance-unread">
+                        <p className="text-sm text-white">{BALANCE_UNREAD}</p>
+                        <button type="button" onClick={() => { void balanceQuery.refetch(); setGasRetry(n => n + 1) }} className="btn-secondary h-9 px-3 text-xs flex-shrink-0">{BALANCE_RETRY}</button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={execute}
+                        disabled={!domain || !stakeWei || !usedIt || !!blocked || !sideRead || belowMinimum || enough.status !== 'enough' || !canSignTrust(!!preview, early, wrongNetwork)}
+                        className="btn-primary w-full"
+                        data-testid="trust-sign"
+                        data-side={side}
+                      >
+                        {domain ? (side === 'against' ? againstIn(domain.label) : vouchIn(domain.label)) : VOUCH_PICK_AREA}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

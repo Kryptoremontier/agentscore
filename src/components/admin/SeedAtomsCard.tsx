@@ -21,6 +21,13 @@ import {
 } from '@/lib/seed-atoms'
 import { createUndepositedItemAtoms, getMultiVaultAddress } from '@/lib/intuition'
 import { ATTEST_CHAIN_ID } from '@/lib/attest-service'
+import type { BalanceRead } from '@/lib/attest-gate'
+import { enoughFor, readGasPrice, type GasPriceRead } from '@/lib/enough-balance'
+import { faucetFor } from '@/lib/intuition-links'
+import { walletShort, BALANCE_UNREAD, BALANCE_RETRY } from '@/lib/people-copy'
+import { costAmount } from '@/components/attest/AttestCost'
+import { shownBalance } from '@/lib/shown-balance'
+import { FaucetButton } from '@/components/wallet/FaucetButton'
 
 type Missing = { status: 'reading' } | { status: 'unread' } | { status: 'read'; rows: SeedAtomRow[] }
 type Done = { status: 'read'; created: number; of: number; shares: bigint } | { status: 'unread' }
@@ -39,7 +46,10 @@ export function SeedAtomsCard() {
   const [pins, setPins] = useState<Record<string, SeedPin>>({})
   const [preparing, setPreparing] = useState(false)
   const [sim, setSim] = useState<SeedAtomsSimulation | null>(null)
-  const [balance, setBalance] = useState<bigint | null>(null)
+  // Etap 14j: the balance and the chain's gas price, read with the simulation and again when the tab is
+  // returned to. Either not read: nothing to sign.
+  const [balance, setBalance] = useState<BalanceRead>({ status: 'loading' })
+  const [gasPrice, setGasPrice] = useState<GasPriceRead>({ status: 'loading' })
   const [signing, setSigning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<Done | null>(null)
@@ -57,6 +67,18 @@ export function SeedAtomsCard() {
   const rows = useMemo(() => (missing.status === 'read' ? missing.rows : []), [missing])
   const allPinned = rows.length > 0 && rows.every((r) => pins[r.address]?.status === 'match')
   const pinStopped = !preparing && rows.some((r) => pins[r.address] && pins[r.address].status !== 'match')
+
+  const readFunds = useCallback(async () => {
+    if (!publicClient || !address) return
+    const [have, price] = await Promise.all([
+      publicClient.getBalance({ address }).then((wei): BalanceRead => ({ status: 'read', wei })).catch((): BalanceRead => ({ status: 'unread' })),
+      readGasPrice(publicClient).then((wei): GasPriceRead => ({ status: 'read', wei })).catch((): GasPriceRead => ({ status: 'unread' })),
+    ])
+    setBalance(have)
+    setGasPrice(price)
+  }, [publicClient, address])
+
+  const enough = enoughFor(balance, sim?.ok ? { totalWei: sim.totalWei, gasLimit: sim.gas } : null, gasPrice)
 
   const prepare = useCallback(async () => {
     if (preparing || !publicClient || !address || rows.length === 0) return
@@ -79,18 +101,24 @@ export function SeedAtomsCard() {
       if (pin.status === 'error' && pin.error === 'pin_not_configured') break
     }
     if (rows.every((r) => next[r.address]?.status === 'match')) {
-      const [simulated, have] = await Promise.all([
-        simulateSeedAtoms(publicClient, address, rows),
-        publicClient.getBalance({ address }).catch(() => null),
-      ])
+      const [simulated] = await Promise.all([simulateSeedAtoms(publicClient, address, rows), readFunds()])
       setSim(simulated)
-      setBalance(have)
     }
     setPreparing(false)
-  }, [preparing, publicClient, address, rows])
+  }, [preparing, publicClient, address, rows, readFunds])
+
+  // Back on this tab (from the faucet): the balance is read again, and the button returns once it is enough.
+  const planned = Boolean(sim?.ok)
+  useEffect(() => {
+    if (!planned) return
+    const again = () => { if (document.visibilityState === 'visible') void readFunds() }
+    document.addEventListener('visibilitychange', again)
+    window.addEventListener('focus', again)
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again) }
+  }, [planned, readFunds])
 
   const sign = useCallback(async () => {
-    if (signing || !sim?.ok || !walletClient || !publicClient || !address) return
+    if (signing || !sim?.ok || !walletClient || !publicClient || !address || enough.status !== 'enough') return
     setSigning(true)
     setError(null)
     try {
@@ -106,11 +134,11 @@ export function SeedAtomsCard() {
       setError(isUserRejection(err) ? COPY.rejected : COPY.failed(err instanceof Error ? err.message.slice(0, 160) : 'unknown'))
     }
     setSigning(false)
-  }, [signing, sim, walletClient, publicClient, address, rows])
+  }, [signing, sim, walletClient, publicClient, address, rows, enough.status])
 
   const wrongNetwork = isConnected && chainId !== ATTEST_CHAIN_ID
-  const short = sim?.ok && balance !== null && balance < sim.totalWei
-  const canSign = Boolean(sim?.ok && sim.creatorSharesAfter === 0n && allPinned && walletClient && !wrongNetwork && !short && !signing)
+  const canSign = Boolean(sim?.ok && sim.creatorSharesAfter === 0n && allPinned && walletClient && !wrongNetwork && enough.status === 'enough' && !signing)
+  const faucet = faucetFor(chainId)
 
   return (
     <section className="rounded-2xl border border-white/[0.08] bg-[#111318]/90 p-5" data-testid="setup-seed-atoms" data-state={missing.status}>
@@ -168,11 +196,23 @@ export function SeedAtomsCard() {
                 {COPY.sharesAfterSim(sim.creatorSharesAfter.toString())}
               </p>
               {sim.creatorSharesAfter !== 0n && <p className="mt-2 text-xs text-[#F59E0B]">{COPY.sharesNotZero}</p>}
-              {short && <p className="mt-2 text-xs text-[#F59E0B]" data-testid="seed-atoms-balance-short">{COPY.balanceShort(formatEther(balance!))}</p>}
               {wrongNetwork && <p className="mt-2 text-xs text-[#F59E0B]">{COPY.wrongNetwork}</p>}
-              <button type="button" className="btn-primary mt-3" onClick={sign} disabled={!canSign} data-testid="seed-atoms-sign">
-                {signing ? <><Loader2 className="w-4 h-4 animate-spin" /> {COPY.signing}</> : COPY.sign(sim.count)}
-              </button>
+              {/* Etap 14j: a wallet short of the total plus gas is offered the faucet, never the signature. */}
+              {enough.status === 'short' ? (
+                <div className="mt-3 space-y-2" data-testid="seed-atoms-balance-short" data-have={enough.haveWei.toString()} data-need={enough.needWei.toString()}>
+                  <p className="text-sm text-white" title={`${formatEther(enough.haveWei)} / ${formatEther(enough.needWei)}`}>{walletShort(shownBalance(enough.haveWei), costAmount(enough.needWei))}</p>
+                  {faucet && <FaucetButton href={faucet} />}
+                </div>
+              ) : enough.status === 'unread' ? (
+                <div className="mt-3 flex flex-wrap items-center gap-3" data-testid="seed-atoms-balance-unread">
+                  <p className="text-sm text-white">{BALANCE_UNREAD}</p>
+                  <button type="button" className="btn-secondary h-9 px-3 text-xs" onClick={() => void readFunds()}>{BALANCE_RETRY}</button>
+                </div>
+              ) : (
+                <button type="button" className="btn-primary mt-3" onClick={sign} disabled={!canSign} data-testid="seed-atoms-sign">
+                  {signing ? <><Loader2 className="w-4 h-4 animate-spin" /> {COPY.signing}</> : COPY.sign(sim.count)}
+                </button>
+              )}
               <p className="mt-2 text-xs text-[#7A838D]">{COPY.signNote}</p>
             </div>
           )}

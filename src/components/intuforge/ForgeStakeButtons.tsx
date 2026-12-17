@@ -12,6 +12,7 @@
  *   onClose     — called when user cancels (use in ProjectCard to collapse inline panel)
  */
 
+import { shownBalance } from '@/lib/shown-balance'
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { TrendingUp, TrendingDown, Loader2, Check, X } from 'lucide-react'
 import { useWalletClient, usePublicClient, useAccount, useBalance } from 'wagmi'
@@ -199,7 +200,7 @@ export function ForgeStakeButtons({
   const accentBorder = isBacking ? 'rgba(46,230,214,0.22)' : 'rgba(239,68,68,0.22)'
 
   const balanceStr = balanceData
-    ? parseFloat(formatEther(balanceData.value)).toFixed(3)
+    ? shownBalance(balanceData.value)
     : '—'
 
   return (

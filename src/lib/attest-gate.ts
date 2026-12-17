@@ -6,7 +6,8 @@
  *
  * `checking-balance` sits between wrong-network and no-balance: a balance not read yet is not 0
  * (REPO_MAP §7 rule 5), so nobody is told to fetch tTRUST they may already have. A balance read
- * that failed doesn't block either: the cost preview and the wallet still say what it costs.
+ * that failed does not stop the dialog from opening, but nothing is offered to sign on it: before the
+ * signature the balance is compared with the total plus gas (Etap 14j, lib/enough-balance.ts).
  */
 
 import { intuitionTestnet } from '@0xintuition/protocol'

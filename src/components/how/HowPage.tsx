@@ -42,9 +42,11 @@ export function HowPageView({ view }: { view: HowView }) {
                 <section key={q.id} id={q.id} className="scroll-mt-24 px-5 py-4" data-testid="how-question">
                   <h2 className="text-base font-semibold text-white">{q.q}</h2>
                   <p className="mt-1.5 text-sm text-[#B5BDC6] leading-relaxed">{q.a}</p>
-                  {q.link && (
+                  {q.link && (q.link.external ? (
+                    <a href={q.link.href} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm text-accent hover:text-[#ffc35a]" data-testid="how-external-link">{q.link.text} →</a>
+                  ) : (
                     <Link href={q.link.href} className="mt-2 inline-block text-sm text-accent hover:text-[#ffc35a]">{q.link.text} →</Link>
-                  )}
+                  ))}
                 </section>
               ))}
             </div>

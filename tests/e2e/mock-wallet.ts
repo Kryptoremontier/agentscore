@@ -39,7 +39,10 @@ export interface MockWalletOptions {
    * (tests/e2e/early-trust-standin.ts). In this browser only; alone or inside a Multicall3 batch.
    */
   callAnswers?: Record<string, `0x${string}`>
-  /** Etap 14h: a stand-in balance (wei) for every `eth_getBalance` of this browser. Only on a shot named `standin-*`. */
+  /**
+   * Etap 14h: a stand-in balance (wei) for every `eth_getBalance` of this browser. Only on a shot named `standin-*`.
+   * Etap 14j: read from this object on every request, so a test can raise it while the page is open.
+   */
   balanceStandIn?: bigint
 }
 
@@ -113,7 +116,7 @@ interface RpcCall { id: number; method: string; params?: unknown[] }
 interface RpcAnswer { id: number; result?: string; error?: unknown; jsonrpc?: string }
 
 const AGGREGATE3 = parseAbi(['function aggregate3((address target, bool allowFailure, bytes callData)[] calls) payable returns ((bool success, bytes returnData)[] returnData)'])
-const GET_ETH_BALANCE = '0x4d2301cc' // Multicall3 getEthBalance(address)
+export const GET_ETH_BALANCE = '0x4d2301cc' // Multicall3 getEthBalance(address)
 const ONE_TTRUST = 10n ** 18n
 
 type PatchOptions = MockWalletOptions & { fixedFeeNow?: bigint }
@@ -160,7 +163,10 @@ function patch(call: RpcCall, answer: RpcAnswer | undefined, opts: PatchOptions)
   const results = [...decodeFunctionResult({ abi: AGGREGATE3, functionName: 'aggregate3', data: answer.result as `0x${string}` })]
   args[0].forEach((c, i) => {
     const data = c.callData.toLowerCase()
-    if (data.startsWith(GET_ETH_BALANCE) && opts.balanceStandIn !== undefined) {
+    if (data.startsWith(GET_ETH_BALANCE) && fails(data)) {
+      // Etap 14j: the balance read itself fails when its selector is asked to (the dialog then offers no signature).
+      results[i] = { success: false, returnData: '0x' }
+    } else if (data.startsWith(GET_ETH_BALANCE) && opts.balanceStandIn !== undefined) {
       results[i] = { success: true, returnData: encodeAbiParameters([{ type: 'uint256' }], [opts.balanceStandIn]) }
     } else if (data.startsWith(GET_ETH_BALANCE) && data.endsWith(MOCK_ACCOUNT.slice(2))) {
       results[i] = { success: true, returnData: encodeAbiParameters([{ type: 'uint256' }], [ONE_TTRUST]) }

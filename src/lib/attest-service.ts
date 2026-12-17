@@ -63,6 +63,11 @@ import {
   getContractMinimums,
   MinimumsReadError,
   type WriteConfig,
+  DEPOSIT_GAS,
+  CREATE_TRIPLE_GAS,
+  CREATE_ATOM_GAS,
+  ITEM_ATOM_GAS,
+  FEE_PROXY_APPROVAL_GAS,
 } from './intuition'
 import { IS_SKILLED_IN, type CanonicalDomainDef } from './canonical-domains'
 import { TRUST_CURVE_ID } from './curves'
@@ -301,6 +306,12 @@ export interface AttestCostPreview {
    *  extra one-time approval transaction will be prompted before the first
    *  signature below. */
   approvalPending: boolean
+  /**
+   * Etap 14j — the gas every signature of the plan is sent with, added up (the explicit budgets of
+   * lib/intuition.ts, the one-time approval included when it is still to come). Times the chain's
+   * gas price it is the margin a wallet needs on top of `totalWei` (lib/enough-balance.ts).
+   */
+  gasLimit: bigint
 }
 
 /**
@@ -329,6 +340,7 @@ export async function previewAttestCost(
   let percentageFeeWei = 0n
   let txCount = 0
   let newItemWei = 0n
+  let gasLimit = 0n
 
   /** One FeeProxy transaction: the contract's own answer for it; its fee is added to the sums. */
   const viaProxy = async (quote: Promise<FeeProxyQuote>, depositedWei: bigint): Promise<bigint> => {
@@ -342,11 +354,13 @@ export async function previewAttestCost(
 
   if (plan.path === 'deposit') {
     await viaProxy(feeProxyDepositQuote(publicClient, stakeWei), stakeWei)
+    gasLimit += DEPOSIT_GAS
   } else {
     // The item's own atom (createItemAtom): its creation cost and nothing deposited, so no fee.
     if (plan.newItem) {
       creationCostWei += atomCost
       newItemWei = await viaProxy(feeProxyCreationQuote(publicClient, atomCost, [0n]), 0n)
+      gasLimit += ITEM_ATOM_GAS
     }
 
     // One createAtoms tx per missing atom (createSimpleAtom), each with the contract's
@@ -354,12 +368,16 @@ export async function previewAttestCost(
     for (let i = 0; i < plan.missingAtoms.length; i++) {
       creationCostWei += atomCost + minDepositWei
       await viaProxy(feeProxyCreationQuote(publicClient, atomCost, [minDepositWei]), minDepositWei)
+      gasLimit += CREATE_ATOM_GAS
     }
 
     // createTriples tx: the person's amount rides along as the triple's deposit; the fee is on it.
     creationCostWei += tripleCost
     await viaProxy(feeProxyCreationQuote(publicClient, tripleCost, [stakeWei]), stakeWei)
+    gasLimit += CREATE_TRIPLE_GAS
   }
+  const approvalPending = userAddress ? !isFeeProxyApproved(userAddress) : false
+  if (approvalPending) gasLimit += FEE_PROXY_APPROVAL_GAS
 
   return {
     stakeWei,
@@ -370,7 +388,8 @@ export async function previewAttestCost(
     newItemWei,
     minDepositWei,
     txCount,
-    approvalPending: userAddress ? !isFeeProxyApproved(userAddress) : false,
+    approvalPending,
+    gasLimit,
   }
 }
 

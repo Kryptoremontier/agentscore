@@ -20,7 +20,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import path from 'node:path'
 import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES, STAND_IN_ITEMS } from './shots-routes'
-import { installMockWallet, MOCK_ACCOUNT, type MockWalletOptions } from './mock-wallet'
+import { installMockWallet, MOCK_ACCOUNT, GET_ETH_BALANCE, type MockWalletOptions } from './mock-wallet'
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 import { paceIndexer } from './indexer-pace'
 import { TRUST_CONTEXTS } from '../../src/lib/trust-contexts'
@@ -109,6 +109,13 @@ const SHOTS: Shot[] = [
   // harness account: nothing is sent), and the same dialog when that read fails.
   { name: 'trust-dialog-two-amounts', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page), target: trustDialog, check: trustDialogTwoAmounts },
   { name: 'trust-dialog-early-unread', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page, { failMethods: ['eth_simulateV1'] }), target: trustDialog, check: trustDialogEarlyUnread },
+  // Etap 14j. A wallet short of the total plus gas: the faucet's button stands where the sign button was, and the
+  // sign button returns once the balance is enough. The balance is a STAND-IN (the harness account holds nothing
+  // on chain), said on the picture; the cost, the fee and the gas price are read live. Next to the two shots
+  // above: the same card, the same reads.
+  { name: 'standin-trust-dialog-short', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openShortDialog(page), target: trustDialog, check: shortDialogChecks },
+  { name: 'standin-trust-dialog-balance-rises', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openShortDialog(page), target: trustDialog, check: balanceRisesChecks },
+  { name: 'trust-dialog-balance-unread', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page, { failSelectors: [GET_ETH_BALANCE] }), target: trustDialog, check: balanceUnreadChecks },
   // Etap 10a, with STAND-IN data (tests/e2e/early-trust-standin.ts — two positions that do not exist on
   // chain, added in this browser only, with numbers from a read-only simulation): a curve-1 and a
   // curve-2 position side by side in "Your early Trust", and a person who does not count yet.
@@ -281,6 +288,7 @@ const SHOTS: Shot[] = [
   // wallet that holds nothing: the sentence and the way to /check. Then a person's public record (the owner's
   // test wallet: four statements), a record, not a rank. Right after the wallet shots: the same wallets' reads.
   { name: 'you-evaluator', url: ROUTES.profile, prepare: (page) => withWallet(page, EVALUATOR_WALLET_12E, youPageOpen).then(() => youReady(page)), check: youEvaluatorChecks },
+  { name: 'standin-you-low-on-ttrust', url: ROUTES.profile, prepare: showYouLow, check: youLowChecks },
   { name: 'you-empty-wallet', url: ROUTES.profile, prepare: (page) => withWallet(page, MOCK_ACCOUNT, youPageOpen).then(() => youReady(page)), check: youEmptyChecks },
   // Etap 14h: You with the owner's test wallet, the first wallet whose statement came to count: its mark.
   { name: 'you-owner', url: ROUTES.profile, prepare: (page) => withWallet(page, OWNER_WALLET_12E, youPageOpen).then(() => youReady(page)), check: youOwnerChecks },
@@ -1636,6 +1644,112 @@ async function openTrustDialog(page: Page, opts: Omit<MockWalletOptions, 'accoun
   await (await trustDialog(page)).waitFor({ timeout: WAIT_CAP })
   await expect(page.getByTestId('trust-cost').or(page.getByTestId('fee-unread')).first()).toBeVisible({ timeout: 20_000 })
 }
+// ─── Etap 14j: not enough tTRUST ─────────────────────────────────────────────────────────────────
+const FAUCET = 'https://testnet.hub.intuition.systems/'
+/** The stand-in balances: under the default Trust's total (0.041 and gas), and well over it. */
+const SHORT_BALANCE = 2n * 10n ** 16n // 0.02 tTRUST
+const RAISED_BALANCE = 10n ** 18n // 1 tTRUST
+/** One options object per page: the mock wallet reads it on every request, so a check can raise the balance. */
+const shortWallets = new WeakMap<Page, MockWalletOptions>()
+
+async function standInLine(page: Page, where: Locator, text: string) {
+  await where.evaluate((node: HTMLElement, words: string) => {
+    node.querySelector('[data-shot-stand-in]')?.remove()
+    const mark = document.createElement('p')
+    mark.setAttribute('data-shot-stand-in', '')
+    mark.textContent = words
+    mark.style.cssText = 'margin:0 0 8px;padding:6px 10px;border:1px dashed #F59E0B;border-radius:8px;color:#F59E0B;font:600 12px/1.4 ui-sans-serif,system-ui,sans-serif;'
+    node.prepend(mark)
+  }, text)
+}
+async function openShortDialog(page: Page) {
+  const opts: MockWalletOptions = { balanceStandIn: SHORT_BALANCE }
+  shortWallets.set(page, opts)
+  await openTrustDialog(page, opts)
+  await expect(page.getByTestId('trust-short')).toBeVisible({ timeout: 30_000 })
+  await standInLine(page, page.getByTestId('trust-dialog-body'), 'Stand-in: the wallet’s balance (0.02 tTRUST) is given by the harness. The cost, the fee and the gas price are read from the chain.')
+}
+const tTRUST = (wei: string | null) => Number(BigInt(wei ?? '0')) / 1e18
+/** Short: the line and the faucet's button in place of the sign button; the amount stays editable and the line follows it. */
+async function shortDialogChecks(page: Page) {
+  const short = page.getByTestId('trust-short')
+  await expect(short).toHaveText(/^Your wallet has 0\.0200 tTRUST\. This needs about 0\.04\d+\.\s*Get free tTRUST\s*$/)
+  await expect(page.getByTestId('trust-sign')).toHaveCount(0)
+  const faucet = short.getByTestId('get-ttrust')
+  await expect(faucet).toHaveAttribute('href', FAUCET)
+  await expect(faucet).toHaveAttribute('target', '_blank')
+  // What it needs is the total the dialog prints plus gas at the chain's price: more than the total, and not by much.
+  const total = Number((await page.getByTestId('trust-cost-line').innerText()).match(/total ([\d.]+) tTRUST/)![1])
+  const need = tTRUST(await short.getAttribute('data-need'))
+  expect(need, 'needs more than the total (gas)').toBeGreaterThan(total)
+  expect(need - total, 'the gas margin').toBeLessThan(0.01)
+  const first = await short.innerText()
+  // The amount field is still there: a larger amount needs more, and the line says so.
+  await expect(page.getByTestId('trust-amount')).toBeEditable()
+  await page.getByTestId('trust-amount').fill('0.06')
+  await expect(short).toHaveText(/This needs about 0\.06\d+\./, { timeout: 20_000 })
+  // An amount the balance covers: the sign button is back without anything else being done.
+  await page.getByTestId('trust-amount').fill('0.012')
+  await expect(page.getByTestId('trust-sign')).toBeVisible({ timeout: 20_000 })
+  await expect(short).toHaveCount(0)
+  await page.getByTestId('trust-amount').fill('0.04')
+  await expect(short).toBeVisible({ timeout: 20_000 })
+  await expect(short).toHaveText(first)
+  await onlySideWordsAreGreenOrRed(page, page.getByTestId('trust-dialog-foot'), 'the short wallet line')
+  console.log(`trust dialog, short wallet (stand-in balance): ${first.replace(/\s+/g, ' ')} | gas margin ${(need - total).toFixed(6)} tTRUST`)
+}
+/** The balance rises (the stand-in, as after the faucet) and the person comes back to the tab: the sign button returns by itself. */
+async function balanceRisesChecks(page: Page) {
+  await expect(page.getByTestId('trust-short')).toBeVisible()
+  await expect(page.getByTestId('trust-sign')).toHaveCount(0)
+  shortWallets.get(page)!.balanceStandIn = RAISED_BALANCE
+  // Back on the tab: the browser's own focus event (what coming back from the faucet's tab fires).
+  await page.evaluate(() => { window.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')) })
+  await expect(page.getByTestId('trust-sign')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('trust-short')).toHaveCount(0)
+  await expect(page.getByTestId('get-ttrust')).toHaveCount(0)
+  await standInLine(page, page.getByTestId('trust-dialog-body'), 'Stand-in: the harness raised the wallet’s balance from 0.02 to 1 tTRUST while the dialog was open. Nothing was clicked: the sign button came back by itself.')
+  await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
+  await tickUsedIt(page)
+  await expect(signButton(page)).toBeEnabled()
+  await expect(signButton(page)).toHaveText(/Trust it for Social/)
+}
+/** The balance read fails: the line, a retry, and nothing to sign (fail closed). */
+async function balanceUnreadChecks(page: Page) {
+  const unread = page.getByTestId('balance-unread')
+  await expect(unread).toBeVisible({ timeout: 30_000 })
+  await expect(unread).toContainText('Couldn’t read your balance right now')
+  await expect(unread.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(page.getByTestId('trust-sign')).toHaveCount(0)
+  await expect(page.getByTestId('trust-cost-line')).toBeVisible() // the cost was read: only the balance was not
+  await expect(page.getByTestId('get-ttrust')).toHaveCount(0)
+}
+/** /profile with a wallet under the cheapest Trust (a stand-in balance): "Low on tTRUST" and the faucet's button. */
+async function showYouLow(page: Page) {
+  await installMockWallet(page, { balanceStandIn: 5n * 10n ** 15n })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await hydrated(page)
+  await youPageOpen(page)
+  await connectFromTopBar(page)
+  await youReady(page)
+  await expect(page.getByTestId('you-page').getByTestId('low-on-ttrust')).toBeVisible({ timeout: 30_000 })
+  await standInLine(page, page.getByTestId('you-page'), 'Stand-in: the wallet’s balance (0.005 tTRUST) is given by the harness. The cheapest Trust it is compared with is read from the contract.')
+}
+async function youLowChecks(page: Page) {
+  const line = page.getByTestId('you-page').getByTestId('low-on-ttrust')
+  await expect(line).toHaveText(/^Low on tTRUST\s*Get free tTRUST\s*$/)
+  await expect(line.getByTestId('get-ttrust')).toHaveAttribute('href', FAUCET)
+  await expect(line.getByTestId('get-ttrust')).toHaveAttribute('target', '_blank')
+  // The wallet menu says the same, under the balance.
+  await page.getByTestId('wallet-button').first().click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByTestId('low-on-ttrust')).toBeVisible()
+  await expect(menu.getByTestId('get-ttrust')).toHaveAttribute('href', FAUCET)
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'You, low on tTRUST')
+}
+
 async function trustDialog(page: Page): Promise<Locator> {
   return page.locator('.glass-card').filter({ hasText: 'Trust Luda' }).first()
 }
@@ -3055,6 +3169,7 @@ async function youEmptyChecks(page: Page) {
   const empty = page.getByTestId('you-empty')
   await expect(empty).toContainText('You haven’t said anything yet: check something you used, then say whether it worked.')
   await expect(empty.getByTestId('you-empty-check')).toHaveAttribute('href', '/check')
+  await expect(page.getByTestId('low-on-ttrust')).toHaveCount(0) // Etap 14j: the harness account holds 1 tTRUST: no line
   await expect(page.getByTestId('you-row')).toHaveCount(0)
   await pageFitsViewport(page)
   await phoneEndOfPage(page)

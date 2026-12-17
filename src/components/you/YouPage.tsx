@@ -43,6 +43,7 @@ import { trustAmount, canSignWithdraw, type PreviewState } from '@/components/tr
 import { ContextIcon } from '@/components/trust/ContextIcon'
 import { PagePurpose } from '@/components/shared/PagePurpose'
 import { FirstMark } from '@/components/people/FirstMark'
+import { LowOnTrust } from '@/components/wallet/FaucetButton'
 import { useFirstHundred } from '@/lib/use-first-100'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
 
@@ -359,6 +360,8 @@ export function YouPage() {
       {mounted && isConnected && address && <p className="mt-2 font-mono text-xs text-[#7A838D]" data-testid="you-wallet">{address}</p>}
       {/* Etap 14h: your "First 100" mark, or the day your first statement would count. */}
       {mounted && isConnected && address && <FirstMark wallet={address} first={first} showPending className="mt-3" />}
+      {/* Etap 14j: a wallet holding less than the cheapest Trust costs is shown the way to the faucet. */}
+      {mounted && isConnected && address && <LowOnTrust className="mt-3" />}
 
       {!mounted ? null : !isConnected || !address ? (
         <section className="mt-8 rounded-2xl border border-white/10 bg-[#111318]/85 p-5" data-testid="you-connect">

@@ -56,6 +56,7 @@ import { formatEther, type Abi, type PublicClient } from 'viem'
 import {
   createTriple, depositToVault, redeemFromVault, getFeeConfig, feeProxyCreationQuote, feeProxyDepositQuote, feePartsOf, type FeeProxyQuote, getMultiVaultAddress,
   getContractMinimums, isFeeProxyApproved, type ContractMinimums, type WriteConfig,
+  DEPOSIT_GAS, CREATE_TRIPLE_GAS, CREATE_ATOM_GAS, ITEM_ATOM_GAS, FEE_PROXY_APPROVAL_GAS,
 } from './intuition'
 import { IS_SKILLED_IN, type CanonicalDomainDef } from './canonical-domains'
 import { TRUST_CURVE_ID } from './curves'
@@ -198,6 +199,16 @@ async function openingCalls(
 
 export type AgainstSignatureKind = 'create_item' | 'create_context' | 'create_statement' | 'open_side' | 'redeem' | 'against'
 
+/** The gas each signature is sent with (lib/intuition.ts); the redeem goes with the wallet's own estimate, a deposit's budget stands in. */
+export const AGAINST_SIGNATURE_GAS: Record<AgainstSignatureKind, bigint> = {
+  create_item: ITEM_ATOM_GAS,
+  create_context: CREATE_ATOM_GAS,
+  create_statement: CREATE_TRIPLE_GAS,
+  open_side: DEPOSIT_GAS,
+  redeem: DEPOSIT_GAS,
+  against: DEPOSIT_GAS,
+}
+
 export interface AgainstSignature {
   kind: AgainstSignatureKind
   /** Everything this signature takes out of the wallet, its fee included (wei). 0 for the redeem. */
@@ -283,6 +294,9 @@ export async function previewAgainstCost(
   }
 
   const totalWei = stakeWei + creationCostWei + openingWei + fixedFeeWei + percentageFeeWei
+  const approvalPending = !isFeeProxyApproved(account)
+  // Etap 14j: the gas of every signature (the redeem in the middle has no budget of its own: a deposit's stands in).
+  const gasLimit = signatures.reduce((sum, sig) => sum + AGAINST_SIGNATURE_GAS[sig.kind], approvalPending ? FEE_PROXY_APPROVAL_GAS : 0n)
   return {
     stakeWei,
     creationCostWei,
@@ -292,7 +306,8 @@ export async function previewAgainstCost(
     newItemWei,
     minDepositWei,
     txCount: signatures.length,
-    approvalPending: !isFeeProxyApproved(account),
+    approvalPending,
+    gasLimit,
     signatures,
     openingWei,
     backWei,

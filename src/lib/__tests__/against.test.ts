@@ -265,7 +265,7 @@ describe('one wallet, one side', () => {
     // The foot's box is gone with it, and the button cannot be pressed.
     expect(dialog).toMatch(/\{domain && !blocked && \(\s*<label[^>]*data-testid="used-it">/)
     expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !!blocked \|\|/)
-    expect(dialog).toMatch(/if \(!walletClient \|\| !publicClient \|\| !domain \|\| !stakeWei \|\| !usedIt \|\| blocked\) return/)
+    expect(dialog).toMatch(/if \(!walletClient \|\| !publicClient \|\| !domain \|\| !stakeWei \|\| !usedIt \|\| blocked \|\| enough\.status !== 'enough'\) return/)
     expect(copy.YOU_TRUST_REDEEM_FIRST).toBe('You trust it. Redeem that first.')
   })
 })
@@ -282,6 +282,8 @@ describe('every signature and the whole cost, before the first wallet window', (
     expect(cost.signatures).toEqual([{ kind: 'against', sendsWei: parseEther('0.041'), backWei: 0n }])
     expect(cost).toMatchObject({ stakeWei: STAKE, creationCostWei: 0n, openingWei: 0n, backWei: 0n, totalWei: parseEther('0.041'), netWei: parseEther('0.041'), txCount: 1 })
     expect(sims).toEqual([]) // nothing to simulate: nothing comes back
+    // Etap 14j: the gas of every signature, and of the one-time approval while it is still to come.
+    expect(cost.gasLimit).toBe(700_000n + (cost.approvalPending ? 100_000n : 0n))
   })
   it('the first Against on a statement of curve 1: three signatures, as measured on testnet', async () => {
     const { client, sims } = chain({ counter: 'MultiVault_CannotDirectlyInitializeCounterTriple' })
@@ -297,6 +299,7 @@ describe('every signature and the whole cost, before the first wallet window', (
     expect(cost.netWei).toBe(41_044_900_001_960_204n)
     expect(cost.totalWei).toBe(cost.signatures.reduce((sum, s) => sum + s.sendsWei, 0n))
     expect(cost.openingWei).toBe(MIN_THEN)
+    expect(cost.gasLimit).toBe(3n * 700_000n + (cost.approvalPending ? 100_000n : 0n))
     expect(cost.minDepositWei).toBe(MIN_THEN)
     // What comes back is the contract's previewRedeem in the state right after the opening deposit.
     expect(names(sims)).toEqual([['deposit'], ['deposit', 'previewRedeem']])
