@@ -1462,9 +1462,9 @@ async function toolsSectionChecks(page: Page) {
   for (const { address, href } of links) {
     expect(/^\/check\/0x[0-9a-f]{64}$/.test(href ?? '') || href === `/check?q=${address}`, `${address} links to ${href}`).toBe(true)
   }
-  // The seed whose atom exists links by that atom wherever it is listed; the one without, by its address.
+  // The seed whose atom exists links by that atom wherever it is listed. (Etap 14j: every seed has its atom now;
+  // a tile with none would link by its address, the rule checked for every tile above.)
   await expect(page.locator(`[data-testid="item-tile"][data-address="${ITEMS.withAtom}"]`)).toHaveAttribute('href', /^\/check\/0x[0-9a-f]{64}$/)
-  await expect(page.locator(`[data-testid="item-tile"][data-address="${ITEMS.noAtom}"]`)).toHaveAttribute('href', `/check?q=${ITEMS.noAtom}`)
 }
 
 /**
@@ -2023,6 +2023,9 @@ async function showSeedAtomsPlan(page: Page) {
   await connectFromTopBar(page)
   const card = page.locator('[data-testid="setup-seed-atoms"][data-state="read"]')
   await card.waitFor({ timeout: 30_000 })
+  // Etap 14j: once every seed has its atom there is nothing to create, and the card says so (the checks below then
+  // read that line only). The plan, the short wallet and the wallet window are for a day a seed is added.
+  if (await page.getByTestId('seed-atoms-none').count()) return
   // No pin service here: the first document is refused and nothing can be signed.
   await page.getByTestId('seed-atoms-prepare').click()
   await expect(page.getByTestId('seed-atoms-pin-stopped')).toBeVisible({ timeout: 30_000 })
@@ -2049,6 +2052,12 @@ async function showSeedAtomsPlan(page: Page) {
 }
 /** Every document "pinned" under its derived URI, the total read, the creator left with no shares, and a refused signature. */
 async function seedAtomsPlanChecks(page: Page) {
+  if (await page.getByTestId('seed-atoms-none').count()) {
+    await expect(page.getByTestId('seed-atoms-prepare')).toHaveCount(0)
+    await expect(page.getByTestId('seed-atoms-sign')).toHaveCount(0)
+    console.log(`seed atoms: ${(await page.getByTestId('seed-atoms-none').innerText()).trim()} (nothing to create: no plan, no signature)`)
+    return
+  }
   const missing = Number(await page.getByTestId('seed-atoms-count').getAttribute('data-missing'))
   expect(missing, 'seed tools with no atom').toBeGreaterThan(0)
   await expect(page.locator('[data-testid="seed-atom"][data-pin="match"]')).toHaveCount(missing)
@@ -2149,7 +2158,12 @@ async function adminSetupChecks(page: Page) {
   const seeds = page.getByTestId('setup-seed-atoms')
   await expect(seeds).not.toHaveAttribute('data-state', 'reading', { timeout: WAIT_CAP })
   let seedsSaid = "couldn't check"
-  if ((await seeds.getAttribute('data-state')) === 'read') {
+  if ((await seeds.getAttribute('data-state')) === 'read' && await page.getByTestId('seed-atoms-none').count()) {
+    // Etap 14j: every seed has its atom (the owner created the missing ones): one line, and nothing to prepare or sign.
+    await expect(page.getByTestId('seed-atoms-prepare')).toHaveCount(0)
+    await expect(page.getByTestId('seed-atoms-sign')).toHaveCount(0)
+    seedsSaid = (await page.getByTestId('seed-atoms-none').innerText()).trim()
+  } else if ((await seeds.getAttribute('data-state')) === 'read') {
     const count = page.getByTestId('seed-atoms-count')
     await expect(count).toHaveAttribute('data-all', String(SEED_ENTRIES.length))
     const missing = Number(await count.getAttribute('data-missing'))
@@ -3316,10 +3330,15 @@ async function checkReadChecks(page: Page, atom: boolean) {
   await expect(read.getByRole('heading')).toHaveText('What we read about it')
   await expect(read.getByTestId('check-read-kind')).toHaveText(/^(Agent|Tool|Skill)$/)
   const status = await read.getByTestId('category-label').getAttribute('data-status')
-  // Etap 14d: both shots are seeds, and on a seed our label wins: "from AgentScore’s list".
-  expect(status, 'a seed always has a category').toBe('declared')
-  await expect(read.getByTestId('category-label')).toHaveAttribute('data-source', 'list')
-  await expect(read.getByTestId('check-read-source')).toHaveText('from AgentScore’s list')
+  // Etap 14d: on a seed our label wins: "from AgentScore’s list". Etap 14j: the shot with no atom is no longer a
+  // seed (every seed has its atom): what it declares is read from GitHub, or the card says it couldn't read it.
+  if (atom) {
+    expect(status, 'a seed always has a category').toBe('declared')
+    await expect(read.getByTestId('category-label')).toHaveAttribute('data-source', 'list')
+    await expect(read.getByTestId('check-read-source')).toHaveText('from AgentScore’s list')
+  } else {
+    expect(['declared', 'none', 'unread'], 'one of the three states').toContain(status)
+  }
   if (status === 'declared') await expect(read.getByTestId('check-read-source')).toHaveText(/^from (its GitHub topics|its npm keywords|its PyPI classifiers|its ERC-8004 OASF data|AgentScore’s list)$/)
   else await expect(read.getByTestId('category-label')).toHaveText(status === 'none' ? 'No category declared' : 'Couldn’t read its category')
   await expect(read.getByTestId('check-read-atom')).toHaveAttribute('data-atom', String(atom))

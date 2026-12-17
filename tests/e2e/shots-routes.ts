@@ -14,11 +14,14 @@ export const AGENTS = {
 
 /**
  * Etap 10b — items named by their address. ARP's atom exists on testnet (ARP made it); the second
- * is on the seed list with no atom yet; the third is a package name npm does not have.
+ * has no atom yet (see below); the third is a package name npm does not have.
  */
 export const ITEMS = {
   withAtom: 'github.com/intuition-box/ARP',
-  noAtom: 'github.com/modelcontextprotocol/servers',
+  // Etap 14j: every seed has had its atom since the owner created the missing ones (read 2026-12-17, block
+  // 10,056,234: 0 of 44 missing), so the tool with no atom is one that is on no list: this repository itself.
+  // The day somebody creates its atom, this needs another real address with none.
+  noAtom: 'github.com/Kryptoremontier/agentscore',
   unknownPackage: 'npmjs.com/package/this-package-does-not-exist-xyz-123',
   /** Etap 13, run B: a skill agents have reported on through ARP (two "worked" lines on 2026-12-09); no person has spoken. */
   arpReported: 'github.com/anthropics/skills?skill=pdf',

@@ -103,12 +103,18 @@ export async function installMockWallet(page: Page, opts: MockWalletOptions = {}
     const patchOpts = { ...opts, fixedFeeNow: sim ? (state.sent ? sim.after : sim.before) : undefined }
     if (!needsPatch(body, patchOpts)) return route.continue()
     // The real answer first (the batch's other reads stay real), then only our entries changed.
-    const real = await route.fetch()
-    const answer = (await real.json()) as RpcAnswer | RpcAnswer[]
-    const patched = Array.isArray(body)
-      ? body.map((c) => patch(c, (answer as RpcAnswer[]).find((x) => x.id === c.id), patchOpts))
-      : patch(body, answer as RpcAnswer, patchOpts)
-    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(patched) })
+    // Etap 14j: a dialog that is short of tTRUST reads the balance again every few seconds, so a read can be in
+    // flight when the shot is taken and its page closed. That one request has nobody left to answer: not a failure.
+    try {
+      const real = await route.fetch()
+      const answer = (await real.json()) as RpcAnswer | RpcAnswer[]
+      const patched = Array.isArray(body)
+        ? body.map((c) => patch(c, (answer as RpcAnswer[]).find((x) => x.id === c.id), patchOpts))
+        : patch(body, answer as RpcAnswer, patchOpts)
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify(patched) })
+    } catch (err) {
+      if (!/has been closed/.test(String((err as Error)?.message ?? err))) throw err
+    }
   })
 }
 
