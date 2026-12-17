@@ -591,6 +591,32 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - Today (`npm run simulate:costs`, 0.04 behind it): statement exists 0.041 · first in a context 0.141000000002 ·
   new tool 0.241000000003, Trust and Against alike.
 
+## Not enough tTRUST, and the way to the faucet (Etap 14j)
+
+- **Before every signature that carries value, the balance is compared with what it needs** (`src/lib/enough-balance.ts`,
+  `enoughFor`): the total the contract asks (the previews' `totalWei`) plus a gas margin = the plan's `gasLimit` (the
+  explicit budgets of `intuition.ts`, added up by `previewAttestCost` / `previewAgainstCost`; the seed atoms'
+  `sim.gas`) times the gas price the chain answers (`readGasPrice`). No amount is typed. Trust, Against and the seed
+  atoms card on `/admin/setup`; a redeem carries no value and is exempt.
+- **Short**: the sign button is replaced by `walletShort` ("Your wallet has X tTRUST. This needs about Y.") and
+  `FaucetButton` ("Get free tTRUST", a new tab). The amount field stays editable and the line follows it. The balance
+  is read again every `BALANCE_RECHECK_MS` while short and when the tab is returned to (`refetchOnWindowFocus:
+  'always'`): the sign button comes back by itself.
+- **Fail closed**: a balance or a gas price that was not read is `unread`: "Couldn’t read your balance right now",
+  a retry, and nothing to sign. `execute()` and the card's `sign()` refuse too.
+- **The faucet is one constant**: `TESTNET_FAUCET_URL` in `src/lib/intuition-links.ts` (Intuition's testnet hub, the
+  address Intuition's own docs give: `www.docs.intuition.systems/docs/reference/networks/faucet`, read 2026-12-17).
+  `faucetFor(chainId)` answers it for the testnet and null anywhere else: on mainnet no button is drawn. Never a
+  third-party faucet.
+- **"Low on tTRUST"** (`components/wallet/FaucetButton.tsx`, `LowOnTrust`): on You and in the wallet menu when the
+  balance is under the cheapest Trust (`readCheapestTrust`: the contract's minimum deposit, the FeeProxy's answer for
+  it, the gas of one deposit; kept a minute). A failed read draws nothing.
+- **A balance on a screen is 4 decimals, rounded down** (`shownBalance`, `src/lib/shown-balance.ts`): "0.0797 tTRUST".
+  The full value stays in the comparison, in `data-have` / `data-need` and in the line's `title`.
+- `/how#where-ttrust`: the faucet, and that testnet tTRUST has no value.
+- Harness: `standin-trust-dialog-short`, `standin-trust-dialog-balance-rises`, `standin-you-low-on-ttrust` (the
+  balance is the mock wallet's `balanceStandIn`, said on the picture) and `trust-dialog-balance-unread`.
+
 ## Two MCP servers; descriptions describe (Etap 14f)
 
 - **`/api/mcp-gate/mcp` has one tool, `should_i_trust`, read-only**, and is the one every document recommends

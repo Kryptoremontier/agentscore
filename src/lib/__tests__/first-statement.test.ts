@@ -237,8 +237,8 @@ describe('the dialog', () => {
 
   it('"I\'ve used this myself." is required: unticked, the button is disabled and nothing runs', () => {
     expect(USED_IT_MYSELF).toBe('I’ve used this myself.')
-    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !!blocked \|\| !sideRead \|\| belowMinimum \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
-    expect(dialog).toMatch(/if \(!walletClient \|\| !publicClient \|\| !domain \|\| !stakeWei \|\| !usedIt \|\| blocked\) return/)
+    expect(dialog).toMatch(/disabled=\{!domain \|\| !stakeWei \|\| !usedIt \|\| !!blocked \|\| !sideRead \|\| belowMinimum \|\| enough\.status !== 'enough' \|\| !canSignTrust\(!!preview, early, wrongNetwork\)\}/)
+    expect(dialog).toMatch(/if \(!walletClient \|\| !publicClient \|\| !domain \|\| !stakeWei \|\| !usedIt \|\| blocked \|\| enough\.status !== 'enough'\) return/)
     expect(dialog).toMatch(/const \[usedIt, setUsedIt\] = useState\(false\)/) // never ticked for the person
     expect(dialog).toMatch(/setUsedIt\(false\)/) // and cleared when the dialog closes
   })

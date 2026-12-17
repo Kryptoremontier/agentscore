@@ -279,6 +279,8 @@ describe('previewAttestCost — displayed total equals what the write path charg
     expect(c.totalWei).toBe(charged)
     expect(c.totalWei).toBe(getFeeBreakdown(STAKE, fees).totalCost)
     expect(c.txCount).toBe(1)
+    // Etap 14j: the gas the plan's signatures are sent with (the margin's base, lib/enough-balance.ts).
+    expect(c.gasLimit).toBe(700_000n)
   })
 
   it('create_triple path: total = charged value of createTriple(tripleCost + stake)', async () => {
@@ -289,6 +291,7 @@ describe('previewAttestCost — displayed total equals what the write path charg
     // Not the sum from before Etap 14i, which took the percentage on the creation cost too.
     expect(c.totalWei).not.toBe(((TRIPLE_COST + STAKE) * (10000n + fees.bps)) / 10000n + fees.fixedFee)
     expect(c.txCount).toBe(2 - 1) // one tx: createTriples
+    expect(c.gasLimit).toBe(1_300_000n)
   })
 
   it('create_atoms_and_triple path: total = atom tx + triple tx charged values', async () => {

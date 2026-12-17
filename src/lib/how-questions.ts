@@ -63,7 +63,7 @@ export function howNumbers(fee: FeeNow | null, minimums: ContractMinimums | null
 }
 
 export interface HowView {
-  groups: Array<{ id: HowGroupId; title: string; questions: Array<{ id: string; q: string; a: string; link?: { href: string; text: string } }> }>
+  groups: Array<{ id: HowGroupId; title: string; questions: Array<{ id: string; q: string; a: string; link?: { href: string; text: string; external?: boolean } }> }>
   /** The fee was read from the contract. */
   feeRead: boolean
   /** The contract's minimum deposit and creation costs were read. */

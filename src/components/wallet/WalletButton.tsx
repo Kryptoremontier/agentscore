@@ -16,6 +16,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/cn'
 import { useConnectModal } from './ConnectModal'
+import { LowOnTrust } from './FaucetButton'
+import { shownBalance } from '@/lib/shown-balance'
 
 export function WalletButton() {
   const { address, isConnected, isConnecting, chain } = useAccount()
@@ -95,7 +97,7 @@ export function WalletButton() {
     )
   }
 
-  const balanceText = balance ? `${parseFloat(balance.formatted).toFixed(3)} ${balance.symbol}` : null
+  const balanceText = balance ? `${shownBalance(balance.value)} ${balance.symbol}` : null
 
   // Connected on correct chain. On a phone the trigger is the identicon and a short address only —
   // address + balance overflowed a 390 px header (Etap 5b); the balance is the menu's first row.
@@ -127,6 +129,8 @@ export function WalletButton() {
         {balanceText && (
           <>
             <div className="px-2 py-1.5 text-sm text-text-secondary" data-testid="wallet-balance">{balanceText}</div>
+            {/* Etap 14j: under the cheapest Trust, the way to the faucet. */}
+            <LowOnTrust stacked className="px-2 pb-2" />
             <DropdownMenuSeparator />
           </>
         )}

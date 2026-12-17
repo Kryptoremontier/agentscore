@@ -26,7 +26,7 @@
  */
 
 import { formatTTrust } from './format'
-import { INTUITION_HUB_URL } from './intuition-links'
+import { INTUITION_HUB_URL, TESTNET_FAUCET_URL } from './intuition-links'
 import { plural, pluralize as count } from './plural'
 import { COUNTS_AFTER_DAYS } from './trust-age'
 import type { ItemKind, ItemUnusableReason } from './item-address'
@@ -116,6 +116,22 @@ export const VOUCHED_FOR = 'You trust'
 export const VOUCHED_FOR_CONTEXT = 'for'
 /** The dialog's no-tTRUST step. */
 export const NEED_TTRUST = 'You need a little testnet tTRUST to trust an agent — it’s free.'
+
+// ─── Not enough tTRUST, and the way to the faucet (Etap 14j) ─────────────────
+// Before any signature that carries value, the wallet's balance is compared with the total the
+// contract asks plus gas (lib/enough-balance.ts). Short: this line and the faucet's button stand
+// where the sign button was. Not read: no signature either.
+
+/** In place of the sign button: what the wallet has (rounded down) and what this needs with gas (rounded up). */
+export const walletShort = (have: string, need: string) => `Your wallet has ${have} tTRUST. This needs about ${need}.`
+/** The one button to Intuition's own testnet faucet (lib/intuition-links.ts); never drawn on mainnet. */
+export const GET_FREE_TTRUST = 'Get free tTRUST'
+export const GET_FREE_TTRUST_TITLE = 'Opens Intuition’s testnet faucet in a new tab'
+/** The balance (or the chain's gas price) could not be read: nothing is offered to sign. */
+export const BALANCE_UNREAD = 'Couldn’t read your balance right now'
+export const BALANCE_RETRY = 'Try again'
+/** The You page and the wallet menu, when the balance is under the cheapest Trust (the contract's minimum deposit plus fee). */
+export const LOW_ON_TTRUST = 'Low on tTRUST'
 
 // ─── Your early Trust (Etap 9c; Etap 10a: Intuition's words, thesis P7) ──────
 // The block only the person sees: their Trust in this agent, one row per trust context, with what
@@ -1388,8 +1404,8 @@ export interface HowQuestion {
   group: HowGroupId
   q: string
   a: (n: HowNumbers) => string
-  /** A page that shows it, when there is one. */
-  link?: { href: string; text: string }
+  /** A page that shows it, when there is one. `external`: another site, opened in a new tab. */
+  link?: { href: string; text: string; external?: boolean }
 }
 
 export const HOW_QUESTIONS: readonly HowQuestion[] = [
@@ -1407,6 +1423,11 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   {
     id: 'what-is-ttrust', group: 'basics', q: 'What is tTRUST?',
     a: () => 'Intuition’s testnet token. It is free from the Intuition Hub. AgentScore runs on Intuition’s testnet, so nothing here is real money.',
+  },
+  {
+    id: 'where-ttrust', group: 'basics', q: 'Where do I get tTRUST?',
+    a: () => 'From Intuition’s own testnet faucet, on the Intuition Hub: connect your wallet there and follow what it says. Testnet tTRUST has no value: it cannot be sold or exchanged for anything, it is only for trying things out. When a wallet has less than a statement needs, the dialog says so and offers the faucet in place of the signature.',
+    link: { href: TESTNET_FAUCET_URL, text: GET_FREE_TTRUST, external: true },
   },
   {
     id: 'agent-tool-skill', group: 'basics', q: 'What is the difference between an agent, a tool and a skill?',

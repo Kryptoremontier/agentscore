@@ -6,3 +6,16 @@
 
 /** Intuition Hub (testnet): where anyone gets free testnet tTRUST — the landing's "Free tTRUST from Intuition Hub". */
 export const INTUITION_HUB_URL = 'https://testnet.hub.intuition.systems/'
+
+/**
+ * The official Intuition testnet faucet (Etap 14j): one constant. Intuition's own docs send people
+ * to the testnet hub for tTRUST ("Testnet faucet", www.docs.intuition.systems/docs/reference/networks/faucet,
+ * read 2026-12-17 in the docs' source, github.com/0xIntuition/intuition-docs). Never a third-party faucet.
+ */
+export const TESTNET_FAUCET_URL = INTUITION_HUB_URL
+
+/** Intuition's testnet (the same id as `intuitionTestnet.id`; a test holds the two equal). */
+export const FAUCET_CHAIN_ID = 13579
+
+/** The faucet for a chain: the testnet's, and none anywhere else (on mainnet no faucet button is drawn). */
+export const faucetFor = (chainId: number | undefined): string | null => (chainId === FAUCET_CHAIN_ID ? TESTNET_FAUCET_URL : null)
