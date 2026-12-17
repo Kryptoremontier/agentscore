@@ -114,7 +114,7 @@ const SHOTS: Shot[] = [
   // on chain), said on the picture; the cost, the fee and the gas price are read live. Next to the two shots
   // above: the same card, the same reads.
   { name: 'standin-trust-dialog-short', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openShortDialog(page), target: trustDialog, check: shortDialogChecks },
-  { name: 'standin-trust-dialog-balance-rises', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openShortDialog(page), target: trustDialog, check: balanceRisesChecks },
+  { name: 'standin-trust-dialog-balance-rises', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openShortDialog(page).then(() => balanceRises(page)), target: trustDialog, check: balanceRisesChecks },
   { name: 'trust-dialog-balance-unread', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social`, prepare: (page) => openTrustDialog(page, { failSelectors: [GET_ETH_BALANCE] }), target: trustDialog, check: balanceUnreadChecks },
   // Etap 10a, with STAND-IN data (tests/e2e/early-trust-standin.ts — two positions that do not exist on
   // chain, added in this browser only, with numbers from a read-only simulation): a curve-1 and a
@@ -1698,17 +1698,24 @@ async function shortDialogChecks(page: Page) {
   await onlySideWordsAreGreenOrRed(page, page.getByTestId('trust-dialog-foot'), 'the short wallet line')
   console.log(`trust dialog, short wallet (stand-in balance): ${first.replace(/\s+/g, ' ')} | gas margin ${(need - total).toFixed(6)} tTRUST`)
 }
-/** The balance rises (the stand-in, as after the faucet) and the person comes back to the tab: the sign button returns by itself. */
-async function balanceRisesChecks(page: Page) {
+/**
+ * The balance rises (the stand-in, as after the faucet) and the person comes back to the tab: the sign button returns
+ * by itself. Part of the shot's preparation, so the picture is the dialog after the rise.
+ */
+async function balanceRises(page: Page) {
   await expect(page.getByTestId('trust-short')).toBeVisible()
   await expect(page.getByTestId('trust-sign')).toHaveCount(0)
   shortWallets.get(page)!.balanceStandIn = RAISED_BALANCE
-  // Back on the tab: the browser's own focus event (what coming back from the faucet's tab fires).
+  // Back on the tab: the browser's own events (what coming back from the faucet's tab fires). Nothing is clicked.
   await page.evaluate(() => { window.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')) })
   await expect(page.getByTestId('trust-sign')).toBeVisible({ timeout: 20_000 })
+  await standInLine(page, page.getByTestId('trust-dialog-body'), 'Stand-in: the harness raised the wallet’s balance from 0.02 to 1 tTRUST while the dialog was open. Nothing was clicked: the sign button came back by itself.')
+}
+async function balanceRisesChecks(page: Page) {
+  await expect(page.getByTestId('trust-sign')).toBeVisible()
   await expect(page.getByTestId('trust-short')).toHaveCount(0)
   await expect(page.getByTestId('get-ttrust')).toHaveCount(0)
-  await standInLine(page, page.getByTestId('trust-dialog-body'), 'Stand-in: the harness raised the wallet’s balance from 0.02 to 1 tTRUST while the dialog was open. Nothing was clicked: the sign button came back by itself.')
+  await expect(page.getByTestId('trust-dialog-body')).toContainText('Balance: 1.0000 tTRUST')
   await expect(page.getByTestId('early-trust')).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
   await tickUsedIt(page)
   await expect(signButton(page)).toBeEnabled()
