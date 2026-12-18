@@ -254,11 +254,19 @@ export const SITE_MAP: readonly MapEntry[] = [
   },
   // ── Admin ────────────────────────────────────────────────────────────────────────────────────
   ...admin([
-    ['/admin/predicates', 'Which predicates does the app use?', "href: '/admin/predicates'"],
+    ['/admin/predicates', 'Which atoms does the core write and know, and does each chain hold them?', "href: '/admin/predicates'"],
     ['/admin/feedback', 'What bugs have people reported?', "href: '/admin/feedback'"],
     ['/admin/fees', 'What fee does the FeeProxy take, and how do I change it?', "href: '/admin/fees'"],
     ['/admin/setup', 'What is configured on this deployment?', "href: '/admin/setup'"],
   ]),
+  {
+    route: '/api/admin/predicates', question: 'Which of the workshop\'s atoms does each chain hold? (the predicate workshop\'s read)', who: OWNER, group: 'admin', kind: 'route',
+    linkedFrom: [{ where: '/admin/predicates', file: 'src/components/admin/PredicateWorkshop.tsx', needle: '/api/admin/predicates' }],
+  },
+  {
+    route: '/api/admin/predicates/pin', question: 'Pin a new predicate\'s document before its atom is created', who: OWNER, group: 'admin', kind: 'route',
+    linkedFrom: [{ where: '/admin/predicates, Create it', file: 'src/components/admin/PredicateCreate.tsx', needle: "fetch('/api/admin/predicates/pin'" }],
+  },
   {
     route: '/api/admin/setup', question: 'What is configured on this deployment? (the setup page\'s read)', who: OWNER, group: 'admin', kind: 'route',
     linkedFrom: [{ where: '/admin/setup', file: 'src/components/admin/SetupAdminClient.tsx', needle: "fetch('/api/admin/setup'" }],

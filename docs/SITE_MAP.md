@@ -119,10 +119,12 @@ archive and admin has no link from the menu, the footer or another page.
 | Route | Question | For | Linked from |
 |---|---|---|---|
 | `/api/feedback/[id]` | Mark a bug report done | The owner (admin wallet) | /admin/feedback (`src/components/admin/FeedbackAdminClient.tsx`) |
-| `/admin/predicates` | Which predicates does the app use? | The owner (admin wallet) | the menu: Admin (the admin wallet only) (`src/components/layout/nav-items.ts`) |
+| `/admin/predicates` | Which atoms does the core write and know, and does each chain hold them? | The owner (admin wallet) | the menu: Admin (the admin wallet only) (`src/components/layout/nav-items.ts`) |
 | `/admin/feedback` | What bugs have people reported? | The owner (admin wallet) | the menu: Admin (the admin wallet only) (`src/components/layout/nav-items.ts`) |
 | `/admin/fees` | What fee does the FeeProxy take, and how do I change it? | The owner (admin wallet) | the menu: Admin (the admin wallet only) (`src/components/layout/nav-items.ts`) |
 | `/admin/setup` | What is configured on this deployment? | The owner (admin wallet) | the menu: Admin (the admin wallet only) (`src/components/layout/nav-items.ts`) |
+| `/api/admin/predicates` | Which of the workshop's atoms does each chain hold? (the predicate workshop's read) | The owner (admin wallet) | /admin/predicates (`src/components/admin/PredicateWorkshop.tsx`) |
+| `/api/admin/predicates/pin` | Pin a new predicate's document before its atom is created | The owner (admin wallet) | /admin/predicates, Create it (`src/components/admin/PredicateCreate.tsx`) |
 | `/api/admin/setup` | What is configured on this deployment? (the setup page's read) | The owner (admin wallet) | /admin/setup (`src/components/admin/SetupAdminClient.tsx`) |
 | `/api/admin/setup/test-pin` | Does pinning work? (Test pinning) | The owner (admin wallet) | /admin/setup, Test pinning (`src/components/admin/SetupAdminClient.tsx`) |
 | `/api/admin/setup/pin-seed` | Pin one seed tool's record before its atom is created (Create the missing seed atoms) | The owner (admin wallet) | /admin/setup, Create the missing seed atoms (`src/components/admin/SeedAtomsCard.tsx`) |
