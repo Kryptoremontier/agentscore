@@ -1,19 +1,14 @@
 /**
- * Central inventory of all canonical predicates AgentScore depends on.
+ * The inventory of predicates AgentScore named before Etap 14k: labels, descriptions, scope.
  *
- * Used by:
- *   - /admin/predicates page — testnet registration + mainnet status tracker
- *   - Indexers / health checks — verify ontology completeness
+ * Used by /admin/predicates (lib/predicate-workshop.ts), which takes from here the wording of the
+ * post-launch predicates and the older testnet labels.
  *
- * Format (mainnet):
- *   Schema.org JSON-LD Thing — same convention used by Saulo's core
- *   predicates ("resolved to", "belongs to", "related to", ...).
- *   The atom data is the full JSON-LD string; the human label lives in
- *   the `name` field.
- *
- * Example on-chain payload:
- *   {"@context":"https://schema.org","@type":"Thing","name":"has agent skill",
- *    "description":"...","image":"ipfs://...","url":null}
+ * NOT a source of atom ids. Until Etap 14k this file built an inline JSON-LD string per predicate
+ * and hashed it; no atom on testnet or mainnet has such data (read on both chains, 2026-12-17). The
+ * canonical atoms hold `ipfs://<cid>` of a pinned Thing document: an id comes from the workshop
+ * (`expectedId`), which derives it from the data the atom really has. `mainnetTermId` below is
+ * what was written down at registration; a test holds each equal to the workshop's id.
  */
 
 export type PredicateGroup =
@@ -302,53 +297,8 @@ export const PREDICATE_INVENTORY: PredicateEntry[] = [
   },
 ]
 
-const NETWORK = (typeof process !== 'undefined' ? process.env['NEXT_PUBLIC_NETWORK'] : undefined) ?? 'testnet'
-
-/** Returns the label that the current network expects on-chain. */
-export function activeLabel(entry: PredicateEntry): string {
-  return NETWORK === 'mainnet' ? entry.mainnet : entry.testnet
-}
-
-/** All required-for-mainnet predicates. */
-export function requiredPredicates(): PredicateEntry[] {
-  return PREDICATE_INVENTORY.filter(p => p.required)
-}
-
-/** Predicates needed before mainnet go-live (5 total). */
+/** Predicates needed before mainnet go-live. */
 export const LAUNCH_PREDICATES = PREDICATE_INVENTORY.filter(p => p.scope === 'launch')
 
-/** Predicates to add on-demand after launch (11 total). */
+/** Predicates to add on demand after launch: the workshop's "For later" (lib/predicate-workshop.ts). */
 export const POST_LAUNCH_PREDICATES = PREDICATE_INVENTORY.filter(p => p.scope === 'post-launch')
-
-/** Group inventory entries by their PredicateGroup (preserving order). */
-export function groupedInventory(): Array<{ group: PredicateGroup; entries: PredicateEntry[] }> {
-  const groups: PredicateGroup[] = ['core', 'capability', 'relationship', 'opinion', 'attestation', 'report', 'identity']
-  return groups.map(group => ({
-    group,
-    entries: PREDICATE_INVENTORY.filter(p => p.group === group),
-  }))
-}
-
-/**
- * Build the canonical Schema.org JSON-LD payload for a predicate.
- *
- * Uses fixed key order (matching Saulo's "resolved to" example) so the
- * resulting term_id is deterministic across calls. DO NOT reorder keys —
- * this would change the on-chain atom_id.
- */
-export function buildPredicateJsonLd(entry: PredicateEntry): string {
-  // url must be JSON null (not the string "null") to match the standard
-  // Schema.org convention used by other Intuition protocol predicates.
-  // Changing this affects the keccak256 term_id — atoms already registered
-  // with url:"null" (string) have a different term_id than atoms registered
-  // with url:null (JSON null). Always verify via Phase 0 portal discovery.
-  const payload: Record<string, unknown> = {
-    '@context': 'https://schema.org',
-    '@type': 'Thing',
-    description: entry.description,
-    image: entry.image ?? DEFAULT_PREDICATE_IMAGE,
-    name: entry.mainnet,
-    url: null,
-  }
-  return JSON.stringify(payload)
-}

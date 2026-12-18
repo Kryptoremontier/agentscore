@@ -44,6 +44,11 @@ export interface MockWalletOptions {
    * Etap 14j: read from this object on every request, so a test can raise it while the page is open.
    */
   balanceStandIn?: bigint
+  /**
+   * Etap 14k: the chain id the wallet answers (hex). Default: Intuition Testnet's. Only on a shot named `standin-*`:
+   * the wallet still has no key and signs nothing, whichever chain it says it is on.
+   */
+  chainHex?: string
 }
 
 /** The made-up hash a simulated send answers with — no transaction has it. */
@@ -63,7 +68,7 @@ export async function installMockWallet(page: Page, opts: MockWalletOptions = {}
           case 'eth_requestAccounts':
           case 'eth_accounts': return [account]
           case 'eth_chainId': return chainHex
-          case 'net_version': return '13579'
+          case 'net_version': return String(parseInt(chainHex, 16))
           case 'wallet_switchEthereumChain':
           case 'wallet_addEthereumChain': return null
           case 'wallet_getPermissions':
@@ -75,7 +80,7 @@ export async function installMockWallet(page: Page, opts: MockWalletOptions = {}
       removeListener: (e: string, f: (v: unknown) => void) => { listeners[e] = (listeners[e] ?? []).filter((g) => g !== f) },
     }
     Object.defineProperty(window, 'ethereum', { value: provider, configurable: true })
-  }, { account, chainHex: CHAIN_HEX, simulate: opts.simulateFixedFeeChange !== undefined, hash: SIMULATED_TX_HASH })
+  }, { account, chainHex: opts.chainHex ?? CHAIN_HEX, simulate: opts.simulateFixedFeeChange !== undefined, hash: SIMULATED_TX_HASH })
 
   await page.route(RPC, async (route: Route) => {
     const body = route.request().postDataJSON() as RpcCall | RpcCall[]

@@ -26,6 +26,8 @@ import { paceIndexer } from './indexer-pace'
 import { TRUST_CONTEXTS } from '../../src/lib/trust-contexts'
 import { CONTRACT_SEEN_KEY } from '../../src/lib/admin-setup'
 import { SEED_ENTRIES } from '../../src/lib/seed-items'
+import { IS_SKILLED_IN } from '../../src/lib/canonical-domains'
+import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
@@ -132,6 +134,21 @@ const SHOTS: Shot[] = [
   // route's answers are STAND-INS given in this browser (the derived URIs); the list, the simulation, the total and
   // the creator's shares are the contract's. The harness wallet refuses the signature: nothing is sent.
   { name: 'standin-admin-seed-atoms', url: ROUTES.adminSetup, prepare: showSeedAtomsPlan, target: async (page) => withoutFixedChrome(page.getByTestId('setup-seed-atoms')), check: seedAtomsPlanChecks },
+  // Etap 14k: the predicate workshop, both tabs. Every status is the contract's answer for the entry's exact id, read
+  // by the server from each network's MultiVault; an id an older version of the page kept in this browser is shown
+  // under "Saved in this browser before" and decides nothing. The admin wallet is presented read-only.
+  { name: 'admin-predicates', url: ROUTES.adminPredicates, prepare: (page) => showWorkshop(page, 'testnet'), check: (page) => workshopChecks(page, 'testnet') },
+  { name: 'admin-predicates-mainnet', url: ROUTES.adminPredicates, prepare: (page) => showWorkshop(page, 'mainnet'), check: (page) => workshopChecks(page, 'mainnet') },
+  // Creating on testnet up to the wallet window: an atom mainnet holds and testnet does not, from the same data
+  // (no pin needed), simulated through the FeeProxy from the admin wallet. The harness wallet refuses: nothing sent.
+  { name: 'admin-predicates-create-testnet', url: ROUTES.adminPredicates, prepare: workshopCreateTestnet, target: workshopCreatePanel, check: workshopCreateTestnetChecks },
+  // Creating on mainnet with the wallet on the WRONG chain (the harness wallet answers testnet's id): the simulation
+  // against the mainnet RPC and the contract's total are real, and no sign button exists. The pin service's answer is
+  // a STAND-IN given in this browser (the harness has no pin service).
+  { name: 'standin-admin-predicates-mainnet-wrong-chain', url: ROUTES.adminPredicates, prepare: (page) => workshopCreateMainnet(page, false), target: workshopCreatePanel, check: (page) => workshopMainnetChecks(page, false) },
+  // The same with a wallet that answers mainnet's chain id (a STAND-IN: it has no key): the sign button names the
+  // network, the confirm names the network and the cost, and the refused signature sends nothing.
+  { name: 'standin-admin-predicates-mainnet-confirm', url: ROUTES.adminPredicates, prepare: (page) => workshopCreateMainnet(page, true), target: workshopCreatePanel, check: (page) => workshopMainnetChecks(page, true) },
   // Etap 9: the builder's door — /check in builder mode, Luda's card opened from a trust link, and the README badge.
   { name: 'check-builder', url: ROUTES.checkBuilder, prepare: async (page) => { await page.getByTestId('check-builder-note').waitFor({ timeout: WAIT_CAP }) }, check: pageFitsViewport },
   { name: 'check-luda-builder', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social#builder`, prepare: checkCardReady, check: builderDoorChecks },
@@ -2085,6 +2102,187 @@ async function seedAtomsPlanChecks(page: Page) {
   console.log(`seed atoms: ${said} | signature refused by the harness wallet: nothing sent`)
   await expect(page.locator('[data-shot-stand-in]')).toBeVisible()
   await pageFitsViewport(page)
+}
+// ── Etap 14k: the predicate workshop ─────────────────────────────────────────────────────────────────────────────
+/** An id "pasted" into an older version of the page: for a predicate no network holds. It must decide nothing. */
+const WORKSHOP_SAVED_BEFORE = { key: 'testnet_termid_agentDelegatedTo', mainnetKey: 'mainnet_termid_agentDelegatedTo', id: `0x${'ab'.repeat(32)}` }
+const WORKSHOP_SECTION_ORDER = ['core', 'ontology', 'ours', 'safety', 'later']
+const MAINNET_CHAIN_HEX = '0x483' // 1155
+
+async function showWorkshop(page: Page, network: 'testnet' | 'mainnet', wallet: MockWalletOptions = {}) {
+  await installMockWallet(page, { account: ADMIN_WALLET, ...wallet })
+  await page.evaluate(([a, b, id]) => { window.localStorage.setItem(a!, id!); window.localStorage.setItem(b!, id!) }, [WORKSHOP_SAVED_BEFORE.key, WORKSHOP_SAVED_BEFORE.mainnetKey, WORKSHOP_SAVED_BEFORE.id])
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  if (wallet.chainHex) {
+    // A wallet on another chain: the top bar offers "Switch to Intuition Testnet" ("Switch network" on a phone) where the wallet's button would be.
+    const switchTo = page.getByRole('button', { name: /Switch (to Intuition Testnet|network)/ }).first()
+    const modal = page.getByTestId('connect-wallet-modal')
+    await expect(async () => {
+      if (await switchTo.isVisible()) return
+      if (!(await modal.isVisible())) {
+        await page.getByRole('button', { name: /Connect Wallet/ }).first().click({ timeout: 3_000 })
+        await expect(modal).toBeVisible({ timeout: 3_000 })
+      }
+      await modal.getByRole('button', { name: /Browser Wallet/ }).first().click({ timeout: 3_000 })
+      await expect(switchTo).toBeVisible({ timeout: 5_000 })
+    }).toPass({ timeout: WAIT_CAP * 3 })
+  } else await connectFromTopBar(page)
+  await page.locator('[data-testid="workshop"][data-status="read"]').waitFor({ timeout: 60_000 })
+  if (network === 'mainnet') await page.getByTestId('workshop-tab-mainnet').click()
+  await page.locator(`[data-testid="workshop"][data-network="${network}"]`).waitFor({ timeout: WAIT_CAP })
+  await page.getByTestId('workshop-entry').first().waitFor({ timeout: WAIT_CAP })
+}
+
+async function workshopChecks(page: Page, network: 'testnet' | 'mainnet') {
+  await expect(page.getByTestId('workshop-read')).toHaveAttribute('data-status', 'read')
+  const readLine = (await page.getByTestId('workshop-read-line').innerText()).trim()
+  expect(readLine).toMatch(network === 'testnet' ? /^Read from Intuition Testnet’s MultiVault 0x2Ece8D4d….+ at block \d+, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\.$/ : /^Read from Intuition mainnet’s MultiVault 0x6E35cF57….+ at block \d+, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\.$/)
+  // The five sections, in the brief's order.
+  expect(await page.getByTestId('workshop-section').evaluateAll((els) => els.map((e) => e.getAttribute('data-section')))).toEqual(WORKSHOP_SECTION_ORDER)
+  // The core: "is skilled in" and every trust context of the registry, each with a status from the contract.
+  const core = page.locator('[data-testid="workshop-section"][data-section="core"]')
+  await expect(core.getByTestId('workshop-entry')).toHaveCount(TRUST_CONTEXTS.length + 1)
+  await expect(page.locator('[data-testid="workshop-entry"][data-state="unread"]')).toHaveCount(0)
+  const skilled = core.locator('[data-testid="workshop-entry"][data-entry="isSkilledIn"]')
+  await expect(skilled).toHaveAttribute('data-state', 'held')
+  await expect(skilled).toHaveAttribute('data-both', 'both')
+  await expect(skilled.getByTestId('workshop-expected-id')).toHaveText(IS_SKILLED_IN.termId)
+  if (network === 'mainnet') await expect(core.locator('[data-testid="workshop-entry"][data-state="held"]')).toHaveCount(TRUST_CONTEXTS.length + 1)
+  // The format found on chain, read now: the three canonical predicates are pinned documents, the core's predicate a plain word.
+  const formats = await page.getByTestId('workshop-format-probe').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.getAttribute('data-entry'), e.getAttribute('data-format')])))
+  expect(formats).toEqual({ trusts: 'pinned', personOpposesAgent: 'pinned', resolvedTo: 'pinned', isSkilledIn: 'word', 'context:AI / Coding': 'pinned' })
+  // No status from a label, and none from this browser: the predicate whose id was "pasted" is still not on the network,
+  // and the id is listed under "Saved in this browser before".
+  await expect(page.getByText('Registered', { exact: true })).toHaveCount(0)
+  const pasted = page.locator('[data-testid="workshop-section"][data-section="later"] [data-testid="workshop-entry"][data-entry="agentDelegatedTo"]')
+  await expect(pasted).toHaveAttribute('data-state', 'missing')
+  await expect(pasted).not.toContainText(WORKSHOP_SAVED_BEFORE.id)
+  const saved = page.getByTestId('workshop-saved')
+  await expect(saved).toContainText('Saved in this browser before')
+  await expect(saved.getByTestId('workshop-saved-row')).toHaveCount(2)
+  await expect(saved).toContainText(WORKSHOP_SAVED_BEFORE.id)
+  // An atom that only shares a label is its own line, never this atom.
+  const different = await page.getByTestId('workshop-different').allInnerTexts()
+  for (const line of different) expect(line).toMatch(/^A different atom has (this label|the older label “[^”]+”): 0x[0-9a-f]{64}/)
+  // Reuse first: a missing entry lists the atoms with its label, or says there is none, before "Create it".
+  const missing = page.locator('[data-testid="workshop-entry"][data-state="missing"]')
+  expect(await missing.count(), 'entries with no atom on this network').toBeGreaterThan(0)
+  await expect(missing.getByTestId('workshop-reuse')).toHaveCount(await missing.count())
+  await expect(missing.getByTestId('workshop-create-open')).toHaveCount(await missing.count())
+  const counts = await page.getByTestId('workshop-section-count').allInnerTexts()
+  const use = await page.getByTestId('workshop-use-this').count()
+  console.log(`workshop ${network}: ${readLine} | ${counts.join(' | ')} | different atoms with a label: ${different.length} | "Use this one": ${use} | formats: ${JSON.stringify(formats)}`)
+  await pageFitsViewport(page)
+}
+
+async function workshopCreatePanel(page: Page) {
+  return withoutFixedChrome(page.getByTestId('workshop-reuse').filter({ has: page.getByTestId('workshop-create') }).first())
+}
+
+/** Testnet: the first atom of Intuition's ontology that mainnet holds and testnet does not, created from the same data. */
+async function workshopCreateTestnet(page: Page) {
+  await showWorkshop(page, 'testnet')
+  const entry = page.locator('[data-testid="workshop-section"][data-section="ontology"] [data-testid="workshop-entry"][data-state="missing"][data-both="mainnet-only"]').first()
+  // Once testnet holds every one of them there is nothing to create here: the check says so and reads nothing more.
+  if (await entry.count() === 0) return
+  await expect(entry.getByTestId('workshop-same-data')).toContainText('Intuition mainnet holds this exact atom. Created here from the same data, it gets the same id.')
+  await entry.getByTestId('workshop-create-open').click()
+  await entry.getByTestId('workshop-prepare').click()
+  await entry.getByTestId('workshop-plan').or(entry.getByTestId('workshop-sim-failed')).first().waitFor({ timeout: 60_000 })
+}
+async function workshopCreateTestnetChecks(page: Page) {
+  const panel = page.getByTestId('workshop-create')
+  if (await panel.count() === 0) {
+    console.log('workshop create, testnet: testnet holds every atom of the ontology section (nothing to create: no plan, no signature)')
+    return
+  }
+  await expect(panel.getByTestId('workshop-sim-failed')).toHaveCount(0)
+  await expect(panel.getByTestId('workshop-pin')).toHaveCount(0) // the document is pinned already: mainnet's atom is the same data
+  const total = panel.getByTestId('workshop-total')
+  await expect(total).toContainText(/^Creating this atom on Intuition Testnet costs [\d.]+ tTRUST, plus gas: the contract’s creation cost\. Nothing is deposited, so there is no fee\.$/)
+  await expect(panel.getByTestId('workshop-sim-shares')).toHaveAttribute('data-shares', '0')
+  const said = (await total.innerText()).trim()
+  const short = panel.getByTestId('workshop-balance-short')
+  if (await short.count()) {
+    // The admin wallet's real balance is under the total: the faucet stands where the sign button would be.
+    await expect(short.getByTestId('get-ttrust')).toBeVisible()
+    await expect(panel.getByTestId('workshop-sign')).toHaveCount(0)
+    console.log(`workshop create, testnet (${await panel.getAttribute('data-entry')}): ${said} | the wallet is short: faucet offered, nothing to sign`)
+    return
+  }
+  const sign = panel.getByTestId('workshop-sign')
+  await expect(sign).toHaveText('Sign on Intuition Testnet (chain 13579): create 1 atom')
+  await expect(sign).toBeEnabled()
+  await sign.click()
+  await expect(panel.getByTestId('workshop-error')).toHaveText('Not signed. Nothing was sent.', { timeout: 30_000 })
+  await expect(panel.getByTestId('workshop-done')).toHaveCount(0)
+  console.log(`workshop create, testnet (${await panel.getAttribute('data-entry')}): ${said} | signature refused by the harness wallet: nothing sent`)
+}
+
+/** Mainnet: a "For later" predicate (a new document), with the pin service's answer stood in. */
+async function workshopCreateMainnet(page: Page, walletOnMainnet: boolean) {
+  await showWorkshop(page, 'mainnet', walletOnMainnet ? { chainHex: MAINNET_CHAIN_HEX } : {})
+  const entry = page.locator('[data-testid="workshop-section"][data-section="later"] [data-testid="workshop-entry"][data-entry="agentDelegatedTo"]')
+  await expect(entry).toHaveAttribute('data-state', 'missing')
+  await entry.getByTestId('workshop-create-open').click()
+  // No pin service here: the document is refused and nothing is simulated or signed.
+  await entry.getByTestId('workshop-prepare').click()
+  await expect(entry.getByTestId('workshop-pin')).toHaveAttribute('data-pin', 'error', { timeout: 30_000 })
+  await expect(entry.getByTestId('workshop-pin')).toContainText('No pin service is configured')
+  await expect(entry.getByTestId('workshop-plan')).toHaveCount(0)
+  // The stand-in: the pin answers the address derived from the entry's document.
+  const delegated = workshopEntry('agentDelegatedTo')!
+  await page.route('**/api/admin/predicates/pin', async (route) => {
+    const asked = (route.request().postDataJSON() as { key?: string } | null)?.key
+    await route.fulfill(asked === delegated.key
+      ? { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { uri: delegated.payload.data } }) }
+      : { status: 400, contentType: 'application/json', body: '{"success":false,"error":"not_a_document_entry"}' })
+  })
+  await entry.getByTestId('workshop-prepare').click()
+  await entry.getByTestId('workshop-plan').or(entry.getByTestId('workshop-sim-failed')).first().waitFor({ timeout: 60_000 })
+  if (walletOnMainnet && await entry.getByTestId('workshop-sign').count()) await entry.getByTestId('workshop-sign').click()
+  await entry.getByTestId('workshop-create').evaluate((node: HTMLElement, onMainnet: boolean) => {
+    const mark = document.createElement('p')
+    mark.setAttribute('data-shot-stand-in', '')
+    mark.textContent = onMainnet
+      ? 'Stand-in: the pin service’s answer, and a wallet that answers mainnet’s chain id (it has no key). The simulation and the total are mainnet’s contract’s.'
+      : 'Stand-in: the pin service’s answer is given by the harness. The simulation and the total are mainnet’s contract’s; the wallet is on testnet.'
+    mark.style.cssText = 'margin:0 0 12px;padding:6px 10px;border:1px dashed #F59E0B;border-radius:8px;color:#F59E0B;font:600 12px/1.4 ui-sans-serif,system-ui,sans-serif;'
+    node.prepend(mark)
+  }, walletOnMainnet)
+}
+async function workshopMainnetChecks(page: Page, walletOnMainnet: boolean) {
+  const panel = page.getByTestId('workshop-create')
+  await expect(panel).toHaveAttribute('data-network', 'mainnet')
+  await expect(panel.getByTestId('workshop-pin')).toHaveAttribute('data-pin', 'match')
+  await expect(panel.getByTestId('workshop-sim-failed')).toHaveCount(0)
+  const total = panel.getByTestId('workshop-total')
+  await expect(total).toContainText(/^Creating this atom on Intuition mainnet costs [\d.]+ TRUST, plus gas: the contract’s creation cost\. Nothing is deposited, so there is no fee\.$/)
+  await expect(panel.getByTestId('workshop-sim-shares')).toHaveAttribute('data-shares', '0')
+  await expect(panel.getByTestId('get-ttrust')).toHaveCount(0) // no faucet on mainnet
+  const said = (await total.innerText()).trim()
+  await expect(page.locator('[data-shot-stand-in]')).toBeVisible()
+  if (!walletOnMainnet) {
+    // A wallet on another chain is offered no sign button at all.
+    await expect(panel.getByTestId('workshop-sign')).toHaveCount(0)
+    await expect(panel.getByTestId('workshop-confirm')).toHaveCount(0)
+    await expect(panel.getByTestId('workshop-wrong-chain')).toHaveText('Your wallet is on Intuition Testnet (chain 13579). The sign button appears when it is on Intuition mainnet (chain 1155).')
+    console.log(`workshop create, mainnet, wallet on testnet: ${said} | no sign button`)
+    return
+  }
+  // The confirm names the network and the cost; only its button reaches the wallet, which refuses.
+  const confirm = panel.getByTestId('workshop-confirm')
+  await expect(confirm).toContainText('Confirm: this is mainnet')
+  const cost = (await total.getAttribute('data-total-wei'))!
+  const shown = said.match(/costs ([\d.]+) TRUST/)![1]
+  expect(BigInt(cost), 'the total is the contract’s').toBeGreaterThan(0n)
+  await expect(confirm).toContainText(`You are about to create “delegated to” on Intuition mainnet (chain 1155). It costs ${shown} TRUST plus gas`)
+  const yes = panel.getByTestId('workshop-confirm-yes')
+  await expect(yes).toHaveText(`Yes, create it on Intuition mainnet for ${shown} TRUST`)
+  await yes.click()
+  await expect(panel.getByTestId('workshop-error')).toHaveText('Not signed. Nothing was sent.', { timeout: 30_000 })
+  await expect(panel.getByTestId('workshop-done')).toHaveCount(0)
+  console.log(`workshop create, mainnet, wallet answering chain 1155: ${said} | confirm shown | signature refused by the harness wallet: nothing sent`)
 }
 /** What the testnet MultiVault answered until 2026-12-15 23:42 UTC (block 9974186): the harness's "last seen". */
 const SETUP_SEEN_BEFORE = { minDepositWei: '1000000000000000', atomCostWei: '1000000000001000', tripleCostWei: '1000000000002000', seenAt: '2026-12-15T12:00:00.000Z' }

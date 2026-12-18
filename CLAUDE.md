@@ -159,7 +159,8 @@ Detail calls warm it; list calls read it. Automatic invalidation on new stake.
 - Atom labels for JSON data are stored in `atom.data` field, NOT `atom.label`
   (Hasura limitation — see `src/lib/forge/data.ts` parsing logic).
 - ALL write operations (createAtom, createTriple, deposit) route through FeeProxy,
-  NOT directly to MultiVault. The FeeProxy address is `FEE_PROXY_ADDRESS` in `src/lib/intuition.ts`;
+  NOT directly to MultiVault. (One exception, Etap 14k: an undeposited atom created on mainnet from
+  `/admin/predicates`, where no FeeProxy exists.) The FeeProxy address is `FEE_PROXY_ADDRESS` in `src/lib/intuition.ts`;
   its fee (fixed + percentage) is read from the contract, never from config, and a failed read is an
   error (no fallback fee). The value a write carries is the FeeProxy's own answer, read when it is used
   (Etap 14i, below): never a sum made in the app. Changing the fee: `docs/FEE_CHANGE_RUNBOOK.md` (the owner signs it).
@@ -616,6 +617,44 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - `/how#where-ttrust`: the faucet, and that testnet tTRUST has no value.
 - Harness: `standin-trust-dialog-short`, `standin-trust-dialog-balance-rises`, `standin-you-low-on-ttrust` (the
   balance is the mock wallet's `balanceStandIn`, said on the picture) and `trust-dialog-balance-unread`.
+
+## The predicate workshop (Etap 14k)
+
+- **`/admin/predicates` shows what each chain holds, and nothing else decides a status**
+  (`components/admin/PredicateWorkshop.tsx`, rules and words in `src/lib/predicate-workshop.ts`, pure): for every
+  entry the id derived from its data (`expectedId` = `atomIdOfUri(payload.data)`, the contract's own id), and for
+  testnet and for mainnet the MultiVault's `isTermCreated` and `atom(id)` at one block, with the time read
+  (`predicate-workshop-data.ts`, `GET /api/admin/predicates`, an app route; 60 s, a failed read is never kept).
+  No label fallback and no localStorage as a status. An atom with the same label and another id is its own line
+  ("A different atom has this label: 0x…"), never "held". Not read is "couldn't read", never "missing".
+- **The format found on chain (2026-12-18)**: a canonical atom's data is `ipfs://<cid>` of a pinned Thing document
+  (`name`, `description`, `image`, `url`), the recipe of `thingDocument` / `thingUri`. `is skilled in` and the four
+  contexts of Etap 14e are plain words. Inline JSON-LD (what the page built before) is on neither network. A new
+  entry is a pinned Thing document with `url: ''` (`laterThing`).
+- **Sections, in order** (`WORKSHOP_SECTIONS`): The core writes these (`is skilled in` and the registry's contexts,
+  taken from `canonical-domains.ts`; a test compares them with what `attest-service` and `against-service` write) ·
+  In Intuition's ontology (with a mark on those that came from AgentScore) · Ours, not yet in the ontology · Your
+  safety taxonomy · For later (`POST_LAUNCH_PREDICATES`, wording unchanged).
+- **Reuse first**: a missing entry lists the atoms on that network with its label. "Use this one" (the oldest with
+  exactly the entry's label) only when neither network holds the entry's own atom; when the other network holds it,
+  the page says that creating it here from the same data gives the same id.
+- **Creating, nothing deposited** (`predicate-create.ts`, `PredicateCreate.tsx`): pin when the entry is a new
+  document (`POST /api/admin/predicates/pin` takes an entry's key and nothing else; the URI answered must be the
+  derived one) → simulate from the connected wallet (`eth_simulateV1`: the id returned must be the expected one,
+  the creator's shares zero) → the contract's total → the balance check and faucet of Etap 14j → one signature →
+  read back. Testnet goes through the FeeProxy (the seed atoms' rail). **Mainnet goes straight to the MultiVault**
+  (`createUndepositedAtomDirect` in `intuition.ts`, value = `getAtomCost`, explicit gas): there is no FeeProxy on
+  chain 1155 (`FEE_PROXY_ADDRESS` holds no code there). It is the one exception to "every write goes through the
+  FeeProxy", and only this page uses it. The sign button is drawn only when the wallet's chain id is that
+  network's, names the network, and on mainnet follows a confirm that names the network and the cost.
+- **`predicate-inventory.ts` is wording only**: it builds no id and no JSON-LD any more. Old localStorage keys
+  (`<network>_termid_<key>`, `<network>_custom_predicates`) are read once and listed under "Saved in this browser
+  before"; the page writes none.
+- `docs/ONTOLOGY_PR_DRAFT.md`: the draft for intuition-box/Ontology (`is skilled in` and the four contexts). The
+  owner sends it; nothing was opened there.
+- Harness: `admin-predicates`, `admin-predicates-mainnet`, `admin-predicates-create-testnet`,
+  `standin-admin-predicates-mainnet-wrong-chain`, `standin-admin-predicates-mainnet-confirm` (a mock wallet on
+  chain 1155, `chainHex`).
 
 ## Two MCP servers; descriptions describe (Etap 14f)
 

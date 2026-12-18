@@ -19,7 +19,7 @@
  * These are fixed hosts from our own configuration — never an address a person typed.
  */
 
-import { thingUri, toolThing, toolThingDocument, type ItemAddress } from './item-address'
+import { thingDocument, thingUri, toolThing, type ItemAddress, type ToolThing } from './item-address'
 
 export type PinAnswer =
   | { status: 'pinned'; uri: string; via: PinBackend; method: PinMethod }
@@ -99,28 +99,56 @@ async function pinataUpload(document: string, name: string, jwt: string, fetchIm
   }
 }
 
-/** What one backend pinned the item's document under, one entry per request it was sent. */
-async function pinVia(backend: PinBackend, item: Pick<ItemAddress, 'url' | 'address' | 'atomUri'>, env: Env, fetchImpl: FetchLike): Promise<Pinned[]> {
+/** A document to pin: its four fields, the address its bytes derive, a name for the service's list, and (a tool only) its URL. */
+interface PinDoc { thing: ToolThing; atomUri: string; name: string; toolUrl?: string }
+
+/** What one backend pinned the document under, one entry per request it was sent. */
+async function pinVia(backend: PinBackend, doc: PinDoc, env: Env, fetchImpl: FetchLike): Promise<Pinned[]> {
   if (backend === 'sponsor') {
+    // An ARP-compatible sponsor pins a tool from its URL and nothing else.
+    if (!doc.toolUrl) return []
     const body = await post(fetchImpl, `${env.ITEM_PIN_SPONSOR_URL!.replace(/\/+$/, '')}/pin-tool`, {
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ url: item.url }),
+      body: JSON.stringify({ url: doc.toolUrl }),
     }) as { uri?: unknown } | null
     return [{ uri: typeof body?.uri === 'string' ? body.uri : null, method: 'pin-tool', http: 0 }]
   }
   if (backend === 'intuition') {
-    const thing = toolThing(item.url)
     const body = await post(fetchImpl, env.INTUITION_PIN_API_URL || INTUITION_PIN_URL, {
       headers: { 'content-type': 'application/json', [env.INTUITION_PIN_API_KEY_HEADER || 'x-api-key']: env.INTUITION_PIN_API_KEY! },
-      body: JSON.stringify({ query: PIN_THING, variables: thing }),
+      body: JSON.stringify({ query: PIN_THING, variables: doc.thing }),
     }) as { data?: { pinThing?: { uri?: unknown } | null } } | null
     const uri = body?.data?.pinThing?.uri
     return [{ uri: typeof uri === 'string' ? uri : null, method: 'pinThing', http: 0 }]
   }
-  // Pinata. The document's URI is computed here from its bytes; were it ever not the item's URI, the
+  // Pinata. The document's URI is computed here from its bytes; were it ever not the expected URI, the
   // bytes are not the recipe's and nothing is uploaded at all.
-  if (thingUri(toolThing(item.url)) !== item.atomUri) return []
-  return [await pinataUpload(toolThingDocument(item.url), item.address.slice(0, 200), env.PINATA_JWT!, fetchImpl)]
+  if (thingUri(doc.thing) !== doc.atomUri) return []
+  return [await pinataUpload(thingDocument(doc.thing), doc.name.slice(0, 200), env.PINATA_JWT!, fetchImpl)]
+}
+
+async function pinDocument(doc: PinDoc, env: Env, fetchImpl: FetchLike): Promise<PinAnswer> {
+  const backends = pinBackends(env)
+  if (backends.length === 0) return { status: 'unavailable', why: 'not-configured' }
+  let mismatch: Extract<PinAnswer, { status: 'mismatch' }> | null = null
+  const tried: PinAttempt[] = []
+  for (const via of backends) {
+    for (const { uri, method, http } of await pinVia(via, doc, env, fetchImpl)) {
+      if (uri === doc.atomUri) return { status: 'pinned', uri, via, method }
+      if (uri !== null) mismatch ??= { status: 'mismatch', uri, expected: doc.atomUri, via, method }
+      else tried.push({ via, method, http })
+    }
+  }
+  return mismatch ?? { status: 'unavailable', why: 'failed', tried }
+}
+
+/**
+ * Etap 14k: pin a Thing document that is not a tool's (a new predicate's, from /admin/predicates).
+ * The caller is a route that takes only a known entry's key: no caller ever sends bytes. `pinned`
+ * only when a service answered with `atomUri`, the address derived from these four fields.
+ */
+export async function pinThingDocument(thing: ToolThing, atomUri: string, name: string, env: Env = process.env, fetchImpl: FetchLike = fetch): Promise<PinAnswer> {
+  return pinDocument({ thing, atomUri, name }, env, fetchImpl)
 }
 
 /** Pin the item's document. `pinned` only when a service answered with the derived URI. */
@@ -129,16 +157,5 @@ export async function pinItemDocument(
   env: Env = process.env,
   fetchImpl: FetchLike = fetch,
 ): Promise<PinAnswer> {
-  const backends = pinBackends(env)
-  if (backends.length === 0) return { status: 'unavailable', why: 'not-configured' }
-  let mismatch: Extract<PinAnswer, { status: 'mismatch' }> | null = null
-  const tried: PinAttempt[] = []
-  for (const via of backends) {
-    for (const { uri, method, http } of await pinVia(via, item, env, fetchImpl)) {
-      if (uri === item.atomUri) return { status: 'pinned', uri, via, method }
-      if (uri !== null) mismatch ??= { status: 'mismatch', uri, expected: item.atomUri, via, method }
-      else tried.push({ via, method, http })
-    }
-  }
-  return mismatch ?? { status: 'unavailable', why: 'failed', tried }
+  return pinDocument({ thing: toolThing(item.url), atomUri: item.atomUri, name: item.address, toolUrl: item.url }, env, fetchImpl)
 }

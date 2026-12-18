@@ -555,6 +555,60 @@ export async function createUndepositedItemAtoms(config: WriteConfig, atomUris: 
   return hash
 }
 
+/**
+ * Etap 14k — one atom created straight on the MultiVault with NOTHING deposited, for a network that
+ * has no FeeProxy: Intuition mainnet (the FeeProxy at `FEE_PROXY_ADDRESS` is a testnet contract; its
+ * address holds no code on chain 1155, read 2026-12-18). Only /admin/predicates uses it, and only
+ * the owner's wallet signs it. On testnet every create still goes through the FeeProxy.
+ *
+ * The MultiVault's `createAtoms(data[], assets[])` takes, per atom, at least its own `getAtomCost`:
+ * with exactly that amount nothing is left to deposit and the creator holds no shares (simulated on
+ * both networks; one wei less reverts with `MultiVault_InsufficientAssets`). `atomCostWei` is the
+ * contract's answer, read by the page when it simulated; it is the value sent, as it is.
+ */
+export function directAtomCall(multiVault: `0x${string}`, data: string, atomCostWei: bigint) {
+  return {
+    to: multiVault,
+    abi: MultiVaultAbi as Abi,
+    fn: 'createAtoms',
+    args: [[stringToHex(data)], [atomCostWei]] as const,
+    value: atomCostWei,
+  }
+}
+
+/** The contract's creation cost of one atom, from the MultiVault itself (no FeeProxy on this network). Throws on a failed read. */
+export async function directAtomCost(publicClient: PublicClient): Promise<bigint> {
+  const cost = await publicClient.readContract({ address: getMultiVaultAddress(publicClient.chain?.id), abi: MultiVaultAbi, functionName: 'getAtomCost' }) as bigint
+  if (typeof cost !== 'bigint' || cost <= 0n) throw new Error('unexpected atom cost')
+  return cost
+}
+
+/**
+ * Send it: one transaction, one signature, explicit gas. Refuses unless the wallet and the reading
+ * client are on the same chain, and the wallet itself answers that chain id when asked now.
+ */
+export async function createUndepositedAtomDirect(config: WriteConfig, data: string, atomCostWei: bigint): Promise<`0x${string}`> {
+  const account = config.walletClient.account
+  if (!account) throw new Error('Wallet account not available. Please reconnect your wallet.')
+  const chain = config.publicClient.chain
+  if (!chain || config.walletClient.chain?.id !== chain.id) throw new Error('The wallet is on another network.')
+  if (await config.walletClient.getChainId() !== chain.id) throw new Error('The wallet is on another network.')
+  const call = directAtomCall(config.address, data, atomCostWei)
+  const hash = await config.walletClient.writeContract({
+    address: config.address,
+    abi: MultiVaultAbi,
+    functionName: 'createAtoms',
+    args: call.args as unknown as [`0x${string}`[], bigint[]],
+    value: atomCostWei,
+    account,
+    chain,
+    gas: ITEM_ATOM_GAS,
+  })
+  const receipt = await config.publicClient.waitForTransactionReceipt({ hash })
+  assertTransactionSucceeded(receipt, 'createAtoms')
+  return hash
+}
+
 // ============================================================================
 // GraphQL API
 // ============================================================================
