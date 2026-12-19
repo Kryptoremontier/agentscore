@@ -27,6 +27,7 @@ import { TRUST_CONTEXTS } from '../../src/lib/trust-contexts'
 import { CONTRACT_SEEN_KEY } from '../../src/lib/admin-setup'
 import { SEED_ENTRIES } from '../../src/lib/seed-items'
 import { IS_SKILLED_IN } from '../../src/lib/canonical-domains'
+import { CONTEXTS_V2, contextV2Id } from '../../src/lib/contexts-v2'
 import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 
@@ -2141,13 +2142,28 @@ async function workshopChecks(page: Page, network: 'testnet' | 'mainnet') {
   expect(await page.getByTestId('workshop-section').evaluateAll((els) => els.map((e) => e.getAttribute('data-section')))).toEqual(WORKSHOP_SECTION_ORDER)
   // The core: "is skilled in" and every trust context of the registry, each with a status from the contract.
   const core = page.locator('[data-testid="workshop-section"][data-section="core"]')
-  await expect(core.getByTestId('workshop-entry')).toHaveCount(TRUST_CONTEXTS.length + 1)
+  // After them, the documents of Etap 14l: the four plain-word contexts as documents, listed to be created, not written on.
+  const written = core.locator('[data-testid="workshop-entry"]:not([data-entry^="contextV2:"])')
+  const documents = core.locator('[data-testid="workshop-entry"][data-entry^="contextV2:"]')
+  await expect(written).toHaveCount(TRUST_CONTEXTS.length + 1)
+  await expect(documents).toHaveCount(CONTEXTS_V2.length)
+  for (const c of CONTEXTS_V2) {
+    const row = core.locator(`[data-testid="workshop-entry"][data-entry="contextV2:${c.replaces}"]`)
+    await expect(row.getByTestId('workshop-expected-id')).toHaveText(contextV2Id(c))
+    await expect(row.getByTestId('workshop-replaces')).toHaveText(`Takes the place of the plain word “${c.replaces}”. Not written on yet.`)
+    await expect(row).toContainText(c.name)
+    // The image is the document's own, drawn from the page's data: a 1024 x 1024 picture, nothing fetched for it.
+    const img = row.getByTestId('workshop-image').locator('img')
+    await expect(img).toHaveAttribute('src', /^data:image\/jpeg;base64,/)
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => `${el.naturalWidth}x${el.naturalHeight}`)).toBe('1024x1024')
+  }
+  const documentStates = await documents.evaluateAll((els) => els.map((e) => e.getAttribute('data-state')))
   await expect(page.locator('[data-testid="workshop-entry"][data-state="unread"]')).toHaveCount(0)
   const skilled = core.locator('[data-testid="workshop-entry"][data-entry="isSkilledIn"]')
   await expect(skilled).toHaveAttribute('data-state', 'held')
   await expect(skilled).toHaveAttribute('data-both', 'both')
   await expect(skilled.getByTestId('workshop-expected-id')).toHaveText(IS_SKILLED_IN.termId)
-  if (network === 'mainnet') await expect(core.locator('[data-testid="workshop-entry"][data-state="held"]')).toHaveCount(TRUST_CONTEXTS.length + 1)
+  if (network === 'mainnet') await expect(core.locator('[data-testid="workshop-entry"][data-state="held"]:not([data-entry^="contextV2:"])')).toHaveCount(TRUST_CONTEXTS.length + 1)
   // The format found on chain, read now: the three canonical predicates are pinned documents, the core's predicate a plain word.
   const formats = await page.getByTestId('workshop-format-probe').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.getAttribute('data-entry'), e.getAttribute('data-format')])))
   expect(formats).toEqual({ trusts: 'pinned', personOpposesAgent: 'pinned', resolvedTo: 'pinned', isSkilledIn: 'word', 'context:AI / Coding': 'pinned' })
@@ -2171,6 +2187,7 @@ async function workshopChecks(page: Page, network: 'testnet' | 'mainnet') {
   await expect(missing.getByTestId('workshop-create-open')).toHaveCount(await missing.count())
   const counts = await page.getByTestId('workshop-section-count').allInnerTexts()
   const use = await page.getByTestId('workshop-use-this').count()
+  console.log(`workshop ${network}: the four documents of Etap 14l: ${documentStates.join(', ')}`)
   console.log(`workshop ${network}: ${readLine} | ${counts.join(' | ')} | different atoms with a label: ${different.length} | "Use this one": ${use} | formats: ${JSON.stringify(formats)}`)
   await pageFitsViewport(page)
 }

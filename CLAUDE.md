@@ -656,6 +656,26 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   `standin-admin-predicates-mainnet-wrong-chain`, `standin-admin-predicates-mainnet-confirm` (a mock wallet on
   chain 1155, `chainHex`).
 
+## The four new contexts as documents, prepared (Etap 14l, Part A)
+
+- **Why**: the first eight contexts are pinned Thing documents; the four of Etap 14e are plain words. The owner wants
+  the four in the same style, the shown name being the atom's name. Nobody has spoken in the four (2026-12-19, both
+  networks: no "is skilled in" triple names one of them), so nothing has to move.
+- **The documents** (`src/lib/contexts-v2.ts`, pure): `name` = the shown name, `description` one "A category for …"
+  sentence, `image` a 1024 x 1024 JPEG inside the document as a `data:image/jpeg;base64,` address (the shape of
+  Agriculture, Energy and Safety / Identity, read on chain), `url` empty. The files are `docs/contexts-v2/`
+  (`<slug>.jpg`, `<slug>.json` = the exact bytes pinned, `README.md` = the ids); `npm run contexts-v2` copies the
+  images into `contexts-v2-images.ts` and writes the documents and the README; `contexts-v2.test.ts` holds them equal.
+- **The image is part of the id.** Nothing is pinned or created until the owner approves the images. After that no
+  file of `docs/contexts-v2/` changes, and `draw-images.cjs` is not run again: one byte is another atom.
+- **The workshop** lists the four at the end of "The core writes these" (`CONTEXT_V2_ENTRIES`, key
+  `contextV2:<plain word>`, `replaces`): each row draws the document's own image (`imageInDocument`, nothing fetched)
+  and is created like any new document, on testnet and on mainnet, nothing deposited. They are NOT in `CORE_ENTRIES`:
+  the core does not write on them.
+- **Nothing is switched**: `canonical-domains.ts` keeps the plain words and their ids, and only the workshop imports
+  the documents (a test walks the imports). Part B (the registry takes the new ids once all four exist on both
+  networks; the plain words stay accepted by the gate's `area`) is its own pull request.
+
 ## Two MCP servers; descriptions describe (Etap 14f)
 
 - **`/api/mcp-gate/mcp` has one tool, `should_i_trust`, read-only**, and is the one every document recommends

@@ -22,7 +22,8 @@
     "demo:install": "node --experimental-strip-types --no-warnings scripts/demo-install.ts",
     "simulate:costs": "vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept",
     "first-100": "SIM_FILE=scripts/sim/first-100.sim.ts vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept",
-    "site-map": "node --experimental-strip-types --no-warnings scripts/write-site-map.ts"
+    "site-map": "node --experimental-strip-types --no-warnings scripts/write-site-map.ts",
+    "contexts-v2": "node scripts/write-contexts-v2-images.cjs && SIM_FILE=scripts/sim/contexts-v2.sim.ts vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept"
   },
   "dependencies": {
     "@0xintuition/protocol": "^2.0.2",

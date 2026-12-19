@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import {
   FORMAT_PROBES, FORMAT_WORDS, NETWORK_FACTS, WORKSHOP_COPY as COPY, WORKSHOP_NETWORKS, WORKSHOP_SECTIONS,
-  formatOfData, heldOn, onBoth, otherAtoms, savedBefore, workshopEntry,
+  formatOfData, heldOn, imageInDocument, onBoth, otherAtoms, savedBefore, workshopEntry,
   type NetworkRead, type SavedBefore, type WorkshopEntry, type WorkshopNetwork, type WorkshopRead,
 } from '@/lib/predicate-workshop'
 import { PredicateCreate } from './PredicateCreate'
@@ -37,6 +37,7 @@ function EntryRow({ entry, network, read, onCreated }: { entry: WorkshopEntry; n
   const sameLabel = others.filter((a) => a.sameLabel)
   const heldOnOther = heldOn(entry, read[otherOf(network)]) === true
   const state = held === null ? 'unread' : held ? 'held' : 'missing'
+  const image = imageInDocument(entry)
 
   return (
     <li className="px-4 sm:px-5 py-4 border-t border-white/[0.06] first:border-t-0" data-testid="workshop-entry" data-entry={entry.key} data-state={state} data-both={both}>
@@ -49,6 +50,14 @@ function EntryRow({ entry, network, read, onCreated }: { entry: WorkshopEntry; n
         {entry.fromAgentScore && <span className={CHIP_AMBER} data-testid="workshop-from-agentscore">{COPY.fromAgentScore}</span>}
       </div>
       <p className="mt-1 text-xs text-[#7A838D] break-words">{entry.about}</p>
+      {entry.replaces && <p className="mt-1 text-xs text-[#B5BDC6] break-words" data-testid="workshop-replaces">{COPY.replaces(entry.replaces)}</p>}
+      {image && (
+        <div className="mt-3 flex flex-wrap items-start gap-3" data-testid="workshop-image">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={image} alt={COPY.imageAlt(entry.label)} width={96} height={96} className="h-24 w-24 rounded-xl border border-white/10" />
+          <p className="flex-1 min-w-[12rem] text-xs text-[#B5BDC6] break-words">{COPY.imagePartOfId}</p>
+        </div>
+      )}
       <p className="mt-2 text-[11px] text-[#B5BDC6] [overflow-wrap:anywhere]">
         <span className="text-[#7A838D]">{COPY.expected}: </span>
         <code className="font-mono" data-testid="workshop-expected-id">{entry.expectedId}</code>
