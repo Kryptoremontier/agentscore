@@ -2193,7 +2193,10 @@ async function workshopChecks(page: Page, network: 'testnet' | 'mainnet') {
 }
 
 async function workshopCreatePanel(page: Page) {
-  return withoutFixedChrome(page.getByTestId('workshop-reuse').filter({ has: page.getByTestId('workshop-create') }).first())
+  const panel = page.getByTestId('workshop-reuse').filter({ has: page.getByTestId('workshop-create') })
+  // Nothing was opened (testnet holds every atom of the ontology section since 2026-12-19): the picture is that section, complete.
+  if (await panel.count() === 0) return withoutFixedChrome(page.locator('[data-testid="workshop-section"][data-section="ontology"]'))
+  return withoutFixedChrome(panel.first())
 }
 
 /** Testnet: the first atom of Intuition's ontology that mainnet holds and testnet does not, created from the same data. */
