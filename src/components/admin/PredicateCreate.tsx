@@ -18,7 +18,7 @@ import { useAccount, usePublicClient, useWalletClient } from 'wagmi'
 import { createPublicClient, createWalletClient, custom, formatEther, http, type EIP1193Provider, type PublicClient, type WalletClient } from 'viem'
 import { intuitionMainnet } from '@0xintuition/protocol'
 import { Loader2 } from 'lucide-react'
-import { NETWORK_FACTS, WORKSHOP_COPY as COPY, chainName, documentOf, type WorkshopEntry, type WorkshopNetwork } from '@/lib/predicate-workshop'
+import { NETWORK_FACTS, WORKSHOP_COPY as COPY, chainName, documentShown, type WorkshopEntry, type WorkshopNetwork } from '@/lib/predicate-workshop'
 import { needsPin, rowOf, simulateWorkshopAtom, workshopPinOf } from '@/lib/predicate-create'
 import { readSeedAtomsAfter, type SeedAtomsSimulation, type SeedPin } from '@/lib/seed-atoms'
 import { createUndepositedAtomDirect, createUndepositedItemAtoms, getMultiVaultAddress } from '@/lib/intuition'
@@ -59,7 +59,7 @@ export function PredicateCreate({ entry, network, onCreated }: { entry: Workshop
   const [done, setDone] = useState<Done | null>(null)
   const [showDocument, setShowDocument] = useState(false)
 
-  const thingBytes = documentOf(entry)
+  const thingBytes = documentShown(entry)
   const onThisChain = isConnected && chainId === facts.chainId
 
   const readFunds = useCallback(async () => {

@@ -35,7 +35,9 @@ describe('the core list is what the core writes', () => {
     expect(CORE_ENTRIES.map((e) => e.expectedId)).toEqual([IS_SKILLED_IN.termId, ...CANONICAL_DOMAINS_REGISTRY.map((d) => d.termId)])
     expect(CORE_ENTRIES.map((e) => e.payload.data)).toEqual([IS_SKILLED_IN.payload, ...CANONICAL_DOMAINS_REGISTRY.map((d) => d.payload)])
     expect(CORE_ENTRIES[0].key).toBe(CORE_PREDICATE_KEY)
-    expect(WORKSHOP_SECTIONS[0].keys).toEqual(CORE_ENTRIES.map((e) => e.key))
+    // The section lists those first; after them only the documents of Etap 14l, which the core does not write on (contexts-v2.test.ts).
+    expect(WORKSHOP_SECTIONS[0].keys.slice(0, CORE_ENTRIES.length)).toEqual(CORE_ENTRIES.map((e) => e.key))
+    expect(WORKSHOP_SECTIONS[0].keys.slice(CORE_ENTRIES.length).every((k) => workshopEntry(k)!.replaces !== undefined)).toBe(true)
     // The contexts a person can choose are the registry's, nothing more.
     expect(TRUST_CONTEXTS.map((c) => c.termId)).toEqual(CANONICAL_DOMAINS_REGISTRY.map((d) => d.termId))
   })

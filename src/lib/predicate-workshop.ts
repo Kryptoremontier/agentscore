@@ -31,6 +31,7 @@ import { CANONICAL_DOMAINS_REGISTRY, IS_SKILLED_IN, hasDisplayName } from './can
 import { MAINNET_TERM_IDS } from './predicate-mainnet-ids'
 import { DEFAULT_PREDICATE_IMAGE, POST_LAUNCH_PREDICATES, PREDICATE_INVENTORY } from './predicate-inventory'
 import { atomIdOfUri, thingDocument, thingUri, type ToolThing } from './item-address'
+import { CONTEXTS_V2, contextV2Thing, contextV2Uri } from './contexts-v2'
 
 export type WorkshopNetwork = 'testnet' | 'mainnet'
 export const WORKSHOP_NETWORKS: readonly WorkshopNetwork[] = ['testnet', 'mainnet']
@@ -87,6 +88,8 @@ export interface WorkshopEntry {
   inGlossary: boolean
   /** Came from AgentScore: in the glossary's AgentScore block, or created by the owner's wallet for Ontology PR #7. */
   fromAgentScore?: 'glossary-block' | 'ontology-pr-7'
+  /** Etap 14l: the label of the plain-word context this document is to replace. The core does not write on this entry yet. */
+  replaces?: string
   /** Older labels this app wrote on testnet (`hasAgentSkill`): atoms carrying one are listed as different atoms. */
   olderLabels?: readonly string[]
 }
@@ -122,6 +125,24 @@ export const CORE_ENTRIES: readonly WorkshopEntry[] = [
     about: 'A trust context: the object of a Trust or an Against.',
   })),
 ]
+
+/** The key of a context's document (Etap 14l), by the plain word it is to replace. */
+export const contextV2Key = (replaces: string) => `contextV2:${replaces}`
+
+/**
+ * Etap 14l: the four contexts of Etap 14e as documents in the shape of the first eight
+ * (lib/contexts-v2.ts). Listed with the core so the owner creates each on both networks, nothing
+ * deposited. The core does NOT write on them: the registry keeps the plain words until all four
+ * exist on both networks, and these entries are not in `CORE_ENTRIES`.
+ */
+export const CONTEXT_V2_ENTRIES: readonly WorkshopEntry[] = CONTEXTS_V2.map((c) => {
+  const thing = contextV2Thing(c)
+  return entry({
+    key: contextV2Key(c.replaces), label: c.name, role: 'context' as const, inGlossary: false, replaces: c.replaces,
+    payload: { kind: 'document', data: contextV2Uri(c), thing },
+    about: `This trust context as a document, like the first eight. It takes the place of the plain word “${c.replaces}” once all four exist on both networks. Until then the core writes on the plain word, and nothing is written here.`,
+  })
+})
 
 // ── "In Intuition's ontology": the glossary's atoms this app knows ───────────────────────────────
 
@@ -195,7 +216,7 @@ const LATER_ENTRIES: readonly WorkshopEntry[] = POST_LAUNCH_PREDICATES.map((p) =
 
 // ── Everything, by key, and the sections in the page's order ─────────────────────────────────────
 
-export const WORKSHOP_ENTRIES: readonly WorkshopEntry[] = [...CORE_ENTRIES, ...ONTOLOGY_ENTRIES, ...OURS_ENTRIES, ...SAFETY_ENTRIES, ...LATER_ENTRIES]
+export const WORKSHOP_ENTRIES: readonly WorkshopEntry[] = [...CORE_ENTRIES, ...CONTEXT_V2_ENTRIES, ...ONTOLOGY_ENTRIES, ...OURS_ENTRIES, ...SAFETY_ENTRIES, ...LATER_ENTRIES]
 
 const BY_KEY = new Map(WORKSHOP_ENTRIES.map((e) => [e.key, e]))
 export const workshopEntry = (key: unknown): WorkshopEntry | null => (typeof key === 'string' ? BY_KEY.get(key) ?? null : null)
@@ -203,7 +224,7 @@ export const workshopEntry = (key: unknown): WorkshopEntry | null => (typeof key
 const keysOf = (entries: readonly WorkshopEntry[]) => entries.map((e) => e.key)
 
 export const WORKSHOP_SECTIONS: readonly WorkshopSection[] = [
-  { id: 'core', title: 'The core writes these', about: 'Every Trust and every Against is one statement: an agent or tool, this predicate, one of these trust contexts. Nothing else is written by the core.', keys: keysOf(CORE_ENTRIES) },
+  { id: 'core', title: 'The core writes these', about: 'Every Trust and every Against is one statement: an agent or tool, this predicate, one of these trust contexts. Nothing else is written by the core. The last four are the documents that take the place of the four plain words: created here first, written on later.', keys: [...keysOf(CORE_ENTRIES), ...keysOf(CONTEXT_V2_ENTRIES)] },
   { id: 'ontology', title: 'In Intuition’s ontology', about: 'Atoms of intuition-box/Ontology’s glossary that this app knows. The mark says which came from AgentScore.', keys: keysOf(ONTOLOGY_ENTRIES) },
   { id: 'ours', title: 'Ours, not yet in the ontology', about: 'Atoms this app uses that the glossary does not list. The draft that adds the first five is docs/ONTOLOGY_PR_DRAFT.md.', keys: [CORE_PREDICATE_KEY, ...NEW_CONTEXT_KEYS, ...keysOf(OURS_ENTRIES)] },
   { id: 'safety', title: 'Your safety taxonomy', about: 'The one report predicate, its categories, and the soft signal with its two values.', keys: ['reportedFor', ...keysOf(SAFETY_ENTRIES)] },
@@ -291,6 +312,18 @@ export function otherAtoms(e: WorkshopEntry, read: NetworkRead, both: BothNetwor
 /** The exact bytes pinned for a `document` entry (the page shows them before anything is pinned). */
 export const documentOf = (e: WorkshopEntry): string | null => (e.payload.kind === 'document' ? thingDocument(e.payload.thing) : null)
 
+/** An image carried inside the document itself (a `data:image/` address), or null. The page draws it: nothing is fetched. */
+export const imageInDocument = (e: WorkshopEntry): string | null =>
+  e.payload.kind === 'document' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(e.payload.thing.image) ? e.payload.thing.image : null
+
+/** The document as the page prints it: the same bytes, an image inside it cut to its first characters with its length said. */
+export function documentShown(e: WorkshopEntry): string | null {
+  const bytes = documentOf(e)
+  const image = imageInDocument(e)
+  if (bytes === null || image === null) return bytes
+  return bytes.replace(image, `${image.slice(0, 40)}… (${image.length.toLocaleString('en-US')} characters, the image above)`)
+}
+
 // ── What an older version of this page left in the browser ───────────────────────────────────────
 
 export interface SavedBefore { network: WorkshopNetwork; name: string; termId: string; note?: string }
@@ -358,6 +391,9 @@ export const WORKSHOP_COPY = {
   inGlossary: 'In the glossary',
   expected: 'Expected id',
   showDocument: 'The document',
+  replaces: (word: string) => `Takes the place of the plain word “${word}”. Not written on yet.`,
+  imagePartOfId: 'The image is inside the document, so it is part of the id. Create the atom only when this is the image you want: another image is another atom.',
+  imageAlt: (label: string) => `The image of ${label}`,
   savedTitle: 'Saved in this browser before',
   savedAbout: 'Ids an older version of this page kept in this browser. They are shown so nothing is lost, and they decide no status.',
   savedNoId: 'no id saved',
