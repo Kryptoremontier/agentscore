@@ -15,7 +15,7 @@ import { TRUST_CONTEXTS } from './trust-contexts'
 import { CATEGORY_IDS } from './item-category'
 import { FIRST_HUNDRED } from './first-100'
 import { readFeeNow, type FeeNow } from './fee-admin-reads'
-import { HOW_GROUPS, HOW_QUESTIONS, contextWithOnChain, type HowGroupId, type HowNumbers } from './people-copy'
+import { HOW_GROUPS, HOW_QUESTIONS, type HowGroupId, type HowNumbers } from './people-copy'
 
 /** A percentage out of basis points (base 10,000), without trailing zeros: 200 → "2", 150 → "1.5". */
 export function pctOfBps(bps: bigint): string {
@@ -43,8 +43,8 @@ export function contractWords(m: Pick<ContractMinimums, 'minDepositWei' | 'atomC
 /** Every number the answers print, from the constants of the rules (and the fee and the contract's settings, when read). */
 export function howNumbers(fee: FeeNow | null, minimums: ContractMinimums | null = null): HowNumbers {
   return {
-    // Etap 14e: a context shown under a display name is listed with its atom's label on Intuition.
-    contexts: TRUST_CONTEXTS.map((c) => contextWithOnChain(c.label, c.onChainLabel)),
+    // Since Etap 14l every context's name is its atom's label: one name each.
+    contexts: TRUST_CONTEXTS.map((c) => c.label),
     contextCount: TRUST_CONTEXTS.length,
     dustFloor: formatEther(DUST_FLOOR_DEPOSIT_WEI),
     countsAfterDays: COUNTS_AFTER_DAYS,

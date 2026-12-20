@@ -24,7 +24,7 @@ export const INPUTS_FULL = {
     .describe('The wallet addresses of the people the caller trusts (at most 200). An entry that is not a wallet address is refused, never ignored.'),
   area: z.string().optional()
     .describe('The trust context: only people who trust it for this are counted (with minPeople or minPeopleITrust). ' +
-      `One of: ${GATE_AREAS_WORDS}. The shown name or the on-chain label, in any letter case; any other name is refused.`),
+      `One of: ${GATE_AREAS_WORDS}. In any letter case; any other name is refused.`),
   minAgeDays: z.number().int().min(0).optional()
     .describe('The days a person has trusted it before they count (default 7; 0 = from their first minute). With minPeople or minPeopleITrust only.'),
   maxPeopleAgainst: z.number().int().min(0).optional()

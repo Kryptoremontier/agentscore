@@ -7,17 +7,22 @@
  *
  *  - The first eight (Etap 2a) — atoms with a rich Thing document.
  *  - Four added in Etap 14e (docs/TRUST_CONTEXTS_V2.md, proposal A, the owner's
- *    decision of 2026-12-15): `design`, `payment`, `infrastructure`, `automation`.
- *    Plain-word atoms that already existed on mainnet and on testnet under the
- *    same id (read from both contracts on 2026-12-15: `isTermCreated` true, the
- *    atom's data is the word). Nothing was minted for them. Each is shown under a
- *    display name in the first eight's style; the on-chain label stays the word.
+ *    decision of 2026-12-15): Design / Creative, Payments / Commerce,
+ *    Infrastructure / Data, Automation / Browser. Until Etap 14l they were the
+ *    plain-word atoms `design`, `payment`, `infrastructure`, `automation`, shown
+ *    under a display name. Since Etap 14l (Part B) each is a pinned Thing document
+ *    like the first eight, named by its shown name (docs/contexts-v2/, created by
+ *    the owner on both networks and read on both on 2026-12-20: `isTermCreated`
+ *    true, the atom's data the document's address). Nobody had spoken in the four,
+ *    so no statement was left on a plain word. The word stays in `formerNames`:
+ *    the gate's `area` and `/domains?context=` still take it.
  *    New entries go at the END: the order of the older ones is read by ties and lists.
  *
- *  - `label` — the name the app shows and the gate answers with. For the first
- *    eight it is the on-chain atom's label; for the four it is a display name.
- *  - `onChainLabel` — the atom's own label on chain. The "?" explainer, /docs and
- *    the gate (`areaLabels`) show it; the gate's `area` accepts either name.
+ *  - `label` — the name the app shows and the gate answers with: the on-chain
+ *    atom's label, for every context since Etap 14l.
+ *  - `onChainLabel` — the atom's own label on chain, equal to `label`; the gate
+ *    answers it (`areaLabels`). `formerNames` are the plain words the four of
+ *    Etap 14e were before Etap 14l; the gate's `area` still takes them.
  *  - `termId`  — deterministic atom id: keccak-derived from the EXACT data
  *    bytes (`payload`), so the SAME payload minted on any Intuition network
  *    yields the SAME term_id. All exist on MAINNET; on TESTNET Energy and
@@ -49,10 +54,12 @@
  */
 
 export interface CanonicalDomainDef {
-  /** The name shown and answered. The first eight: the on-chain atom's label exactly. The four of Etap 14e: a display name. */
+  /** The name shown and answered: the on-chain atom's label exactly (for every context since Etap 14l). */
   label: string
-  /** The atom's label on chain (`design` for "Design / Creative"); the same as `label` for the first eight. */
+  /** The atom's label on chain. Equal to `label` for every context since Etap 14l; kept because the API answers it (`areaLabels`). */
   onChainLabel: string
+  /** Names a request may still use for this context: the plain word of the atom it was until Etap 14l. Never shown, never written. */
+  formerNames?: readonly string[]
   /** Deterministic atom term_id (same on testnet + mainnet for this payload). */
   termId: `0x${string}`
   /** Exact atom data bytes (UTF-8 string) — hash(payload) === termId. */
@@ -142,40 +149,49 @@ export const CANONICAL_DOMAINS_REGISTRY: readonly CanonicalDomainDef[] = [
     emoji: '🛡️',
     color: '#EF4444',
   },
-  // ── Etap 14e: existing plain-word atoms, shown under a display name ──
+  // ── Etap 14e, as documents since Etap 14l (docs/contexts-v2/): the plain word stays a name the gate takes ──
   {
     label: 'Design / Creative',
-    onChainLabel: 'design',
-    termId: '0x1392c1e72e3408bd41c4d2b670e4ac4371ca30c1b92b43b15d8b25a6954cb066',
-    payload: 'design',
+    onChainLabel: 'Design / Creative',
+    termId: '0xcc410ee9d5a56970576ea55cb5b57427335e0dd4533bcced96dac1355c0af258',
+    payload: 'ipfs://bafkreig7nd2ag7iskgs36skkheirx5ahdsuuexixkicbw5q5fflml7cr5a',
+    formerNames: ['design'],
     emoji: '🎨',
     color: '#A855F7',
   },
   {
     label: 'Payments / Commerce',
-    onChainLabel: 'payment',
-    termId: '0xdf8da6c901961b14f138e608273e9e2bd3556b8cc8dd26b93002eef1f0a62b21',
-    payload: 'payment',
+    onChainLabel: 'Payments / Commerce',
+    termId: '0x529d4af3e9a9c78572ef1cd509ed21e10e5cb9c6cbf90e4c3f2ef66542d36300',
+    payload: 'ipfs://bafkreiccxq52xuepkzh6stmu5npvsxla2wftiu27bcd2kk4mgakglqwb6a',
+    formerNames: ['payment'],
     emoji: '💳',
     color: '#22C55E',
   },
   {
     label: 'Infrastructure / Data',
-    onChainLabel: 'infrastructure',
-    termId: '0x9e08c80d8ffa7aea2106af03322b54e621446749edc5789102bee4060e333885',
-    payload: 'infrastructure',
+    onChainLabel: 'Infrastructure / Data',
+    termId: '0x56e67ff52fe7f93f4c87ff6f1fa31d07f2c3f2c1bf5fb694c106224e33741ead',
+    payload: 'ipfs://bafkreifspyrzwcysmluuzrarpxhowfkzjwdyyqqozawcrpdljbf5amch64',
+    formerNames: ['infrastructure'],
     emoji: '🗄️',
     color: '#38B6FF',
   },
   {
     label: 'Automation / Browser',
-    onChainLabel: 'automation',
-    termId: '0x39e20dc1a2c652c61c6038fa4c27eb04468c3e787dabd3d9944e01412b8a0564',
-    payload: 'automation',
+    onChainLabel: 'Automation / Browser',
+    termId: '0xc7fd91390891924d22710a7ee13e54732e308bd248478a9134cd3dbcafff636b',
+    payload: 'ipfs://bafkreiblcx7wim7pfx2uzkz2m2hz76q5z4hrf24bidbgvv4mhmuceojvoe',
+    formerNames: ['automation'],
     emoji: '🧭',
     color: '#F97316',
   },
 ] as const
 
-/** A context whose shown name is not its atom's label on chain (the four of Etap 14e). */
-export const hasDisplayName = (d: Pick<CanonicalDomainDef, 'label' | 'onChainLabel'>) => d.label !== d.onChainLabel
+/** The plain-word atoms the four were until Etap 14l: still on both networks, used by ARP's tree; the core writes nothing on them. */
+export const FORMER_CONTEXT_ATOMS: readonly { word: string; termId: `0x${string}`; now: string }[] = [
+  { word: 'design', termId: '0x1392c1e72e3408bd41c4d2b670e4ac4371ca30c1b92b43b15d8b25a6954cb066', now: 'Design / Creative' },
+  { word: 'payment', termId: '0xdf8da6c901961b14f138e608273e9e2bd3556b8cc8dd26b93002eef1f0a62b21', now: 'Payments / Commerce' },
+  { word: 'infrastructure', termId: '0x9e08c80d8ffa7aea2106af03322b54e621446749edc5789102bee4060e333885', now: 'Infrastructure / Data' },
+  { word: 'automation', termId: '0x39e20dc1a2c652c61c6038fa4c27eb04468c3e787dabd3d9944e01412b8a0564', now: 'Automation / Browser' },
+]

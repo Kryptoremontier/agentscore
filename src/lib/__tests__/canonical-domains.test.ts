@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { stringToHex, type Hex } from 'viem'
 import { calculateAtomId } from '@0xintuition/sdk'
-import { CANONICAL_DOMAINS_REGISTRY, IS_SKILLED_IN, hasDisplayName } from '../canonical-domains'
+import { atomIdOfUri } from '../item-address'
+import { CANONICAL_DOMAINS_REGISTRY, FORMER_CONTEXT_ATOMS, IS_SKILLED_IN } from '../canonical-domains'
 
 /**
  * Deterministic-mint proof: atom term_id is derived purely from the data
@@ -30,12 +31,18 @@ describe('canonical-domains registry — payload → term_id determinism', () =>
     expect(new Set(CANONICAL_DOMAINS_REGISTRY.map(d => d.onChainLabel.toLowerCase())).size).toBe(n)
   })
 
-  it('a context with a display name: the payload is the atom\'s own label, never the name shown', () => {
-    const renamed = CANONICAL_DOMAINS_REGISTRY.filter(hasDisplayName)
-    expect(renamed.map(d => d.label)).toEqual(['Design / Creative', 'Payments / Commerce', 'Infrastructure / Data', 'Automation / Browser'])
-    for (const d of renamed) {
-      expect(d.payload, d.label).toBe(d.onChainLabel)
-      expect(d.payload).not.toBe(d.label)
+  it('Etap 14l: every context is named by its atom\'s label; the four keep their plain word as a former name only', () => {
+    for (const d of CANONICAL_DOMAINS_REGISTRY) expect(d.onChainLabel, d.label).toBe(d.label)
+    const four = CANONICAL_DOMAINS_REGISTRY.filter(d => d.formerNames?.length)
+    expect(four.map(d => [d.label, d.formerNames])).toEqual([
+      ['Design / Creative', ['design']], ['Payments / Commerce', ['payment']], ['Infrastructure / Data', ['infrastructure']], ['Automation / Browser', ['automation']],
+    ])
+    for (const d of four) expect(d.payload, d.label).toMatch(/^ipfs:\/\/bafkrei[a-z2-7]{52}$/)
+    // The plain-word atoms are listed apart, each its own word, and none is a registry id any more.
+    expect(FORMER_CONTEXT_ATOMS.map(f => [f.word, f.now])).toEqual(four.map(d => [d.formerNames![0], d.label]))
+    for (const f of FORMER_CONTEXT_ATOMS) {
+      expect(atomIdOfUri(f.word), f.word).toBe(f.termId)
+      expect(CANONICAL_DOMAINS_REGISTRY.some(d => d.termId === f.termId)).toBe(false)
     }
   })
 

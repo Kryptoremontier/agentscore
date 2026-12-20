@@ -217,7 +217,7 @@ describe('parseGatePolicy — the caller\'s policy, or a refusal (never a silent
     // Each by its shown name, and by its atom's label where the two differ (Etap 14e).
     expect(!r.ok && r.error).toContain(GATE_AREAS_WORDS)
     for (const area of GATE_AREAS) expect(GATE_AREAS_WORDS).toContain(area)
-    expect(GATE_AREAS_WORDS).toContain('Payments / Commerce (on chain: payment)')
+    expect(GATE_AREAS_WORDS).toContain('Payments / Commerce (or payment)')
     expect(GATE_AREAS).toContain('Crypto / Onchain')
     // The first eight, in their order, as before Etap 14e; how many there are is the registry's length.
     expect(GATE_AREAS.slice(0, 8)).toEqual(['Crypto / Onchain', 'AI / Coding', 'Knowledge / Productivity', 'Social', 'Entertainment', 'Agriculture', 'Energy', 'Safety / Identity'])

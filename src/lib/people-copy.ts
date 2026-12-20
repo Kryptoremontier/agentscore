@@ -1148,18 +1148,6 @@ export const contextListHeadline = { before: 'What people trust for', after: '.'
 export const contextListStats = (people: number, k: { agent: number; tool: number; skill: number }) =>
   [count(people, 'person', 'people'), kindsLine(k)].filter(Boolean).join(' · ')
 export const CONTEXTS_PAGE_PURPOSE = 'The trust contexts. When you say something worked for you, you choose one of them.'
-/**
- * Etap 14e — a context shown under a display name: the "?" next to it says what it is on Intuition.
- * The statement is made about the atom; the name is only how AgentScore shows it.
- */
-export const CONTEXT_ON_CHAIN = {
-  label: 'What is this trust context on Intuition?',
-  text: (shown: string, onChain: string) =>
-    `On Intuition this trust context is the atom “${onChain}”. “${shown}” is the name AgentScore shows for it. What you say is said about that atom, and the gate takes either name.`,
-} as const
-/** A context in a list of names: the shown name, and the atom's label where it differs ("Design / Creative (on Intuition: design)"). */
-export const contextWithOnChain = (shown: string, onChain: string) => (shown === onChain ? shown : `${shown} (on Intuition: ${onChain})`)
-
 // ─── Two honest warnings (Etap 12, plan §9 Etap 11 point 6) ──────────────────
 
 /** The price of a side on curve 2 is below the highest it has been: somebody earlier has left. */

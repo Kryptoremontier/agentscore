@@ -19,22 +19,25 @@ export const TRUST_CONTEXTS: readonly TrustContext[] = CANONICAL_DOMAINS_REGISTR
 
 /**
  * The context a slug names; null for anything else (an unknown slug is not a context). The slug of
- * the atom's own label is read too (Etap 14e: `?context=design` is "Design / Creative").
+ * a former name is read too (`?context=design` is "Design / Creative", the plain word it was until Etap 14l).
  */
 export function contextBySlug(slug: string | null | undefined): TrustContext | null {
   if (!slug) return null
-  return TRUST_CONTEXTS.find((c) => c.slug === slug) ?? TRUST_CONTEXTS.find((c) => contextSlug(c.onChainLabel) === slug) ?? null
+  return TRUST_CONTEXTS.find((c) => c.slug === slug)
+    ?? TRUST_CONTEXTS.find((c) => (c.formerNames ?? []).some((n) => contextSlug(n) === slug)) ?? null
 }
 
 /**
- * The context a name means (Etap 14e): the shown name or the atom's label on chain, compared without
- * letter case and without the spaces around it. "payment" and "Payments / Commerce" are one context.
+ * The context a name means: its name (the atom's label) or a former name (the plain word it was
+ * until Etap 14l), compared without letter case and without the spaces around it. "payment" and
+ * "Payments / Commerce" are one context.
  * null for anything else: a name is never guessed.
  */
 export function contextByName(name: string | null | undefined): TrustContext | null {
   const wanted = typeof name === 'string' ? name.trim().toLowerCase() : ''
   if (!wanted) return null
-  return TRUST_CONTEXTS.find((c) => c.label.toLowerCase() === wanted) ?? TRUST_CONTEXTS.find((c) => c.onChainLabel.toLowerCase() === wanted) ?? null
+  return TRUST_CONTEXTS.find((c) => c.label.toLowerCase() === wanted)
+    ?? TRUST_CONTEXTS.find((c) => (c.formerNames ?? []).some((n) => n.toLowerCase() === wanted)) ?? null
 }
 
 /**

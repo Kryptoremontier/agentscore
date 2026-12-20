@@ -78,8 +78,7 @@ export interface GatePerson {
   /** `trust`: "it worked for me". `against` (Etap 11): "it didn't work for me". */
   side: 'trust' | 'against'
   /**
-   * The trust context (an `area`) by its shown name: for the first eight the atom's label on chain,
-   * for the four of Etap 14e the display name ("Payments / Commerce"; `areaLabels` gives the on-chain label).
+   * The trust context (an `area`) by its name, the atom's label on chain (since Etap 14l for every context).
    */
   context: string
   /** Since when, ISO 8601: the start of their current unbroken position. null = could not be established. */
@@ -195,20 +194,20 @@ export const DISPUTED_MAPPING =
 export const DEFAULT_GATE_POLICY: GatePolicy = { minTier: 'trusted' }
 
 /**
- * The area names an answer uses: every trust context by its shown name. For the first eight that is
- * the atom's label on chain; the four added in Etap 14e have a display name, and a policy may name
- * them either way (`area=payment` and `area=Payments / Commerce` are one area), without letter case.
+ * The area names an answer uses: every trust context by its name, the atom's label on chain. The
+ * four added in Etap 14e were plain-word atoms until Etap 14l, and a policy may still name them by
+ * that word (`area=payment` and `area=Payments / Commerce` are one area), without letter case.
  */
 export const GATE_AREAS: readonly string[] = CANONICAL_DOMAINS_REGISTRY.map((d) => d.label)
-/** The areas as an error or a document lists them: the shown name, and the on-chain label where it differs. */
+/** The areas as an error or a document lists them: the name, and the former name a request may still send (Etap 14l). */
 export const GATE_AREAS_WORDS: string = CANONICAL_DOMAINS_REGISTRY
-  .map((d) => (d.onChainLabel === d.label ? d.label : `${d.label} (on chain: ${d.onChainLabel})`)).join(', ')
+  .map((d) => (d.formerNames?.length ? `${d.label} (or ${d.formerNames.join(', ')})` : d.label)).join(', ')
 
 /** One area an answer names, with the atom behind it (Etap 14e). */
 export interface GateAreaLabel {
   /** The shown name: what `policy.area`, `areas[].area`, `areasAgainst[].area` and `people[].context` carry. */
   area: string
-  /** The atom's own label on Intuition (`payment` for "Payments / Commerce"; the same as `area` for the first eight). */
+  /** The atom's own label on Intuition: the same as `area` for every context since Etap 14l. */
   onChainLabel: string
   /** The atom's term id, the same on testnet and mainnet. */
   termId: string
@@ -363,7 +362,7 @@ export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
   }
   let label: string | undefined
   if (present(area)) {
-    // The shown name or the atom's label on chain, without letter case; the answer states the shown name.
+    // The name or a former name (Etap 14l), without letter case; the answer states the name.
     label = typeof area === 'string' ? contextByName(area)?.label : undefined
     if (!label) {
       return { ok: false, error: `Unknown area ${JSON.stringify(area)}. Areas: ${GATE_AREAS_WORDS}.` }

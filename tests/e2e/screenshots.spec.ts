@@ -28,6 +28,7 @@ import { CONTRACT_SEEN_KEY } from '../../src/lib/admin-setup'
 import { SEED_ENTRIES } from '../../src/lib/seed-items'
 import { IS_SKILLED_IN } from '../../src/lib/canonical-domains'
 import { CONTEXTS_V2, contextV2Id } from '../../src/lib/contexts-v2'
+import { FORMER_CONTEXT_ATOMS } from '../../src/lib/canonical-domains'
 import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 
@@ -172,8 +173,9 @@ const SHOTS: Shot[] = [
   { name: 'gate-deny', url: GATE_SHOTS.deny, prepare: gateReady, check: (page) => gateChecks(page, 'deny') },
   { name: 'gate-deny-nobody', url: GATE_SHOTS.nobody, prepare: gateReady, check: gateNobody },
   { name: 'gate-age-rule', url: GATE_SHOTS.ageRule, prepare: gateReady, check: gateAgeRule },
-  // Etap 14e: the gate asked for one trust context under its two names. The page and the endpoint answer with the
-  // name answers use, and the endpoint adds the atom behind it (`areaLabels`).
+  // Etap 14e: the gate asked for one trust context under its two names (since Etap 14l: its name, and the plain word
+  // its atom was before; the shot keeps its name). The page and the endpoint answer with the name, and the endpoint
+  // adds the atom behind it (`areaLabels`).
   { name: 'gate-area-shown-name', url: GATE_SHOTS.areaShown, prepare: gateReady, check: (page) => gateAreaChecks(page, 'Payments / Commerce') },
   { name: 'gate-area-on-chain-label', url: GATE_SHOTS.areaOnChain, prepare: gateReady, check: (page) => gateAreaChecks(page, 'payment') },
   { name: 'gate-unknown', url: GATE_SHOTS.allow, prepare: gateReadFails, check: gateUnknown },
@@ -963,7 +965,7 @@ async function contextRankingChecks(page: Page) {
 /**
  * Etap 14e: the page of a context added in 14e. Its shown name, its line, the "?" with the atom's own label;
  * with nobody there yet, one sentence and one way forward (never an empty list, never a zero drawn as data).
- * `?context=<the atom's label>` is the same page.
+ * `?context=<the plain word it was until Etap 14l>` is the same page.
  */
 async function newContextPageChecks(page: Page) {
   await expect(page.getByTestId('context-headline')).toHaveText('What people trust for Payments / Commerce.')
@@ -978,11 +980,9 @@ async function newContextPageChecks(page: Page) {
     await expect(page.getByTestId('context-stats')).toHaveText(/^0 people · Updated /)
   }
   console.log(`new context page: ${state}`)
-  await page.getByTestId('context-on-chain').click()
-  const panel = page.getByTestId('context-on-chain-panel')
-  await expect(panel).toContainText('On Intuition this trust context is the atom “payment”. “Payments / Commerce” is the name AgentScore shows for it. What you say is said about that atom, and the gate takes either name.')
-  await expect(panel.getByTestId('explainer-how')).toHaveAttribute('href', '/how#trust-contexts')
-  // The atom's own label is an address of the same page.
+  // Etap 14l: the context's name is its atom's label, so there is no "?" with a second name.
+  await expect(page.getByTestId('context-on-chain')).toHaveCount(0)
+  // The plain word it was until Etap 14l is still an address of the same page.
   const other = await page.request.get(`${ROUTES.domains}?context=payment`)
   expect(other.status()).toBe(200)
   expect(await other.text()).toContain('data-context="payments-commerce"')
@@ -1010,7 +1010,8 @@ async function gateAreaChecks(page: Page, asked: string) {
   expect(answer.decision).toBe(decision)
   expect(answer.policy.area, 'answered with the shown name').toBe('Payments / Commerce')
   expect(Object.keys(answer).pop(), 'an addition after every older key').toBe('areaLabels')
-  expect(answer.areaLabels).toContainEqual({ area: 'Payments / Commerce', onChainLabel: 'payment', termId: '0xdf8da6c901961b14f138e608273e9e2bd3556b8cc8dd26b93002eef1f0a62b21' })
+  // Etap 14l: the atom is the document, whose label is the name; asked by its old plain word or not.
+  expect(answer.areaLabels).toContainEqual({ area: 'Payments / Commerce', onChainLabel: 'Payments / Commerce', termId: '0x529d4af3e9a9c78572ef1cd509ed21e10e5cb9c6cbf90e4c3f2ef66542d36300' })
   for (const a of answer.areaLabels) expect(TRUST_CONTEXTS.find((c) => c.label === a.area)?.onChainLabel, a.area).toBe(a.onChainLabel)
   // The other name, and another letter case: the same decision, reason, areas and people.
   for (const other of ['Payments / Commerce', 'payment', 'PAYMENT', 'payments / commerce'].filter((n) => n !== asked)) {
@@ -1020,7 +1021,7 @@ async function gateAreaChecks(page: Page, asked: string) {
   // A name that is no context is refused with the list, never a silent deny.
   const refused = await page.request.get(`/api/v1/gate?q=${AGENTS.luda}&minPeople=1&area=payments`, ours)
   expect(refused.status()).toBe(400)
-  expect(JSON.stringify(await refused.json())).toContain('Payments / Commerce (on chain: payment)')
+  expect(JSON.stringify(await refused.json())).toContain('Payments / Commerce (or payment)')
   console.log(`gate area=${asked}: ${answer.decision}; areaLabels ${answer.areaLabels.map((a) => `${a.area} = ${a.onChainLabel}`).join(', ')}`)
   await pageFitsViewport(page)
 }
@@ -2107,7 +2108,7 @@ async function seedAtomsPlanChecks(page: Page) {
 // ── Etap 14k: the predicate workshop ─────────────────────────────────────────────────────────────────────────────
 /** An id "pasted" into an older version of the page: for a predicate no network holds. It must decide nothing. */
 const WORKSHOP_SAVED_BEFORE = { key: 'testnet_termid_agentDelegatedTo', mainnetKey: 'mainnet_termid_agentDelegatedTo', id: `0x${'ab'.repeat(32)}` }
-const WORKSHOP_SECTION_ORDER = ['core', 'ontology', 'ours', 'safety', 'later']
+const WORKSHOP_SECTION_ORDER = ['core', 'ontology', 'ours', 'safety', 'elsewhere', 'later']
 const MAINNET_CHAIN_HEX = '0x483' // 1155
 
 async function showWorkshop(page: Page, network: 'testnet' | 'mainnet', wallet: MockWalletOptions = {}) {
@@ -2138,32 +2139,39 @@ async function workshopChecks(page: Page, network: 'testnet' | 'mainnet') {
   await expect(page.getByTestId('workshop-read')).toHaveAttribute('data-status', 'read')
   const readLine = (await page.getByTestId('workshop-read-line').innerText()).trim()
   expect(readLine).toMatch(network === 'testnet' ? /^Read from Intuition Testnet’s MultiVault 0x2Ece8D4d….+ at block \d+, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\.$/ : /^Read from Intuition mainnet’s MultiVault 0x6E35cF57….+ at block \d+, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\.$/)
-  // The five sections, in the brief's order.
+  // The six sections, in the brief's order.
   expect(await page.getByTestId('workshop-section').evaluateAll((els) => els.map((e) => e.getAttribute('data-section')))).toEqual(WORKSHOP_SECTION_ORDER)
   // The core: "is skilled in" and every trust context of the registry, each with a status from the contract.
   const core = page.locator('[data-testid="workshop-section"][data-section="core"]')
-  // After them, the documents of Etap 14l: the four plain-word contexts as documents, listed to be created, not written on.
-  const written = core.locator('[data-testid="workshop-entry"]:not([data-entry^="contextV2:"])')
-  const documents = core.locator('[data-testid="workshop-entry"][data-entry^="contextV2:"]')
-  await expect(written).toHaveCount(TRUST_CONTEXTS.length + 1)
-  await expect(documents).toHaveCount(CONTEXTS_V2.length)
+  await expect(core.getByTestId('workshop-entry')).toHaveCount(TRUST_CONTEXTS.length + 1)
+  // Etap 14l, Part B: the four contexts of Etap 14e are their documents, held on both networks, with the document's own image.
   for (const c of CONTEXTS_V2) {
-    const row = core.locator(`[data-testid="workshop-entry"][data-entry="contextV2:${c.replaces}"]`)
+    const row = core.locator(`[data-testid="workshop-entry"][data-entry="context:${c.name}"]`)
     await expect(row.getByTestId('workshop-expected-id')).toHaveText(contextV2Id(c))
-    await expect(row.getByTestId('workshop-replaces')).toHaveText(`Takes the place of the plain word “${c.replaces}”. Not written on yet.`)
-    await expect(row).toContainText(c.name)
+    await expect(row).toHaveAttribute('data-state', 'held')
+    await expect(row).toHaveAttribute('data-both', 'both')
+    await expect(row.getByTestId('workshop-replaces')).toHaveText(`A document since Etap 14l. Until then this trust context was the plain word “${c.replaces}”, listed under “In use elsewhere”.`)
     // The image is the document's own, drawn from the page's data: a 1024 x 1024 picture, nothing fetched for it.
     const img = row.getByTestId('workshop-image').locator('img')
     await expect(img).toHaveAttribute('src', /^data:image\/jpeg;base64,/)
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => `${el.naturalWidth}x${el.naturalHeight}`)).toBe('1024x1024')
   }
-  const documentStates = await documents.evaluateAll((els) => els.map((e) => e.getAttribute('data-state')))
+  // The plain words they were: "In use elsewhere (ARP's tree)", read only, held on both networks, nothing to create.
+  const elsewhere = page.locator('[data-testid="workshop-section"][data-section="elsewhere"]')
+  await expect(elsewhere.getByTestId('workshop-entry')).toHaveCount(FORMER_CONTEXT_ATOMS.length)
+  for (const f of FORMER_CONTEXT_ATOMS) {
+    const row = elsewhere.locator(`[data-testid="workshop-entry"][data-entry="former:${f.word}"]`)
+    await expect(row.getByTestId('workshop-expected-id')).toHaveText(f.termId)
+    await expect(row).toHaveAttribute('data-state', 'held')
+  }
+  await expect(elsewhere.getByTestId('workshop-create-open')).toHaveCount(0)
+  const documentStates = await core.locator('[data-testid="workshop-entry"]').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-entry')}=${e.getAttribute('data-state')}`))
   await expect(page.locator('[data-testid="workshop-entry"][data-state="unread"]')).toHaveCount(0)
   const skilled = core.locator('[data-testid="workshop-entry"][data-entry="isSkilledIn"]')
   await expect(skilled).toHaveAttribute('data-state', 'held')
   await expect(skilled).toHaveAttribute('data-both', 'both')
   await expect(skilled.getByTestId('workshop-expected-id')).toHaveText(IS_SKILLED_IN.termId)
-  if (network === 'mainnet') await expect(core.locator('[data-testid="workshop-entry"][data-state="held"]:not([data-entry^="contextV2:"])')).toHaveCount(TRUST_CONTEXTS.length + 1)
+  await expect(core.locator('[data-testid="workshop-entry"][data-state="held"]')).toHaveCount(TRUST_CONTEXTS.length + 1)
   // The format found on chain, read now: the three canonical predicates are pinned documents, the core's predicate a plain word.
   const formats = await page.getByTestId('workshop-format-probe').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.getAttribute('data-entry'), e.getAttribute('data-format')])))
   expect(formats).toEqual({ trusts: 'pinned', personOpposesAgent: 'pinned', resolvedTo: 'pinned', isSkilledIn: 'word', 'context:AI / Coding': 'pinned' })
@@ -2187,7 +2195,7 @@ async function workshopChecks(page: Page, network: 'testnet' | 'mainnet') {
   await expect(missing.getByTestId('workshop-create-open')).toHaveCount(await missing.count())
   const counts = await page.getByTestId('workshop-section-count').allInnerTexts()
   const use = await page.getByTestId('workshop-use-this').count()
-  console.log(`workshop ${network}: the four documents of Etap 14l: ${documentStates.join(', ')}`)
+  console.log(`workshop ${network}: the core: ${documentStates.join(', ')}`)
   console.log(`workshop ${network}: ${readLine} | ${counts.join(' | ')} | different atoms with a label: ${different.length} | "Use this one": ${use} | formats: ${JSON.stringify(formats)}`)
   await pageFitsViewport(page)
 }
@@ -3734,7 +3742,7 @@ async function newContextDialogChecks(page: Page, project: string) {
   const chosen = page.locator('[data-testid="context-option"][aria-pressed="true"]')
   await expect(chosen).toHaveCount(1)
   await expect(chosen).toHaveText('Payments / Commerce')
-  await expect(chosen).toHaveAttribute('data-context', 'payment')
+  await expect(chosen).toHaveAttribute('data-context', 'Payments / Commerce')
   await expect(page.getByTestId('context-option-when')).toHaveText('Choose this when it worked for you on taking or sending payments, invoices or checkout.')
   await dialogFirstScreen(page, project)
   // Etap 14g: creating the statement is most of this total, and one sentence says it is paid once.
@@ -3746,12 +3754,8 @@ async function newContextDialogChecks(page: Page, project: string) {
   await expect(page.getByTestId('trust-cost-rows')).toContainText('One-time creation cost')
   await page.getByTestId('trust-cost-rows-toggle').click()
   await expect(page.getByTestId('trust-cost-rows')).toBeHidden()
-  // The "?": what the atom is called on Intuition.
-  await page.getByTestId('context-on-chain').click()
-  const panel = page.getByTestId('context-on-chain-panel')
-  await expect(panel).toContainText('On Intuition this trust context is the atom “payment”. “Payments / Commerce” is the name AgentScore shows for it.')
-  await page.keyboard.press('Escape')
-  await expect(panel).toHaveCount(0)
+  // Etap 14l: one name, the atom's own, so no "?" with a second one.
+  await expect(page.getByTestId('context-on-chain')).toHaveCount(0)
   await tickUsedIt(page)
   await expect(signButton(page)).toBeEnabled()
   await expect(signButton(page)).toHaveText(/Trust it for Payments \/ Commerce/)

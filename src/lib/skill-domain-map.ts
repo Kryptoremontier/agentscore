@@ -43,9 +43,9 @@ export { UNCATEGORIZED }
 /**
  * "Design / Creative" is a real cluster in the live skill corpus (Design,
  * Graphic Design, UX, Figma, Sound Design…). Since Etap 14e it is a trust
- * context of its own: the atom is the plain word `design`, which exists on
- * both networks under the same id (docs/TRUST_CONTEXTS_V2.md §3), so the
- * bucket is no longer pending. Defined here (not in domain-aliases) because
+ * context of its own (docs/TRUST_CONTEXTS_V2.md §3), so the bucket is no
+ * longer pending; since Etap 14l its atom is the "Design / Creative"
+ * document (docs/contexts-v2/), read from the registry. Defined here (not in domain-aliases) because
  * it is observed in the SKILL corpus only.
  */
 const DESIGN_CREATIVE: CanonicalDomain = {
