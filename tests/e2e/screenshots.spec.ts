@@ -1021,7 +1021,7 @@ async function gateAreaChecks(page: Page, asked: string) {
   // A name that is no context is refused with the list, never a silent deny.
   const refused = await page.request.get(`/api/v1/gate?q=${AGENTS.luda}&minPeople=1&area=payments`, ours)
   expect(refused.status()).toBe(400)
-  expect(JSON.stringify(await refused.json())).toContain('Payments / Commerce (on chain: payment)')
+  expect(JSON.stringify(await refused.json())).toContain('Payments / Commerce (or payment)')
   console.log(`gate area=${asked}: ${answer.decision}; areaLabels ${answer.areaLabels.map((a) => `${a.area} = ${a.onChainLabel}`).join(', ')}`)
   await pageFitsViewport(page)
 }
