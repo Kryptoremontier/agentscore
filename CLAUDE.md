@@ -386,15 +386,13 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   END (the order of the older ones never changes), and an id is written only after it was read on both networks.
 - **How many there are is the registry's length**: no screen, no document for agents and no test of a screen types
   the number (`contexts-no-typed-number.test.ts` reads the copy, llms.txt, /docs, SKILL.md and this file's thesis).
-- **Shown name and on-chain label**: `label` is what is shown and answered, `onChainLabel` is the atom's own label
-  (`payload` is the same word: what is minted is never the display name). For the first eight they are equal. A
-  context whose two names differ carries a "?" (`ContextOnChain`: the context's page, the dialog's chosen line), and
-  /how, /docs, llms.txt and SKILL.md print both (`contextWithOnChain`, `GATE_AREAS_WORDS`).
-- **The gate's `area` takes either name, in any letter case** (`contextByName` in `trust-contexts.ts`, used by
-  `parseGatePolicy`); every answer uses the shown name. `areaLabels: [{ area, onChainLabel, termId }]` is an
+- **Shown name and on-chain label**: `label` is what is shown and answered, `onChainLabel` is the atom's own label.
+  Since Etap 14l (below) they are equal for every context: the "?" with two names (`ContextOnChain`) is gone.
+- **The gate's `area` takes the name in any letter case, and a former name** (`formerNames`: the plain words the four
+  were until Etap 14l; `contextByName` in `trust-contexts.ts`, used by `parseGatePolicy`); every answer uses the name. `areaLabels: [{ area, onChainLabel, termId }]` is an
   addition after every older key (`withGateLabels` → `gateAreaLabels`, read from the answer after the decision):
   every context the answer names. `areas[]` items keep their three keys. MCP `area` is a string for the same reason
-  (an unknown name is still an error that lists the areas). `/domains?context=` takes both slugs (`contextBySlug`).
+  (an unknown name is still an error that lists the areas). `/domains?context=` takes the slug of a former name too (`contextBySlug`).
 - **Nothing that counts changed**: the tier counts distinct people across every context, so a new context never
   moves a tier, the North Star or a stat. `contexts-contract-14e.test.ts` walks every leaf of the answers recorded on
   the code before the change (gate decisions under eight policies, tiers, people fields, the people order) and
@@ -656,25 +654,26 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   `standin-admin-predicates-mainnet-wrong-chain`, `standin-admin-predicates-mainnet-confirm` (a mock wallet on
   chain 1155, `chainHex`).
 
-## The four new contexts as documents, prepared (Etap 14l, Part A)
+## The four new contexts as documents (Etap 14l)
 
-- **Why**: the first eight contexts are pinned Thing documents; the four of Etap 14e are plain words. The owner wants
-  the four in the same style, the shown name being the atom's name. Nobody has spoken in the four (2026-12-19, both
-  networks: no "is skilled in" triple names one of them), so nothing has to move.
+- **Why**: the first eight contexts are pinned Thing documents; the four of Etap 14e were plain words. The owner wanted
+  the four in the same style, the shown name being the atom's name. Nobody had spoken in the four (2026-12-19, both
+  networks: no "is skilled in" triple named one of them), so nothing had to move.
 - **The documents** (`src/lib/contexts-v2.ts`, pure): `name` = the shown name, `description` one "A category for …"
   sentence, `image` a 1024 x 1024 JPEG inside the document as a `data:image/jpeg;base64,` address (the shape of
   Agriculture, Energy and Safety / Identity, read on chain), `url` empty. The files are `docs/contexts-v2/`
-  (`<slug>.jpg`, `<slug>.json` = the exact bytes pinned, `README.md` = the ids); `npm run contexts-v2` copies the
-  images into `contexts-v2-images.ts` and writes the documents and the README; `contexts-v2.test.ts` holds them equal.
-- **The image is part of the id.** Nothing is pinned or created until the owner approves the images. After that no
-  file of `docs/contexts-v2/` changes, and `draw-images.cjs` is not run again: one byte is another atom.
-- **The workshop** lists the four at the end of "The core writes these" (`CONTEXT_V2_ENTRIES`, key
-  `contextV2:<plain word>`, `replaces`): each row draws the document's own image (`imageInDocument`, nothing fetched)
-  and is created like any new document, on testnet and on mainnet, nothing deposited. They are NOT in `CORE_ENTRIES`:
-  the core does not write on them.
-- **Nothing is switched**: `canonical-domains.ts` keeps the plain words and their ids, and only the workshop imports
-  the documents (a test walks the imports). Part B (the registry takes the new ids once all four exist on both
-  networks; the plain words stay accepted by the gate's `area`) is its own pull request.
+  (`<slug>.jpg`, `<slug>.json` = the exact bytes pinned, `README.md` = the ids); `contexts-v2.test.ts` holds them equal.
+- **The image is part of the id.** No file of `docs/contexts-v2/` changes, and `draw-images.cjs` is not run again:
+  one byte is another atom. The owner created the four atoms on each network (nothing deposited) on 2026-12-20.
+- **Part B, the switch** (2026-12-20, after all four were read on both networks): the four registry entries take the
+  document atoms (`label` = `onChainLabel` = the name, `payload` = the `ipfs://` address) and keep the plain word as
+  `formerNames`; `FORMER_CONTEXT_ATOMS` (`canonical-domains.ts`) lists the plain-word atoms. The gate's `area` still
+  takes `payment` (it answers "Payments / Commerce"), `areaLabels` reports the new atoms. `contexts-switch-14l.test.ts`
+  replays requests recorded on the code before the switch (`fixtures/contexts-before-etap14l.json`) and proves each
+  gets the same decision and the same areas.
+- **The workshop**: the four are core rows (`context:<name>`, `knownThing` draws the document's image, `replaces` names
+  the word). The plain words are "In use elsewhere (ARP’s tree)" (`FORMER_CONTEXT_ENTRIES`, key `former:<word>`,
+  `readOnly`: nothing to create). `docs/ONTOLOGY_PR_DRAFT.md` names the document atoms.
 
 ## Two MCP servers; descriptions describe (Etap 14f)
 

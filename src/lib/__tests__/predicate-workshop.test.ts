@@ -86,17 +86,18 @@ describe('one atom, one id', () => {
     expect(formatOfData('{"@context":"https://schema.org","@type":"Thing","name":"x"}')).toBe('json')
     expect(formatOfData('ipfs://a b')).toBe('other')
     expect(FORMAT_PROBES.map((k) => entryOf(k).label)).toEqual(['trusts', 'opposes', 'resolved to', 'is skilled in', 'AI / Coding'])
-    // What the page itself lists: the canonical predicates are pinned documents; the core's predicate and the four of Etap 14e are words.
-    for (const key of ['trusts', 'personOpposesAgent', 'resolvedTo', 'agentHasSkill', 'reportedFor', 'scam']) expect(entryOf(key).payload.kind, key).toBe('pinned')
-    for (const key of [CORE_PREDICATE_KEY, ...NEW_CONTEXT_KEYS]) expect(entryOf(key).payload.kind, key).toBe('word')
-    expect(NEW_CONTEXT_KEYS.map((k) => entryOf(k).label)).toEqual(['design', 'payment', 'infrastructure', 'automation'])
+    // What the page itself lists: the canonical predicates and, since Etap 14l, the four contexts of Etap 14e are pinned
+    // documents; the core's predicate and the plain words the four were are words.
+    for (const key of ['trusts', 'personOpposesAgent', 'resolvedTo', 'agentHasSkill', 'reportedFor', 'scam', ...NEW_CONTEXT_KEYS]) expect(entryOf(key).payload.kind, key).toBe('pinned')
+    expect(NEW_CONTEXT_KEYS.map((k) => entryOf(k).label)).toEqual(['Design / Creative', 'Payments / Commerce', 'Infrastructure / Data', 'Automation / Browser'])
+    for (const key of [CORE_PREDICATE_KEY, 'former:design', 'former:payment', 'former:infrastructure', 'former:automation']) expect(entryOf(key).payload.kind, key).toBe('word')
   })
 })
 
 describe('the sections', () => {
-  it('five, in the brief\'s order, every key an entry', () => {
-    expect(WORKSHOP_SECTIONS.map((s) => s.id)).toEqual(['core', 'ontology', 'ours', 'safety', 'later'])
-    expect(WORKSHOP_SECTIONS.map((s) => s.title)).toEqual(['The core writes these', 'In Intuition’s ontology', 'Ours, not yet in the ontology', 'Your safety taxonomy', 'For later'])
+  it('six, in the brief\'s order, every key an entry', () => {
+    expect(WORKSHOP_SECTIONS.map((s) => s.id)).toEqual(['core', 'ontology', 'ours', 'safety', 'elsewhere', 'later'])
+    expect(WORKSHOP_SECTIONS.map((s) => s.title)).toEqual(['The core writes these', 'In Intuition’s ontology', 'Ours, not yet in the ontology', 'Your safety taxonomy', 'In use elsewhere (ARP’s tree)', 'For later'])
     for (const s of WORKSHOP_SECTIONS) for (const k of s.keys) expect(workshopEntry(k), `${s.id}: ${k}`).not.toBeNull()
     const listed = new Set(WORKSHOP_SECTIONS.flatMap((s) => s.keys))
     for (const e of WORKSHOP_ENTRIES) expect(listed.has(e.key), e.key).toBe(true)
@@ -116,7 +117,7 @@ describe('the sections', () => {
     expect(safety.slice(1, 9).map((e) => e.label)).toEqual(['Scam', 'Spam', 'Injection', 'Phishing', 'Drainer', 'Honeypot', 'Exploit', 'Sybil'])
   })
   it('"For later" is the post-launch predicates, their wording unchanged, each a new pinned document', () => {
-    const later = WORKSHOP_SECTIONS[4].keys.map(entryOf)
+    const later = WORKSHOP_SECTIONS[5].keys.map(entryOf)
     expect(later.map((e) => e.key)).toEqual(POST_LAUNCH_PREDICATES.map((p) => p.key))
     for (const [i, e] of later.entries()) {
       const p = POST_LAUNCH_PREDICATES[i]

@@ -16,7 +16,7 @@ import { aggregateAttestations, type RawAttestation } from '../attestation-reade
 import { agentTierOf, summarizeAttesters, summarizeAgainst, countedAttesters } from '../agent-profile'
 import { calculateAgentTier } from '../agent-tier'
 import { peopleFieldsOf, sortByPeople } from '../people-headline'
-import { CANONICAL_DOMAINS_REGISTRY } from '../canonical-domains'
+import { CANONICAL_DOMAINS_REGISTRY, FORMER_CONTEXT_ATOMS } from '../canonical-domains'
 
 const GOLDEN = join(__dirname, 'fixtures', 'contexts-before-etap14e.json')
 const NOW = Date.UTC(2026, 11, 15, 12, 0)
@@ -146,29 +146,31 @@ describe('Etap 14e: the registry', () => {
     expect(CANONICAL_DOMAINS_REGISTRY.slice(0, 8).map((d) => [d.label, d.termId])).toEqual(EIGHT)
     for (const d of CANONICAL_DOMAINS_REGISTRY.slice(0, 8)) expect(d.onChainLabel, d.label).toBe(d.label)
   })
-  it('the four added are the existing atoms, shown under a display name', () => {
-    expect(CANONICAL_DOMAINS_REGISTRY.slice(8).map((d) => [d.label, d.onChainLabel, d.termId])).toEqual(FOUR)
-    // A plain-word atom: its data is the word, so the first person creates nothing but the statement.
-    for (const d of CANONICAL_DOMAINS_REGISTRY.slice(8)) expect(d.payload).toBe(d.onChainLabel)
+  it('the four added, as they were in Etap 14e, are the plain words that remain their former names (Etap 14l)', () => {
+    expect(CANONICAL_DOMAINS_REGISTRY.slice(8).map((d) => d.label)).toEqual(FOUR.map(([label]) => label))
+    expect(CANONICAL_DOMAINS_REGISTRY.slice(8).map((d) => d.formerNames)).toEqual(FOUR.map(([, word]) => [word]))
+    expect(FORMER_CONTEXT_ATOMS.map((f) => [f.now, f.word, f.termId])).toEqual(FOUR)
   })
 })
 
 describe('Etap 14e: a new context counts people exactly as an old one', () => {
   const three: Pos[] = [[W(1), 30], [W(2), 30], [W(3), 12]]
   const tierIn = (termId: string) => plain(agentTierOf(aggregateAttestations([raw('x', termId, three)]), NOW))
+  /** The four as the registry names them today (their documents since Etap 14l). */
+  const NEW_FOUR = CANONICAL_DOMAINS_REGISTRY.slice(8).map((d) => d.termId)
 
   it('three people in Design / Creative make the tier three people in AI / Coding make', () => {
     const old = tierIn(termOfEight('AI / Coding'))
-    for (const [, , termId] of FOUR) expect(tierIn(termId)).toEqual(old)
+    for (const termId of NEW_FOUR) expect(tierIn(termId)).toEqual(old)
     expect((old as { tier: string }).tier).toBe('verified')
   })
   it('one person in an old context and in a new one is one person', () => {
-    const entries = aggregateAttestations([raw('x', termOfEight('AI / Coding'), [[W(1), 30]]), raw('x', FOUR[2][2], [[W(1), 30]])])
+    const entries = aggregateAttestations([raw('x', termOfEight('AI / Coding'), [[W(1), 30]]), raw('x', NEW_FOUR[2], [[W(1), 30]])])
     expect(countedAttesters(summarizeAttesters(entries, NOW))).toHaveLength(1)
     expect(agentTierOf(entries, NOW).tier).toBe('unverified')
   })
   it('people spread over three new contexts are counted once each: the tier does not ask where', () => {
-    const entries = aggregateAttestations([raw('x', FOUR[0][2], [[W(1), 30]]), raw('x', FOUR[1][2], [[W(2), 30]]), raw('x', FOUR[3][2], [[W(3), 30]])])
+    const entries = aggregateAttestations([raw('x', NEW_FOUR[0], [[W(1), 30]]), raw('x', NEW_FOUR[1], [[W(2), 30]]), raw('x', NEW_FOUR[3], [[W(3), 30]])])
     const tier = calculateAgentTier(summarizeAttesters(entries, NOW), summarizeAgainst(entries, NOW))
     expect(tier.tier).toBe('verified')
     expect(tier.attesters).toBe(3)

@@ -23,9 +23,10 @@
  * changed image, name or description is another id. The images are the files of docs/contexts-v2/,
  * copied into `contexts-v2-images.ts` by `npm run contexts-v2` (a test holds the two equal).
  *
- * THIS FILE SWITCHES NOTHING. `canonical-domains.ts` still names the plain words: every Trust and
- * Against is written on them until Part B. No rule, no gate and no screen for people imports this
- * file: only the workshop does (a test checks).
+ * SWITCHED IN ETAP 14l, PART B (2026-12-20): the owner created the four atoms on both networks, and
+ * `canonical-domains.ts` names them (their ids and `ipfs://` data typed there, held equal to this
+ * file by `contexts-v2.test.ts`, so the registry does not carry the images into every page). The
+ * plain words stay names the gate's `area` takes (`formerNames`). Only the workshop imports this file.
  */
 
 import { atomIdOfUri, thingDocument, thingUri, type ToolThing } from './item-address'

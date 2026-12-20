@@ -1,6 +1,8 @@
 /**
  * Etap 14e — a trust context has a name that is shown and an atom with its own label. The gate's
- * `area` takes either, in any letter case, and answers with the shown name plus `areaLabels`; the
+ * `area` takes either, in any letter case, and answers with the shown name plus `areaLabels`. Since
+ * Etap 14l the two are one name for every context, and the plain word four of them were is still
+ * taken by `area` (`formerNames`); the
  * dialog's picker puts the contexts people already chose first and chooses nothing; no screen and no
  * document for agents types how many contexts there are.
  */
@@ -11,8 +13,8 @@ import { decideTrustGate, parseGatePolicy, gateAreaLabels, GATE_AREAS, GATE_AREA
 import { withGateLabels } from '../gate-labels'
 import { aggregateAttestations, type RawAttestation } from '../attestation-reader'
 import { TRUST_CONTEXTS, contextByName, contextBySlug, contextByTermId, pickerOrder, spokenContexts } from '../trust-contexts'
-import { CANONICAL_DOMAINS_REGISTRY, hasDisplayName } from '../canonical-domains'
-import { CONTEXT_WHEN, CONTEXT_ON_CHAIN, contextWhen, contextWithOnChain, CONTEXTS_PAGE_PURPOSE, HOW_QUESTIONS } from '../people-copy'
+import { CANONICAL_DOMAINS_REGISTRY, FORMER_CONTEXT_ATOMS } from '../canonical-domains'
+import { CONTEXT_WHEN, contextWhen, CONTEXTS_PAGE_PURPOSE, HOW_QUESTIONS } from '../people-copy'
 import { mapSkillToBucket } from '../skill-domain-map'
 import { GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING } from '../gate-docs'
 
@@ -22,7 +24,8 @@ const NOW = Date.UTC(2026, 11, 15, 12, 0)
 const DAY = 24 * 60 * 60 * 1000
 const META = { dataAgeSeconds: 7, dataReadAt: new Date(NOW - 7000).toISOString() }
 const W = (i: number) => `0x${i.toString(16).padStart(40, '0')}`
-const PAYMENT = '0xdf8da6c901961b14f138e608273e9e2bd3556b8cc8dd26b93002eef1f0a62b21'
+/** Payments / Commerce: its document's atom since Etap 14l. */
+const PAYMENT = '0x529d4af3e9a9c78572ef1cd509ed21e10e5cb9c6cbf90e4c3f2ef66542d36300'
 const AI = '0x0caa623ae3f31ffaa9bf4e27acd1c25d1f7fe3a141145fd77c82cd21b4f59226'
 const ABOUT: NonNullable<Parameters<typeof decideTrustGate>[4]> & { id: string } = { about: { kind: 'item', name: 'github.com/acme/pay', address: 'github.com/acme/pay', atom: true }, id: '0x' + 'b'.repeat(64) }
 const stake = (wallet: string, daysAgo: number) => ({ wallet, shares: 4n * 10n ** 16n, putInWei: 4n * 10n ** 16n, since: NOW - daysAgo * DAY })
@@ -45,7 +48,8 @@ describe('the gate\'s area: the shown name or the atom\'s label, in any letter c
   ])('area=%j is Payments / Commerce', (area) => {
     expect(policyOf({ minPeople: '1', area })).toMatchObject({ minPeople: 1, area: 'Payments / Commerce' })
   })
-  it('each of the four by its on-chain label, each of the first eight by its name in another letter case', () => {
+  it('each of the four by its former plain word, every context by its name in another letter case', () => {
+    for (const f of FORMER_CONTEXT_ATOMS) expect(policyOf({ minPeople: '1', area: f.word.toUpperCase() })).toMatchObject({ area: f.now })
     for (const c of TRUST_CONTEXTS) {
       expect(policyOf({ minPeople: '1', area: c.onChainLabel.toUpperCase() })).toMatchObject({ area: c.label })
       expect(policyOf({ minPeople: '1', area: c.label.toLowerCase() })).toMatchObject({ area: c.label })
@@ -81,12 +85,12 @@ describe('areaLabels: every context an answer names, with its atom', () => {
     const d = decide(rows, { minPeople: '1' })
     expect(gateAreaLabels(d)).toEqual([
       { area: 'AI / Coding', onChainLabel: 'AI / Coding', termId: AI },
-      { area: 'Payments / Commerce', onChainLabel: 'payment', termId: PAYMENT },
+      { area: 'Payments / Commerce', onChainLabel: 'Payments / Commerce', termId: PAYMENT },
     ])
     // A policy that names an area nobody chose still gets that area's atom.
     const empty = decide(rows, { minPeople: '1', area: 'automation' })
     expect(empty.decision).toBe('deny')
-    expect(gateAreaLabels(empty).map((a) => a.onChainLabel)).toContain('automation')
+    expect(gateAreaLabels(empty).map((a) => a.onChainLabel)).toContain('Automation / Browser')
   })
   it('is an addition after every older key, and changes none of them', async () => {
     const d = decide([raw(PAYMENT, [1, 2])], { minPeople: '2', area: 'payment' })
@@ -102,7 +106,7 @@ describe('areaLabels: every context an answer names, with its atom', () => {
       else expect(labelled[k]).toBe(answer[k])
     }
     for (const p of labelled.people as unknown as Array<Record<string, unknown>>) expect(Object.keys(p)[Object.keys(p).length - 1]).toBe('first100')
-    expect(labelled.areaLabels).toEqual([{ area: 'Payments / Commerce', onChainLabel: 'payment', termId: PAYMENT }])
+    expect(labelled.areaLabels).toEqual([{ area: 'Payments / Commerce', onChainLabel: 'Payments / Commerce', termId: PAYMENT }])
     // An item of `areas` keeps its three keys.
     expect(Object.keys(labelled.areas![0])).toEqual(['area', 'people', 'tTrust'])
   })
@@ -114,7 +118,7 @@ describe('areaLabels: every context an answer names, with its atom', () => {
   })
   it('one sentence for llms.txt, SKILL.md, /docs and the MCP tool', async () => {
     expect(GATE_AREA_LABELS_FIELDS).toBe('areaLabels [{ area, onChainLabel, termId }]')
-    expect(GATE_AREA_LABELS_MEANING).toMatch(/`area` takes either name, in any letter case/)
+    expect(GATE_AREA_LABELS_MEANING).toMatch(/`area` takes the name in any letter case, and for four contexts also the plain word/)
     expect(GATE_AREA_LABELS_MEANING).toMatch(/It changes no count and no decision\.$/)
     const llms = await (await import('../../app/llms.txt/route')).GET()
     const text = await llms.text()
@@ -129,34 +133,34 @@ describe('areaLabels: every context an answer names, with its atom', () => {
   })
 })
 
-describe('a context\'s two names', () => {
-  it('contextByName: either name, without case; contextBySlug: either slug; the atom id finds it', () => {
+describe('a context\'s names (Etap 14l: one name, and a former word for four)', () => {
+  it('contextByName: the name or a former word, without case; contextBySlug: either slug; the atom id finds it', () => {
     expect(contextByName('design')?.label).toBe('Design / Creative')
-    expect(contextByName('DESIGN / creative')?.onChainLabel).toBe('design')
+    expect(contextByName('DESIGN / creative')?.onChainLabel).toBe('Design / Creative')
     expect(contextByName('')).toBeNull()
     expect(contextByName(null)).toBeNull()
     expect(contextByName('TypeScript')).toBeNull()
-    expect(contextBySlug('infrastructure-data')?.onChainLabel).toBe('infrastructure')
+    expect(contextBySlug('infrastructure-data')?.label).toBe('Infrastructure / Data')
     expect(contextBySlug('infrastructure')?.label).toBe('Infrastructure / Data')
     expect(contextBySlug('automation')?.slug).toBe('automation-browser')
     expect(contextByTermId(PAYMENT.toUpperCase().replace('0X', '0x'))?.label).toBe('Payments / Commerce')
-    // No name means two contexts: every shown name and every on-chain label, folded, finds its own entry.
+    // The plain-word atom is not a context any more: nothing written there is read as one.
+    for (const f of FORMER_CONTEXT_ATOMS) expect(contextByTermId(f.termId), f.word).toBeNull()
     for (const c of TRUST_CONTEXTS) {
       expect(contextByName(c.label)).toBe(c)
       expect(contextByName(c.onChainLabel)).toBe(c)
       expect(contextBySlug(c.slug)).toBe(c)
+      for (const n of c.formerNames ?? []) expect(contextByName(n)).toBe(c)
     }
   })
-  it('the "?" and the lists say what the atom is called; a context whose name is its label says nothing more', () => {
-    expect(CONTEXT_ON_CHAIN.text('Design / Creative', 'design')).toBe(
-      'On Intuition this trust context is the atom “design”. “Design / Creative” is the name AgentScore shows for it. What you say is said about that atom, and the gate takes either name.')
-    expect(contextWithOnChain('Design / Creative', 'design')).toBe('Design / Creative (on Intuition: design)')
-    expect(contextWithOnChain('Social', 'Social')).toBe('Social')
-    const explainer = read('src/components/trust/ContextOnChain.tsx')
-    expect(explainer).toMatch(/if \(!context \|\| !hasDisplayName\(context\)\) return null/)
-    expect(read('src/components/trust/ContextRanking.tsx')).toMatch(/<ContextOnChain label=\{context\.label\} \/>/)
-    expect(read('src/components/attest/AttestButton.tsx')).toMatch(/<ContextOnChain label=\{domain\.label\} \/>/)
-    expect(CANONICAL_DOMAINS_REGISTRY.filter(hasDisplayName)).toHaveLength(4)
+  it('no "?" with a second name: the explainer is gone, and no list says "on Intuition:" or "on chain:"', () => {
+    for (const c of CANONICAL_DOMAINS_REGISTRY) expect(c.onChainLabel, c.label).toBe(c.label)
+    expect(() => read('src/components/trust/ContextOnChain.tsx')).toThrow()
+    for (const f of ['src/components/trust/ContextRanking.tsx', 'src/components/attest/AttestButton.tsx', 'src/lib/how-questions.ts', 'src/lib/people-copy.ts']) {
+      expect(read(f), f).not.toMatch(/ContextOnChain|CONTEXT_ON_CHAIN|contextWithOnChain/)
+    }
+    expect(GATE_AREAS_WORDS).not.toMatch(/on chain:|on Intuition:/)
+    expect(GATE_AREAS_WORDS).toContain('Payments / Commerce (or payment)')
   })
   it('each of the four has its line; Entertainment gave creative work to Design / Creative', () => {
     expect(contextWhen('Design / Creative')).toBe('Choose this when it worked for you on design: interfaces, images, video, a brand or a site’s look.')

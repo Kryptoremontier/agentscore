@@ -91,8 +91,8 @@ anything, the second is the older form for an agent id.
                     AgentScore never fetches the address.
   Policy (one of):  minTier = trusted (the default; Established on screen) | verified
                     minPeople = N (distinct people who trust it), optional area = the
-                    trust context, by the name answers use or by its atom's label
-                    on Intuition, in any letter case. One of:
+                    trust context, by its name in any letter case
+                    (a former plain word in brackets also works). One of:
                     ${GATE_AREAS_WORDS}
                     minPeopleITrust = N with trustedWallets = the wallets of the people
                     YOU trust (comma-separated or repeated, ${GATE_TRUSTED_WALLETS_MAX} at most), optional area

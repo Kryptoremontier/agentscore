@@ -46,7 +46,6 @@ import { parseEther, formatEther } from 'viem'
 import { createWriteConfig, INTUITION_TESTNET } from '@/lib/intuition'
 import type { CanonicalDomainDef } from '@/lib/canonical-domains'
 import { pickerOrder, spokenContexts } from '@/lib/trust-contexts'
-import { ContextOnChain } from '@/components/trust/ContextOnChain'
 import { DEFAULT_TRUST_WEI, DEFAULT_TRUST_AMOUNT, DUST_FLOOR_DEPOSIT_WEI } from '@/lib/agent-tier'
 import { COUNTS_AFTER_MS } from '@/lib/trust-age'
 import { previewEarlyTrust } from '@/lib/early-trust'
@@ -690,8 +689,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                         </div>
                         {domain && contextWhen(domain.label) && (
                           <p className="mt-1.5 md:mt-2 text-[11px] leading-snug" style={{ color: 'rgba(255,255,255,0.5)' }}>
-                            <span data-testid="context-option-when">{contextWhen(domain.label)}</span>{' '}
-                            <ContextOnChain label={domain.label} />
+                            <span data-testid="context-option-when">{contextWhen(domain.label)}</span>
                           </p>
                         )}
                       </div>

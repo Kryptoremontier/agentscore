@@ -83,15 +83,15 @@ export const GATE_LABELS_MEANING =
   '`categoryStatus` is "declared", "none" (nothing it says maps to a category) or "unread" (the read failed: never "none", never a guess).'
 /**
  * Etap 14e: the trust contexts an answer names, each with its atom. One sentence for /llms.txt, SKILL.md,
- * /docs and the MCP tool. A context is shown under one name and is one atom on Intuition; for some the
- * two differ, and `area` takes either.
+ * /docs and the MCP tool. Since Etap 14l every context's name is its atom's label; `area` still takes
+ * the plain word four of them were before.
  */
 export const GATE_AREA_LABELS_FIELDS = 'areaLabels [{ area, onChainLabel, termId }]'
 export const GATE_AREA_LABELS_MEANING =
   'every trust context the answer names (the policy\'s `area`, `areas`, `areasAgainst`, each person\'s `context`), with the name answers use (`area`), ' +
   'the label of its atom on Intuition (`onChainLabel`) and that atom\'s term id (`termId`, the same on testnet and mainnet). ' +
-  'For most contexts the two names are the same; "Payments / Commerce" is the atom `payment`. ' +
-  'In a request `area` takes either name, in any letter case (`area=payment` and `area=Payments / Commerce` are one policy), and every answer uses the first. ' +
+  'The two names are the same for every context. ' +
+  'In a request `area` takes the name in any letter case, and for four contexts also the plain word their atom was until December 2026 (`area=payment` and `area=Payments / Commerce` are one policy); every answer uses the name. ' +
   'An answer that names no context has an empty list. It changes no count and no decision.'
 /** The page that shows a decision live: the same answer, read again every few seconds. */
 export const GATE_LIVE_PAGE = `${SITE}/gate`

@@ -40,12 +40,12 @@ describe('mapSkillToBucket — bucket mapping', () => {
     expect(m.status).toBe('canonical')
   })
 
-  it('maps the Design cluster to the "Design / Creative" bucket, which is the design atom (Etap 14e)', () => {
+  it('maps the Design cluster to the "Design / Creative" bucket, which is its document atom (Etap 14l)', () => {
     for (const label of ['Design', 'Graphic Design', 'UX', 'Figma', 'Sound Design']) {
       const m = mapSkillToBucket(label)
       expect(m.bucket).toBe('Design / Creative')
       expect(m.status).toBe('canonical')
-      expect(m.termId).toBe('0x1392c1e72e3408bd41c4d2b670e4ac4371ca30c1b92b43b15d8b25a6954cb066')
+      expect(m.termId).toBe('0xcc410ee9d5a56970576ea55cb5b57427335e0dd4533bcced96dac1355c0af258')
     }
     expect(SKILL_DOMAIN_BUCKETS.filter(b => b.label === 'Design / Creative')).toHaveLength(1)
   })

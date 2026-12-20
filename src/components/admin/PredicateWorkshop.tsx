@@ -78,7 +78,8 @@ function EntryRow({ entry, network, read, onCreated }: { entry: WorkshopEntry; n
         </p>
       ))}
 
-      {state === 'missing' && (
+      {state === 'missing' && entry.readOnly && <p className="mt-2 text-xs text-[#7A838D]" data-testid="workshop-read-only">{COPY.readOnly}</p>}
+      {state === 'missing' && !entry.readOnly && (
         <div className="mt-3 rounded-xl border border-white/[0.08] p-3" data-testid="workshop-reuse">
           <p className="eyebrow text-[#7A838D]">{COPY.reuseTitle}</p>
           {heldOnOther && <p className="mt-2 text-xs text-white break-words" data-testid="workshop-same-data">{COPY.reuseSameData(other.name)}</p>}

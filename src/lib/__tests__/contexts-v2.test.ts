@@ -1,7 +1,6 @@
 /**
  * Etap 14l — the four new trust contexts as documents: the files of docs/contexts-v2/ are the
- * documents the workshop pins, their ids are derived, and nothing that counts or is shown to people
- * knows them yet (Part A switches nothing).
+ * documents the workshop pinned, their ids are derived, and since Part B the registry names them.
  */
 import { describe, it, expect } from 'vitest'
 import { createHash } from 'node:crypto'
@@ -9,15 +8,14 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { calculateAtomId } from '@0xintuition/sdk'
 import { stringToHex } from 'viem'
-import { CANONICAL_DOMAINS_REGISTRY, hasDisplayName } from '../canonical-domains'
+import { CANONICAL_DOMAINS_REGISTRY, FORMER_CONTEXT_ATOMS } from '../canonical-domains'
 import { CONTEXTS_V2, contextV2Document, contextV2Id, contextV2Thing, contextV2Uri } from '../contexts-v2'
 import { CONTEXTS_V2_IMAGES } from '../contexts-v2-images'
 import { contextsV2Readme } from '../contexts-v2-readme'
 import { thingDocument } from '../item-address'
 import {
-  CONTEXT_V2_ENTRIES, CORE_ENTRIES, WORKSHOP_SECTIONS, contextV2Key, documentOf, documentShown, imageInDocument, workshopEntry,
+  CORE_ENTRIES, FORMER_CONTEXT_ENTRIES, WORKSHOP_SECTIONS, documentOf, documentShown, imageInDocument, workshopEntry,
 } from '../predicate-workshop'
-import { needsPin } from '../predicate-create'
 
 const ROOT = path.join(__dirname, '..', '..', '..')
 const DIR = path.join(ROOT, 'docs', 'contexts-v2')
@@ -50,9 +48,10 @@ function jpegSize(bytes: Buffer): { width: number; height: number } {
 }
 
 describe('the four are the four of Etap 14e, under their shown names', () => {
-  it('one document per plain-word context of the registry, in the registry\'s order, named by the shown name', () => {
-    const four = CANONICAL_DOMAINS_REGISTRY.filter(hasDisplayName)
-    expect(CONTEXTS_V2.map((c) => c.replaces)).toEqual(four.map((d) => d.onChainLabel))
+  it('one document per former plain-word context, in the registry\'s order, named by the shown name', () => {
+    const four = CANONICAL_DOMAINS_REGISTRY.filter((d) => d.formerNames?.length)
+    expect(CONTEXTS_V2.map((c) => c.replaces)).toEqual(four.map((d) => d.formerNames![0]))
+    expect(CONTEXTS_V2.map((c) => c.replaces)).toEqual(FORMER_CONTEXT_ATOMS.map((f) => f.word))
     expect(CONTEXTS_V2.map((c) => c.name)).toEqual(four.map((d) => d.label))
     expect(CONTEXTS_V2.map((c) => c.name)).toEqual(['Design / Creative', 'Payments / Commerce', 'Infrastructure / Data', 'Automation / Browser'])
   })
@@ -125,35 +124,41 @@ describe('docs/contexts-v2/ is what the workshop pins', () => {
   })
 })
 
-describe('the workshop lists them with the core, to be created with nothing deposited', () => {
-  it('four entries at the end of "The core writes these", each a new document to pin', () => {
-    expect(WORKSHOP_SECTIONS[0].keys).toEqual([...CORE_ENTRIES.map((e) => e.key), ...CONTEXT_V2_ENTRIES.map((e) => e.key)])
-    expect(CONTEXT_V2_ENTRIES.map((e) => e.key)).toEqual(CONTEXTS_V2.map((c) => contextV2Key(c.replaces)))
-    for (const [i, e] of CONTEXT_V2_ENTRIES.entries()) {
-      const c = CONTEXTS_V2[i]
-      expect(workshopEntry(e.key)).toBe(e)
-      expect(e.label).toBe(c.name)
+describe('the workshop lists them with the core, as documents, and the plain words as read only', () => {
+  it('the four core rows are the documents: their id, their data, their image', () => {
+    for (const c of CONTEXTS_V2) {
+      const e = CORE_ENTRIES.find((x) => x.label === c.name)!
+      expect(e, c.name).toBeDefined()
+      expect(WORKSHOP_SECTIONS[0].keys).toContain(e.key)
       expect(e.role).toBe('context')
       expect(e.replaces).toBe(c.replaces)
+      expect(e.shownAs).toBeUndefined()
       expect(e.expectedId).toBe(contextV2Id(c))
-      expect(e.payload).toEqual({ kind: 'document', data: contextV2Uri(c), thing: contextV2Thing(c) })
-      expect(documentOf(e)).toBe(file(`${c.slug}.json`).toString('utf8'))
-      expect(needsPin(e)).toBe(true)
-      // The plain word it replaces is still listed, still what the core writes.
-      expect(CORE_ENTRIES.some((p) => p.label === c.replaces && p.payload.data === c.replaces)).toBe(true)
+      expect(e.payload.data).toBe(contextV2Uri(c))
+      expect(e.knownThing).toEqual(contextV2Thing(c))
     }
   })
-  it('the page draws the image from the document itself and prints the document with the image cut short', () => {
-    for (const e of CONTEXT_V2_ENTRIES) {
+  it('the plain words are under "In use elsewhere", read only, with their own ids', () => {
+    const elsewhere = WORKSHOP_SECTIONS.find((x) => x.id === 'elsewhere')!
+    expect(elsewhere.keys).toEqual(FORMER_CONTEXT_ENTRIES.map((e) => e.key))
+    expect(FORMER_CONTEXT_ENTRIES.map((e) => [e.label, e.expectedId, e.readOnly])).toEqual(
+      FORMER_CONTEXT_ATOMS.map((f) => [f.word, f.termId, true]))
+    for (const e of FORMER_CONTEXT_ENTRIES) expect(e.payload).toEqual({ kind: 'word', data: e.label })
+  })
+  it('the page draws the image from the document itself and the create panel prints the document with the image cut short', () => {
+    for (const c of CONTEXTS_V2) {
+      const e = CORE_ENTRIES.find((x) => x.label === c.name)!
       const image = imageInDocument(e)!
-      expect(image).toBe(e.payload.kind === 'document' ? e.payload.thing.image : null)
-      const shown = documentShown(e)!
+      expect(image).toBe(CONTEXTS_V2_IMAGES[c.slug])
+      // A document still to pin is printed with the image cut short (the create panel).
+      const toPin = { ...e, payload: { kind: 'document' as const, data: contextV2Uri(c), thing: contextV2Thing(c) } }
+      const shown = documentShown(toPin)!
       expect(shown.length).toBeLessThan(600)
       expect(shown).toContain(`"name":"${e.label}"`)
       expect(shown).toContain(`${image.length.toLocaleString('en-US')} characters`)
     }
     // An entry with a web address for an image: nothing is drawn from it, and its document is printed whole.
-    const later = workshopEntry(WORKSHOP_SECTIONS[4].keys[0])!
+    const later = workshopEntry(WORKSHOP_SECTIONS.find((x) => x.id === 'later')!.keys[0])!
     expect(imageInDocument(later)).toBeNull()
     expect(documentShown(later)).toBe(documentOf(later))
     const page = readFileSync(path.join(ROOT, 'src', 'components', 'admin', 'PredicateWorkshop.tsx'), 'utf8')
@@ -162,17 +167,13 @@ describe('the workshop lists them with the core, to be created with nothing depo
   })
 })
 
-describe('Part A switches nothing', () => {
-  it('the registry still names the plain words, with their ids', () => {
-    const four = CANONICAL_DOMAINS_REGISTRY.filter(hasDisplayName)
-    expect(four.map((d) => [d.payload, d.termId])).toEqual([
-      ['design', '0x1392c1e72e3408bd41c4d2b670e4ac4371ca30c1b92b43b15d8b25a6954cb066'],
-      ['payment', '0xdf8da6c901961b14f138e608273e9e2bd3556b8cc8dd26b93002eef1f0a62b21'],
-      ['infrastructure', '0x9e08c80d8ffa7aea2106af03322b54e621446749edc5789102bee4060e333885'],
-      ['automation', '0x39e20dc1a2c652c61c6038fa4c27eb04468c3e787dabd3d9944e01412b8a0564'],
-    ])
+describe('Part B: the registry names the documents', () => {
+  it('the four contexts are the four atoms, named by their documents; the plain words are former names', () => {
+    const four = CANONICAL_DOMAINS_REGISTRY.filter((d) => d.formerNames?.length)
+    expect(four.map((d) => [d.label, d.onChainLabel, d.payload, d.termId, d.formerNames])).toEqual(
+      CONTEXTS_V2.map((c) => [c.name, c.name, contextV2Uri(c), contextV2Id(c), [c.replaces]]))
     const ids = new Set(CANONICAL_DOMAINS_REGISTRY.map((d) => d.termId.toLowerCase()))
-    for (const c of CONTEXTS_V2) expect(ids.has(contextV2Id(c).toLowerCase())).toBe(false)
+    for (const f of FORMER_CONTEXT_ATOMS) expect(ids.has(f.termId.toLowerCase())).toBe(false)
   })
   it('only the workshop and the document\'s own files import the documents: no rule, gate, service or screen for people', () => {
     const SRC = path.join(ROOT, 'src')

@@ -22,7 +22,6 @@ import { resetContractMinimumsCacheForTests, type ContractMinimums } from '../in
 import { GATE_PEOPLE_MAX } from '../trust-gate'
 import { GATE_PAGE_POLL_SECONDS } from '../gate-page'
 import { TRUST_CONTEXTS } from '../trust-contexts'
-import { contextWithOnChain } from '../people-copy'
 import { MORE_NAV, FOOTER_MORE, HOW_IT_WORKS_HREF } from '../../components/layout/nav-items'
 import { HowPageView } from '../../components/how/HowPage'
 
@@ -76,9 +75,9 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     expect(answer('who-is-a-person')).toContain(`at least ${formatEther(DUST_FLOOR_DEPOSIT_WEI)} tTRUST there, and ${COUNTS_AFTER_DAYS} days after`)
     expect(answer('does-the-amount-count')).toContain(`Past ${formatEther(DUST_FLOOR_DEPOSIT_WEI)} tTRUST`)
     expect(answer('open-seat')).toContain(`${AGENT_TIER_LADDER.trusted.minAttesters} people who count make it Established, ${AGENT_TIER_LADDER.verified.minAttesters} make it Verified`)
-    // Etap 14e: a context shown under a display name also says its atom's label.
-    expect(answer('trust-contexts')).toContain(`There are ${TRUST_CONTEXTS.length}: ${TRUST_CONTEXTS.map((c) => contextWithOnChain(c.label, c.onChainLabel)).join(', ')}.`)
-    expect(answer('trust-contexts')).toContain('Design / Creative (on Intuition: design)')
+    // Etap 14l: every context is named by its atom's label, so the list is the names, nothing more.
+    expect(answer('trust-contexts')).toContain(`There are ${TRUST_CONTEXTS.length}: ${TRUST_CONTEXTS.map((c) => c.label).join(', ')}.`)
+    expect(answer('trust-contexts')).not.toMatch(/on Intuition: /)
   })
   it('Etap 14c: the labels, with the category count from the fixed list', async () => {
     const { CATEGORY_IDS } = await import('../item-category')

@@ -19,19 +19,19 @@
  *    contexts. It is the recipe of lib/item-address.ts (`thingDocument`, `thingUri`): 31 of the 34
  *    documents the indexer shows hash to the CID on chain with it (the other three were stored with
  *    whitespace the indexer trims).
- *  - a plain word: `is skilled in` and the four contexts of Etap 14e (design, payment,
- *    infrastructure, automation).
+ *  - a plain word: `is skilled in`, and the four contexts of Etap 14e until Etap 14l (design,
+ *    payment, infrastructure, automation; now documents, the words listed as "In use elsewhere").
  *  - never inline JSON-LD. The page used to compute ids from an inline JSON-LD string
  *    (`buildPredicateJsonLd`); no such id exists on either network.
  * A NEW entry is therefore a pinned Thing document behind its `ipfs://` address (`document`
  * payloads below), the canonical ontology's format.
  */
 
-import { CANONICAL_DOMAINS_REGISTRY, IS_SKILLED_IN, hasDisplayName } from './canonical-domains'
+import { CANONICAL_DOMAINS_REGISTRY, FORMER_CONTEXT_ATOMS, IS_SKILLED_IN } from './canonical-domains'
 import { MAINNET_TERM_IDS } from './predicate-mainnet-ids'
 import { DEFAULT_PREDICATE_IMAGE, POST_LAUNCH_PREDICATES, PREDICATE_INVENTORY } from './predicate-inventory'
 import { atomIdOfUri, thingDocument, thingUri, type ToolThing } from './item-address'
-import { CONTEXTS_V2, contextV2Thing, contextV2Uri } from './contexts-v2'
+import { CONTEXTS_V2, contextV2Thing } from './contexts-v2'
 
 export type WorkshopNetwork = 'testnet' | 'mainnet'
 export const WORKSHOP_NETWORKS: readonly WorkshopNetwork[] = ['testnet', 'mainnet']
@@ -76,8 +76,12 @@ export interface WorkshopEntry {
   key: string
   /** The atom's label on chain. */
   label: string
-  /** The name the app shows, when it is not the label (the four contexts of Etap 14e). */
+  /** The name the app shows, when it is not the label (none since Etap 14l: kept for an entry that needs one). */
   shownAs?: string
+  /** The document behind a pinned entry, when this app knows it (the four contexts of Etap 14l): its image is drawn from it. */
+  knownThing?: ToolThing
+  /** Listed to be read, never created from this page (the plain words of "In use elsewhere"). */
+  readOnly?: boolean
   role: WorkshopRole
   payload: WorkshopPayload
   /** The id these data give, on any Intuition network. */
@@ -88,13 +92,13 @@ export interface WorkshopEntry {
   inGlossary: boolean
   /** Came from AgentScore: in the glossary's AgentScore block, or created by the owner's wallet for Ontology PR #7. */
   fromAgentScore?: 'glossary-block' | 'ontology-pr-7'
-  /** Etap 14l: the label of the plain-word context this document is to replace. The core does not write on this entry yet. */
+  /** Etap 14l: the plain word this context's atom was until then. */
   replaces?: string
   /** Older labels this app wrote on testnet (`hasAgentSkill`): atoms carrying one are listed as different atoms. */
   olderLabels?: readonly string[]
 }
 
-export type WorkshopSectionId = 'core' | 'ontology' | 'ours' | 'safety' | 'later'
+export type WorkshopSectionId = 'core' | 'ontology' | 'ours' | 'safety' | 'elsewhere' | 'later'
 
 export interface WorkshopSection {
   id: WorkshopSectionId
@@ -119,30 +123,28 @@ export const CORE_ENTRIES: readonly WorkshopEntry[] = [
     key: CORE_PREDICATE_KEY, label: IS_SKILLED_IN.onChainLabel, role: 'predicate', payload: payloadOf(IS_SKILLED_IN.payload), inGlossary: false,
     about: 'The predicate of every Trust and Against: [agent or tool] is skilled in [trust context].',
   }),
-  ...CANONICAL_DOMAINS_REGISTRY.map((d) => entry({
-    key: contextKey(d.onChainLabel), label: d.onChainLabel, ...(hasDisplayName(d) ? { shownAs: d.label } : {}), role: 'context' as const,
-    payload: payloadOf(d.payload), inGlossary: false,
-    about: 'A trust context: the object of a Trust or an Against.',
-  })),
+  ...CANONICAL_DOMAINS_REGISTRY.map((d) => {
+    const v2 = CONTEXTS_V2.find((c) => c.name === d.label)
+    return entry({
+      key: contextKey(d.onChainLabel), label: d.onChainLabel, ...(d.label !== d.onChainLabel ? { shownAs: d.label } : {}), role: 'context' as const,
+      payload: payloadOf(d.payload), inGlossary: false,
+      ...(v2 ? { knownThing: contextV2Thing(v2), replaces: v2.replaces } : {}),
+      about: 'A trust context: the object of a Trust or an Against.',
+    })
+  }),
 ]
 
-/** The key of a context's document (Etap 14l), by the plain word it is to replace. */
-export const contextV2Key = (replaces: string) => `contextV2:${replaces}`
+// ── "In use elsewhere (ARP's tree)": the plain words the four contexts were until Etap 14l ─────────
 
 /**
- * Etap 14l: the four contexts of Etap 14e as documents in the shape of the first eight
- * (lib/contexts-v2.ts). Listed with the core so the owner creates each on both networks, nothing
- * deposited. The core does NOT write on them: the registry keeps the plain words until all four
- * exist on both networks, and these entries are not in `CORE_ENTRIES`.
+ * Etap 14l: `design`, `payment`, `infrastructure`, `automation`. Still atoms on both networks, used by
+ * ARP's tree and tags (`has tag`, `is a sub-domain of`); the core writes nothing on them since the four
+ * contexts became documents. Read only: the page shows what each chain holds and offers nothing to create.
  */
-export const CONTEXT_V2_ENTRIES: readonly WorkshopEntry[] = CONTEXTS_V2.map((c) => {
-  const thing = contextV2Thing(c)
-  return entry({
-    key: contextV2Key(c.replaces), label: c.name, role: 'context' as const, inGlossary: false, replaces: c.replaces,
-    payload: { kind: 'document', data: contextV2Uri(c), thing },
-    about: `This trust context as a document, like the first eight. It takes the place of the plain word “${c.replaces}” once all four exist on both networks. Until then the core writes on the plain word, and nothing is written here.`,
-  })
-})
+export const FORMER_CONTEXT_ENTRIES: readonly WorkshopEntry[] = FORMER_CONTEXT_ATOMS.map((f) => entry({
+  key: `former:${f.word}`, label: f.word, role: 'context', inGlossary: false, readOnly: true, payload: word(f.word),
+  about: `The plain word that was the trust context “${f.now}” until Etap 14l. ARP’s tree and tags use it; AgentScore writes nothing on it.`,
+}))
 
 // ── "In Intuition's ontology": the glossary's atoms this app knows ───────────────────────────────
 
@@ -173,8 +175,8 @@ const OURS_ENTRIES: readonly WorkshopEntry[] = [
   entry({ key: 'inUseByAgentScore', label: 'In Use By AgentScore', role: 'tag', inGlossary: false, payload: pinned('ipfs://bafkreicjcpwsbhutj4yodfh7jqq47sk6kycwppi5avjs4zcjrsgjcufqyu'), about: 'The tag put on the atoms this app uses.' }),
 ]
 
-/** The contexts added in Etap 14e: plain words that Intuition's glossary does not list. */
-export const NEW_CONTEXT_KEYS: readonly string[] = CANONICAL_DOMAINS_REGISTRY.filter(hasDisplayName).map((d) => contextKey(d.onChainLabel))
+/** The contexts added in Etap 14e (documents since Etap 14l): Intuition's glossary does not list them. */
+export const NEW_CONTEXT_KEYS: readonly string[] = CANONICAL_DOMAINS_REGISTRY.filter((d) => d.formerNames?.length).map((d) => contextKey(d.onChainLabel))
 
 // ── "Your safety taxonomy": reported for and its categories ──────────────────────────────────────
 
@@ -216,7 +218,7 @@ const LATER_ENTRIES: readonly WorkshopEntry[] = POST_LAUNCH_PREDICATES.map((p) =
 
 // ── Everything, by key, and the sections in the page's order ─────────────────────────────────────
 
-export const WORKSHOP_ENTRIES: readonly WorkshopEntry[] = [...CORE_ENTRIES, ...CONTEXT_V2_ENTRIES, ...ONTOLOGY_ENTRIES, ...OURS_ENTRIES, ...SAFETY_ENTRIES, ...LATER_ENTRIES]
+export const WORKSHOP_ENTRIES: readonly WorkshopEntry[] = [...CORE_ENTRIES, ...FORMER_CONTEXT_ENTRIES, ...ONTOLOGY_ENTRIES, ...OURS_ENTRIES, ...SAFETY_ENTRIES, ...LATER_ENTRIES]
 
 const BY_KEY = new Map(WORKSHOP_ENTRIES.map((e) => [e.key, e]))
 export const workshopEntry = (key: unknown): WorkshopEntry | null => (typeof key === 'string' ? BY_KEY.get(key) ?? null : null)
@@ -224,10 +226,11 @@ export const workshopEntry = (key: unknown): WorkshopEntry | null => (typeof key
 const keysOf = (entries: readonly WorkshopEntry[]) => entries.map((e) => e.key)
 
 export const WORKSHOP_SECTIONS: readonly WorkshopSection[] = [
-  { id: 'core', title: 'The core writes these', about: 'Every Trust and every Against is one statement: an agent or tool, this predicate, one of these trust contexts. Nothing else is written by the core. The last four are the documents that take the place of the four plain words: created here first, written on later.', keys: [...keysOf(CORE_ENTRIES), ...keysOf(CONTEXT_V2_ENTRIES)] },
+  { id: 'core', title: 'The core writes these', about: 'Every Trust and every Against is one statement: an agent or tool, this predicate, one of these trust contexts. Nothing else is written by the core.', keys: keysOf(CORE_ENTRIES) },
   { id: 'ontology', title: 'In Intuition’s ontology', about: 'Atoms of intuition-box/Ontology’s glossary that this app knows. The mark says which came from AgentScore.', keys: keysOf(ONTOLOGY_ENTRIES) },
   { id: 'ours', title: 'Ours, not yet in the ontology', about: 'Atoms this app uses that the glossary does not list. The draft that adds the first five is docs/ONTOLOGY_PR_DRAFT.md.', keys: [CORE_PREDICATE_KEY, ...NEW_CONTEXT_KEYS, ...keysOf(OURS_ENTRIES)] },
   { id: 'safety', title: 'Your safety taxonomy', about: 'The one report predicate, its categories, and the soft signal with its two values.', keys: ['reportedFor', ...keysOf(SAFETY_ENTRIES)] },
+  { id: 'elsewhere', title: 'In use elsewhere (ARP’s tree)', about: 'The plain words four trust contexts were until they became documents. ARP’s tree and tags use them; the core writes nothing on them. Read only.', keys: keysOf(FORMER_CONTEXT_ENTRIES) },
   { id: 'later', title: 'For later', about: 'The post-launch predicates, their wording unchanged. None is needed by the core. Each would be a new pinned document, so look for an atom to reuse first.', keys: keysOf(LATER_ENTRIES) },
 ]
 
@@ -313,8 +316,10 @@ export function otherAtoms(e: WorkshopEntry, read: NetworkRead, both: BothNetwor
 export const documentOf = (e: WorkshopEntry): string | null => (e.payload.kind === 'document' ? thingDocument(e.payload.thing) : null)
 
 /** An image carried inside the document itself (a `data:image/` address), or null. The page draws it: nothing is fetched. */
-export const imageInDocument = (e: WorkshopEntry): string | null =>
-  e.payload.kind === 'document' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(e.payload.thing.image) ? e.payload.thing.image : null
+export function imageInDocument(e: WorkshopEntry): string | null {
+  const thing = e.payload.kind === 'document' ? e.payload.thing : e.knownThing ?? null
+  return thing && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(thing.image) ? thing.image : null
+}
 
 /** The document as the page prints it: the same bytes, an image inside it cut to its first characters with its length said. */
 export function documentShown(e: WorkshopEntry): string | null {
@@ -391,8 +396,9 @@ export const WORKSHOP_COPY = {
   inGlossary: 'In the glossary',
   expected: 'Expected id',
   showDocument: 'The document',
-  replaces: (word: string) => `Takes the place of the plain word “${word}”. Not written on yet.`,
-  imagePartOfId: 'The image is inside the document, so it is part of the id. Create the atom only when this is the image you want: another image is another atom.',
+  replaces: (word: string) => `A document since Etap 14l. Until then this trust context was the plain word “${word}”, listed under “In use elsewhere”.`,
+  imagePartOfId: 'The image is inside the document, so it is part of the id: another image would be another atom.',
+  readOnly: 'Read only: nothing to create here.',
   imageAlt: (label: string) => `The image of ${label}`,
   savedTitle: 'Saved in this browser before',
   savedAbout: 'Ids an older version of this page kept in this browser. They are shown so nothing is lost, and they decide no status.',
