@@ -678,8 +678,6 @@ export const SERVER_CACHE_CEILING = {
   cohortAttestations: 86_400,
   items: 86_400,
   itemDeclared: 86_400,
-  // A repo's files change: after 6 hours it is served once more while it is read again, never past 12.
-  mapRepo: 43_200,
   platformStats: 86_400,
   domains: 86_400,
   evaluatorLeaderboard: 86_400,

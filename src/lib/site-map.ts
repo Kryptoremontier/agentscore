@@ -229,6 +229,18 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'the list (/agents)', file: 'src/lib/use-labels.ts', needle: '/api/items/labels' }],
   },
   {
+    route: '/api/map/repo', question: 'What does this public repo run on, and who spoke about each tool?', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map, for a repo', file: 'src/lib/map-client.ts', needle: '/api/map/repo' }],
+  },
+  {
+    route: '/api/map/tools', question: 'Who spoke about the tools of a pasted config? (public addresses only)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map, for a pasted config', file: 'src/lib/map-client.ts', needle: "'/api/map/tools'" }],
+  },
+  {
+    route: '/api/map/whole', question: 'Every tool on the list, for the whole map', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map: The whole map', file: 'src/lib/map-client.ts', needle: "'/api/map/whole'" }],
+  },
+  {
     route: '/api/people/first-100', question: 'Which wallets hold the "First 100" mark, and who is on the way?', who: 'The app', group: 'app', kind: 'route',
     linkedFrom: [{ where: 'the People block, You, a public record', file: 'src/lib/use-first-100.ts', needle: "fetch('/api/people/first-100')" }],
   },

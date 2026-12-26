@@ -10,10 +10,11 @@
  *
  * Limits: FILES_MAX files, FILE_BYTES each, TREE_BYTES for the list of files, REPO_MS for all of it.
  * A file that could not be read is named in the answer; when none could, the whole read failed.
- * Kept 6 hours when complete (REPO_TTL); a missing repo or a failed read is never kept.
+ * Kept 6 hours when complete (SERVER_CACHE_TTL.mapRepo; served once more while it is read again, never
+ * past 12); a missing repo or a failed read is never kept.
  */
 
-import { completeReadCache, SERVER_CACHE_TTL, SERVER_CACHE_CEILING } from './server-cache'
+import { completeReadCache, SERVER_CACHE_TTL } from './server-cache'
 import { itemOfAddress, parseItemAddress } from './item-address'
 import { joinRead, NOTHING_READ, packageNameOf, readMcpConfig, readPackageJson, readPyproject, readRequirements, type NamedTool, type ReadTools } from './map-read'
 
@@ -204,7 +205,7 @@ export const loadRepo = completeReadCache(
     const value = await readRepo(owner, name)
     return { value, complete: value.status === 'no-files' || (value.status === 'read' && value.unreadFiles.length === 0) }
   },
-  { revalidate: SERVER_CACHE_TTL.mapRepo, hardCeilingSeconds: SERVER_CACHE_CEILING.mapRepo, tags: () => [] },
+  { revalidate: SERVER_CACHE_TTL.mapRepo, tags: () => [] },
 )
 
 /** What a person typed in the repo box: `owner/name`, or its address in any form. null = not a repo. */
