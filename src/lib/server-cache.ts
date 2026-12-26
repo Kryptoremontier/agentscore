@@ -660,6 +660,8 @@ export const SERVER_CACHE_TTL = {
   items: 60,
   /** Etap 14c: what a tool says about itself (its GitHub topics, npm keywords, PyPI classifiers), per source. */
   itemDeclared: 6 * 3600,
+  /** Etap 16: what a public repo runs on (lib/repo-read.ts), per repo. */
+  mapRepo: 6 * 3600,
 } as const
 
 /**
@@ -676,6 +678,8 @@ export const SERVER_CACHE_CEILING = {
   cohortAttestations: 86_400,
   items: 86_400,
   itemDeclared: 86_400,
+  // A repo's files change: after 6 hours it is served once more while it is read again, never past 12.
+  mapRepo: 43_200,
   platformStats: 86_400,
   domains: 86_400,
   evaluatorLeaderboard: 86_400,
