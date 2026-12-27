@@ -708,7 +708,8 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   files are asked for by name on the raw host and the page says "Only its main folder was read." (`mainOnly`, never kept).
   Nothing read because of the limit, on either host, is `slow` ("GitHub asks us to slow down. Try again in a few
   minutes."), never "no such repo": only GitHub's API says that. The log line has GitHub's numbers, never the repo.
-  `/admin/setup` says whether `GITHUB_TOKEN` is set and how many requests are left (`admin-setup-github.ts`), never its value.
+  `/admin/setup` says whether `GITHUB_TOKEN` is set and how many requests are left (`admin-setup-github.ts`), never its value:
+  the headers of one counted request, because `GET /rate_limit` answers a count that is behind.
 - **A pasted config never leaves the browser (hard rule).** `readPasted` (`src/lib/map-read.ts`) returns public
   addresses only; `src/lib/map-client.ts` is the only file that sends anything; the box is cleared; the page's address
   stays `/map`. `map-paste-privacy.test.ts` and the shot `map-pasted-config` look for planted secrets in everything
