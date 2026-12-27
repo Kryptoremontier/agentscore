@@ -72,11 +72,11 @@ function githubTree(url) {
   const key = m && `${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`.toLowerCase()
   const repo = m && recordedTrees[key]
   if (!repo) return null
-  const folder = m[3] === 'HEAD' ? '' : ['apps', 'packages', 'services'].find((f) => folderId(key, f) === m[3])
-  const body = repo.status ? {} : !m[3] ? { full_name: repo.full_name, private: false } : { truncated: false, tree: recordedLevel(key, repo, folder || '') }
+  const folder = m[3] === 'HEAD' ? '' : ['apps', 'packages', 'services', 'lib', 'libs'].find((f) => folderId(key, f) === m[3])
+  const body = repo.status ? {} : !m[3] ? { full_name: repo.full_name, private: false, ...(recordedGithub[key] ? { topics: recordedGithub[key], language: null } : {}) } : { truncated: false, tree: recordedLevel(key, repo, folder || '') }
   return new Response(JSON.stringify(body), {
     status: repo.status || 200,
-    headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': '4999', 'x-agentscore-recorded': 'github-trees.json' },
+    headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': repo.status === 403 || repo.status === 429 ? '0' : '4999', 'x-agentscore-recorded': 'github-trees.json' },
   })
 }
 
@@ -153,7 +153,7 @@ const complete = (status, body) => status === 200 && !/^\s*\{\s*"errors"/.test(b
 
 globalThis.fetch = async function fetchPaced(input, init) {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url
-  const recorded = url ? githubRecorded(url) || githubTree(url) : null
+  const recorded = url ? githubTree(url) || githubRecorded(url) : null
   if (recorded) return recorded
   if (!url || !url.includes('/v1/graphql')) return realFetch(input, init)
   if (standIn) {

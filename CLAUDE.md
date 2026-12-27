@@ -701,7 +701,14 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   read (`from`). Nothing in the main folder: all count, and the page says so. An npm scope equal to the repo's owner
   (letter case folded) and packages linked from inside are its makers' own: left out, with how many. Several
   packages of one listed tool: "20 packages, 17 tools". A change of the kept answer's shape renames its cache key
-  (`map-repo-2`).
+  (`map-repo-3`).
+- **`lib` and `libs`** (run 1c) are looked into only when the main folder names no tools (crewAI, langgraph). A project
+  that one of the repo's own `pyproject.toml` files declares is its makers' own, like an npm package linked from inside.
+- **GitHub refuses** (run 1c; without a token 60 requests an hour for an address the server shares): the main folder's
+  files are asked for by name on the raw host and the page says "Only its main folder was read." (`mainOnly`, never kept).
+  Nothing read because of the limit, on either host, is `slow` ("GitHub asks us to slow down. Try again in a few
+  minutes."), never "no such repo": only GitHub's API says that. The log line has GitHub's numbers, never the repo.
+  `/admin/setup` says whether `GITHUB_TOKEN` is set and how many requests are left (`admin-setup-github.ts`), never its value.
 - **A pasted config never leaves the browser (hard rule).** `readPasted` (`src/lib/map-read.ts`) returns public
   addresses only; `src/lib/map-client.ts` is the only file that sends anything; the box is cleared; the page's address
   stays `/map`. `map-paste-privacy.test.ts` and the shot `map-pasted-config` look for planted secrets in everything

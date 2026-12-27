@@ -1,5 +1,5 @@
 /** Etap 16: reading a public repo. Two hosts, limits, and four different answers. */
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
@@ -7,7 +7,7 @@ import openclaw from './fixtures/openclaw-tree.json'
 import { FILE_BYTES, FILES_MAX, PACKAGE_HOSTS, REPO_HOSTS, readPackage, readRepo, repoOf } from '../repo-read'
 import { FOLDERS_MAX, countedOf } from '../map-tools'
 
-type Answer = { status?: number; body?: unknown; location?: string; text?: string }
+type Answer = { status?: number; body?: unknown; location?: string; text?: string; headers?: Record<string, string> }
 /** GitHub, played: answers by URL; anything else is 404. Every request is kept. */
 function github(answers: Record<string, Answer>) {
   const asked: Array<{ url: string; auth: string | null; redirect?: string }> = []
@@ -15,7 +15,7 @@ function github(answers: Record<string, Answer>) {
     asked.push({ url, auth: (init.headers as Record<string, string>).authorization ?? null, redirect: init.redirect })
     const a = answers[url]
     if (!a) return new Response('', { status: 404 })
-    return new Response(a.text ?? JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: a.location ? { location: a.location } : {} })
+    return new Response(a.text ?? JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { ...a.headers, ...(a.location ? { location: a.location } : {}) } })
   }
   return { impl, asked }
 }
@@ -29,6 +29,7 @@ const FOLDER = (folder: string) => `https://api.github.com/repos/Acme/App/git/tr
 const tree = (...paths: string[]): Answer => ({ body: { truncated: false, tree: paths.map((p) => (p.endsWith('/') ? { path: p.slice(0, -1), type: 'tree', sha: sha(p.slice(0, -1)) } : { path: p, type: 'blob', sha: sha(p) })) } })
 const deps = (...names: string[]): Answer => ({ body: { dependencies: Object.fromEntries(names.map((n) => [n, '1'])) } })
 
+beforeEach(() => vi.stubEnv('GITHUB_TOKEN', ''))
 afterEach(() => vi.unstubAllEnvs())
 
 describe('what is asked, and of whom', () => {
@@ -85,7 +86,7 @@ describe('the four answers', () => {
     const g = github({ [API]: repo, [TREE]: tree('package.json'), [`${RAW}/package.json`]: { body: { devDependencies: { vitest: '4' } } } })
     expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', tools: [] })
   })
-  it.each([[403, 'its limit'], [500, 'an error']])('the read failed: GitHub answers %i (%s)', async (status) =>
+  it.each([[403, 'a refusal that names no limit'], [500, 'an error']])('the read failed: GitHub answers %i (%s)', async (status) =>
     expect(await readRepo('acme', 'app', github({ [API]: { status }, [TREE]: { status } }).impl)).toEqual({ status: 'unread' }))
   it('the read failed: GitHub does not answer', async () =>
     expect(await readRepo('acme', 'app', async () => { throw new Error('timeout') })).toEqual({ status: 'unread' }))
@@ -115,9 +116,9 @@ describe('the limits', () => {
     expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', files: ['package.json'], unreadFiles: ['apps/'] })
   })
   it('a file asked for by name: 404 says it is not there, any other answer that it could not be read', async () => {
-    const g = github({ [API]: repo, [TREE]: tree('package.json', '.vscode/', 'apps/'), [`${RAW}/package.json`]: deps('viem'), [FOLDER('apps')]: tree('web/'), [`${RAW}/apps/web/package.json`]: { status: 429 } })
+    const g = github({ [API]: repo, [TREE]: tree('package.json', '.vscode/', 'apps/'), [`${RAW}/package.json`]: deps('viem'), [FOLDER('apps')]: tree('web/'), [`${RAW}/apps/web/package.json`]: { status: 500 } })
     expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', files: ['package.json'], unreadFiles: ['apps/web/package.json'] })
-    const none = github({ [API]: repo, [TREE]: tree('apps/'), [FOLDER('apps')]: tree('web/'), [`${RAW}/apps/web/package.json`]: { status: 429 } })
+    const none = github({ [API]: repo, [TREE]: tree('apps/'), [FOLDER('apps')]: tree('web/'), [`${RAW}/apps/web/package.json`]: { status: 500 } })
     expect(await readRepo('acme', 'app', none.impl), 'nothing read and something unread is never "none of the files"').toEqual({ status: 'unread' })
   })
   it('.cursor and .vscode are asked for their one file, when they are there', async () => {
@@ -178,6 +179,74 @@ describe('what counts (run 1b)', () => {
   it('several packages, one tool on our list: the headline\'s packages only', async () => {
     const g = github({ [API]: repo, [TREE]: tree('package.json', 'apps/'), [FOLDER('apps')]: tree('web/'), [`${RAW}/package.json`]: deps('ai', '@ai-sdk/openai', '@ai-sdk/xai', 'zod'), [`${RAW}/apps/web/package.json`]: deps('@ai-sdk/google', 'react') })
     expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ packages: { names: 4, tools: 2 } })
+  })
+})
+
+describe('GitHub refuses (run 1c)', () => {
+  const slow: Answer = { status: 429 }
+  const spent: Answer = { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-limit': '60' } }
+  const silent = () => vi.spyOn(console, 'warn').mockImplementation(() => {})
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([['429', slow], ['403 with nothing left', spent], ['403 with a time to wait', { status: 403, headers: { 'retry-after': '60' } }], ['403 in words', { status: 403, body: { message: 'API rate limit exceeded for 1.2.3.4.' } }]] as Array<[string, Answer]>)(
+    'at its limit (%s), the main folder\'s files are read by name and the answer says so', async (_, no) => {
+      silent()
+      const g = github({ [API]: no, [TREE]: no, 'https://raw.githubusercontent.com/acme/app/HEAD/package.json': deps('viem', '@acme/kit') })
+      expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', repo: 'acme/app', mainOnly: true, files: ['package.json'], unreadFiles: [], ownPackages: 1, tools: [{ address: 'npmjs.com/package/viem', from: ['package.json'] }] })
+      expect(g.asked.filter((a) => a.url.includes('raw.')).map((a) => a.url.split('/HEAD/')[1])).toEqual(['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', 'package.json', 'requirements.txt', 'pyproject.toml'])
+      expect(g.asked.some((a) => a.auth !== null), 'no token anywhere').toBe(false)
+    })
+  it('the same when GitHub is down or answers only half: what it did say is kept', async () => {
+    const down = github({ [API]: { status: 503 }, [TREE]: { status: 503 }, 'https://raw.githubusercontent.com/acme/app/HEAD/package.json': deps('viem') })
+    expect(await readRepo('acme', 'app', down.impl)).toMatchObject({ status: 'read', mainOnly: true })
+    silent()
+    const half = github({ [API]: repo, [TREE]: slow, [`${RAW}/package.json`]: deps('viem') })
+    expect(await readRepo('acme', 'app', half.impl)).toMatchObject({ status: 'read', repo: 'Acme/App', mainOnly: true })
+  })
+  it('a repo that is not there and a refusal stay different answers', async () => {
+    silent()
+    expect(await readRepo('acme', 'app', github({}).impl), 'GitHub says there is none').toEqual({ status: 'missing' })
+    expect(await readRepo('acme', 'app', github({ [TREE]: slow }).impl), 'it still said so').toEqual({ status: 'missing' })
+    expect(await readRepo('acme', 'app', github({ [API]: { body: { full_name: 'Acme/App', private: true } }, [TREE]: slow, [`${RAW}/package.json`]: deps('viem') }).impl), 'private').toEqual({ status: 'missing' })
+    expect(await readRepo('acme', 'app', github({ [API]: slow, [TREE]: slow }).impl), 'nothing by name: we cannot tell, so neither missing nor none of the files').toEqual({ status: 'slow' })
+    expect(await readRepo('acme', 'app', github({ [API]: { status: 503 }, [TREE]: { status: 503 } }).impl)).toEqual({ status: 'unread' })
+  })
+  it('the files\' host has a limit of its own: the same answer', async () => {
+    silent()
+    expect(await readRepo('acme', 'app', github({ [API]: repo, [TREE]: tree('package.json'), [`${RAW}/package.json`]: slow }).impl)).toEqual({ status: 'slow' })
+  })
+  it('a full read never says it is partial; the log names GitHub\'s numbers and never the repo', async () => {
+    const log = silent()
+    expect(await readRepo('acme', 'app', github({ [API]: repo, [TREE]: tree('package.json'), [`${RAW}/package.json`]: deps('viem') }).impl)).toMatchObject({ mainOnly: false })
+    expect(log).not.toHaveBeenCalled()
+    await readRepo('acme', 'app', github({ [API]: spent, [TREE]: spent }).impl)
+    expect(log.mock.calls.flat().join(' ')).toContain('HTTP 403, remaining 0, of 60')
+    expect(log.mock.calls.flat().join(' ')).not.toMatch(/acme|app/i)
+  })
+})
+
+describe('lib and libs, when the main folder names no tools (run 1c)', () => {
+  const py = (name: string, ...needs: string[]): Answer => ({ text: `[project]\nname = "${name}"\ndependencies = [${needs.map((n) => `"${n}"`).join(', ')}]\n` })
+  it('crewAI\'s shape: a main pyproject.toml with none, packages in lib; the repo\'s own projects are left out', async () => {
+    const g = github({
+      [API]: repo, [TREE]: tree('pyproject.toml', 'lib/', 'src/'), [FOLDER('lib')]: tree('crew/', 'crew-core/', 'notes.md'), [`${RAW}/pyproject.toml`]: { text: '[project]\nname = "crew-workspace"\n' },
+      [`${RAW}/lib/crew/pyproject.toml`]: py('crew', 'crew_core==1.2', 'openai>=2', 'httpx'), [`${RAW}/lib/crew-core/pyproject.toml`]: py('crew-core', 'httpx', 'rich'),
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    if (r.status !== 'read') throw new Error(r.status)
+    expect(r.tools.map((t) => t.address.split('/').pop())).toEqual(['openai', 'httpx', 'rich'])
+    expect(r).toMatchObject({ ownPackages: 1, mainOnly: false })
+    expect(countedOf(r.tools)).toEqual({ main: 3, more: 0, folders: ['lib'], allInFolders: true })
+    expect(g.asked.some((a) => a.url.includes('/src'))).toBe(false)
+  })
+  it('langgraph\'s shape: no file in the main folder, packages in libs', async () => {
+    const g = github({ [API]: repo, [TREE]: tree('README.md', 'libs/'), [FOLDER('libs')]: tree('graph/'), [`${RAW}/libs/graph/pyproject.toml`]: py('graph', 'pydantic') })
+    expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', files: ['libs/graph/pyproject.toml'], tools: [{ address: 'pypi.org/project/pydantic' }] })
+  })
+  it('a main folder that names a tool: lib is not asked about', async () => {
+    const g = github({ [API]: repo, [TREE]: tree('package.json', 'lib/'), [FOLDER('lib')]: tree('x/'), [`${RAW}/package.json`]: deps('viem'), [`${RAW}/lib/x/package.json`]: deps('zod') })
+    expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ files: ['package.json'] })
+    expect(g.asked.some((a) => a.url === FOLDER('lib') || a.url.includes('/lib/'))).toBe(false)
   })
 })
 

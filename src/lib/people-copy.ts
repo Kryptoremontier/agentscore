@@ -1443,7 +1443,7 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'map-reads', group: 'basics', q: 'What do you read from my repo?',
-    a: (n) => `Only a public repo, and only the files that name its tools: .mcp.json, .cursor/mcp.json, .vscode/mcp.json, package.json, requirements.txt and pyproject.toml, in its main folder and one level into apps, packages and services, at most ${n.map.files} of them. From package.json we read “dependencies” and nothing else. The number in the heading is what the main folder names; what only its apps, packages or services name is said apart. Packages by the repo’s own makers are left out, and we say how many. Nothing in it is run. We keep the names of the tools for ${n.map.hours} hours, so the next visit is quick. For a package we read what its registry says it needs. A config you paste is read in your browser: only the tools’ public addresses leave it, never a key, a header or the text itself.`,
+    a: (n) => `Only a public repo, and only the files that name its tools: .mcp.json, .cursor/mcp.json, .vscode/mcp.json, package.json, requirements.txt and pyproject.toml, in its main folder and one level into apps, packages and services (and into lib and libs when the main folder names no tools), at most ${n.map.files} of them. From package.json we read “dependencies” and nothing else. The number in the heading is what the main folder names; what only its apps, packages or services name is said apart. Packages by the repo’s own makers are left out, and we say how many. Nothing in it is run. We keep the names of the tools for ${n.map.hours} hours, so the next visit is quick. For a package we read what its registry says it needs. A config you paste is read in your browser: only the tools’ public addresses leave it, never a key, a header or the text itself.`,
     link: { href: '/map', text: 'The map' },
   },
   // Trust and Against
@@ -1722,7 +1722,8 @@ export const MAP_YOURS_EMPTY = { heading: 'What does your agent run on?', line: 
 // Where a number was read. Never two sources in one number.
 export const mapFromFiles = (n: number, files: readonly string[]) => `${mapToolsCount(n)} from ${files.length === 1 ? `its ${files[0]}` : `${files.length} of its files`}.`
 export const mapFromFolders = (main: number, more: number, folders: readonly string[]) => `${mapToolsCount(main)} from its main folder, ${more} more from its ${mapFolders(folders)}.`
-export const mapAllInFolders = (folders: readonly string[]) => `Its main folder names no tools, so the number counts what its ${mapFolders(folders)} name.`
+export const mapAllInFolders = (folders: readonly string[]) => `Its main folder names no tools, so the number counts what is named in its ${mapFolders(folders)} ${folders.length === 1 ? 'folder' : 'folders'}.`
+export const MAP_MAIN_ONLY = 'Only its main folder was read.'
 export const mapPackagesAreTools = (packages: number, tools: number) => `${packages} packages, ${tools === 1 ? '1 tool' : `${tools} tools`}: some of the packages belong to one tool on our list.`
 export const mapOwnPackages = (n: number, owner: string) => `${n === 1 ? '1 package' : `${n} packages`} by its own makers (${owner}) left out: the map is for what others made.`
 export const mapReadIn = (files: readonly string[]) => `In ${files.length > 3 ? `${files.slice(0, 2).join(', ')} and ${files.length - 2} more files` : mapFolders(files)}`
@@ -1746,6 +1747,7 @@ export const MAP_NO_FILES_NOTE = 'We read .mcp.json, .cursor/mcp.json, .vscode/m
 export const mapNoTools = (files: readonly string[]) => `Its ${files.length === 1 ? files[0] : `${files.length} files`} ${files.length === 1 ? 'names' : 'name'} no tools.`
 export const MAP_PACKAGE_NO_TOOLS = 'It lists no tools.'
 export const mapUnread = (host: 'github' | 'npm' | 'pypi' | null) => `${host ? `${MAP_HOST[host]} did not answer` : 'We couldn’t read it'} right now, so there is nothing to draw. This does not mean it runs on nothing.`
+export const MAP_SLOW = 'GitHub asks us to slow down. Try again in a few minutes.'
 export const MAP_BUSY = 'That was many addresses in one minute. Wait a minute and try again.'
 export const MAP_RETRY = 'Try again'
 export const MAP_NOTHING = 'That is no address, and no agent on our list has this name or id.'

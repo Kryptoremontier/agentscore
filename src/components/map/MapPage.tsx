@@ -32,7 +32,7 @@ import type { ItemUnusableReason } from '@/lib/item-address'
 import {
   ITEM_NOT_AFFILIATED, ITEM_UNUSABLE, ITEMS_NOT_AFFILIATED, checkPickMore, searchPeopleLine,
   MAP_ALONE, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_UNREAD,
-  MAP_LIST_CUT, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK,
+  MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK,
   MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_TITLE, MAP_TRY, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
   MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapFromPaste, mapFromRegistry, mapHeading, mapListHeading,
   mapAllInFolders, mapFromFolders, mapHeadingApart, mapHeadingEnd, mapListedAs, mapMissing, mapMoreFiles, mapMoreFolders, mapNoFiles, mapNoTools, mapOwnCode, mapOwnPackages, mapPackagesAreTools, mapReadIn, mapPastedHeading, mapReading, mapReadingHeading, mapShowAll, mapUnnamed,
@@ -296,6 +296,7 @@ function AddressNotes({ map, around: tools, onRetry, onAsk }: { map: AddressMap;
         <>
           {c.more > 0 && <p data-testid="map-spoken">{mapHeadingEnd(around, litOf(tools))}</p>}
           <p data-testid="map-source">{c.more > 0 ? mapFromFolders(c.main, c.more, c.folders) : around ? mapFromFiles(around, f.files) : mapNoTools(f.files)}{around > DRAWN_MAX && ` ${mapDrawnOf(DRAWN_MAX)}`}</p>
+          {f.mainOnly && <p data-testid="map-main-only">{MAP_MAIN_ONLY}</p>}
           {c.allInFolders && <p data-testid="map-all-in-folders">{mapAllInFolders(c.folders)}</p>}
           {f.packages.names > f.packages.tools && <p data-testid="map-packages">{mapPackagesAreTools(f.packages.names, f.packages.tools)}</p>}
           {f.ownPackages > 0 && <p data-testid="map-own-packages">{mapOwnPackages(f.ownPackages, f.repo.split('/')[0])}</p>}
@@ -352,6 +353,7 @@ function AddressNotes({ map, around: tools, onRetry, onAsk }: { map: AddressMap;
     case 'missing': return <Said text={mapMissing(map.host, map.address)} />
     case 'unusable': return <Said text={ITEM_UNUSABLE[map.reason]} />
     case 'nothing': return <Said text={MAP_NOTHING} note={MAP_NOTHING_HINT} />
+    case 'slow': return <Said text={MAP_SLOW} onRetry={onRetry} />
     case 'busy': return <Said text={MAP_BUSY} onRetry={onRetry} />
     case 'unread': return <Said text={mapUnread(map.host)} onRetry={onRetry} />
   }

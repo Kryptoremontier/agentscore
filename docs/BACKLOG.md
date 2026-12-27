@@ -66,7 +66,7 @@ When an item is built, delete its line in the same pull request.
 - Whatever `/admin/setup` shows as not set on production: the outside pinger (`docs/OPS.md`),
   Upstash, one pin variable, the WalletConnect project id. (PR #44: "Needs the owner before a new
   item can be created on production"; PR #52)
-- `GITHUB_TOKEN` in Vercel, for the GitHub existence check's rate limit. That check has never run
+- `GITHUB_TOKEN` in Vercel, for the map's reads (`/admin/setup` says whether it is set) and the GitHub existence check's rate limit. That check has never run
   live from the build sandbox; it is unit-tested. (PR #44)
 - The first live Against, signed by the owner. The owner's wallet cannot make it where it already
   trusts (Luda, the ARP repository, Captain Dackie). (PR #48)

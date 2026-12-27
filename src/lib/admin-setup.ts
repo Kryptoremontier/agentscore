@@ -43,11 +43,22 @@ export type SetupContractSeen =
   | { status: 'read'; seen: ContractSeen | null }
   | { status: 'not-connected' }
   | { status: 'unread' }
+/** GITHUB_TOKEN (Etap 16, run 1c): whether it is set, never its value, and what GitHub says is left this hour. */
+export interface SetupGithub {
+  set: boolean
+  limit:
+    | { status: 'read'; limit: number; remaining: number; resetsAt: string }
+    /** The token is set and GitHub does not accept it. */
+    | { status: 'refused' }
+    | { status: 'unread' }
+}
 export interface SetupAnswer {
   pinger: SetupPinger
   upstash: SetupUpstash
   pinning: { set: PinVariable[] }
   walletConnect: { set: boolean }
+  /** Missing in an answer = not read ("couldn't check"). */
+  github?: SetupGithub
   /** Missing in an answer = not read ("couldn't check"). */
   contract?: SetupContract
   /**
@@ -117,6 +128,9 @@ export const SETUP_COPY = {
   testing: 'Pinning…',
   walletConnectTitle: 'WalletConnect project id',
   mapTitle: 'The map',
+  githubTitle: 'GitHub token',
+  githubOff: 'Without a token GitHub counts by address, and this server shares its address with others: the map may then read only a repo’s main folder, or nothing. Set GITHUB_TOKEN (no scopes) in Vercel and redeploy.',
+  githubRefused: 'GitHub does not accept this token: it may be mistyped, expired or revoked. Until it is replaced, the map reads only a repo’s main folder.',
   contractTitle: 'The contract’s minimums',
   contractChanged: 'Changed since you last looked',
   contractMarkSeen: 'Mark these as seen',
@@ -257,6 +271,19 @@ export function walletConnectLine(answer: SetupAnswer | null): SetupLine {
   return set
     ? { tone: 'ok', state: 'set', detail: '' }
     : { tone: 'warn', state: 'not set', detail: 'WalletConnect is not offered in the wallet list; browser wallets still work. Set NEXT_PUBLIC_WC_PROJECT_ID (.env.example).' }
+}
+
+/** Whether GITHUB_TOKEN is set, and how many requests GitHub still answers this hour. */
+export function githubLine(answer: SetupAnswer | null): SetupLine {
+  const g = answer?.github
+  if (typeof g?.set !== 'boolean') return unknown()
+  const l = g.limit
+  const count = (n: number) => n.toLocaleString('en-US')
+  const read = l?.status === 'read' && Number.isFinite(l.limit) && Number.isFinite(l.remaining) && typeof l.resetsAt === 'string' ? l : null
+  const left = read ? `${count(read.remaining)} of ${count(read.limit)} requests left until ${read.resetsAt}.` : 'Couldn’t check how many requests are left.'
+  if (!g.set) return { tone: 'warn', state: 'not set', detail: `${left} ${SETUP_COPY.githubOff}` }
+  if (l?.status === 'refused') return { tone: 'warn', state: 'set, and refused', detail: SETUP_COPY.githubRefused }
+  return { tone: read ? (read.remaining > 0 ? 'ok' : 'warn') : 'unknown', state: 'set', detail: left }
 }
 
 /** How many times a public repo was put on the map (Etap 16, GET /api/admin/setup/map-asks). Only our own shape is read. */

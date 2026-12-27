@@ -2408,7 +2408,7 @@ async function adminSetupChecks(page: Page) {
   await onePurposeLine(page)
   const contractSaid = await setupContractChecks(page)
   const lines: string[] = []
-  for (const name of ['pinger', 'upstash', 'pinning', 'walletconnect']) {
+  for (const name of ['pinger', 'upstash', 'pinning', 'walletconnect', 'github']) {
     const state = page.getByTestId(`setup-${name}-state`)
     const tone = await state.getAttribute('data-tone')
     expect(tone, `${name}: a state, not the spinner`).toMatch(/^(ok|warn|unknown)$/)

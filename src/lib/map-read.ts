@@ -326,6 +326,8 @@ export function readMcpConfig(text: string): ReadTools | null {
 export interface PackageLedger {
   /** The names of the repo's other package.json files: its own packages. */
   workspace: ReadonlySet<string>
+  /** The names of the repo's pyproject.toml files, as PyPI folds them: its own packages too. */
+  projects: ReadonlySet<string>
   /** The npm scope of the repo's makers, lowercased, without the `@`: `openclaw` for `@openclaw/*`. */
   scope: string | null
   /** The repo's own packages this file names: left out of its tools. */
@@ -333,7 +335,7 @@ export interface PackageLedger {
   /** Every package named, under the address of its tool, lowercased: several may be one tool on our list. */
   names: Map<string, Set<string>>
 }
-export const packageLedger = (workspace: ReadonlySet<string> = new Set(), scope: string | null = null): PackageLedger => ({ workspace, scope, own: new Set(), names: new Map() })
+export const packageLedger = (workspace: ReadonlySet<string> = new Set(), scope: string | null = null, projects: ReadonlySet<string> = new Set()): PackageLedger => ({ workspace, projects, scope, own: new Set(), names: new Map() })
 
 function keepName(ledger: PackageLedger | undefined, address: string, name: string) {
   if (!ledger) return
@@ -372,14 +374,25 @@ export function readPackageJson(text: string, ledger?: PackageLedger): ReadTools
   return { ...NOTHING_READ, tools }
 }
 
+/** PyPI reads `a_b`, `a.b` and `A-B` as one project. */
+const pyName = (name: string): string => name.toLowerCase().replace(/[._-]+/g, '-')
+
+/** The project's own name in a pyproject.toml, as PyPI folds it; null = none. */
+export function projectNameOf(text: string): string | null {
+  const name = ownProject(parseTomlTables(text))
+  return typeof name === 'string' ? pyName(name) : null
+}
+const ownProject = (toml: ReturnType<typeof parseTomlTables>) => toml.get('project')?.get('name') ?? toml.get('tool.poetry')?.get('name')
+
 function fromPySpecs(specs: readonly string[], ledger?: PackageLedger): ReadTools {
   const tools: NamedTool[] = []
   for (const spec of specs) {
+    const name = /^[A-Za-z0-9._-]+/.exec(spec.trim())?.[0]
+    if (name && ledger?.projects.has(pyName(name))) { ledger.own.add(pyName(name)); continue }
     const named = addressOfPySpec(spec)
     if (typeof named !== 'object') continue
     tools.push({ address: named.address, in: 'package' })
-    // PyPI reads `a_b`, `a.b` and `A-B` as one project.
-    keepName(ledger, named.address, (/^[A-Za-z0-9._-]+/.exec(spec.trim())?.[0] ?? named.address).replace(/[._-]+/g, '-'))
+    keepName(ledger, named.address, pyName(name ?? named.address))
   }
   return { ...NOTHING_READ, tools }
 }
@@ -393,7 +406,7 @@ export function readRequirements(text: string, ledger?: PackageLedger): ReadTool
 /** pyproject.toml: `[project] dependencies`, and Poetry's table of them. */
 export function readPyproject(text: string, ledger?: PackageLedger): ReadTools {
   const toml = parseTomlTables(text)
-  const own = toml.get('project')?.get('name') ?? toml.get('tool.poetry')?.get('name')
+  const own = ownProject(toml)
   const listed = toml.get('project')?.get('dependencies')
   const poetry = [...(toml.get('tool.poetry.dependencies')?.keys() ?? [])].filter((n) => n.toLowerCase() !== 'python')
   return fromPySpecs([...(Array.isArray(listed) ? listed : []), ...poetry].filter((n) => n !== own), ledger)
