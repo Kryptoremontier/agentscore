@@ -681,6 +681,37 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   the word). The plain words are "In use elsewhere (ARP’s tree)" (`FORMER_CONTEXT_ENTRIES`, key `former:<word>`,
   `readOnly`: nothing to create). `docs/ONTOLOGY_PR_DRAFT.md` names the document atoms.
 
+## The map (Etap 16)
+
+- **`/map?q=<address>`** (`components/map/MapPage.tsx`): one address in the middle, what it runs on around it.
+  `mapAnswerOf` (`src/lib/map-address.ts`) answers for anything `/check` takes, plus `owner/name`: a repo's own files,
+  a package's registry, or the thing alone in the middle with its people (an MCP server, a website, an agent: what it
+  runs on is not public). A wallet or an ENS name is a person. The typed address is never fetched. Two numbers from
+  two sources are never merged: the line under the heading says where the number was read.
+- **Reading** (`src/lib/repo-read.ts`): only `api.github.com`, `raw.githubusercontent.com`, `registry.npmjs.org`,
+  `pypi.org` (a test reads the source), no redirect followed to another host, limits per file and per repo, 6 h cache,
+  nothing run. A repo has four answers that never share a sentence: not there · none of the files · files with no
+  tools · not read. `src/lib/package-seeds.ts` maps a package, a server host or an image to the listed tool it
+  installs, each line with its source: one tool, one atom, however a config names it.
+- **A pasted config never leaves the browser (hard rule).** `readPasted` (`src/lib/map-read.ts`) returns public
+  addresses only; `src/lib/map-client.ts` is the only file that sends anything; the box is cleared; the page's address
+  stays `/map`. `map-paste-privacy.test.ts` and the shot `map-pasted-config` look for planted secrets in everything
+  returned, sent, logged and stored. What is typed in the one-line field is reduced to its address (`askedOf`,
+  `src/lib/map-links.ts`) before it is in a link; a config typed there is treated as pasted.
+- **Nothing is counted here.** People are the list's own read (`loadItems`, one request for all addresses) through
+  `itemTilesOf` and `statementSides`; a failed read is `people: null`, a dashed edge, never dark. `map-never-counts.test.ts`
+  walks the imports of the tier, the gate, the readers, the order, the stats and the API: none reaches a map module.
+- **The picture**: `map-layout.ts` (pure: no name covers another, tested at phone widths), `map-scene.ts` (the canvas:
+  springs, a tap picks, only a mouse drags, it stops off screen and in a hidden tab, reduced motion is one still
+  picture), `map-image.ts` + `/map/og` (the link preview, from the same places). A gold line between two tools means
+  one thing: the same person said both worked (`sharedLines`). Icons are ours by category, never a tool's logo; no
+  colour of the picture is green or red but the side a person has just chosen. At most `DRAWN_MAX` (16) are drawn,
+  MCP servers first; the list under the picture has every one and works with a keyboard.
+- **Saying it**: the panel shows the statement and its side, looks the address up as `/check` does (`toolLookup`), and
+  opens the one Trust / Against dialog (`AttestButton`, `startSide`). No context is chosen for the person.
+- **Counted**: how many times a public repo was put on the map, per UTC day (`src/lib/map-asks.ts`, `/admin/setup`):
+  a number and a day, never which repo or whose.
+
 ## Two MCP servers; descriptions describe (Etap 14f)
 
 - **`/api/mcp-gate/mcp` has one tool, `should_i_trust`, read-only**, and is the one every document recommends

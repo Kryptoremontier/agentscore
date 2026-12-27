@@ -16,6 +16,7 @@
  * the seals or the chip.
  */
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { decodeFromCache } from '@/lib/json-codec'
 import { updatedAgoLabel } from '@/lib/agents-page-types'
@@ -23,7 +24,7 @@ import type { CheckCard } from '@/lib/check-agent'
 import {
   originLabel, DETAILS_HEADING, builderAsk,
   ADD_NOT_LISTED_YET, ITEM_READ_AS, ITEM_NOT_AFFILIATED, ITEM_NOBODY_NOTE, ITEM_USED_IT, ITEM_NOT_LOOKED_UP, ITEM_TRUST_CTA,
-  ARP_REPORT_SOURCE, ARP_REPORT_NOTE, arpReportSentence,
+  CHECK_MAP_LINK, ARP_REPORT_SOURCE, ARP_REPORT_NOTE, arpReportSentence,
 } from '@/lib/people-copy'
 import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
 import { SEED_BY_ATOM_ID } from '@/lib/seed-items'
@@ -38,6 +39,8 @@ import { HonestWarningLines } from '@/components/items/HonestWarningLines'
 import type { HonestWarnings } from '@/lib/honest-warnings'
 import type { CheckRead as CheckReadData } from '@/lib/check-read'
 import { CheckRead } from '@/components/check/CheckRead'
+import { mapHref } from '@/lib/map-links'
+import { runsOnReadable } from '@/lib/map-tools'
 
 export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = true, usage, warnings, read }: {
   encoded: unknown
@@ -101,6 +104,9 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
       </div>
 
       {read && <CheckRead read={read} name={card.name} />}
+      {card.item && runsOnReadable(card.item.address) && (
+        <Link href={mapHref(card.item.address)} className="mt-3 inline-flex min-h-[44px] items-center text-sm font-medium text-[#C8963C] hover:underline" data-testid="check-map-link">{CHECK_MAP_LINK}</Link>
+      )}
 
       {(!item || item.atom) && (
         <div className="flex items-center gap-1.5 mt-4">

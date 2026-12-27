@@ -61,6 +61,7 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     defaultTrust: 'DEFAULT', vaultFeesMaxPct: 'VAULTPCT', gatePeopleMax: 'GATEMAX' as unknown as number,
     pollSeconds: 'POLL' as unknown as number, fee, categoryCount: 'CATS' as unknown as number,
     contract: fee ? { minDeposit: 'MIN', atomCost: 'ATOM', tripleCost: 'TRIPLE' } : null, firstHundred: 'FIRST' as unknown as number,
+    map: { drawn: 'DRAWN' as unknown as number, files: 'FILES' as unknown as number, hours: 'HOURS' as unknown as number },
   })
   it.each([['fee read', { fixed: 'FIXED', pct: 'PCT' }], ['fee not read', null]] as const)('%s', (_, fee) => {
     // Names that hold digits are names, not numbers: the ERC-8004 registry and the API's path.

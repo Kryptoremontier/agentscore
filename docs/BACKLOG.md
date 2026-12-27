@@ -110,3 +110,12 @@ When an item is built, delete its line in the same pull request.
   anyone, so writing "seen" asks for the admin wallet's signature. Nothing else on the page is signed.
 - MCP `outputSchema` on `should_i_trust` itself (the twelve-tool server): not added, because it is part of
   tools/list and every session would carry it. The schema is at `/api/mcp-gate/schema`. (PR #64)
+- The map gives an MCP server its host (`mcp.x.dev`), because a config's URL path may hold a secret, while
+  `/check?q=https://mcp.x.dev/mcp` keeps the path. For a server not on our list these are two atoms. A listed server is
+  one in both (`package-seeds.ts`). Which of the two an unlisted server should be is the owner's to decide. (Etap 16)
+- Packages that are a listed tool under a name we could not prove: `@x402/*` names `x402-foundation/x402` (the list has
+  `coinbase/x402`), `opencode-ai` names no repository. They stand on the map as themselves. (Etap 16)
+- `intuition-box/ARP` keeps an MCP config under `packaging/claude/arp/`, outside the folders the map reads (the main
+  one, `apps`, `packages`, `services`). (Etap 16)
+- What an MCP server runs on is not public, and nobody can say it in the app: the map offers "Know its repo? Enter that."
+  and keeps no link between the two. (Etap 16)
