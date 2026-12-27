@@ -74,5 +74,5 @@ export async function GET(request: Request) {
     return draw(nameOf(map.center), tools.length ? [mapRunsOn(mapToolsCount(c.main)), ...(c.more > 0 ? [mapAddsMore(c.folders, c.more)] : []), mapHeadingEnd(tools.length, litOf(tools))] : [MAP_PURPOSE], around(map.center, tools))
   }
   if (map.status === 'person') return draw(map.name ?? `${map.wallet.slice(0, 6)}…${map.wallet.slice(-4)}`, [MAP_IMAGE_PERSON], null)
-  return draw(mapReadingHeading(shortName(asked.q)), [map.status === 'unread' ? MAP_IMAGE_UNREAD : MAP_PURPOSE], null)
+  return draw(mapReadingHeading(shortName(asked.q)), [map.status === 'unread' || map.status === 'slow' ? MAP_IMAGE_UNREAD : MAP_PURPOSE], null)
 }

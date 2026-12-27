@@ -11,8 +11,9 @@ import { pinBackends, pinItemDocument, type PinBackend } from './item-pin'
 import { readSeedAtomIds } from './items-list'
 import { SEED_ENTRIES, type SeedEntry } from './seed-items'
 import { contractMinimumsNow, SETUP_CONTRACT_TIMEOUT_MS, type ContractMinimumsRead } from './admin-setup-contract'
+import { readGithubLimit } from './admin-setup-github'
 import { readContractSeen } from './admin-setup-seen'
-import type { PinTestAnswer, PinVariable, SetupAnswer, SetupContract, SetupPinger, SetupUpstash } from './admin-setup'
+import type { PinTestAnswer, PinVariable, SetupAnswer, SetupGithub, SetupContract, SetupPinger, SetupUpstash } from './admin-setup'
 
 type Env = Record<string, string | undefined>
 
@@ -33,6 +34,8 @@ export interface SetupDeps {
   now?: () => number
   /** The contract's minimum deposit and creation costs, read now. Throws when they could not be read. */
   contractMinimums?: () => Promise<ContractMinimumsRead>
+  /** Whether GITHUB_TOKEN is set and what GitHub says is left. */
+  github?: (env: Env) => Promise<SetupGithub>
 }
 
 export async function readContract(read: () => Promise<ContractMinimumsRead>, timeoutMs = SETUP_CONTRACT_TIMEOUT_MS): Promise<SetupContract> {
@@ -85,10 +88,11 @@ export async function readSetup(deps: SetupDeps = {}): Promise<SetupAnswer> {
   const env = deps.env ?? process.env
   const command = (deps.upstash ?? upstashCommandFromEnv)()
   const now = (deps.now ?? Date.now)()
-  const [pinger, upstash, contract] = await Promise.all([
+  const [pinger, upstash, contract, github] = await Promise.all([
     readPinger(deps.statsFreshness ?? statsFreshnessNow),
     readUpstash(command),
     readContract(deps.contractMinimums ?? contractMinimumsNow),
+    (deps.github ?? readGithubLimit)(env),
   ])
   // Etap 14h: the last values seen are in the store when there is one (the first read stores them).
   const contractSeen = await readContractSeen(command, contract, now)
@@ -98,6 +102,7 @@ export async function readSetup(deps: SetupDeps = {}): Promise<SetupAnswer> {
     upstash,
     pinning: { set: pinBackends(env).map((b) => VARIABLE_OF[b]) },
     walletConnect: { set: Boolean(wc) && !WC_PLACEHOLDERS.includes(wc!) },
+    github,
     contract,
     contractSeen,
     checkedAt: new Date(now).toISOString(),

@@ -14,7 +14,12 @@
  *
  * The whole tree is never asked for (openclaw's has 73,000 entries, about 19 MB): the main folder is
  * listed, then apps, packages and services, one level each, and in every folder found there FILES are
- * asked for by name. So a repo of any size answers, in the same few requests.
+ * asked for by name. So a repo of any size answers, in the same few requests. When the main folder
+ * names no tools, `lib` and `libs` are looked into the same way (crewAI and langgraph keep their packages there).
+ *
+ * When api.github.com refuses (without a token it allows 60 requests an hour for one address, and a
+ * cloud server shares its address), the main folder's FILES are asked for by name on the raw host
+ * and the answer says `mainOnly`. A 404 there is not "no such repo": only the API says that.
  *
  * Limits: FILES_MAX files, FILE_BYTES each, FOLDERS_MAX workspace folders looked into, TREE_BYTES for one
  * listing, LANES requests at a time, REPO_MS for all of it.
@@ -25,8 +30,8 @@
 
 import { completeReadCache, SERVER_CACHE_TTL } from './server-cache'
 import { itemOfAddress, parseItemAddress } from './item-address'
-import { joinRead, packageLedger, packageNameOf, readMcpConfig, readPackageJson, readPyproject, readRequirements, type NamedTool, type PackageLedger, type ReadTools } from './map-read'
-import { FOLDERS_MAX, WORKSPACE_FOLDERS, folderOf } from './map-tools'
+import { joinRead, packageLedger, packageNameOf, readMcpConfig, readPackageJson, readPyproject, readRequirements, projectNameOf, type NamedTool, type PackageLedger, type ReadTools } from './map-read'
+import { FOLDERS_MAX, LIB_FOLDERS, WORKSPACE_FOLDERS, folderOf } from './map-tools'
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>
 
@@ -63,6 +68,8 @@ export type RepoAnswer =
       moreFolders: number
       /** GitHub cut one of its listings: folders may be missing. */
       listCut: boolean
+      /** The API would not answer, so only the main folder's files were read. Never kept. */
+      mainOnly: boolean
       /** `from`: the files that name it, main folder first. */
       tools: Array<NamedTool & { from: string[] }>
       packages: PackageCount
@@ -75,9 +82,14 @@ export type RepoAnswer =
   | { status: 'no-files'; repo: string }
   /** There is no public repo at this address. */
   | { status: 'missing' }
+  /** GitHub's limit, and nothing could be read. */
+  | { status: 'slow' }
   | { status: 'unread' }
 
-class RepoReadError extends Error {}
+/** `limit`: GitHub said we ask too often. */
+class RepoReadError extends Error {
+  constructor(message: string, readonly limit = false) { super(message) }
+}
 
 function allowed(url: string): boolean {
   try {
@@ -126,6 +138,20 @@ async function bodyOf(res: Response, max: number): Promise<string> {
   }
 }
 
+/**
+ * GitHub says its limit is reached: 429, or a 403 that says so (no requests left, a time to wait, or
+ * in words). Any other 403 is a refusal of another kind. Logged without the repo: a host and numbers.
+ */
+async function saysLimit(res: Response): Promise<boolean> {
+  if (res.status !== 429 && res.status !== 403) { drop(res); return false }
+  const [left, wait] = [res.headers.get('x-ratelimit-remaining'), res.headers.get('retry-after')]
+  const known = res.status === 429 || left === '0' || wait !== null
+  if (known) drop(res)
+  const limit = known || /rate limit/i.test(await bodyOf(res, 4096).catch(() => ''))
+  if (limit) console.warn(`[map] GitHub limit: HTTP ${res.status}, remaining ${left ?? '-'}, of ${res.headers.get('x-ratelimit-limit') ?? '-'}, retry-after ${wait ?? '-'}`)
+  return limit
+}
+
 /** One GitHub API answer. A renamed repo answers with a redirect on the same host: followed once. */
 async function api<T>(fetchImpl: FetchLike, path: string, max: number, signal: AbortSignal): Promise<T | 404 | 409> {
   let res = await ask(fetchImpl, `https://api.github.com${path}`, signal)
@@ -136,7 +162,7 @@ async function api<T>(fetchImpl: FetchLike, path: string, max: number, signal: A
     res = await ask(fetchImpl, next, signal)
   }
   if (res.status === 404 || res.status === 409) { drop(res); return res.status }
-  if (res.status !== 200) { drop(res); throw new RepoReadError(`GitHub answered ${res.status}`) }
+  if (res.status !== 200) throw new RepoReadError(`GitHub answered ${res.status}`, await saysLimit(res))
   try { return JSON.parse(await bodyOf(res, max)) as T } catch (err) { throw err instanceof RepoReadError ? err : new RepoReadError('unreadable') }
 }
 
@@ -175,40 +201,49 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
   if (ref?.host !== 'github' || ref.owner !== owner || ref.repo !== name) return { status: 'missing' }
   const signal = AbortSignal.timeout(REPO_MS)
   const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
+  /** GitHub said it, on either host: what could not be read then is "slow down", not "did not answer". */
+  let limit = false
+  const nothing = (): RepoAnswer => ({ status: limit ? 'slow' : 'unread' })
+  /** A refusal becomes a value: the other question's answer still counts. */
+  const refused = (err: unknown): 'refused' => { if (err instanceof RepoReadError && err.limit) limit = true; return 'refused' }
   try {
     // Is it there and public, and what its main folder has: asked together. A private repo (a token may see one) is not there.
     const [repo, top] = await Promise.all([
-      api<Repo>(fetchImpl, path, REPO_BYTES, signal),
-      api<Tree>(fetchImpl, `${path}/git/trees/HEAD`, TREE_BYTES, signal),
+      api<Repo>(fetchImpl, path, REPO_BYTES, signal).catch(refused),
+      api<Tree>(fetchImpl, `${path}/git/trees/HEAD`, TREE_BYTES, signal).catch(refused),
     ])
-    if (repo === 404 || repo === 409 || repo.private !== false) return { status: 'missing' }
-    const full = typeof repo.full_name === 'string' ? parseItemAddress(`github.com/${repo.full_name}`) : null
-    if (full?.status !== 'item') throw new RepoReadError('no name')
-    const spelled = full.item.address.slice('github.com/'.length)
+    if (repo === 404 || repo === 409 || (repo !== 'refused' && repo.private !== false)) return { status: 'missing' }
+    const full = repo !== 'refused' && typeof repo.full_name === 'string' ? parseItemAddress(`github.com/${repo.full_name}`) : null
+    if (repo !== 'refused' && full?.status !== 'item') throw new RepoReadError('no name')
+    // Without GitHub's own spelling, what was asked for (the raw host folds letter case).
+    const spelled = full?.status === 'item' ? full.item.address.slice('github.com/'.length) : `${owner}/${name}`
     // 409: a repo with no commits yet.
     if (top === 409) return { status: 'no-files', repo: spelled }
-    if (top === 404 || !Array.isArray(top.tree)) throw new RepoReadError('no tree')
-    let listCut = top.truncated === true
-    const blobs = new Set(top.tree.filter((e) => e.type === 'blob').map((e) => e.path))
-    const trees = new Map(top.tree.filter((e) => e.type === 'tree').map((e) => [e.path, e.sha]))
+    const mainOnly = repo === 'refused' || top === 'refused'
+    const level = mainOnly || top === 404 ? null : top
+    if (!mainOnly && !Array.isArray(level?.tree)) throw new RepoReadError('no tree')
+    const listed = level?.tree ?? []
+    let listCut = level?.truncated === true
+    const blobs = new Set(listed.filter((e) => e.type === 'blob').map((e) => e.path))
+    const trees = new Map(listed.filter((e) => e.type === 'tree').map((e) => [e.path, e.sha]))
 
     const unreadFiles: string[] = []
-    const children = (await inLanes(WORKSPACE_FOLDERS.filter((f) => trees.has(f)), async (folder) => {
+    /** The direct children of these folders, as `folder/child`; a folder whose list did not come is named as unread. */
+    const childrenOf = async (names: readonly string[]) => (await inLanes(names.filter((f) => trees.has(f)), async (folder) => {
       const sha = trees.get(folder)
       const list = typeof sha === 'string' && /^[0-9a-f]{40,64}$/.test(sha)
-        ? await api<Tree>(fetchImpl, `/repos/${spelled.split('/').map(encodeURIComponent).join('/')}/git/trees/${sha}`, TREE_BYTES, signal).catch(() => null) : null
+        ? await api<Tree>(fetchImpl, `/repos/${spelled.split('/').map(encodeURIComponent).join('/')}/git/trees/${sha}`, TREE_BYTES, signal).catch(refused) : null
       if (!list || typeof list !== 'object' || !Array.isArray(list.tree)) { unreadFiles.push(`${folder}/`); return [] }
       if (list.truncated === true) listCut = true
       return list.tree.filter((e) => e.type === 'tree' && typeof e.path === 'string' && /^(?!\.{1,2}$)[^/]+$/.test(e.path)).map((e) => `${folder}/${e.path as string}`)
     })).flat()
-    const folders = children.slice(0, FOLDERS_MAX)
 
     /** `sure`: the listing names it, so a 404 is a failed read. Otherwise it was asked for by name, and a 404 says it is not there. */
     const file = async (at: string, sure: boolean, keep: boolean): Promise<FileText> => {
       try {
         const res = await ask(fetchImpl, `https://raw.githubusercontent.com/${spelled}/HEAD/${at.split('/').map(encodeURIComponent).join('/')}`, signal)
         if (res.status === 404 && !sure) { drop(res); return { path: at, there: false } }
-        if (res.status !== 200) { drop(res); return { path: at, there: 'unread' } }
+        if (res.status !== 200) { if (await saysLimit(res)) limit = true; return { path: at, there: 'unread' } }
         if (!keep) { drop(res); return { path: at, there: true, text: null } }
         return await bodyOf(res, FILE_BYTES).then((text) => ({ path: at, there: true as const, text }), () => ({ path: at, there: 'unread' as const }))
       } catch {
@@ -216,7 +251,7 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
       }
     }
 
-    // The main folder first, then every workspace folder, one file name at a time in FILES' order: which
+    // The main folder first, then every folder found, one file name at a time in FILES' order: which
     // FILES_MAX are read depends on their names, never on which answered first.
     const read: Array<{ path: string; text: string }> = []
     let moreFiles = 0
@@ -227,50 +262,62 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
         else if (a.there) moreFiles++
       }
     }
-    const inMain = FILES.filter((f) => blobs.has(f) || listCut || (f.includes('/') && trees.has(f.split('/')[0])))
-    take(await inLanes(inMain, (f) => file(f, blobs.has(f), true)))
+    const inMain = FILES.filter((f) => blobs.has(f) || mainOnly || listCut || (f.includes('/') && trees.has(f.split('/')[0])))
+    const [mainFiles, children] = await Promise.all([inLanes(inMain, (f) => file(f, blobs.has(f), true)), childrenOf(WORKSPACE_FOLDERS)])
+    take(mainFiles)
+    if (!toolsOf(read, spelled).tools.length) children.push(...await childrenOf(LIB_FOLDERS))
+    const folders = children.slice(0, FOLDERS_MAX)
     for (const name of FILES) take(await inLanes(folders, (folder) => file(`${folder}/${name}`, false, read.length < FILES_MAX)))
-    if (!read.length) return unreadFiles.length ? { status: 'unread' } : { status: 'no-files', repo: spelled }
+    if (!read.length) return unreadFiles.length || mainOnly ? nothing() : { status: 'no-files', repo: spelled }
 
-    const workspace = new Set(read.map((f) => (f.path.endsWith('package.json') ? packageNameOf(f.text) : null)).filter((n): n is string => n !== null))
-    const scope = spelled.split('/')[0].toLowerCase()
-    const good: Array<{ path: string; tools: ReadTools; ledger: PackageLedger }> = []
-    for (const f of read) {
-      const ledger = packageLedger(workspace, scope)
-      const tools = readFileText(f.path, f.text, ledger)
-      if (tools) good.push({ path: f.path, tools, ledger }); else unreadFiles.push(f.path)
-    }
-    if (!good.length) return { status: 'unread' }
-    const joined = joinRead(good.map((g) => g.tools))
-    // The repo itself is in the middle, never around it; a package under its makers' scope is theirs in a config too.
-    const self = itemOfAddress(`github.com/${spelled}`).address.toLowerCase()
-    const theirs = `npmjs.com/package/@${scope}/`
-    const own = new Set(good.flatMap((g) => [...g.ledger.own]))
-    for (const t of joined.tools) if (t.address.toLowerCase().startsWith(theirs)) own.add(t.address.toLowerCase().slice('npmjs.com/package/'.length))
-    const from = new Map<string, string[]>()
-    for (const g of good) for (const key of new Set(g.tools.tools.map((t) => t.address.toLowerCase()))) from.set(key, [...(from.get(key) ?? []), g.path])
-    const tools = joined.tools
-      .filter((t) => t.address.toLowerCase() !== self && !t.address.toLowerCase().startsWith(theirs))
-      .map((t) => ({ ...t, from: from.get(t.address.toLowerCase()) ?? [] }))
+    const { good, broken, tools, own, joined } = toolsOf(read, spelled)
+    if (!good.length) return nothing()
     // The packages of the headline's tools: the main folder's, or every file's when the main folder names none.
     const main = tools.filter((t) => t.from.some((f) => folderOf(f) === null))
     const counted = main.length ? good.filter((g) => folderOf(g.path) === null) : good
     return {
-      status: 'read', repo: spelled, files: good.map((g) => g.path), unreadFiles, moreFiles, moreFolders: children.length - folders.length, listCut,
+      status: 'read', repo: spelled, files: good.map((g) => g.path), unreadFiles: [...unreadFiles, ...broken], moreFiles, moreFolders: children.length - folders.length, listCut, mainOnly,
       tools, packages: packagesOf(main.length ? main : tools, counted.map((g) => g.ledger)), ownPackages: own.size, own: joined.own, unnamed: joined.unnamed,
     }
-  } catch {
-    return { status: 'unread' }
+  } catch (err) {
+    refused(err)
+    return nothing()
   }
+}
+
+/** What the files read name, without the repo itself and without its own makers' packages. `broken`: files that could not be parsed. */
+function toolsOf(read: ReadonlyArray<{ path: string; text: string }>, spelled: string) {
+  const namesIn = (end: string, nameOf: (text: string) => string | null) => new Set(read.map((f) => (f.path.endsWith(end) ? nameOf(f.text) : null)).filter((n): n is string => n !== null))
+  const [workspace, projects] = [namesIn('package.json', packageNameOf), namesIn('pyproject.toml', projectNameOf)]
+  const scope = spelled.split('/')[0].toLowerCase()
+  const good: Array<{ path: string; tools: ReadTools; ledger: PackageLedger }> = []
+  const broken: string[] = []
+  for (const f of read) {
+    const ledger = packageLedger(workspace, scope, projects)
+    const tools = readFileText(f.path, f.text, ledger)
+    if (tools) good.push({ path: f.path, tools, ledger }); else broken.push(f.path)
+  }
+  const joined = joinRead(good.map((g) => g.tools))
+  // The repo itself is in the middle, never around it; a package under its makers' scope is theirs in a config too.
+  const self = itemOfAddress(`github.com/${spelled}`).address.toLowerCase()
+  const theirs = `npmjs.com/package/@${scope}/`
+  const own = new Set(good.flatMap((g) => [...g.ledger.own]))
+  for (const t of joined.tools) if (t.address.toLowerCase().startsWith(theirs)) own.add(t.address.toLowerCase().slice('npmjs.com/package/'.length))
+  const from = new Map<string, string[]>()
+  for (const g of good) for (const key of new Set(g.tools.tools.map((t) => t.address.toLowerCase()))) from.set(key, [...(from.get(key) ?? []), g.path])
+  const tools = joined.tools
+    .filter((t) => t.address.toLowerCase() !== self && !t.address.toLowerCase().startsWith(theirs))
+    .map((t) => ({ ...t, from: from.get(t.address.toLowerCase()) ?? [] }))
+  return { good, broken, tools, own, joined }
 }
 
 /** One repo, kept 6 hours when it was read whole. The key is lowercased: GitHub folds case. */
 export const loadRepo = completeReadCache(
-  'map-repo-2', // -2: the answer changed shape in run 1b; an older kept one is never read
+  'map-repo-3', // renamed when the answer changes shape (runs 1b, 1c): an older kept one is never read
   async (key: string) => {
     const [owner, name] = key.split('/')
     const value = await readRepo(owner, name)
-    return { value, complete: value.status === 'no-files' || (value.status === 'read' && value.unreadFiles.length === 0) }
+    return { value, complete: value.status === 'no-files' || (value.status === 'read' && !value.mainOnly && value.unreadFiles.length === 0) }
   },
   { revalidate: SERVER_CACHE_TTL.mapRepo, tags: () => [] },
 )

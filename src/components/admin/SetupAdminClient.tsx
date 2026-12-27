@@ -12,7 +12,7 @@ import { useSignMessage } from 'wagmi'
 import { Loader2, RefreshCw, Check, AlertTriangle, HelpCircle } from 'lucide-react'
 import {
   SETUP_COPY, PINGER_URLS, PINGER_INTERVAL,
-  pingerLine, upstashLine, pinningLine, walletConnectLine, pinTestLine, setupAnswerOf, mapAsksLine,
+  pingerLine, upstashLine, pinningLine, walletConnectLine, githubLine, pinTestLine, setupAnswerOf, mapAsksLine,
   contractLine, contractSeenOf, contractSeenMessage, CONTRACT_SEEN_KEY, type ContractSeen,
   type PinTestAnswer, type SetupAnswer, type SetupLine, type SetupTone,
 } from '@/lib/admin-setup'
@@ -172,6 +172,10 @@ export function SetupAdminClient() {
 
       <Card title={SETUP_COPY.walletConnectTitle} testId="setup-walletconnect">
         <State line={walletConnect} reading={reading} testId="setup-walletconnect-state" />
+      </Card>
+
+      <Card title={SETUP_COPY.githubTitle} testId="setup-github">
+        <State line={githubLine(answer)} reading={reading} testId="setup-github-state" />
       </Card>
 
       <Card title={SETUP_COPY.mapTitle} testId="setup-map">

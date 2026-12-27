@@ -32,11 +32,14 @@ export interface MapTool {
 
 /** The folders of a monorepo whose direct children are read too (lib/repo-read.ts). */
 export const WORKSPACE_FOLDERS = ['apps', 'packages', 'services'] as const
+/** Where some repos keep their packages instead (crewAI's `lib`, langgraph's `libs`): looked into only when the main folder names no tools. */
+export const LIB_FOLDERS = ['lib', 'libs'] as const
+const READ_FOLDERS = [...WORKSPACE_FOLDERS, ...LIB_FOLDERS] as const
 /** How many of their direct children are looked into: each is asked for the files we read by name. */
 export const FOLDERS_MAX = 40
-export type WorkspaceFolder = (typeof WORKSPACE_FOLDERS)[number]
+export type WorkspaceFolder = (typeof READ_FOLDERS)[number]
 /** The workspace folder a repo's file is in; null = the main folder (`.cursor/mcp.json` is the main folder's own). */
-export const folderOf = (file: string): WorkspaceFolder | null => WORKSPACE_FOLDERS.find((f) => file.startsWith(`${f}/`)) ?? null
+export const folderOf = (file: string): WorkspaceFolder | null => READ_FOLDERS.find((f) => file.startsWith(`${f}/`)) ?? null
 /** Only the repo's apps, packages or services name it, not its main folder. */
 const onlyInFolders = (t: Pick<MapTool, 'from'>): boolean => !!t.from?.length && t.from.every((f) => folderOf(f) !== null)
 
@@ -46,7 +49,7 @@ const onlyInFolders = (t: Pick<MapTool, 'from'>): boolean => !!t.from?.length &&
  */
 export function countedOf(tools: readonly Pick<MapTool, 'from'>[]): { main: number; more: number; folders: WorkspaceFolder[]; allInFolders: boolean } {
   const added = tools.filter(onlyInFolders)
-  const folders = WORKSPACE_FOLDERS.filter((w) => added.some((t) => t.from!.some((f) => folderOf(f) === w)))
+  const folders = READ_FOLDERS.filter((w) => added.some((t) => t.from!.some((f) => folderOf(f) === w)))
   const allInFolders = added.length > 0 && added.length === tools.length
   return { main: allInFolders ? tools.length : tools.length - added.length, more: allInFolders ? 0 : added.length, folders, allInFolders }
 }

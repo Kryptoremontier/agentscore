@@ -47,6 +47,8 @@ export type MapAnswer =
   | { status: 'unusable'; reason: ItemUnusableReason }
   /** No address, and no agent by this name or id. */
   | { status: 'nothing' }
+  /** GitHub's limit: nothing of the repo could be read for now. Never said of a repo that is not there. */
+  | { status: 'slow' }
   /** `host`: who did not answer; null = our own read failed. */
   | { status: 'unread'; host: 'github' | PackageHost | null }
 
@@ -92,12 +94,15 @@ export async function mapAnswerOf(raw: string): Promise<MapAnswer> {
 async function repoAnswer(ref: { owner: string; name: string }): Promise<MapAnswer> {
   const answer = await loadRepo(`${ref.owner}/${ref.name}`.toLowerCase()).catch(() => ({ status: 'unread' as const }))
   if (answer.status === 'unread') return { status: 'unread', host: 'github' }
+  if (answer.status === 'slow') return { status: 'slow' }
   if (answer.status === 'missing') return { status: 'missing', host: 'github', address: `github.com/${ref.owner}/${ref.name}` }
-  const center = mapToolOf(`github.com/${answer.repo}`)
+  // GitHub gives a repo's spelling; when it would not answer, what was typed is kept (the read's key is lowercased).
+  const spelled = answer.status === 'read' && answer.mainOnly && answer.repo === `${ref.owner}/${ref.name}`.toLowerCase() ? `${ref.owner}/${ref.name}` : answer.repo
+  const center = mapToolOf(`github.com/${spelled}`)
   if (answer.status === 'no-files') return { status: 'no-files', repo: answer.repo, center: await center }
   const { tools, status: _read, ...found } = answer
   const [middle, around] = await Promise.all([center, mapToolsOf(tools)])
-  return { status: 'repo', found, center: middle, tools: around }
+  return { status: 'repo', found: { ...found, repo: spelled }, center: middle, tools: around }
 }
 
 async function packageAnswer(host: PackageHost, name: string, address: string): Promise<MapAnswer> {

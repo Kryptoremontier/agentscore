@@ -2,16 +2,17 @@
  * Etap 12c — /admin/setup: what is configured on this deployment, read live. Each state of each
  * line; a check that failed is "couldn't check", never "ok"; no secret value reaches the client.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import {
   PINGER_URLS, PINGER_INTERVAL, PINGER_STALE_SECONDS, PIN_VARIABLES, SETUP_COPY,
-  ageWords, pingerLine, upstashLine, pinningLine, walletConnectLine, pinTestLine, setupAnswerOf,
+  ageWords, pingerLine, upstashLine, pinningLine, walletConnectLine, githubLine, pinTestLine, setupAnswerOf,
   contractLine, contractSeenOf, tTrustOfWei, CONTRACT_SEEN_KEY,
   type PinTestError, type SetupAnswer,
 } from '../admin-setup'
 import { readSetup, testPinning } from '../admin-setup-data'
+import { readGithubLimit } from '../admin-setup-github'
 import { pinItemDocument } from '../item-pin'
 import { SEED_ENTRIES } from '../seed-items'
 
@@ -35,6 +36,11 @@ const MINIMUMS = { minDepositWei: 10n ** 16n, atomCostWei: 100_000_000_001_000_0
 const CONTRACT_READ = { status: 'read', minDepositWei: '10000000000000000', atomCostWei: '100000000001000000', tripleCostWei: '100000000002000000', readAt: '2026-12-16T08:02:47.000Z' } as const
 const { contractMinimumsNow } = vi.hoisted(() => ({ contractMinimumsNow: vi.fn() }))
 vi.mock('../admin-setup-contract', () => ({ contractMinimumsNow, SETUP_CONTRACT_TIMEOUT_MS: 50 }))
+// Etap 16, run 1c: GitHub's own answer to GET /rate_limit. No test asks GitHub.
+const github = vi.fn<typeof fetch>()
+const LEFT = (limit: number, remaining: number) => new Response(JSON.stringify({ resources: { core: { limit, remaining, reset: 1798401503, used: limit - remaining } } }))
+beforeEach(() => { github.mockReset().mockImplementation(async () => LEFT(5000, 4987)); vi.stubGlobal('fetch', github) })
+afterEach(() => vi.unstubAllGlobals())
 beforeEach(() => { contractMinimumsNow.mockReset().mockResolvedValue(MINIMUMS) })
 
 /** Marked values: none of them may be in anything that goes to the browser. */
@@ -131,6 +137,41 @@ describe('WalletConnect project id', () => {
   })
 })
 
+describe('the GitHub token (Etap 16, run 1c)', () => {
+  const env = { GITHUB_TOKEN: SECRETS.GITHUB_TOKEN }
+  it('set: how many requests are left, asked of api.github.com alone', async () => {
+    const got = await readGithubLimit(env)
+    expect(githubLine(answer({ github: got }))).toEqual({ tone: 'ok', state: 'set', detail: '4,987 of 5,000 requests left until 2026-12-27T19:58:23.000Z.' })
+    expect(github.mock.calls.map(([url, init]) => [url, (init!.headers as Record<string, string>).authorization, init!.redirect])).toEqual([['https://api.github.com/rate_limit', `Bearer ${SECRETS.GITHUB_TOKEN}`, 'manual']])
+    noSecretIn(got)
+  })
+  it('not set: what the shared limit has left, and what to do', async () => {
+    github.mockResolvedValueOnce(LEFT(60, 0))
+    const line = githubLine(answer({ github: await readGithubLimit({}) }))
+    expect(line).toMatchObject({ tone: 'warn', state: 'not set' })
+    expect(line.detail).toMatch(/^0 of 60 requests left until .+ Set GITHUB_TOKEN \(no scopes\) in Vercel/)
+    expect((github.mock.calls[0][1]!.headers as Record<string, string>).authorization).toBeUndefined()
+  })
+  it('none left is a warning; a token GitHub does not know is said', async () => {
+    github.mockResolvedValueOnce(LEFT(5000, 0))
+    expect(githubLine(answer({ github: await readGithubLimit(env) })).tone).toBe('warn')
+    github.mockResolvedValueOnce(new Response('{"message":"Bad credentials"}', { status: 401 }))
+    const refused = await readGithubLimit(env)
+    expect(refused).toEqual({ set: true, limit: { status: 'refused' } })
+    expect(githubLine(answer({ github: refused }))).toMatchObject({ tone: 'warn', state: 'set, and refused' })
+  })
+  it('a number that was not read is never a number, and never "ok"', async () => {
+    for (const bad of [async () => { throw new Error(SECRETS.GITHUB_TOKEN) }, async () => new Response('{}'), async () => new Response('', { status: 500 }), async () => new Response('not json')]) {
+      github.mockImplementationOnce(bad)
+      const got = await readGithubLimit(env)
+      expect(got).toEqual({ set: true, limit: { status: 'unread' } })
+      expect(githubLine(answer({ github: got }))).toEqual({ tone: 'unknown', state: 'set', detail: 'Couldn’t check how many requests are left.' })
+    }
+    expect(githubLine(null)).toMatchObject({ tone: 'unknown', state: "couldn't check" })
+    expect(githubLine(answer())).toMatchObject({ tone: 'unknown', state: "couldn't check" })
+  })
+})
+
 describe('the answer as the browser reads it', () => {
   it('anything but our own complete answer is null: every line is then "couldn\'t check"', () => {
     expect(setupAnswerOf({ success: true, data: answer() })).toEqual(answer())
@@ -153,6 +194,7 @@ describe('readSetup (server)', () => {
       upstash: { status: 'connected' },
       pinning: { set: ['ITEM_PIN_SPONSOR_URL', 'INTUITION_PIN_API_KEY', 'PINATA_JWT'] },
       walletConnect: { set: true },
+      github: { set: true, limit: { status: 'read', limit: 5000, remaining: 4987, resetsAt: '2026-12-27T19:58:23.000Z' } },
       contract: CONTRACT_READ,
       // Etap 14h: the store answered and held nothing, so these values became the first seen (the mock keeps nothing).
       contractSeen: { status: 'read', seen: null },
