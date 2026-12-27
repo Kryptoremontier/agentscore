@@ -191,6 +191,12 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   `EXISTENCE_HOSTS` (`item-existence.ts`: api.github.com, github.com, registry.npmjs.org, pypi.org), with a path
   built from name parts that already passed the parser. Three answers: exists · missing (a typo never becomes
   an atom) · unchecked. A website, an MCP URL, a Docker image is never requested. Seeds are known: no host is asked.
+- **A name ending in `.eth` is a person, never a tool (Etap 16)**: `parseItemAddress` answers `person` before anything
+  else (`ensNameOf`), so no atom is ever derived from it: no Trust or Against, no trust link, no badge, and the pin
+  route refuses it. `/check?q=name.eth` and `/profile/name.eth` lead to `/profile/<wallet>`; the wallet is the
+  indexer's account with exactly that label, letter case folded (`walletOfName`, `person-by-name.ts`): nobody, two
+  wallets and a failed read are three plain answers, never a guess. The gate keeps its decision and every field; its
+  reason says it is a person, and `kind` is null.
 - **`/check` takes an address** (`/check?q=github.com/owner/repo`): atom exists → the card at `/check/<atomId>`;
   no atom → the "Nobody has said anything about this yet." card, drawn on `/check` itself (no permalink before the atom).
   Every item page carries `ITEM_NOT_AFFILIATED`; the list's sections carry `ITEMS_NOT_AFFILIATED`. Name and address

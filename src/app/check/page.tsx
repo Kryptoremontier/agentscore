@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { PageBackground } from '@/components/shared/PageBackground'
 import { checkLookup } from '@/lib/check-data'
-import type { CheckResolution } from '@/lib/check-agent'
+import { parseCheckQuery, type CheckResolution } from '@/lib/check-agent'
 import { redirect } from 'next/navigation'
 import { CheckBox } from '@/components/check/CheckBox'
 import { AddWhatYouUse } from '@/components/check/AddWhatYouUse'
@@ -13,6 +13,9 @@ import { contextBySlug } from '@/lib/trust-contexts'
 import { encodeForCache } from '@/lib/json-codec'
 import type { CheckLookup } from '@/lib/check-data'
 import { checkReadOf, type CheckRead } from '@/lib/check-read'
+import { walletOfName } from '@/lib/person-by-name'
+import { PersonNameMessage } from '@/components/check/PersonNameMessage'
+import { WalletRecordLink } from '@/components/check/WalletRecordLink'
 import {
   CHECK_TITLE, CHECK_SUB, CHECK_TRY,
   CHECK_PICK, checkPickMore, CHECK_NOT_FOUND, CHECK_WALLET_NOT_FOUND, CHECK_WALLET_PROFILE, CHECK_BROWSE,
@@ -32,6 +35,8 @@ import {
  * same permalink. No atom yet → the card is drawn here, by address: "Nobody has said anything about
  * this yet", and the trust link `/check?q=<address>&for=<slug>`. A typo or an unknown package
  * (asked of GitHub, npm and PyPI only) gets a plain message, and nothing is created for it.
+ *
+ * Etap 16 — a name ending in .eth is a person: the box leads to their public record.
  */
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +56,15 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
   const lookup = q.trim() ? await checkLookup(q) : null
   // A trust link by address (`?q=<address>&for=<slug>`) keeps its trust context through the redirect.
   const ask = contextBySlug(typeof searchParams.for === 'string' ? searchParams.for : undefined)
+  // An ENS name is a person (Etap 16): their public record, never a card, a trust link or a badge.
+  const person = lookup?.person ? await walletOfName(lookup.person) : null
+  if (person?.status === 'found') redirect(`/profile/${person.wallet}`)
+  // Found by a wallet: the card also links to that person's record.
+  const asked = parseCheckQuery(q)
+  const wallet = asked.kind === 'wallet' ? asked.wallet : null
+  if (wallet && lookup?.resolution.status === 'found') {
+    redirect(`${checkPermalink(lookup.resolution.id)}?${new URLSearchParams({ wallet, ...(ask ? { for: ask.slug } : {}) })}${builder ? `#${BUILDER_ANCHOR}` : ''}`)
+  }
   if (lookup?.resolution.status === 'found') {
     redirect(checkPermalink(lookup.resolution.id) + (ask ? `?for=${ask.slug}` : '') + (builder ? `#${BUILDER_ANCHOR}` : ''))
   }
@@ -67,10 +81,12 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
         )}
 
         <div className="mt-8">
-          {lookup?.address ? (
+          {person ? (
+            <PersonNameMessage status={person.status} />
+          ) : lookup?.address ? (
             <AddressAnswer answer={lookup.address} askSlug={ask?.slug ?? null} read={read} />
           ) : lookup ? (
-            <CheckAnswer resolution={lookup.resolution} anchor={builder ? `#${BUILDER_ANCHOR}` : ''} />
+            <CheckAnswer resolution={lookup.resolution} anchor={builder ? `#${BUILDER_ANCHOR}` : ''} wallet={wallet} />
           ) : (
             <p className="text-sm text-[#7A838D]" data-testid="check-empty">
               {CHECK_TRY}:{' '}
@@ -117,8 +133,7 @@ function AddressAnswer({ answer, askSlug, read }: { answer: NonNullable<CheckLoo
   )
 }
 
-function CheckAnswer({ resolution, anchor }: { resolution: CheckResolution; anchor: string }) {
-
+function CheckAnswer({ resolution, anchor, wallet }: { resolution: CheckResolution; anchor: string; wallet: string | null }) {
   if (resolution.status === 'choose') {
     return (
       <div data-testid="check-picklist">
@@ -143,12 +158,12 @@ function CheckAnswer({ resolution, anchor }: { resolution: CheckResolution; anch
           ))}
         </ul>
         {resolution.more > 0 && <p className="mt-3 text-xs text-[#7A838D]">{checkPickMore(resolution.more)}</p>}
+        {wallet && <WalletRecordLink wallet={wallet} className="mt-4" />}
       </div>
     )
   }
 
   if (resolution.status === 'not-found') {
-    const wallet = resolution.query.kind === 'wallet' ? resolution.query.wallet : null
     return (
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5" data-testid="check-notfound">
         <p className="text-white">{wallet ? CHECK_WALLET_NOT_FOUND : CHECK_NOT_FOUND}</p>

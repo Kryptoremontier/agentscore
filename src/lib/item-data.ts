@@ -97,7 +97,8 @@ export interface ItemLookupDeps {
  */
 export async function lookupItem(raw: string, deps: ItemLookupDeps = {}): Promise<ItemAnswer | null> {
   const parsed = parseItemAddress(raw)
-  if (parsed.status === 'not-an-address') return null
+  // An ENS name is a person (lib/person-by-name.ts), never an item.
+  if (parsed.status === 'not-an-address' || parsed.status === 'person') return null
   if (parsed.status === 'unusable') return { status: 'unusable', input: parsed.input, reason: parsed.reason }
   const readAtoms = deps.readAtoms ?? readItemAtoms
   const exists = deps.exists ?? checkItemExists

@@ -27,6 +27,13 @@ export const ITEMS = {
   arpReported: 'github.com/anthropics/skills?skill=pdf',
 } as const
 
+/** Etap 16 — people: the owner's test wallet, its ENS name, and a name nobody has (.eth is a person, never a tool). */
+export const PEOPLE = {
+  wallet: '0x139219107C1eBE569f543C581b3B807Cf6740006',
+  name: 'kryptoremontier.eth',
+  nobody: 'this-name-does-not-exist-xyz-123.eth',
+} as const
+
 /**
  * Etap 11 — STAND-IN items (tests/e2e/against-standin.cjs): two addresses that name nothing, with
  * people who do not exist on chain, added to the harness server's reads only. Testnet has no Against

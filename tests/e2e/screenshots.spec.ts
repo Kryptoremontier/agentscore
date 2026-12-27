@@ -19,7 +19,7 @@
  */
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import path from 'node:path'
-import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES, STAND_IN_ITEMS } from './shots-routes'
+import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES, STAND_IN_ITEMS, PEOPLE } from './shots-routes'
 import { installMockWallet, MOCK_ACCOUNT, GET_ETH_BALANCE, type MockWalletOptions } from './mock-wallet'
 import { installEarlyTrustStandIn, standInCallAnswers, STAND_IN_PERSON } from './early-trust-standin'
 import { paceIndexer } from './indexer-pace'
@@ -163,6 +163,12 @@ const SHOTS: Shot[] = [
   { name: 'item-card-atom', url: ROUTES.checkAddress(ITEMS.withAtom), prepare: itemCardReady, check: (page) => itemCardChecks(page, ITEMS.withAtom, true) },
   { name: 'item-card-no-atom', url: ROUTES.checkAddress(ITEMS.noAtom), prepare: itemCardReady, check: (page) => itemCardChecks(page, ITEMS.noAtom, false) },
   { name: 'item-unknown-package', url: ROUTES.checkAddress(ITEMS.unknownPackage), prepare: async (page) => { await page.getByTestId('check-item-message').waitFor({ timeout: WAIT_CAP * 2 }) }, check: unknownPackageChecks },
+  // Etap 16: a name ending in .eth is a person. The box leads to their public record (/profile/<name>.eth too), a name
+  // nobody has says so, the gate says it is a person, and a wallet's agents come with a link to its record.
+  { name: 'check-ens-name', url: ROUTES.checkAddress(PEOPLE.name, 'social'), prepare: recordReady, check: ensNameChecks },
+  { name: 'check-ens-unknown', url: ROUTES.checkAddress(PEOPLE.nobody), prepare: async (page) => { await page.getByTestId('person-name-message').waitFor({ timeout: WAIT_CAP * 2 }) }, check: ensUnknownChecks },
+  { name: 'gate-ens-name', url: ROUTES.gate(PEOPLE.name), prepare: async (page) => { await page.getByTestId('gate-reason').waitFor({ timeout: WAIT_CAP * 2 }) }, check: gateEnsChecks },
+  { name: 'check-wallet-agents', url: ROUTES.checkAddress(PEOPLE.wallet), prepare: async (page) => { await page.getByTestId('check-wallet-record').waitFor({ timeout: WAIT_CAP * 2 }) }, check: walletAgentsChecks },
   { name: 'trust-dialog-new-item', url: ROUTES.checkAddress(ITEMS.noAtom, 'ai-coding'), prepare: (page) => openItemTrustDialog(page), target: itemTrustDialogWhole, check: newItemDialogChecks },
   { name: 'badge-item-invite', url: ROUTES.check, prepare: (page) => showBadge(page, ROUTES.badge(encodeURIComponent(ITEMS.noAtom))), target: async (page) => page.getByTestId('shot-badge'), check: (page) => badgeSays(page, ROUTES.badge(encodeURIComponent(ITEMS.noAtom)), /^Used it\? Say so on AgentScore$/, 'public, max-age=300') },
   // Etap 13, run B: /gate, the decision live. Each state from a real answer: an agent one person trusts
@@ -1092,6 +1098,36 @@ async function unknownPackageChecks(page: Page) {
   await expect(message).toContainText(`npm says there is no package at ${ITEMS.unknownPackage}. Check the spelling.`)
   await expect(page.getByTestId('check-result')).toHaveCount(0)
   await expect(page.getByTestId('attest-cta')).toHaveCount(0)
+  await pageFitsViewport(page)
+}
+
+/** Nothing a person is ever offered: no answer about them, no trust link, no card. */
+async function nothingToTrust(page: Page) {
+  for (const id of ['attest-cta', 'against-cta', 'builder-door', 'check-result']) await expect(page.getByTestId(id)).toHaveCount(0)
+  await pageFitsViewport(page)
+}
+async function recordReady(page: Page) {
+  await page.getByTestId('record-page').waitFor({ timeout: WAIT_CAP * 2 })
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(PEOPLE.name, { timeout: WAIT_CAP })
+}
+async function ensNameChecks(page: Page) {
+  await expect(page).toHaveURL(new RegExp(`/profile/${PEOPLE.wallet}$`))
+  await nothingToTrust(page)
+  await page.goto(ROUTES.record(PEOPLE.name), { waitUntil: 'domcontentloaded' })
+  await expect(page).toHaveURL(new RegExp(`/profile/${PEOPLE.wallet}$`))
+}
+async function ensUnknownChecks(page: Page) {
+  await expect(page.getByTestId('person-name-message')).toHaveText('We don’t know this name. Paste the wallet’s address.')
+  await nothingToTrust(page)
+}
+async function gateEnsChecks(page: Page) {
+  await expect(page.getByTestId('gate-page')).toHaveAttribute('data-decision', 'deny')
+  await expect(page.getByTestId('gate-reason')).toHaveText(`${PEOPLE.name} is a person, not a tool. AgentScore answers about agents, tools and skills.`)
+  await expect(page.getByTestId('gate-trust')).toHaveCount(0)
+  await nothingToTrust(page)
+}
+async function walletAgentsChecks(page: Page) {
+  await expect(page.getByTestId('check-wallet-record').getByRole('link')).toHaveAttribute('href', `/profile/${PEOPLE.wallet}`)
   await pageFitsViewport(page)
 }
 

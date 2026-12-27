@@ -14,6 +14,7 @@
  *   not a warning. The address is never fetched: whether it exists is asked only of GitHub, npm
  *   or PyPI (lib/item-existence.ts), and a host that could not be asked is `unknown` — a renamed
  *   repository's atom could not be ruled out.
+ * - An ENS name (`name.eth`) is a person, not a tool: `deny`, and the reason says so (Etap 16).
  * - More than one agent fits → `unknown`, naming the candidates. Never a guess between them.
  * - Nothing fits → `deny`, "Not found …". Any failed lookup → `unknown`.
  *
@@ -28,7 +29,7 @@ import { arpUsageWithoutAtom, getArpUsage, type ArpUsage } from './arp-usage'
 import { checkLookup, type CheckLookup } from './check-data'
 import { parseCheckQuery } from './check-agent'
 import { readItemAtomById } from './item-data'
-import type { ItemUnusableReason } from './item-address'
+import { ensNameOf, type ItemUnusableReason } from './item-address'
 import { resolvePersonNames } from './person-names-server'
 import { currentFreshness } from './server-cache'
 import {
@@ -54,6 +55,9 @@ const UNUSABLE: Record<ItemUnusableReason, string> = {
   'has-port': 'an address with a port is not accepted',
   'has-credentials': 'an address with a user name or password in it is not accepted',
 }
+
+/** Etap 16 — an ENS name names a person. The decision is what it was; the reason says why it can be nothing else. */
+export const gatePersonReason = (name: string) => `${name} is a person, not a tool. AgentScore answers about agents, tools and skills.`
 
 const meta = (): GateDecision['meta'] => {
   const { dataAgeSeconds, dataReadAt } = currentFreshness()
@@ -129,6 +133,13 @@ export async function trustGateFor(rawId: string, policy: GatePolicy, caller: Ga
   }
   // Empty never reaches here (the routes refuse it); it would name nothing.
   if (q.kind === 'empty') return decided({ status: 'not-found' }, policy, ctx, null)
+
+  const person = ensNameOf(raw)
+  if (person) {
+    const about: GateAbout = { kind: 'item', name: person, address: person, atom: false }
+    const answer = await decided({ status: 'found', attested: [] }, policy, { ...ctx, about, id: null }, null, arpUsageWithoutAtom())
+    return { ...answer, reason: gatePersonReason(person), summary: gatePersonReason(person) }
+  }
 
   const lookup: CheckLookup = await checkLookup(raw, { exactName: true })
     .catch(() => ({ resolution: { status: 'unread' as const }, card: null, address: null }))

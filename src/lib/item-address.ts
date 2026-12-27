@@ -230,6 +230,8 @@ export type ItemParse =
   | { status: 'item'; item: ItemAddress }
   /** Reads as an address, but not one we can name a thing by (`github.com/acme` is a user, not a repo). */
   | { status: 'unusable'; input: string; reason: ItemUnusableReason }
+  /** An ENS name: a person, never a tool. No atom is ever derived from it (Etap 16). */
+  | { status: 'person'; name: string }
   /** Not an address at all: a name, an id — the caller's other lookups apply. */
   | { status: 'not-an-address' }
 
@@ -242,6 +244,16 @@ export type ItemUnusableReason =
   | 'private-host'
   | 'has-port'
   | 'has-credentials'
+
+/**
+ * The ENS name in what a person typed, or null. `.eth` is no web domain: whatever ends in it, with a
+ * scheme or a path around it or not, names a person. Read before anything else, so that nobody can
+ * pay to create an atom of a person as a tool (Etap 16). Kept as typed: names are compared case-folded.
+ */
+export function ensNameOf(raw: string | null | undefined): string | null {
+  const host = (raw ?? '').trim().replace(/^https?:\/\//i, '').replace(/[/?#].*$/, '').replace(/\.$/, '')
+  return /^[^\s/@:]+\.eth$/i.test(host) ? host : null
+}
 
 /** The Thing of an already canonical address (a seed entry, an atom's label). Throws on an invalid one. */
 export function itemOfAddress(address: string, kind?: ItemKind): ItemAddress {
@@ -280,6 +292,8 @@ function build(url: string, kind: ItemKind, existence: ItemExistenceRef | null):
  */
 export function parseItemAddress(raw: string | null | undefined): ItemParse {
   const input = (raw ?? '').trim()
+  const person = ensNameOf(input)
+  if (person) return { status: 'person', name: person }
   if (!input || /\s/.test(input) || !ADDRESS_SHAPE.test(input)) return { status: 'not-an-address' }
   const unusable = (reason: ItemUnusableReason): ItemParse => ({ status: 'unusable', input, reason })
   let url: URL
@@ -360,6 +374,8 @@ export interface ItemAtomRow {
  */
 export function itemOfAtom(row: ItemAtomRow): ItemAddress | null {
   if (row.type !== 'Thing' || !row.label || !row.data) return null
+  // An atom somebody made of an ENS name is not a tool, whatever its shape.
+  if (ensNameOf(row.label)) return null
   try {
     const thing = toolThing(`https://${row.label}`)
     if (thing.name !== row.label) return null

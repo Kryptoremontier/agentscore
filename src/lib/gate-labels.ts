@@ -8,7 +8,7 @@
  * never imports this file or the category's (category-never-counts.test.ts walks their imports).
  * A category is declared, not a rating: it never changes a decision, a tier or an order.
  *
- * - `kind`: `agent` | `tool` | `skill` (lib/shown-kind.ts); null when the answer names nothing.
+ * - `kind`: `agent` | `tool` | `skill` (lib/shown-kind.ts); null when the answer names nothing, or a person.
  * - `category`: `{ id, name, source, words }` (lib/item-category.ts) or null, with `categoryStatus`:
  *   `declared` · `none` (it says nothing that maps, or there is nothing to read) · `unread` (the read
  *   failed: never "none", never a guess).
@@ -64,7 +64,8 @@ export async function gateLabelsOf(answer: Pick<GateAnswer, 'subject' | 'agentId
   if (s.kind === 'item' && s.address) {
     const parsed = parseItemAddress(s.address)
     const group = seedOfAddress(s.address)?.group ?? null
-    const kind = parsed.status === 'item' ? kindOfItem({ kind: parsed.item.kind, group }) : 'tool'
+    // An ENS name is a person (Etap 16): none of agent, tool or skill.
+    const kind = parsed.status === 'person' ? null : parsed.status === 'item' ? kindOfItem({ kind: parsed.item.kind, group }) : 'tool'
     return { kind, ...categoryForApi(await categoryOfAddress(s.address)) }
   }
   if (!answer.agentId) return { kind: 'agent', ...categoryForApi({ status: 'unread' }) }

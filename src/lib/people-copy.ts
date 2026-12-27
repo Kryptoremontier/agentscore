@@ -540,6 +540,13 @@ export const checkPickMore = (n: number) => `${n} more — type more of the name
 export const CHECK_NOT_FOUND = 'No agent by that name or id on AgentScore or in the ERC-8004 registry.'
 export const CHECK_WALLET_NOT_FOUND = 'No agent on AgentScore was registered by this wallet.'
 export const CHECK_WALLET_PROFILE = 'See what this wallet trusts'
+/** Etap 16: a name ending in .eth is a person, never a tool. */
+export const PERSON_NAME_UNKNOWN = 'We don’t know this name. Paste the wallet’s address.'
+export const PERSON_NAME_SEVERAL = 'More than one wallet has this name here. Paste the wallet’s address.'
+export const PERSON_NAME_UNREAD = 'Couldn’t read whose name this is right now. Try again in a minute, or paste the wallet’s address.'
+/** On an agent's card found by the wallet that registered it. */
+export const checkByWallet = (short: string) => `You looked up the wallet ${short}.`
+export const CHECK_WALLET_RECORD = 'See its public record'
 export const CHECK_BROWSE = 'Browse all agents'
 export const CHECK_UNREAD = 'Couldn’t read the agent list right now — this is not a “not found”. Try again in a minute.'
 /**
