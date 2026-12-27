@@ -71,6 +71,13 @@ A badge for your own README: `GET /badge/github.com%2Fowner%2Frepo.svg`.
 The address you type is never fetched. If nobody has said anything about it yet, the answer is
 `deny` with `signal: "none"`: not a warning, most tools are simply new here.
 
+## See what a repo runs on
+
+[`/map?q=github.com/owner/repo`](https://agentscore-gilt.vercel.app/map) puts one address in the middle and
+what it runs on around it. A tool is lit when somebody has said if it works. A public repo's `.mcp.json`,
+`package.json`, `requirements.txt` and `pyproject.toml` are read, never run; a package is read from npm or PyPI.
+A config you paste is read in your browser: only the tools' public addresses leave it.
+
 ## Make your agent ask first
 
 AgentScore answers one decision: whether to add or call a tool or an agent. It has no market data and no signals.

@@ -13,9 +13,9 @@
  * one word (Etap 12b: Check · Trust · Developers · More), its full name is its accessible name.
  */
 
-import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, Settings, UserRound, HelpCircle, type LucideIcon } from 'lucide-react'
+import { SearchCheck, HandHeart, Code2, Trophy, ShieldAlert, Bug, Coins, Settings, UserRound, HelpCircle, Waypoints, type LucideIcon } from 'lucide-react'
 import {
-  DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, NAV_CHECK_SHORT, NAV_TRUST_SHORT, NAV_DEVELOPERS_SHORT, ARCHIVE_TITLE, NAV_YOU, HOW_TITLE,
+  DOMAINS_TITLE, NAV_CHECK, NAV_TRUST, NAV_DEVELOPERS, NAV_CHECK_SHORT, NAV_TRUST_SHORT, NAV_DEVELOPERS_SHORT, ARCHIVE_TITLE, NAV_YOU, HOW_TITLE, NAV_MAP,
 } from '@/lib/people-copy'
 
 export interface NavItem {
@@ -50,9 +50,10 @@ export const ADMIN_LABEL = 'Admin'
 
 /**
  * Under "More" (Etap 12): Trust contexts. Etap 14 (the owner's map, docs/SITE_MAP.md): You, with a
- * wallet connected: what you said and everything you hold (/profile).
+ * wallet connected: what you said and everything you hold (/profile). Etap 16: The map (/map).
  */
 export const MORE_NAV: readonly NavItem[] = [
+  { href: '/map', label: NAV_MAP, icon: Waypoints, color: '#C8963C' },
   { href: '/domains', label: DOMAINS_TITLE, icon: Trophy, color: '#8B5CF6' },
   { href: HOW_IT_WORKS_HREF, label: HOW_TITLE, icon: HelpCircle, color: '#C8963C' },
   { href: '/profile', label: NAV_YOU, icon: UserRound, color: '#C8963C', wallet: true, exact: true },

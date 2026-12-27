@@ -660,6 +660,8 @@ export const SERVER_CACHE_TTL = {
   items: 60,
   /** Etap 14c: what a tool says about itself (its GitHub topics, npm keywords, PyPI classifiers), per source. */
   itemDeclared: 6 * 3600,
+  /** Etap 16: what a public repo runs on (lib/repo-read.ts), per repo. */
+  mapRepo: 6 * 3600,
 } as const
 
 /**

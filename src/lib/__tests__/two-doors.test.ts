@@ -7,7 +7,7 @@
  * 3. Card and modal: Backing is under "Details" — no second headline number beside "N people trust it".
  * (§04's contexts are in landing-story.test.ts.)
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createElement } from 'react'
@@ -22,6 +22,9 @@ import {
   LANDING_DOOR_BUILDER, LANDING_CTA_CHECK, STORY_HOW_LINK, CHECK_BUILDER_NOTE, CHECK_BUILDER_REGISTER,
   agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, DETAILS_HEADING,
 } from '../people-copy'
+
+// The hero's field to the map (Etap 16) asks for the router; there is none in a static render.
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }))
 
 const SRC = path.join(__dirname, '..', '..')
 const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')

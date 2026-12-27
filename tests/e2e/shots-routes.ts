@@ -127,6 +127,9 @@ export const WARMUP_PATHS: string[] = [
   ROUTES.adminSetup,
   ROUTES.adminPredicates,
   ROUTES.checkAddress(ITEMS.noAtom),
+  // Etap 16: the map; the whole one, and one repo.
+  '/map',
+  '/map?q=github.com/intuition-box/Ontology',
   // Etap 12: the Archive page and where the redirects land.
   ROUTES.archive,
   '/agents?kind=skill',

@@ -63,6 +63,7 @@ export const THE_MAP: ReadonlyArray<{ question: string; place: string; menu: str
   { question: 'Can I trust this?', place: '/check', menu: 'Start: Check before you use' },
   { question: 'What do people use and trust?', place: '/agents (the list)', menu: 'Start: Trust what you use' },
   { question: 'How does my agent ask?', place: '/docs, /gate', menu: 'Start: For developers' },
+  { question: 'What does this run on, and which of it works?', place: '/map', menu: 'More: The map' },
   { question: 'Trusted for what?', place: '/domains', menu: 'More: Trust contexts' },
   { question: 'What did I say, and what do I hold?', place: '/profile', menu: 'More: You (with a wallet connected)' },
   { question: 'How does it work?', place: '/how', menu: 'More: How it works' },
@@ -109,6 +110,18 @@ export const SITE_MAP: readonly MapEntry[] = [
   {
     route: '/gate/og', question: 'What does a shared gate link preview as?', who: 'Link previews (chat apps, X)', group: 'page', kind: 'route',
     linkedFrom: [{ where: 'the gate page\'s metadata', file: 'src/lib/gate-page.ts', needle: 'gate/og' }],
+  },
+  {
+    route: '/map', question: 'What does this run on, and which of it works?', who: VISITOR, group: 'more', kind: 'page',
+    linkedFrom: [
+      { where: 'the menu: More, The map', file: NAV, needle: "href: '/map'" },
+      { where: 'the landing\'s first screen, a field for a repo', file: 'src/components/landing/Hero.tsx', needle: '<MapDoor' },
+      { where: 'a tool\'s card on /check', file: 'src/components/check/CheckResultCard.tsx', needle: 'mapHref(' },
+    ],
+  },
+  {
+    route: '/map/og', question: 'What does a shared map link preview as?', who: 'Link previews (chat apps, X)', group: 'page', kind: 'route',
+    linkedFrom: [{ where: 'the map\'s page metadata', file: 'src/lib/map-links.ts', needle: '/map/og' }],
   },
   // ── More ─────────────────────────────────────────────────────────────────────────────────────
   {
@@ -229,6 +242,22 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'the list (/agents)', file: 'src/lib/use-labels.ts', needle: '/api/items/labels' }],
   },
   {
+    route: '/api/map/address', question: 'What does this address run on, and who spoke about each tool?', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map, for an address', file: 'src/lib/map-client.ts', needle: '/api/map/address' }],
+  },
+  {
+    route: '/api/map/tool', question: 'Which atom does a statement about this tool go on?', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map, before the dialog opens', file: 'src/lib/map-client.ts', needle: '/api/map/tool?' }],
+  },
+  {
+    route: '/api/map/tools', question: 'Who spoke about the tools of a pasted config? (public addresses only)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map, for a pasted config', file: 'src/lib/map-client.ts', needle: "'/api/map/tools'" }],
+  },
+  {
+    route: '/api/map/whole', question: 'Every tool on the list, for the whole map', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map: The whole map', file: 'src/lib/map-client.ts', needle: "'/api/map/whole'" }],
+  },
+  {
     route: '/api/people/first-100', question: 'Which wallets hold the "First 100" mark, and who is on the way?', who: 'The app', group: 'app', kind: 'route',
     linkedFrom: [{ where: 'the People block, You, a public record', file: 'src/lib/use-first-100.ts', needle: "fetch('/api/people/first-100')" }],
   },
@@ -270,6 +299,10 @@ export const SITE_MAP: readonly MapEntry[] = [
   {
     route: '/api/admin/setup', question: 'What is configured on this deployment? (the setup page\'s read)', who: OWNER, group: 'admin', kind: 'route',
     linkedFrom: [{ where: '/admin/setup', file: 'src/components/admin/SetupAdminClient.tsx', needle: "fetch('/api/admin/setup'" }],
+  },
+  {
+    route: '/api/admin/setup/map-asks', question: 'How many times was a public repo put on the map? (a number, never which one)', who: OWNER, group: 'admin', kind: 'route',
+    linkedFrom: [{ where: '/admin/setup, The map', file: 'src/components/admin/SetupAdminClient.tsx', needle: '/api/admin/setup/map-asks' }],
   },
   {
     route: '/api/admin/setup/test-pin', question: 'Does pinning work? (Test pinning)', who: OWNER, group: 'admin', kind: 'route',

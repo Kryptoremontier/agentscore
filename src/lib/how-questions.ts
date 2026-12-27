@@ -14,6 +14,9 @@ import { GATE_PAGE_POLL_SECONDS } from './gate-page'
 import { TRUST_CONTEXTS } from './trust-contexts'
 import { CATEGORY_IDS } from './item-category'
 import { FIRST_HUNDRED } from './first-100'
+import { DRAWN_MAX } from './map-tools'
+import { FILES_MAX } from './repo-read'
+import { SERVER_CACHE_TTL } from './server-cache'
 import { readFeeNow, type FeeNow } from './fee-admin-reads'
 import { HOW_GROUPS, HOW_QUESTIONS, type HowGroupId, type HowNumbers } from './people-copy'
 
@@ -59,6 +62,7 @@ export function howNumbers(fee: FeeNow | null, minimums: ContractMinimums | null
     fee: feeWords(fee),
     categoryCount: CATEGORY_IDS.length,
     firstHundred: FIRST_HUNDRED,
+    map: { drawn: DRAWN_MAX, files: FILES_MAX, hours: SERVER_CACHE_TTL.mapRepo / 3600 },
   }
 }
 

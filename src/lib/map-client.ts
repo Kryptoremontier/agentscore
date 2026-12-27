@@ -1,0 +1,65 @@
+/**
+ * The map's requests, from the browser (Etap 16). Everything /map asks for goes through here, so
+ * what can leave the page is what these four functions take: the address a person typed, a tool's
+ * public address, a list of them, or nothing. A pasted text is never one of their arguments.
+ */
+
+import { decodeFromCache } from './json-codec'
+import type { MapAnswer } from './map-address'
+import type { NamedTool } from './map-read'
+import type { MapTool } from './map-tools'
+import type { ToolLookup } from './map-data'
+
+export type AddressMap = MapAnswer | { status: 'busy' }
+
+type Answer = { success?: boolean; data?: unknown } | null
+
+async function ask(url: string, init?: RequestInit): Promise<{ status: number; data: unknown }> {
+  const res = await fetch(url, init)
+  const body = await res.json().catch(() => null) as Answer
+  return { status: res.status, data: res.ok && body?.success ? decodeFromCache<unknown>(body.data) : null }
+}
+
+/** What one address runs on. An answer that does not come is `unread`, never an empty map. */
+export async function fetchAddressMap(q: string, signal?: AbortSignal): Promise<AddressMap> {
+  try {
+    const { status, data } = await ask(`/api/map/address?q=${encodeURIComponent(q)}`, { signal })
+    if (status === 429) return { status: 'busy' }
+    return (data as MapAnswer | null) ?? { status: 'unread', host: null }
+  } catch {
+    return { status: 'unread', host: null }
+  }
+}
+
+/** The atom a statement about this tool goes on, looked up before the dialog opens. */
+export async function fetchTool(address: string, signal?: AbortSignal): Promise<ToolLookup> {
+  try {
+    const { data } = await ask(`/api/map/tool?address=${encodeURIComponent(address)}`, { signal })
+    return (data as ToolLookup | null) ?? { status: 'unread' }
+  } catch {
+    return { status: 'unread' }
+  }
+}
+
+/** What is known about these addresses; null = it couldn't be read. Only the address and where it was named are sent. */
+export async function fetchToolsMap(tools: readonly NamedTool[], signal?: AbortSignal): Promise<MapTool[] | null> {
+  try {
+    const { data } = await ask('/api/map/tools', {
+      method: 'POST', signal, headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tools: tools.map((t) => ({ address: t.address, in: t.in })) }),
+    })
+    return (data as { tools: MapTool[] } | null)?.tools ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Every tool on the list; null = it couldn't be read. */
+export async function fetchWholeMap(signal?: AbortSignal): Promise<MapTool[] | null> {
+  try {
+    const { data } = await ask('/api/map/whole', { signal })
+    return (data as { tools: MapTool[] } | null)?.tools ?? null
+  } catch {
+    return null
+  }
+}

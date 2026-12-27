@@ -31,6 +31,7 @@ import { CONTEXTS_V2, contextV2Id } from '../../src/lib/contexts-v2'
 import { FORMER_CONTEXT_ATOMS } from '../../src/lib/canonical-domains'
 import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
+import { MAP_SHOTS } from './map-shots'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
 // Cap for each individual wait. Routes are pre-compiled by warmup.ts, so the
@@ -392,6 +393,8 @@ const SHOTS: Shot[] = [
   { name: 'search', url: ROUTES.agents, prepare: (page) => openSearch(page), target: async (page) => page.getByTestId('search-modal'), check: searchChecks },
   { name: 'search-typed-schema', url: ROUTES.agents, prepare: (page) => openSearch(page, { query: 'Schema' }), target: async (page) => page.getByTestId('search-modal'), check: searchTypedChecks },
   { name: 'search-unread', url: ROUTES.agents, prepare: (page) => openSearch(page, { listReadFails: true }), target: async (page) => page.getByTestId('search-modal'), check: searchUnreadChecks },
+  // Etap 16: the map, every answer it has (map-shots.ts).
+  ...MAP_SHOTS,
   // Etap 12: the frozen sections still work (no link in the menu or the footer, listed on /archive)...
   { name: 'evaluators', url: ROUTES.evaluators },
   { name: 'claims', url: ROUTES.claims },
@@ -486,6 +489,19 @@ test('og-gate', async ({ request }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one image, not per viewport')
   const res = await request.get(ROUTES.gateOg(ITEMS.withAtom, 'minPeople=1'), { timeout: 60_000 })
   const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, 'og-gate.png')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, await res.body())
+  testInfo.annotations.push({ type: 'screenshot', description: path.relative(REPO_ROOT, file) })
+  expect(res.headers()['content-type']).toBe('image/png')
+  expect(res.headers()['cache-control']).toBe('no-store')
+})
+
+/** Etap 16: the map's link preview, that repo's own map, and the whole one (desktop run only). */
+for (const [name, url] of [['og-map', '/map/og?q=github.com/intuition-box/Ontology'], ['og-map-whole', '/map/og']] as const) test(name, async ({ request }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one image, not per viewport')
+  const res = await request.get(url, { timeout: 60_000 })
+  const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, `${name}.png`)
   const { mkdirSync, writeFileSync } = await import('node:fs')
   mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, await res.body())
@@ -625,7 +641,7 @@ async function navTarget(page: Page): Promise<Locator> {
 const FOOTER_MORE_LINKS = ['How it works', 'Trust contexts', 'Archive']
 const NAV_FULL = ['Check before you use', 'Trust what you use', 'For developers']
 const NAV_SHORT = ['Check', 'Trust', 'Developers']
-const MORE_LINKS = ['Trust contexts', 'How it works'] // Etap 14 Run B: How it works is /how; You needs a wallet
+const MORE_LINKS = ['The map', 'Trust contexts', 'How it works'] // Etap 14 Run B: How it works is /how; You needs a wallet. Etap 16: the map is first
 async function navWords(page: Page, project: string) {
   const nav = project === 'mobile' ? page.locator('nav.fixed.bottom-0') : page.locator('aside').first()
   const links = (await nav.locator('a').allInnerTexts()).map((t) => t.trim()).filter((t) => !/^0x/.test(t))
@@ -2083,6 +2099,8 @@ async function showSeedAtomsPlan(page: Page) {
   await installMockWallet(page, { account: ADMIN_WALLET, balanceStandIn: 3n * 10n ** 18n })
   await page.reload({ waitUntil: 'domcontentloaded' })
   await connectFromTopBar(page)
+  // The page's other reads turn a spinner until they are in (the first one after a start builds the whole stats answer).
+  await page.locator('[data-testid="setup-admin"][data-read="done"]').waitFor({ timeout: 30_000 })
   const card = page.locator('[data-testid="setup-seed-atoms"][data-state="read"]')
   await card.waitFor({ timeout: 30_000 })
   // Etap 14j: once every seed has its atom there is nothing to create, and the card says so (the checks below then

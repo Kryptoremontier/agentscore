@@ -1,0 +1,81 @@
+{
+ "_note": "Etap 16. The map's repositories for the harness: which of the files the map reads each one has, recorded on 2026-12-27 with `git ls-tree` on a clone, because the build sandbox cannot reach api.github.com. The harness server answers GET /repos/<owner>/<repo> and its tree with these (indexer-pace-server.cjs, SHOTS_RECORDED_GITHUB=1); the files themselves are read for real from raw.githubusercontent.com. The two agentscore-harness entries are answers, not repositories: one GitHub says is not there, one it does not answer about.",
+ "repos": {
+  "intuition-box/ontology": {
+   "full_name": "intuition-box/Ontology",
+   "paths": [
+    "package.json"
+   ]
+  },
+  "intuition-box/atlas": {
+   "full_name": "intuition-box/Atlas",
+   "paths": [
+    "package.json"
+   ]
+  },
+  "intuition-box/dao": {
+   "full_name": "intuition-box/DAO",
+   "paths": [
+    "apps/web/package.json",
+    "package.json",
+    "packages/core/package.json",
+    "packages/ui/package.json",
+    "spec/brainstorm/package.json"
+   ]
+  },
+  "intuition-box/arp": {
+   "full_name": "intuition-box/ARP",
+   "paths": [
+    "apps/api/package.json",
+    "apps/cli/package.json",
+    "apps/hook/package.json",
+    "apps/mcp/package.json",
+    "apps/probe/package.json",
+    "apps/sponsor/package.json",
+    "apps/web/package.json",
+    "contracts/package.json",
+    "package.json",
+    "packages/graphql/package.json",
+    "packages/protocol/package.json",
+    "packaging/claude/arp/.mcp.json",
+    "packaging/claude/arp/bin/package.json"
+   ]
+  },
+  "sindresorhus/p-limit": {
+   "full_name": "sindresorhus/p-limit",
+   "paths": [
+    "package.json"
+   ]
+  },
+  "vercel/ms": {
+   "full_name": "vercel/ms",
+   "paths": [
+    "package.json"
+   ]
+  },
+  "kryptoremontier/agentscore": {
+   "full_name": "Kryptoremontier/agentscore",
+   "paths": [
+    "package.json"
+   ]
+  },
+  "octocat/hello-world": {
+   "full_name": "octocat/Hello-World",
+   "paths": [
+    "README"
+   ]
+  },
+  "vercel/ai-chatbot": {
+   "full_name": "vercel/ai-chatbot",
+   "paths": [
+    "package.json"
+   ]
+  },
+  "agentscore-harness/no-such-repo": {
+   "status": 404
+  },
+  "agentscore-harness/not-answering": {
+   "status": 503
+  }
+ }
+}

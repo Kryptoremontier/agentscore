@@ -13,6 +13,7 @@ archive and admin has no link from the menu, the footer or another page.
 | Can I trust this? | /check | Start: Check before you use |
 | What do people use and trust? | /agents (the list) | Start: Trust what you use |
 | How does my agent ask? | /docs, /gate | Start: For developers |
+| What does this run on, and which of it works? | /map | More: The map |
 | Trusted for what? | /domains | More: Trust contexts |
 | What did I say, and what do I hold? | /profile | More: You (with a wallet connected) |
 | How does it work? | /how | More: How it works |
@@ -32,6 +33,7 @@ archive and admin has no link from the menu, the footer or another page.
 
 | Route | Question | For | Linked from |
 |---|---|---|---|
+| `/map` | What does this run on, and which of it works? | Anyone about to use an agent, a tool or a skill | the menu: More, The map (`src/components/layout/nav-items.ts`); the landing's first screen, a field for a repo (`src/components/landing/Hero.tsx`); a tool's card on /check (`src/components/check/CheckResultCard.tsx`) |
 | `/domains` | Trusted for what? | Anyone about to use an agent, a tool or a skill | the menu: More, Trust contexts (`src/components/layout/nav-items.ts`) |
 | `/how` | How does it work? | Anyone about to use an agent, a tool or a skill | the menu: More, How it works; the footer (`src/components/layout/nav-items.ts`); the landing's How it works (`src/components/landing/HowItWorks.tsx`); every "?" explainer (`src/components/shared/Explainer.tsx`) |
 | `/profile` | What did I say, and what do I hold? | The person whose wallet is connected | the menu: More, You (with a wallet connected) (`src/components/layout/nav-items.ts`); the wallet button in the top bar (`src/components/wallet/WalletButton.tsx`) |
@@ -44,6 +46,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/check/[id]/og` | What does a shared card link preview as? | Link previews (chat apps, X) | the card's page metadata (`src/app/check/[id]/page.tsx`) |
 | `/agents/[id]` | Everything about one agent: its people, its backing, its record | Anyone about to use an agent, a tool or a skill | an agent card (`src/components/agents/AgentCard.tsx`) |
 | `/gate/og` | What does a shared gate link preview as? | Link previews (chat apps, X) | the gate page's metadata (`src/lib/gate-page.ts`) |
+| `/map/og` | What does a shared map link preview as? | Link previews (chat apps, X) | the map's page metadata (`src/lib/map-links.ts`) |
 | `/profile/[address]` | What has this person said, and when? | Anyone about to use an agent, a tool or a skill | every name in a People block (`src/components/trust/PeopleBlock.tsx`); You: your public record (`src/components/you/YouPage.tsx`); the Backers tab of an agent (`src/components/profile/BackersList.tsx`) |
 
 ## For developers and agents
@@ -85,6 +88,10 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/v1/agents/page/[id]` | One agent's modal, as the list reads it | The app | the agent modal (`src/app/agents/agents-client.tsx`) |
 | `/api/v1/refresh` | Read this again now (after a transaction) | The app | after a signed transaction (`src/lib/refresh-client.ts`) |
 | `/api/items/labels` | What each card on the list says it does (its category) | The app | the list (/agents) (`src/lib/use-labels.ts`) |
+| `/api/map/address` | What does this address run on, and who spoke about each tool? | The app | the map, for an address (`src/lib/map-client.ts`) |
+| `/api/map/tool` | Which atom does a statement about this tool go on? | The app | the map, before the dialog opens (`src/lib/map-client.ts`) |
+| `/api/map/tools` | Who spoke about the tools of a pasted config? (public addresses only) | The app | the map, for a pasted config (`src/lib/map-client.ts`) |
+| `/api/map/whole` | Every tool on the list, for the whole map | The app | the map: The whole map (`src/lib/map-client.ts`) |
 | `/api/people/first-100` | Which wallets hold the "First 100" mark, and who is on the way? | The app | the People block, You, a public record (`src/lib/use-first-100.ts`) |
 | `/api/items/pin` | Pin a new tool's record before its atom is made | The app | the first Trust on a new address (`src/lib/attest-service.ts`) |
 | `/api/items/warnings` | The two honest warnings for one statement | The app | the card and the trust dialog (`src/components/attest/AttestButton.tsx`) |
@@ -126,6 +133,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/admin/predicates` | Which of the workshop's atoms does each chain hold? (the predicate workshop's read) | The owner (admin wallet) | /admin/predicates (`src/components/admin/PredicateWorkshop.tsx`) |
 | `/api/admin/predicates/pin` | Pin a new predicate's document before its atom is created | The owner (admin wallet) | /admin/predicates, Create it (`src/components/admin/PredicateCreate.tsx`) |
 | `/api/admin/setup` | What is configured on this deployment? (the setup page's read) | The owner (admin wallet) | /admin/setup (`src/components/admin/SetupAdminClient.tsx`) |
+| `/api/admin/setup/map-asks` | How many times was a public repo put on the map? (a number, never which one) | The owner (admin wallet) | /admin/setup, The map (`src/components/admin/SetupAdminClient.tsx`) |
 | `/api/admin/setup/test-pin` | Does pinning work? (Test pinning) | The owner (admin wallet) | /admin/setup, Test pinning (`src/components/admin/SetupAdminClient.tsx`) |
 | `/api/admin/setup/pin-seed` | Pin one seed tool's record before its atom is created (Create the missing seed atoms) | The owner (admin wallet) | /admin/setup, Create the missing seed atoms (`src/components/admin/SeedAtomsCard.tsx`) |
 | `/api/admin/setup/contract-seen` | Mark the contract's minimums as seen (the admin wallet's signature) | The owner (admin wallet) | /admin/setup, Mark these as seen (`src/components/admin/SetupAdminClient.tsx`) |

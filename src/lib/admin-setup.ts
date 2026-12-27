@@ -116,6 +116,7 @@ export const SETUP_COPY = {
   testPinningNote: 'Pins the document of one seed item that has no atom and compares the returned URI with the derived one. It sends no transaction and creates no atom.',
   testing: 'Pinning…',
   walletConnectTitle: 'WalletConnect project id',
+  mapTitle: 'The map',
   contractTitle: 'The contract’s minimums',
   contractChanged: 'Changed since you last looked',
   contractMarkSeen: 'Mark these as seen',
@@ -256,6 +257,14 @@ export function walletConnectLine(answer: SetupAnswer | null): SetupLine {
   return set
     ? { tone: 'ok', state: 'set', detail: '' }
     : { tone: 'warn', state: 'not set', detail: 'WalletConnect is not offered in the wallet list; browser wallets still work. Set NEXT_PUBLIC_WC_PROJECT_ID (.env.example).' }
+}
+
+/** How many times a public repo was put on the map (Etap 16, GET /api/admin/setup/map-asks). Only our own shape is read. */
+export function mapAsksLine(body: unknown): SetupLine {
+  const d = (body as { data?: { status?: unknown; repos?: unknown; days?: unknown } } | null)?.data
+  if (d?.status === 'not-connected') return { tone: 'warn', state: 'not counted', detail: 'Upstash is not connected, so nothing is counted.' }
+  if (d?.status !== 'read' || typeof d.repos !== 'number' || typeof d.days !== 'number') return unknown()
+  return { tone: 'ok', state: `${d.repos} in the last ${d.days} days`, detail: 'Times a public repo was put on the map. Which repo, and who asked, is kept nowhere.' }
 }
 
 const PIN_TEST_ERRORS: Record<PinTestError, string> = {

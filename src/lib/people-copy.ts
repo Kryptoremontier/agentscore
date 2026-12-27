@@ -1379,6 +1379,8 @@ export interface HowNumbers {
   /** Etap 14c — how many categories "What it does" maps to (lib/item-category.ts). */
   categoryCount: number
   /** Etap 14h — how many wallets get the "First …" mark (lib/first-100.ts FIRST_HUNDRED). */
+  /** /map: tools drawn, files read at most, hours a reading is kept. */
+  map: { drawn: number; files: number; hours: number }
   firstHundred: number
 }
 
@@ -1433,6 +1435,16 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
     id: 'labels', group: 'basics', q: 'What do the labels on a card mean?',
     a: (n) => `Every card carries three. What it is: an agent, a tool or a skill, told from its address. What it does: what it says about itself, read from its GitHub topics, its npm keywords, its PyPI classifiers or its ERC-8004 data, and put in one of ${n.categoryCount} categories by one written rule. Nobody types it and no code guesses it, so a card can say “No category declared”, or “Couldn’t read its category” when the read failed. Trusted for: the trust contexts people trust it for. Only that one counts: what it is and what it does are not a rating, and the tier, the gate and the order never read them.`,
     link: { href: '/agents', text: 'Browse by the three' },
+  },
+  {
+    id: 'the-map', group: 'basics', q: 'What is the map?',
+    a: (n) => `One thing in the middle, and what it runs on around it. A tool is lit when somebody has said if it works, and dark when nobody has yet. A gold line between two tools means one thing: the same person said both worked. The picture has at most ${n.map.drawn} of its tools, and the list under it has all of them. The whole map shows every tool on our list, grouped by what each says it does. Being on the map is not a rating.`,
+    link: { href: '/map', text: 'The map' },
+  },
+  {
+    id: 'map-reads', group: 'basics', q: 'What do you read from my repo?',
+    a: (n) => `Only a public repo, and only the files that name its tools: .mcp.json, .cursor/mcp.json, .vscode/mcp.json, package.json, requirements.txt and pyproject.toml, in its main folder and in apps, packages and services, at most ${n.map.files} of them. From package.json we read “dependencies” and nothing else. Nothing in it is run. We keep the names of the tools for ${n.map.hours} hours, so the next visit is quick. For a package we read what its registry says it needs. A config you paste is read in your browser: only the tools’ public addresses leave it, never a key, a header or the text itself.`,
+    link: { href: '/map', text: 'The map' },
   },
   // Trust and Against
   {
@@ -1673,3 +1685,117 @@ export const CONTEXT_NOBODY_YET = { line: 'Nobody has spoken here yet.', cta: 'B
 /** One context's list: what the agents, tools and skills on it say they do. */
 export const CONTEXT_BY_CATEGORY = 'What they say they do'
 export const CONTEXT_BY_CATEGORY_UNREAD = 'Couldn’t read what they say they do right now.'
+
+// ─── The living map, /map (Etap 16) ─────────────────────────────────────────
+export const MAP_TITLE = 'The map'
+export const MAP_PURPOSE = 'What an agent runs on, and who says it works.'
+export const MAP_FIELD_LABEL = 'A GitHub repo, an npm or PyPI package, an MCP server URL, a website, an agent’s name, a wallet, or an ENS name'
+export const MAP_FIELD_PLACEHOLDER = 'github.com/owner/repo'
+export const MAP_FIELD_BUTTON = 'Show'
+/** On a wider screen the button says the rest. */
+export const MAP_FIELD_BUTTON_REST = ' what it runs on'
+export const MAP_TRY = 'Try'
+export const MAP_VIEWS_LABEL = 'View'
+export const MAP_VIEW = { yours: 'Yours', whole: 'The whole map' } as const
+
+export const mapToolsCount = (n: number) => (n === 1 ? '1 tool' : `${n} tools`)
+/** `lit`: how many of them somebody has spoken about; null = that read failed. */
+export const mapHeadingEnd = (n: number, lit: number | null) =>
+  lit === null ? 'Couldn’t read who has spoken about them.'
+    : lit === 0 ? `Nobody has said if ${n === 1 ? 'it works' : 'they work'}.`
+    : n === 1 ? 'Somebody has said if it works.' : `People have spoken about ${lit === n ? 'all' : lit} of them.`
+export const mapHeading = (name: string, n: number, lit: number | null) => `${name} runs on ${mapToolsCount(n)}. ${mapHeadingEnd(n, lit)}`
+export const mapPastedHeading = (n: number, lit: number | null) => `Your agent runs ${mapToolsCount(n)}. ${mapHeadingEnd(n, lit)}`
+export const mapWholeHeading = (n: number, lit: number) => `${mapToolsCount(n)} people use. ${lit === 0 ? 'Nobody has spoken about one yet.' : `People have spoken about ${lit === n ? 'all' : lit} of them.`}`
+export const MAP_THE_LIST = 'the list'
+export const MAP_WHOLE_LOADING = 'Every tool on the list'
+export const mapReading = (what: string) => `Reading ${what}…`
+export const mapReadingHeading = (name: string) => `What does ${name} run on?`
+/** "Yours" before anything was entered. */
+export const MAP_YOURS_EMPTY = { heading: 'What does your agent run on?', line: 'Enter its repo above, or paste its config below.' } as const
+
+// Where a number was read. Never two sources in one number.
+export const mapFromFiles = (n: number, files: readonly string[]) => `${mapToolsCount(n)} from ${files.length === 1 ? `its ${files[0]}` : `${files.length} of its files`}.`
+export const mapFromRegistry = (n: number, host: 'npm' | 'pypi') => `${mapToolsCount(n)} from ${MAP_HOST[host]}.`
+export const mapFromPaste = (n: number) => `${mapToolsCount(n)} from what you pasted. The text has been cleared.`
+export const MAP_HOST = { github: 'GitHub', npm: 'npm', pypi: 'PyPI' } as const
+export const mapDrawnOf = (drawn: number) => `${drawn} are in the picture, all are in the list.`
+export const MAP_WHICH_FILES = 'Which files?'
+export const mapMoreFiles = (more: number, max: number) => `${more === 1 ? '1 more file was' : `${more} more files were`} not read: we read at most ${max}.`
+export const mapFilesUnread = (files: readonly string[]) => `Couldn’t read ${files.join(', ')}, so tools may be missing.`
+export const MAP_LIST_CUT = 'This repo is so large that GitHub cut its list of files, so tools may be missing.'
+export const mapOwnCode = (n: number) => `${n === 1 ? '1 more is' : `${n} more are`} its own code, so ${n === 1 ? 'it is' : 'they are'} not on the map.`
+export const mapUnnamed = (n: number) => `${n === 1 ? '1 more names' : `${n} more name`} no public address, so ${n === 1 ? 'it is' : 'they are'} not on the map.`
+export const mapListedAs = (address: string) => `${address} is how our list’s tool is installed, so its people are the same.`
+
+// Four different answers about a repo, and the package's own.
+export const mapMissing = (host: 'github' | 'npm' | 'pypi', address: string) => `${MAP_HOST[host]} has ${host === 'github' ? 'no public repo' : 'nothing'} at ${address}. Check the spelling.`
+export const mapNoFiles = (repo: string) => `${repo} is there, and has none of the files we read.`
+export const MAP_NO_FILES_NOTE = 'We read .mcp.json, .cursor/mcp.json, .vscode/mcp.json, package.json, requirements.txt and pyproject.toml.'
+export const mapNoTools = (files: readonly string[]) => `Its ${files.length === 1 ? files[0] : `${files.length} files`} ${files.length === 1 ? 'names' : 'name'} no tools.`
+export const MAP_PACKAGE_NO_TOOLS = 'It lists no tools.'
+export const mapUnread = (host: 'github' | 'npm' | 'pypi' | null) => `${host ? `${MAP_HOST[host]} did not answer` : 'We couldn’t read it'} right now, so there is nothing to draw. This does not mean it runs on nothing.`
+export const MAP_BUSY = 'That was many addresses in one minute. Wait a minute and try again.'
+export const MAP_RETRY = 'Try again'
+export const MAP_NOTHING = 'That is no address, and no agent on our list has this name or id.'
+export const MAP_NOTHING_HINT = 'Try a repo like github.com/owner/repo, a package like npmjs.com/package/name, or paste a config below.'
+export const MAP_ALONE = 'What it runs on is not public, so it stands alone here. Know its repo? Enter that.'
+export const mapAloneRepo = (address: string) => `What it runs on is not public, so it stands alone here. Its repo is ${address}.`
+export const MAP_SHOW_REPO = 'Show what its repo runs on'
+export const MAP_CHOOSE = 'More than one agent fits. Which one?'
+export const MAP_PERSON = 'A person, not a tool. Their public record lists what they said about agents and tools.'
+export const MAP_PERSON_LINK = 'Open their public record'
+export const MAP_WHOLE_UNREAD = 'Couldn’t read the list right now, so the whole map can’t be drawn. This does not mean it is empty.'
+
+// Under the picture.
+export const MAP_LEGEND = [
+  { id: 'lit', text: 'Lit: somebody has said if it works.' },
+  { id: 'dark', text: 'Dark: nobody has yet.' },
+  { id: 'line', text: 'A gold line: the same person said both worked.' },
+] as const
+export const MAP_LEGEND_UNREAD = 'A dashed edge: we couldn’t read who has spoken.'
+export const MAP_PICTURE_FAILED = 'Couldn’t draw the picture. The list below has every tool.'
+export const MAP_YOUR_AGENT = 'Your agent'
+export const mapShowAll = (n: number) => `Show all ${n}`
+export const mapListHeading = (n: number) => (n === 1 ? 'The tool' : `All ${n} tools`)
+export const MAP_PEOPLE_UNREAD = 'Couldn’t read who has spoken'
+
+// The panel.
+export const MAP_USED_IT = 'Used it? Say if it worked.'
+export const MAP_SAY = { trust: 'Trust: it worked', against: 'Against: it didn’t' } as const
+export const MAP_FOR_WHAT = 'For what?'
+export const MAP_CHOOSE_CONTEXT = 'Choose a trust context'
+export const MAP_STATEMENT = 'What goes on Intuition, under your name:'
+export const MAP_STATEMENT_WORD = 'is skilled in'
+export const MAP_STATEMENT_SIDE = { trust: 'You say it worked for you.', against: 'You say it didn’t work for you.' } as const
+export const MAP_SAY_IT = 'Say it'
+export const MAP_LOOKING_UP = 'Looking it up…'
+export const MAP_TOOL_MISSING = 'There is nothing public at this address, so nothing can be said about it.'
+export const MAP_TOOL_UNREAD = 'Couldn’t look this address up right now, so nothing can be signed.'
+export const MAP_OPEN_CARD = 'Its card'
+export const MAP_RUNS_ON = 'What it runs on'
+export const mapNext = (name: string) => `Next: ${name}`
+
+// The second way in.
+export const MAP_PASTE = {
+  heading: 'Private repo, or an agent on your computer?',
+  what: 'Paste the config your agent already has: .mcp.json, claude_desktop_config.json or Cursor’s mcp.json. A plain list of addresses works too.',
+  privacy: 'It is read here, in this browser. Only the tools’ public addresses leave the page, to look up who has spoken about them. Keys, headers and everything else in the text are never sent, and the box is cleared after reading.',
+  label: 'Your config',
+  placeholder: '{ "mcpServers": { "playwright": { "command": "npx", "args": ["@playwright/mcp@latest"] } } }',
+  button: 'Show my agent',
+  nothing: 'No tools found in that text, and the box has been cleared. Paste the whole file, or one address per line.',
+  own: (n: number) => `Only your own code found in that text (${n}), and nothing with a public address. The box has been cleared.`,
+  repo: 'That is a repo’s address, so it was read as one.',
+  unread: 'Couldn’t look the tools up right now. The box has been cleared: paste it again in a minute.',
+} as const
+
+// The ways to it.
+export const NAV_MAP = 'The map'
+export const LANDING_MAP = { label: 'See what a repo runs on', line: 'Type a repo, and see which of its tools somebody says work.' } as const
+export const CHECK_MAP_LINK = 'See what it runs on, on the map'
+export const mapShareTitle = (name: string) => `What ${name} runs on`
+export const mapRunsOn = (tools: string) => `runs on ${tools}`
+export const MAP_IMAGE_UNREAD = 'Couldn’t read what it runs on right now.'
+export const MAP_IMAGE_PERSON = 'A person, not a tool.'
+export const MAP_IMAGE_ALT = 'The map: one repo in the middle, the tools it runs on around it'

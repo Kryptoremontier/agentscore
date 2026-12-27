@@ -6,8 +6,8 @@
  * agent button are on the first screen (the harness checks it).
  *
  * The page background (app/layout.tsx: a fixed image with its horizon glow) shows through the
- * section's two overlays, as before. A server component: no JavaScript, no data — the live story
- * starts in section 02.
+ * section's two overlays, as before. Etap 16: a field for a repo, which opens the map (MapDoor, the
+ * one part with JavaScript). No data: the live story starts in section 02.
  */
 
 import Link from 'next/link'
@@ -15,6 +15,7 @@ import { ArrowRight, ArrowDown } from 'lucide-react'
 import { STORY_HEADLINE, STORY_SUB, STORY_HOW_LINK, LANDING_CTA_CHECK, LANDING_DOOR_BUILDER, LANDING_DOOR_ASK_FIRST, LIVE_ON_TESTNET } from '@/lib/people-copy'
 import { BUILDER_DOOR_HREF } from '@/components/check/CheckShare'
 import { ASK_FIRST_HREF } from '@/lib/gate-docs'
+import { MapDoor } from './MapDoor'
 import { AccentBlock, DISPLAY, StoryEyebrow } from './story-parts'
 
 export function Hero() {
@@ -31,7 +32,8 @@ export function Hero() {
           {STORY_HEADLINE.before} <AccentBlock>{STORY_HEADLINE.accent}</AccentBlock>{STORY_HEADLINE.after}
         </h1>
         <p className="mt-6 text-base sm:text-xl text-slate-300 max-w-2xl leading-relaxed" data-page-purpose>{STORY_SUB}</p>
-        <div className="mt-8 flex flex-col sm:flex-row gap-3">
+        <MapDoor />
+        <div className="mt-5 flex flex-col sm:flex-row gap-3">
           <Link href="/check" className="btn-primary group w-full sm:w-auto" data-testid="story-check">
             {LANDING_CTA_CHECK}
             <ArrowRight aria-hidden className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />

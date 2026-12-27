@@ -120,6 +120,8 @@ interface AttestButtonProps {
    * statement creates it first (lib/attest-service.ts). Absent = an agent, as before.
    */
   item?: ItemSubject | null
+  /** Etap 16 — the side the one trigger opens on, when the person has already chosen it (/map's panel). The dialog still offers both. */
+  startSide?: Side
   /** The trigger's label; the default is "Trust this agent". */
   label?: string
   /**
@@ -163,7 +165,7 @@ export function AttestButton(props: AttestButtonProps) {
   )
 }
 
-function AttestButtonBlock({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, compact = false, onDone }: AttestButtonProps) {
+function AttestButtonBlock({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, compact = false, startSide = 'trust', onDone }: AttestButtonProps) {
   const { isConnected, address, chainId } = useAccount()
   const { data: walletClient } = useWalletClient()
   const publicClient = usePublicClient()
@@ -506,11 +508,11 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
         </>
       ) : (
         <button
-          onClick={() => openTrigger('trust')}
-          data-testid="attest-cta"
+          onClick={() => openTrigger(startSide)}
+          data-testid={startSide === 'against' ? 'against-cta' : 'attest-cta'}
           className={TRIGGER_STYLES[variant].className}
         >
-          <Award className="w-4 h-4" />
+          {startSide === 'against' ? <ThumbsDown className="w-4 h-4" /> : <Award className="w-4 h-4" />}
           {label ?? VOUCH_CTA}
         </button>
       )}
