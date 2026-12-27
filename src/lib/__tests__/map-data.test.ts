@@ -71,7 +71,12 @@ describe('the people on a tool', () => {
 })
 
 describe('the order', () => {
-  const t = (address: string, p: Partial<MapTool>): MapTool => ({ id: address, address, name: null, kind: 'tool', in: 'package', listed: false, category: 'none', people: { for: 0, against: 0 }, sides: null, ...p })
+  const t = (address: string, p: Partial<MapTool>): MapTool => ({ id: address, address, name: null, kind: 'tool', in: 'package', from: null, listed: false, category: 'none', people: { for: 0, against: 0 }, sides: null, ...p })
+  it('what the main folder names is drawn before what only an app names, whatever it is (run 1b)', () => {
+    expect(inMapOrder([
+      t('app-mcp', { in: 'mcp', from: ['apps/web/.mcp.json'], people: { for: 3, against: 0 } }), t('main', { from: ['package.json'] }), t('both', { listed: true, from: ['.cursor/mcp.json', 'apps/web/package.json'] }),
+    ]).map((x) => x.id)).toEqual(['both', 'main', 'app-mcp'])
+  })
   it('MCP servers, our list, a declared category, the rest; spoken first inside each', () => {
     expect(inMapOrder([
       t('rest', {}), t('unread', { category: 'unread' }), t('rest-spoken', { people: { for: 0, against: 1 } }), t('declared', { category: 'data:npm' }),

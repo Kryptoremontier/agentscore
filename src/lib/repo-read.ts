@@ -7,12 +7,17 @@
  *
  * Asked ONLY of two hosts: api.github.com (is it there, is it public, which files it has) and
  * raw.githubusercontent.com (the files). The path is built from an owner and a repo that passed the
- * address parser and from file paths GitHub's own tree gave, matched against FILES below. A redirect
+ * address parser, from folder names GitHub's own listing gave, and from the names in FILES below. A redirect
  * is never followed to another host. GITHUB_TOKEN goes to api.github.com only: what the raw host
  * answers without it is what anybody can read. Nothing in a repo is run, and nothing of it is kept
  * but the public addresses it names (lib/map-read.ts).
  *
- * Limits: FILES_MAX files, FILE_BYTES each, TREE_BYTES for the list of files, REPO_MS for all of it.
+ * The whole tree is never asked for (openclaw's has 73,000 entries, about 19 MB): the main folder is
+ * listed, then apps, packages and services, one level each, and in every folder found there FILES are
+ * asked for by name. So a repo of any size answers, in the same few requests.
+ *
+ * Limits: FILES_MAX files, FILE_BYTES each, FOLDERS_MAX workspace folders looked into, TREE_BYTES for one
+ * listing, LANES requests at a time, REPO_MS for all of it.
  * A file that could not be read is named in the answer; when none could, the whole read failed.
  * Kept 6 hours when complete (SERVER_CACHE_TTL.mapRepo; served once more while it is read again, never
  * past 12); a missing repo or a failed read is never kept.
@@ -20,7 +25,8 @@
 
 import { completeReadCache, SERVER_CACHE_TTL } from './server-cache'
 import { itemOfAddress, parseItemAddress } from './item-address'
-import { joinRead, NOTHING_READ, packageNameOf, readMcpConfig, readPackageJson, readPyproject, readRequirements, type NamedTool, type ReadTools } from './map-read'
+import { joinRead, packageLedger, packageNameOf, readMcpConfig, readPackageJson, readPyproject, readRequirements, type NamedTool, type PackageLedger, type ReadTools } from './map-read'
+import { FOLDERS_MAX, WORKSPACE_FOLDERS, folderOf } from './map-tools'
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>
 
@@ -30,18 +36,23 @@ export const PACKAGE_HOSTS = ['registry.npmjs.org', 'pypi.org'] as const
 
 /** The file names read, in the order they are read when there are too many. */
 export const FILES = ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', 'package.json', 'requirements.txt', 'pyproject.toml'] as const
-/** The folders of a monorepo whose direct children are read too. */
-export const WORKSPACE_FOLDERS = ['apps', 'packages', 'services'] as const
 
 export const FILES_MAX = 20
+const LANES = 24
 export const FILE_BYTES = 256 * 1024
 const REPO_BYTES = 256 * 1024
 export const TREE_BYTES = 12 * 1024 * 1024
 export const REPO_MS = 12_000
 const USER_AGENT = 'agentscore-map'
 
+/** The packages the headline's tools were named by, and how many tools those are: several packages can be one tool on our list. */
+export interface PackageCount { names: number; tools: number }
+
 export type RepoAnswer =
-  /** `files`: the files read; `unreadFiles`: found and not read; `moreFiles`: how many more there were than we read. */
+  /**
+   * `files`: the files read; `unreadFiles`: files and folders (`apps/`) that did not answer;
+   * `moreFiles`, `moreFolders`: how many more there were than we read or looked into.
+   */
   | {
       status: 'read'
       /** `owner/name`, GitHub's spelling. */
@@ -49,9 +60,14 @@ export type RepoAnswer =
       files: string[]
       unreadFiles: string[]
       moreFiles: number
-      /** GitHub's list of files was cut (a very large repo): only the main folder is sure to be complete. */
+      moreFolders: number
+      /** GitHub cut one of its listings: folders may be missing. */
       listCut: boolean
-      tools: NamedTool[]
+      /** `from`: the files that name it, main folder first. */
+      tools: Array<NamedTool & { from: string[] }>
+      packages: PackageCount
+      /** Packages of the repo's own makers that its files name: they are not tools other people made. */
+      ownPackages: number
       own: number
       unnamed: number
     }
@@ -124,27 +140,32 @@ async function api<T>(fetchImpl: FetchLike, path: string, max: number, signal: A
   try { return JSON.parse(await bodyOf(res, max)) as T } catch (err) { throw err instanceof RepoReadError ? err : new RepoReadError('unreadable') }
 }
 
-/** Is this path one of FILES, in the main folder or in a direct child of a workspace folder? */
-const WANTED = new RegExp(`^(?:(?:${WORKSPACE_FOLDERS.join('|')})/[^/]+/)?(${FILES.map((f) => f.replace(/\./g, '\\.')).join('|')})$`)
-
-/** The files to read out of a repo's tree, main folder first, then by FILES' order: at most FILES_MAX, and how many more there were. */
-export function filesToRead(paths: readonly string[]): { files: string[]; more: number } {
-  const rank = (p: string) => {
-    const name = WANTED.exec(p)![1]
-    return (p === name ? 0 : FILES.length) + (FILES as readonly string[]).indexOf(name)
-  }
-  const wanted = [...new Set(paths)].filter((p) => WANTED.test(p)).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1))
-  return { files: wanted.slice(0, FILES_MAX), more: Math.max(0, wanted.length - FILES_MAX) }
+/** `f` on every item, LANES at a time, answers in the items' order. */
+async function inLanes<T, R>(items: readonly T[], f: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = []
+  let at = 0
+  await Promise.all(Array.from({ length: Math.min(LANES, items.length) }, async () => {
+    for (let i = at++; i < items.length; i = at++) out[i] = await f(items[i])
+  }))
+  return out
 }
 
-function readFileText(path: string, text: string, workspace: ReadonlySet<string>): ReadTools | null {
+/** One file by its path: its text (null = there, and past our limit of files, so not read), that it is not there, or that we couldn't tell. */
+type FileText = { path: string; there: true; text: string | null } | { path: string; there: false } | { path: string; there: 'unread' }
+
+function readFileText(path: string, text: string, ledger: PackageLedger): ReadTools | null {
   if (path.endsWith('mcp.json')) return readMcpConfig(text)
-  if (path.endsWith('package.json')) return readPackageJson(text, workspace)
-  return path.endsWith('requirements.txt') ? readRequirements(text) : readPyproject(text)
+  if (path.endsWith('package.json')) return readPackageJson(text, ledger)
+  return path.endsWith('requirements.txt') ? readRequirements(text, ledger) : readPyproject(text, ledger)
 }
 
 interface Repo { full_name?: unknown; private?: unknown }
-interface Tree { truncated?: unknown; tree?: Array<{ path?: unknown; type?: unknown }> }
+interface Tree { truncated?: unknown; tree?: Array<{ path?: unknown; type?: unknown; sha?: unknown }> }
+
+function packagesOf(tools: readonly NamedTool[], ledgers: readonly PackageLedger[]): PackageCount {
+  const named = tools.map((t) => new Set(ledgers.flatMap((l) => [...(l.names.get(t.address.toLowerCase()) ?? [])])).size).filter((n) => n > 0)
+  return { names: named.reduce((a, n) => a + n, 0), tools: named.length }
+}
 
 /** Read one repo now. Never throws. */
 export async function readRepo(owner: string, name: string, fetchImpl: FetchLike = fetch): Promise<RepoAnswer> {
@@ -155,47 +176,88 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
   const signal = AbortSignal.timeout(REPO_MS)
   const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
   try {
-    // Is it there and public, and its files: asked together. A private repo (a token may see one) is not there.
-    const [repo, tree] = await Promise.all([
+    // Is it there and public, and what its main folder has: asked together. A private repo (a token may see one) is not there.
+    const [repo, top] = await Promise.all([
       api<Repo>(fetchImpl, path, REPO_BYTES, signal),
-      api<Tree>(fetchImpl, `${path}/git/trees/HEAD?recursive=1`, TREE_BYTES, signal),
+      api<Tree>(fetchImpl, `${path}/git/trees/HEAD`, TREE_BYTES, signal),
     ])
     if (repo === 404 || repo === 409 || repo.private !== false) return { status: 'missing' }
     const full = typeof repo.full_name === 'string' ? parseItemAddress(`github.com/${repo.full_name}`) : null
     if (full?.status !== 'item') throw new RepoReadError('no name')
     const spelled = full.item.address.slice('github.com/'.length)
     // 409: a repo with no commits yet.
-    if (tree === 409) return { status: 'no-files', repo: spelled }
-    if (tree === 404 || !Array.isArray(tree.tree)) throw new RepoReadError('no tree')
-    const listCut = tree.truncated === true
-    const listed = tree.tree.filter((e) => e.type === 'blob' && typeof e.path === 'string').map((e) => e.path as string)
-    // A cut list may have lost files of the main folder: those are asked for by name.
-    const guessed = new Set(listCut ? FILES.filter((f) => !listed.includes(f)) : [])
-    const { files, more } = filesToRead([...listed, ...guessed])
+    if (top === 409) return { status: 'no-files', repo: spelled }
+    if (top === 404 || !Array.isArray(top.tree)) throw new RepoReadError('no tree')
+    let listCut = top.truncated === true
+    const blobs = new Set(top.tree.filter((e) => e.type === 'blob').map((e) => e.path))
+    const trees = new Map(top.tree.filter((e) => e.type === 'tree').map((e) => [e.path, e.sha]))
 
-    const texts = await Promise.all(files.map(async (file) => {
+    const unreadFiles: string[] = []
+    const children = (await inLanes(WORKSPACE_FOLDERS.filter((f) => trees.has(f)), async (folder) => {
+      const sha = trees.get(folder)
+      const list = typeof sha === 'string' && /^[0-9a-f]{40,64}$/.test(sha)
+        ? await api<Tree>(fetchImpl, `/repos/${spelled.split('/').map(encodeURIComponent).join('/')}/git/trees/${sha}`, TREE_BYTES, signal).catch(() => null) : null
+      if (!list || typeof list !== 'object' || !Array.isArray(list.tree)) { unreadFiles.push(`${folder}/`); return [] }
+      if (list.truncated === true) listCut = true
+      return list.tree.filter((e) => e.type === 'tree' && typeof e.path === 'string' && /^(?!\.{1,2}$)[^/]+$/.test(e.path)).map((e) => `${folder}/${e.path as string}`)
+    })).flat()
+    const folders = children.slice(0, FOLDERS_MAX)
+
+    /** `sure`: the listing names it, so a 404 is a failed read. Otherwise it was asked for by name, and a 404 says it is not there. */
+    const file = async (at: string, sure: boolean, keep: boolean): Promise<FileText> => {
       try {
-        const res = await ask(fetchImpl, `https://raw.githubusercontent.com/${spelled}/HEAD/${file.split('/').map(encodeURIComponent).join('/')}`, signal)
-        if (res.status === 404 && guessed.has(file as typeof FILES[number])) { drop(res); return null }
-        if (res.status !== 200) { drop(res); return { file, text: null } }
-        return { file, text: await bodyOf(res, FILE_BYTES) }
+        const res = await ask(fetchImpl, `https://raw.githubusercontent.com/${spelled}/HEAD/${at.split('/').map(encodeURIComponent).join('/')}`, signal)
+        if (res.status === 404 && !sure) { drop(res); return { path: at, there: false } }
+        if (res.status !== 200) { drop(res); return { path: at, there: 'unread' } }
+        if (!keep) { drop(res); return { path: at, there: true, text: null } }
+        return await bodyOf(res, FILE_BYTES).then((text) => ({ path: at, there: true as const, text }), () => ({ path: at, there: 'unread' as const }))
       } catch {
-        return { file, text: null }
+        return { path: at, there: 'unread' }
       }
-    }))
-    const found = texts.filter((t): t is { file: string; text: string | null } => t !== null)
-    if (!found.length) return { status: 'no-files', repo: spelled }
+    }
 
-    const workspace = new Set(found.map((t) => (t.text && t.file.endsWith('package.json') ? packageNameOf(t.text) : null)).filter((n): n is string => n !== null))
-    const parts = found.map((t) => ({ file: t.file, read: t.text === null ? null : readFileText(t.file, t.text, workspace) }))
-    const good = parts.filter((p) => p.read !== null)
+    // The main folder first, then every workspace folder, one file name at a time in FILES' order: which
+    // FILES_MAX are read depends on their names, never on which answered first.
+    const read: Array<{ path: string; text: string }> = []
+    let moreFiles = 0
+    const take = (answers: readonly FileText[]) => {
+      for (const a of answers) {
+        if (a.there === 'unread') unreadFiles.push(a.path)
+        else if (a.there && a.text !== null && read.length < FILES_MAX) read.push({ path: a.path, text: a.text })
+        else if (a.there) moreFiles++
+      }
+    }
+    const inMain = FILES.filter((f) => blobs.has(f) || listCut || (f.includes('/') && trees.has(f.split('/')[0])))
+    take(await inLanes(inMain, (f) => file(f, blobs.has(f), true)))
+    for (const name of FILES) take(await inLanes(folders, (folder) => file(`${folder}/${name}`, false, read.length < FILES_MAX)))
+    if (!read.length) return unreadFiles.length ? { status: 'unread' } : { status: 'no-files', repo: spelled }
+
+    const workspace = new Set(read.map((f) => (f.path.endsWith('package.json') ? packageNameOf(f.text) : null)).filter((n): n is string => n !== null))
+    const scope = spelled.split('/')[0].toLowerCase()
+    const good: Array<{ path: string; tools: ReadTools; ledger: PackageLedger }> = []
+    for (const f of read) {
+      const ledger = packageLedger(workspace, scope)
+      const tools = readFileText(f.path, f.text, ledger)
+      if (tools) good.push({ path: f.path, tools, ledger }); else unreadFiles.push(f.path)
+    }
     if (!good.length) return { status: 'unread' }
-    const read = joinRead(good.map((p) => p.read ?? NOTHING_READ))
-    // The repo itself is in the middle, never around it.
+    const joined = joinRead(good.map((g) => g.tools))
+    // The repo itself is in the middle, never around it; a package under its makers' scope is theirs in a config too.
     const self = itemOfAddress(`github.com/${spelled}`).address.toLowerCase()
+    const theirs = `npmjs.com/package/@${scope}/`
+    const own = new Set(good.flatMap((g) => [...g.ledger.own]))
+    for (const t of joined.tools) if (t.address.toLowerCase().startsWith(theirs)) own.add(t.address.toLowerCase().slice('npmjs.com/package/'.length))
+    const from = new Map<string, string[]>()
+    for (const g of good) for (const key of new Set(g.tools.tools.map((t) => t.address.toLowerCase()))) from.set(key, [...(from.get(key) ?? []), g.path])
+    const tools = joined.tools
+      .filter((t) => t.address.toLowerCase() !== self && !t.address.toLowerCase().startsWith(theirs))
+      .map((t) => ({ ...t, from: from.get(t.address.toLowerCase()) ?? [] }))
+    // The packages of the headline's tools: the main folder's, or every file's when the main folder names none.
+    const main = tools.filter((t) => t.from.some((f) => folderOf(f) === null))
+    const counted = main.length ? good.filter((g) => folderOf(g.path) === null) : good
     return {
-      status: 'read', repo: spelled, files: good.map((p) => p.file), unreadFiles: parts.filter((p) => p.read === null).map((p) => p.file), moreFiles: more, listCut,
-      ...read, tools: read.tools.filter((t) => t.address.toLowerCase() !== self),
+      status: 'read', repo: spelled, files: good.map((g) => g.path), unreadFiles, moreFiles, moreFolders: children.length - folders.length, listCut,
+      tools, packages: packagesOf(main.length ? main : tools, counted.map((g) => g.ledger)), ownPackages: own.size, own: joined.own, unnamed: joined.unnamed,
     }
   } catch {
     return { status: 'unread' }
@@ -204,7 +266,7 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
 
 /** One repo, kept 6 hours when it was read whole. The key is lowercased: GitHub folds case. */
 export const loadRepo = completeReadCache(
-  'map-repo',
+  'map-repo-2', // -2: the answer changed shape in run 1b; an older kept one is never read
   async (key: string) => {
     const [owner, name] = key.split('/')
     const value = await readRepo(owner, name)
@@ -217,7 +279,7 @@ export type PackageHost = 'npm' | 'pypi'
 
 export type PackageAnswer =
   /** `address`: the package's own; `tools` may be empty: it lists none. */
-  | { status: 'read'; address: string; tools: NamedTool[] }
+  | { status: 'read'; address: string; tools: NamedTool[]; packages: PackageCount }
   | { status: 'missing' }
   | { status: 'unread' }
 
@@ -238,10 +300,12 @@ export async function readPackage(host: PackageHost, name: string, fetchImpl: Fe
     const body = JSON.parse(text) as { version?: unknown; info?: { requires_dist?: unknown } }
     if (host === 'npm' ? typeof body.version !== 'string' : !body.info) return { status: 'unread' }
     const listed = body.info?.requires_dist
-    const read = host === 'npm' ? readPackageJson(text)
-      : readRequirements((Array.isArray(listed) ? listed : []).filter((l): l is string => typeof l === 'string' && !EXTRA.test(l)).join('\n'))
+    const ledger = packageLedger()
+    const read = host === 'npm' ? readPackageJson(text, ledger)
+      : readRequirements((Array.isArray(listed) ? listed : []).filter((l): l is string => typeof l === 'string' && !EXTRA.test(l)).join('\n'), ledger)
     if (!read) return { status: 'unread' }
-    return { status: 'read', address: parsed.item.address, tools: joinRead([read]).tools.filter((t) => t.address.toLowerCase() !== parsed.item.address.toLowerCase()) }
+    const tools = joinRead([read]).tools.filter((t) => t.address.toLowerCase() !== parsed.item.address.toLowerCase())
+    return { status: 'read', address: parsed.item.address, tools, packages: packagesOf(tools, [ledger]) }
   } catch {
     return { status: 'unread' }
   }
@@ -249,7 +313,7 @@ export async function readPackage(host: PackageHost, name: string, fetchImpl: Fe
 
 /** One package, kept as long as a repo. The key is `npm:<name>` or `pypi:<name>`. */
 export const loadPackage = completeReadCache(
-  'map-package',
+  'map-package-2',
   async (key: string) => {
     const at = key.indexOf(':')
     const value = await readPackage(key.slice(0, at) as PackageHost, key.slice(at + 1))

@@ -18,7 +18,7 @@ import { encodeCategory } from './item-category'
 import { ensNameOf, parseItemAddress, type ItemUnusableReason } from './item-address'
 import { walletOfName } from './person-by-name'
 import { resolvePersonNames } from './person-names-server'
-import { loadPackage, loadRepo, repoOf, type PackageHost, type RepoAnswer } from './repo-read'
+import { loadPackage, loadRepo, repoOf, type PackageCount, type PackageHost, type RepoAnswer } from './repo-read'
 import { mapToolOf, mapToolsOf } from './map-data'
 import { seedOfPackage } from './package-seeds'
 import { seedOfAddress } from './seed-items'
@@ -32,7 +32,7 @@ export type MapAnswer =
   /** The repo is there and has none of the files we read. */
   | { status: 'no-files'; repo: string; center: MapTool }
   /** `address`: the package's own. `center` is the tool our list knows it as, when it does. */
-  | { status: 'package'; host: PackageHost; address: string; center: MapTool; tools: MapTool[] }
+  | { status: 'package'; host: PackageHost; address: string; packages: PackageCount; center: MapTool; tools: MapTool[] }
   /**
    * What it runs on is not public. `repo`: the repo we know it by (a listed tool's own server or
    * image, a skill's repository), offered as the next address; null = none known.
@@ -107,7 +107,7 @@ async function packageAnswer(host: PackageHost, name: string, address: string): 
   // A package of a tool on our list is that tool, here as in any repo that names it: one tool, one place for its people.
   const center = seedOfPackage(host, name) ?? answer.address
   const [middle, around] = await Promise.all([mapToolOf(center), mapToolsOf(answer.tools.filter((t) => t.address.toLowerCase() !== center.toLowerCase()))])
-  return { status: 'package', host, address: answer.address, center: middle, tools: around }
+  return { status: 'package', host, address: answer.address, packages: answer.packages, center: middle, tools: around }
 }
 
 /** A card /check has, as the one thing in the middle. */
@@ -116,7 +116,7 @@ async function aloneAnswer(card: CheckCard): Promise<MapAnswer> {
   return {
     status: 'alone', repo: card.item?.kind === 'github-skill' ? card.item.address.split('?')[0] : null,
     center: {
-      id: card.id, address: card.item?.address ?? card.name, name: card.item ? null : card.name, kind: read.kind, in: null,
+      id: card.id, address: card.item?.address ?? card.name, name: card.item ? null : card.name, kind: read.kind, in: null, from: null,
       listed: card.item ? seedOfAddress(card.item.address) !== null : false,
       category: encodeCategory(read.category),
       people: card.attesters && card.against ? { for: card.attesters.length, against: card.against.length } : null,

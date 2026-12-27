@@ -30,9 +30,9 @@ beforeEach(() => {
 
 describe('what stands in the middle', () => {
   it.each(['acme/app', 'https://github.com/acme/app/tree/main', 'github.com/Acme/App'])('a repo: %s', async (q) => {
-    state.repo = { status: 'read', repo: 'Acme/App', files: ['package.json'], unreadFiles: [], moreFiles: 0, listCut: false, own: 0, unnamed: 0, tools: [{ address: 'npmjs.com/package/viem', in: 'package' }] }
+    state.repo = { status: 'read', repo: 'Acme/App', files: ['package.json'], unreadFiles: [], moreFiles: 0, moreFolders: 0, listCut: false, packages: { names: 1, tools: 1 }, ownPackages: 0, own: 0, unnamed: 0, tools: [{ address: 'npmjs.com/package/viem', in: 'package', from: ['package.json'] }] }
     const r = await mapAnswerOf(q)
-    expect(r).toMatchObject({ status: 'repo', center: { address: 'github.com/Acme/App' }, tools: [{ address: 'npmjs.com/package/viem', people: { for: 0, against: 0 } }], found: { files: ['package.json'] } })
+    expect(r).toMatchObject({ status: 'repo', center: { address: 'github.com/Acme/App' }, tools: [{ address: 'npmjs.com/package/viem', people: { for: 0, against: 0 }, from: ['package.json'] }], found: { files: ['package.json'] } })
     expect(state.asked).toEqual(['acme/app'])
   })
   it('the repo\'s other three answers stay apart', async () => {

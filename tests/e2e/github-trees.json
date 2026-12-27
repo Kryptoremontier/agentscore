@@ -1,81 +1,177 @@
 {
- "_note": "Etap 16. The map's repositories for the harness: which of the files the map reads each one has, recorded on 2026-12-27 with `git ls-tree` on a clone, because the build sandbox cannot reach api.github.com. The harness server answers GET /repos/<owner>/<repo> and its tree with these (indexer-pace-server.cjs, SHOTS_RECORDED_GITHUB=1); the files themselves are read for real from raw.githubusercontent.com. The two agentscore-harness entries are answers, not repositories: one GitHub says is not there, one it does not answer about.",
- "repos": {
-  "intuition-box/ontology": {
-   "full_name": "intuition-box/Ontology",
-   "paths": [
-    "package.json"
-   ]
-  },
-  "intuition-box/atlas": {
-   "full_name": "intuition-box/Atlas",
-   "paths": [
-    "package.json"
-   ]
-  },
-  "intuition-box/dao": {
-   "full_name": "intuition-box/DAO",
-   "paths": [
-    "apps/web/package.json",
-    "package.json",
-    "packages/core/package.json",
-    "packages/ui/package.json",
-    "spec/brainstorm/package.json"
-   ]
-  },
-  "intuition-box/arp": {
-   "full_name": "intuition-box/ARP",
-   "paths": [
-    "apps/api/package.json",
-    "apps/cli/package.json",
-    "apps/hook/package.json",
-    "apps/mcp/package.json",
-    "apps/probe/package.json",
-    "apps/sponsor/package.json",
-    "apps/web/package.json",
-    "contracts/package.json",
-    "package.json",
-    "packages/graphql/package.json",
-    "packages/protocol/package.json",
-    "packaging/claude/arp/.mcp.json",
-    "packaging/claude/arp/bin/package.json"
-   ]
-  },
-  "sindresorhus/p-limit": {
-   "full_name": "sindresorhus/p-limit",
-   "paths": [
-    "package.json"
-   ]
-  },
-  "vercel/ms": {
-   "full_name": "vercel/ms",
-   "paths": [
-    "package.json"
-   ]
-  },
-  "kryptoremontier/agentscore": {
-   "full_name": "Kryptoremontier/agentscore",
-   "paths": [
-    "package.json"
-   ]
-  },
-  "octocat/hello-world": {
-   "full_name": "octocat/Hello-World",
-   "paths": [
-    "README"
-   ]
-  },
-  "vercel/ai-chatbot": {
-   "full_name": "vercel/ai-chatbot",
-   "paths": [
-    "package.json"
-   ]
-  },
-  "agentscore-harness/no-such-repo": {
-   "status": 404
-  },
-  "agentscore-harness/not-answering": {
-   "status": 503
+  "_note": "Etap 16. The map's repositories for the harness: which of the files the map reads each one has, recorded on 2026-12-27 with `git ls-tree` on a clone, because the build sandbox cannot reach api.github.com. The harness server answers GET /repos/<owner>/<repo> and its folders, one level each, with these (indexer-pace-server.cjs, SHOTS_RECORDED_GITHUB=1); the files themselves are read for real from raw.githubusercontent.com. The two agentscore-harness entries are answers, not repositories: one GitHub says is not there, one it does not answer about. `dirs`: folders with none of the files, so they are listed too (recorded 2026-12-27 for openclaw, hermes-agent and grok-cli).",
+  "repos": {
+    "intuition-box/ontology": {
+      "full_name": "intuition-box/Ontology",
+      "paths": [
+        "package.json"
+      ]
+    },
+    "intuition-box/atlas": {
+      "full_name": "intuition-box/Atlas",
+      "paths": [
+        "package.json"
+      ]
+    },
+    "intuition-box/dao": {
+      "full_name": "intuition-box/DAO",
+      "paths": [
+        "apps/web/package.json",
+        "package.json",
+        "packages/core/package.json",
+        "packages/ui/package.json",
+        "spec/brainstorm/package.json"
+      ]
+    },
+    "intuition-box/arp": {
+      "full_name": "intuition-box/ARP",
+      "paths": [
+        "apps/api/package.json",
+        "apps/cli/package.json",
+        "apps/hook/package.json",
+        "apps/mcp/package.json",
+        "apps/probe/package.json",
+        "apps/sponsor/package.json",
+        "apps/web/package.json",
+        "contracts/package.json",
+        "package.json",
+        "packages/graphql/package.json",
+        "packages/protocol/package.json",
+        "packaging/claude/arp/.mcp.json",
+        "packaging/claude/arp/bin/package.json"
+      ]
+    },
+    "sindresorhus/p-limit": {
+      "full_name": "sindresorhus/p-limit",
+      "paths": [
+        "package.json"
+      ]
+    },
+    "vercel/ms": {
+      "full_name": "vercel/ms",
+      "paths": [
+        "package.json"
+      ]
+    },
+    "kryptoremontier/agentscore": {
+      "full_name": "Kryptoremontier/agentscore",
+      "paths": [
+        "package.json"
+      ]
+    },
+    "octocat/hello-world": {
+      "full_name": "octocat/Hello-World",
+      "paths": [
+        "README"
+      ]
+    },
+    "vercel/ai-chatbot": {
+      "full_name": "vercel/ai-chatbot",
+      "paths": [
+        "package.json"
+      ]
+    },
+    "agentscore-harness/no-such-repo": {
+      "status": 404
+    },
+    "agentscore-harness/not-answering": {
+      "status": 503
+    },
+    "openclaw/openclaw": {
+      "full_name": "openclaw/openclaw",
+      "paths": [
+        "package.json",
+        "packages/acp-core/package.json",
+        "packages/agent-core/package.json",
+        "packages/ai/package.json",
+        "packages/gateway-client/package.json",
+        "packages/gateway-protocol/package.json",
+        "packages/llm-core/package.json",
+        "packages/markdown-core/package.json",
+        "packages/media-core/package.json",
+        "packages/media-generation-core/package.json",
+        "packages/media-understanding-common/package.json",
+        "packages/memory-host-sdk/package.json",
+        "packages/mermaid-renderer/package.json",
+        "packages/model-catalog-core/package.json",
+        "packages/net-policy/package.json",
+        "packages/normalization-core/package.json",
+        "packages/openclaw-id-protocol/package.json",
+        "packages/plugin-package-contract/package.json",
+        "packages/plugin-sdk/package.json",
+        "packages/retry/package.json",
+        "packages/sdk/package.json",
+        "packages/session-url-contract/package.json",
+        "packages/terminal-core/package.json",
+        "packages/tool-call-repair/package.json",
+        "packages/workboard-contract/package.json",
+        "packages/worker-runtime/package.json"
+      ],
+      "dirs": [
+        ".vscode",
+        "apps",
+        "apps/.i18n",
+        "apps/android",
+        "apps/ios",
+        "apps/linux",
+        "apps/macos-mlx-tts",
+        "apps/macos",
+        "apps/shared",
+        "apps/swabble",
+        "packages",
+        "packages/acp-core",
+        "packages/agent-core",
+        "packages/ai",
+        "packages/gateway-client",
+        "packages/gateway-protocol",
+        "packages/llm-core",
+        "packages/markdown-core",
+        "packages/media-core",
+        "packages/media-generation-core",
+        "packages/media-understanding-common",
+        "packages/memory-host-sdk",
+        "packages/mermaid-renderer",
+        "packages/model-catalog-core",
+        "packages/net-policy",
+        "packages/normalization-core",
+        "packages/openclaw-id-protocol",
+        "packages/plugin-package-contract",
+        "packages/plugin-sdk",
+        "packages/retry",
+        "packages/sdk",
+        "packages/session-url-contract",
+        "packages/terminal-core",
+        "packages/tool-call-repair",
+        "packages/workboard-contract",
+        "packages/worker-runtime"
+      ]
+    },
+    "nousresearch/hermes-agent": {
+      "full_name": "NousResearch/hermes-agent",
+      "paths": [
+        "apps/bootstrap-installer/package.json",
+        "apps/desktop/package.json",
+        "apps/docs/package.json",
+        "apps/shared/package.json",
+        "package.json",
+        "pyproject.toml"
+      ],
+      "dirs": [
+        "apps",
+        "apps/bootstrap-installer",
+        "apps/desktop",
+        "apps/docs",
+        "apps/shared"
+      ]
+    },
+    "superagent-ai/grok-cli": {
+      "full_name": "superagent-ai/grok-cli",
+      "paths": [
+        "package.json"
+      ],
+      "dirs": [
+        ".cursor"
+      ]
+    }
   }
- }
 }

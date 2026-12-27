@@ -4,9 +4,9 @@ import { wholeMap } from '@/lib/map-data'
 import { askedOf } from '@/lib/map-links'
 import { mapImage } from '@/lib/map-image'
 import { litOf, sceneOf } from '@/lib/map-scene-data'
-import { inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
+import { countedOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
 import { createRateLimiter, clientIp } from '@/lib/rate-limit'
-import { MAP_PURPOSE, MAP_TITLE, mapHeadingEnd, mapReadingHeading, mapRunsOn, mapToolsCount, mapWholeHeading, MAP_IMAGE_UNREAD, MAP_IMAGE_PERSON } from '@/lib/people-copy'
+import { MAP_PURPOSE, MAP_TITLE, mapAddsMore, mapHeadingEnd, mapReadingHeading, mapRunsOn, mapToolsCount, mapWholeHeading, MAP_IMAGE_UNREAD, MAP_IMAGE_PERSON } from '@/lib/people-copy'
 
 /**
  * GET /map/og?q=<address> (Etap 16): the map's link preview, that address's own map, from the same
@@ -70,7 +70,8 @@ export async function GET(request: Request) {
   const map = await mapAnswerOf(asked.q).catch((): MapAnswer => ({ status: 'unread', host: null }))
   if ('center' in map) {
     const tools = 'tools' in map ? map.tools : []
-    return draw(nameOf(map.center), tools.length ? [mapRunsOn(mapToolsCount(tools.length)), mapHeadingEnd(tools.length, litOf(tools))] : [MAP_PURPOSE], around(map.center, tools))
+    const c = countedOf(tools)
+    return draw(nameOf(map.center), tools.length ? [mapRunsOn(mapToolsCount(c.main)), ...(c.more > 0 ? [mapAddsMore(c.folders, c.more)] : []), mapHeadingEnd(tools.length, litOf(tools))] : [MAP_PURPOSE], around(map.center, tools))
   }
   if (map.status === 'person') return draw(map.name ?? `${map.wallet.slice(0, 6)}…${map.wallet.slice(-4)}`, [MAP_IMAGE_PERSON], null)
   return draw(mapReadingHeading(shortName(asked.q)), [map.status === 'unread' ? MAP_IMAGE_UNREAD : MAP_PURPOSE], null)

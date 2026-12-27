@@ -40,10 +40,10 @@ async function categories(addresses: readonly string[]): Promise<Map<string, Cat
 const readItemsOrNull = () => loadItems().catch(() => null)
 
 /** The named tools with what is known about each, in the map's order. */
-export async function mapToolsOf(named: readonly NamedTool[], now: number = Date.now()): Promise<MapTool[]> {
+export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] })[], now: number = Date.now()): Promise<MapTool[]> {
   const tools = named.slice(0, MAP_TOOLS_MAX)
   const [items, views] = await Promise.all([readItemsOrNull(), categories(tools.map((t) => t.address))])
-  const all = tools.map((t) => toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now))
+  const all = tools.map((t) => toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from))
   // Two spellings of one repository are one tool once the list knows its atom.
   return inMapOrder(all.filter((t, i) => all.findIndex((x) => x.id === t.id) === i))
 }
@@ -54,7 +54,7 @@ export async function mapToolOf(address: string, now: number = Date.now()): Prom
   return toolOf(address, null, items, view.get(address) ?? { status: 'unread' }, now)
 }
 
-function toolOf(address: string, namedIn: MapTool['in'], items: ItemsRead | null, view: CategoryView, now: number): MapTool {
+function toolOf(address: string, namedIn: MapTool['in'], items: ItemsRead | null, view: CategoryView, now: number, from: string[] | null = null): MapTool {
   const item = itemOfAddress(address)
   // The list's own row when it has one, in any letter case: an atom that exists is never spelled again.
   const known = items?.items.find((i) => i.id === item.atomId) ?? items?.items.find((i) => i.address.toLowerCase() === address.toLowerCase())
@@ -63,7 +63,7 @@ function toolOf(address: string, namedIn: MapTool['in'], items: ItemsRead | null
   const entries = items ? items.attestations[id] ?? items.attestations[id.toLowerCase()] ?? [] : null
   const tile = entries && known ? itemTilesOf({ items: [known], attestations: { [id]: entries } }, now)[0] : null
   return {
-    id, address: known?.address ?? item.address, name: null, kind: kindOfItem({ kind: item.kind, group: seed?.group ?? null }), in: namedIn, listed: seed !== null,
+    id, address: known?.address ?? item.address, name: null, kind: kindOfItem({ kind: item.kind, group: seed?.group ?? null }), in: namedIn, from, listed: seed !== null,
     category: encodeCategory(view),
     people: items ? { for: tile?.people ?? 0, against: tile?.against ?? 0 } : null,
     sides: entries && entries.length > 0 ? statementSides(entries, now) : null,

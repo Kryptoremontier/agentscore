@@ -42,7 +42,9 @@ async function sound(page: Page) {
 const drawn = (heading: RegExp, more?: (page: Page, project: string) => Promise<void>) => async (page: Page, project: string) => {
   await sound(page)
   await expect(page.getByTestId('map-heading')).toHaveText(heading)
-  const n = Number(/(\d+) tools?/.exec((await page.getByTestId('map-heading').textContent()) ?? '')?.[1])
+  // What the main folder names, and what only the apps, packages or services add: the picture and the list have both.
+  const [, main, added] = /(\d+) tools?\.(?: Its [a-z, ]+ add (\d+) more\.)?/.exec((await page.getByTestId('map-heading').textContent()) ?? '') ?? []
+  const n = Number(main) + Number(added ?? 0)
   await expect(page.getByTestId('map-picture')).toHaveAttribute('data-drawn', String(Math.min(n, DRAWN_MAX)))
   if (n > DRAWN_MAX) {
     await expect(page.getByTestId('map-source')).toContainText(`${DRAWN_MAX} are in the picture`)
@@ -135,10 +137,19 @@ export const MAP_SHOTS: MapShot[] = [
   }) },
   { name: 'map-many-tools', url: map('github.com/intuition-box/Atlas'), prepare: on('repo'), check: drawn(/^Atlas runs on \d+ tools\. /) },
   { name: 'map-monorepo', url: map('github.com/intuition-box/DAO'), prepare: on('repo'), check: drawn(/^DAO runs on \d+ tools\. /, async (page) => {
-    await expect(page.getByTestId('map-source')).toHaveText(/ from \d+ of its files\./)
+    await expect(page.getByTestId('map-source')).toHaveText(/ from (?:\d+ of its files|its main folder, \d+ more from its [a-z ]+)\./)
     await page.getByTestId('map-files').locator('summary').click()
     await expect(page.getByTestId('map-files')).toContainText('packages/core/package.json')
   }) },
+  // A repo whose whole tree GitHub's API answers with about 19 MB: read folder by folder (run 1b).
+  { name: 'map-very-large-repo', url: map('github.com/openclaw/openclaw'), prepare: on('repo'), check: drawn(/^openclaw runs on \d+ tools\. Its packages add \d+ more\.$/, async (page) => {
+    await expect(page.getByTestId('map-own-packages')).toHaveText(/^\d+ packages by its own makers \(openclaw\) left out/)
+    await expect(page.getByTestId('map-row').first().getByTestId('map-row-from')).toHaveText('In package.json')
+    await expect(page.getByTestId('map-row').last().getByTestId('map-row-from')).toContainText('In packages/')
+    expect(await page.locator('[data-testid="map-row"][data-address*="@openclaw/"]').count(), 'its makers’ own packages').toBe(0)
+  }) },
+  { name: 'map-apps-apart', url: map('github.com/NousResearch/hermes-agent'), prepare: on('repo'), check: drawn(/^hermes-agent runs on \d+ tools\. Its apps add \d+ more\.$/) },
+  { name: 'map-packages-one-tool', url: map('github.com/superagent-ai/grok-cli'), prepare: on('repo'), check: drawn(/^grok-cli runs on \d+ tools\. /, async (page) => { await expect(page.getByTestId('map-packages')).toHaveText(/^\d+ packages, \d+ tools: /) }) },
   { name: 'map-repo-missing', url: map('github.com/agentscore-harness/no-such-repo'), prepare: on('missing'), firstScreen: true, check: says(/^GitHub has no public repo at github\.com\/agentscore-harness\/no-such-repo\. Check the spelling\.$/) },
   { name: 'map-repo-no-files', url: map('github.com/octocat/Hello-World'), prepare: on('no-files'), firstScreen: true, check: says(/octocat\/Hello-World is there, and has none of the files we read\./) },
   { name: 'map-repo-no-tools', url: map('github.com/vercel/ms'), prepare: on('repo'), firstScreen: true, check: says(/^Its package\.json names no tools\.$/) },
