@@ -31,7 +31,8 @@
 //    github-recorded.json: what each seed's repository says about itself (topics and language),
 //    recorded from this branch's Vercel preview, because the build sandbox cannot reach GitHub's API.
 //    A repository not in the file is asked for real (here: refused, so its card says it couldn't
-//    read its category). Nothing else is answered from it.
+//    read its category). Nothing else is answered from it. The map's repositories (Etap 16) are answered
+//    from github-trees.json: that they are there, and which files they have.
 const http = require('http')
 const { createHash } = require('crypto')
 
@@ -46,6 +47,20 @@ http.Server.prototype.emit = function emitAsAVisitorAsks(event, req, ...rest) {
 
 const PORT = Number(process.env.SHOTS_PACER_PORT || 3199)
 const recordedGithub = process.env.SHOTS_RECORDED_GITHUB === '1' ? require('./github-recorded.json').repos : null
+
+const recordedTrees = process.env.SHOTS_RECORDED_GITHUB === '1' ? require('./github-trees.json').repos : null
+
+function githubTree(url) {
+  if (!recordedTrees) return null
+  const m = /^https:\/\/api\.github\.com\/repos\/([^/?#]+)\/([^/?#]+)(\/git\/trees\/HEAD\?recursive=1)?$/.exec(url)
+  const repo = m && recordedTrees[`${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`.toLowerCase()]
+  if (!repo) return null
+  const body = repo.status ? {} : m[3] ? { truncated: false, tree: repo.paths.map((path) => ({ path, type: 'blob' })) } : { full_name: repo.full_name, private: false }
+  return new Response(JSON.stringify(body), {
+    status: repo.status || 200,
+    headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': '4999', 'x-agentscore-recorded': 'github-trees.json' },
+  })
+}
 
 function githubRecorded(url) {
   if (!recordedGithub) return null
@@ -120,7 +135,7 @@ const complete = (status, body) => status === 200 && !/^\s*\{\s*"errors"/.test(b
 
 globalThis.fetch = async function fetchPaced(input, init) {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url
-  const recorded = url ? githubRecorded(url) : null
+  const recorded = url ? githubRecorded(url) || githubTree(url) : null
   if (recorded) return recorded
   if (!url || !url.includes('/v1/graphql')) return realFetch(input, init)
   if (standIn) {

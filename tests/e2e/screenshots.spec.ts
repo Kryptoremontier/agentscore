@@ -31,6 +31,7 @@ import { CONTEXTS_V2, contextV2Id } from '../../src/lib/contexts-v2'
 import { FORMER_CONTEXT_ATOMS } from '../../src/lib/canonical-domains'
 import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
+import { MAP_SHOTS } from './map-shots'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
 // Cap for each individual wait. Routes are pre-compiled by warmup.ts, so the
@@ -392,6 +393,8 @@ const SHOTS: Shot[] = [
   { name: 'search', url: ROUTES.agents, prepare: (page) => openSearch(page), target: async (page) => page.getByTestId('search-modal'), check: searchChecks },
   { name: 'search-typed-schema', url: ROUTES.agents, prepare: (page) => openSearch(page, { query: 'Schema' }), target: async (page) => page.getByTestId('search-modal'), check: searchTypedChecks },
   { name: 'search-unread', url: ROUTES.agents, prepare: (page) => openSearch(page, { listReadFails: true }), target: async (page) => page.getByTestId('search-modal'), check: searchUnreadChecks },
+  // Etap 16: the map, every answer it has (map-shots.ts).
+  ...MAP_SHOTS,
   // Etap 12: the frozen sections still work (no link in the menu or the footer, listed on /archive)...
   { name: 'evaluators', url: ROUTES.evaluators },
   { name: 'claims', url: ROUTES.claims },
@@ -486,6 +489,19 @@ test('og-gate', async ({ request }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one image, not per viewport')
   const res = await request.get(ROUTES.gateOg(ITEMS.withAtom, 'minPeople=1'), { timeout: 60_000 })
   const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, 'og-gate.png')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, await res.body())
+  testInfo.annotations.push({ type: 'screenshot', description: path.relative(REPO_ROOT, file) })
+  expect(res.headers()['content-type']).toBe('image/png')
+  expect(res.headers()['cache-control']).toBe('no-store')
+})
+
+/** Etap 16: the map's link preview, that repo's own map, and the whole one (desktop run only). */
+for (const [name, url] of [['og-map', '/map/og?q=github.com/intuition-box/Ontology'], ['og-map-whole', '/map/og']] as const) test(name, async ({ request }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one image, not per viewport')
+  const res = await request.get(url, { timeout: 60_000 })
+  const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, `${name}.png`)
   const { mkdirSync, writeFileSync } = await import('node:fs')
   mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, await res.body())
