@@ -1,0 +1,31 @@
+/** The map's links (Etap 16). Pure. The slashes of an address stay readable, as on /gate. */
+
+import { ensNameOf, parseItemAddress } from './item-address'
+import type { ItemUnusableReason } from './item-address'
+
+const readable = (value: string) => encodeURIComponent(value).replace(/%2F/gi, '/')
+
+export const MAP_HREF = '/map'
+/** The map of one address: the link a person sends. */
+export const mapHref = (address: string) => `${MAP_HREF}?q=${readable(address)}`
+/** A tool's card; an agent of the registry has its own. */
+export const checkHref = (t: { id: string; address: string; name: string | null }) => (t.name ? `/check/${t.id}` : `/check?q=${encodeURIComponent(t.address)}`)
+/** The link preview of one address's map. */
+export const mapImageHref = (address: string) => `/map/og?q=${readable(address)}`
+
+/**
+ * What a person typed, as the link will hold it: the one address its thing has, so a query, a user
+ * name or a file's path never gets into the page's address. `refused`: said here, and nothing is sent.
+ * `config`: a whole config in the one-line field. It is read as a pasted one, and is in no link either.
+ */
+export function askedOf(raw: string): { status: 'ask'; q: string } | { status: 'refused'; reason: ItemUnusableReason } | { status: 'config' } | { status: 'empty' } {
+  const text = raw.trim()
+  if (!text) return { status: 'empty' }
+  if (/^[{[]/.test(text) || /[\r\n]/.test(text)) return { status: 'config' }
+  const ens = ensNameOf(text)
+  if (ens) return { status: 'ask', q: ens }
+  if (/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/.test(text) && !text.split('/')[0].includes('.')) return { status: 'ask', q: `github.com/${text.replace(/\.git$/, '')}` }
+  const parsed = parseItemAddress(text)
+  if (parsed.status === 'unusable') return { status: 'refused', reason: parsed.reason }
+  return { status: 'ask', q: parsed.status === 'item' ? parsed.item.address : text }
+}
