@@ -66,6 +66,9 @@ function recordedLevel(key, repo, folder) {
   return [...entries.values()]
 }
 
+/** GitHub says its limit on every answer; /admin/setup reads it there. */
+const limitHeaders = (remaining) => ({ 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': String(remaining), 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 3600) })
+
 function githubTree(url) {
   if (!recordedTrees) return null
   const m = /^https:\/\/api\.github\.com\/repos\/([^/?#]+)\/([^/?#]+)(?:\/git\/trees\/(HEAD|[0-9a-f]{40}))?$/.exec(url)
@@ -76,7 +79,7 @@ function githubTree(url) {
   const body = repo.status ? {} : !m[3] ? { full_name: repo.full_name, private: false, ...(recordedGithub[key] ? { topics: recordedGithub[key], language: null } : {}) } : { truncated: false, tree: recordedLevel(key, repo, folder || '') }
   return new Response(JSON.stringify(body), {
     status: repo.status || 200,
-    headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': repo.status === 403 || repo.status === 429 ? '0' : '4999', 'x-agentscore-recorded': 'github-trees.json' },
+    headers: { 'content-type': 'application/json', ...limitHeaders(repo.status === 403 || repo.status === 429 ? 0 : 4999), 'x-agentscore-recorded': 'github-trees.json' },
   })
 }
 
@@ -89,7 +92,7 @@ function githubRecorded(url) {
   // Topics and language as GitHub answers them; the language is the last word recorded.
   return new Response(JSON.stringify({ topics: words, language: null, private: false }), {
     status: 200,
-    headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': '4999', 'x-agentscore-recorded': 'github-recorded.json' },
+    headers: { 'content-type': 'application/json', ...limitHeaders(4999), 'x-agentscore-recorded': 'github-recorded.json' },
   })
 }
 const realFetch = globalThis.fetch

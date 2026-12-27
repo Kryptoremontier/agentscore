@@ -21,7 +21,7 @@ import { MapPanel } from '@/components/map/MapPanel'
 import { MapIcon } from '@/components/map/MapIcon'
 import { MapPaste, type PasteAnswer } from '@/components/map/MapPaste'
 import { fetchAddressMap, fetchToolsMap, fetchWholeMap, type AddressMap } from '@/lib/map-client'
-import { DRAWN_MAX, FOLDERS_MAX, countedOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
+import { DRAWN_MAX, FOLDERS_MAX, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
 import { MAP_HREF, askedOf, mapHref } from '@/lib/map-links'
 import { readPasted, type ReadTools } from '@/lib/map-read'
 import { decodeCategory } from '@/lib/item-category'
@@ -49,6 +49,8 @@ export function MapPage() {
   const raw = params.get('q') ?? params.get('repo') ?? ''
   const asked = useMemo(() => askedOf(raw), [raw])
   const q = asked.status === 'ask' ? asked.q : null
+  /** `&tool=<address>`: the tool a link opens on (the home page's picture). One that is not on this map is passed over. */
+  const wanted = params.get('tool')?.toLowerCase() ?? null
 
   const [typed, setTyped] = useState(q ?? '')
   /** Said here about what was typed; nothing was sent. */
@@ -134,13 +136,16 @@ export function MapPage() {
   const tools = useMemo(() => {
     if (view === 'yours') return around
     const seen = new Set<string>(center ? [center.id] : [])
-    return [...(wholeTools ?? []), ...around.slice(0, DRAWN_MAX)].filter((t) => !seen.has(t.id) && !!seen.add(t.id))
+    return [...(wholeTools ?? []), ...drawnOf(around)].filter((t) => !seen.has(t.id) && !!seen.add(t.id))
   }, [view, around, wholeTools, center])
-  const drawn = useMemo(() => (view === 'yours' ? tools.slice(0, DRAWN_MAX) : tools), [view, tools])
+  const drawn = useMemo(() => (view === 'yours' ? drawnOf(tools) : tools), [view, tools])
+  /** The list opens with what the picture shows. */
+  const rows = all || tools.length <= DRAWN_MAX ? tools : view === 'yours' ? drawn : tools.slice(0, DRAWN_MAX)
   const known = useMemo(() => new Map([...(center ? [center] : []), ...tools].map((t) => [t.id, t])), [center, tools])
 
-  // Nobody has picked yet: the first one somebody spoke about, or simply the first.
-  const chosen = (picked && known.get(picked)) || (view === 'whole' ? tools.find(isSpoken) ?? null : tools[0] ?? center)
+  const linked = view === 'yours' && wanted ? tools.find((t) => t.address.toLowerCase() === wanted) ?? null : null
+  // Nobody has picked yet: the one the link names, the first one somebody spoke about, or simply the first.
+  const chosen = (picked && known.get(picked)) || linked || (view === 'whole' ? tools.find(isSpoken) ?? null : tools[0] ?? center)
   const middleName = center ? nameOf(center) : pasted ? MAP_YOUR_AGENT : q ? shortName(q) : null
 
   const scene = useMemo((): SceneData => ({
@@ -149,10 +154,7 @@ export function MapPage() {
     mark: chosen && mark.side ? { id: chosen.id, side: mark.side } : null,
   }), [view, center, middleName, drawn, around, chosen, mark.side])
 
-  const pick = (id: string, from: 'picture' | 'list') => {
-    if (!known.has(id)) return
-    if (id !== chosen?.id) setMark(NO_MARK)
-    setPicked(id)
+  const showPanel = (from: 'picture' | 'list') => {
     requestAnimationFrame(() => {
       const el = panel.current
       if (!el) return
@@ -163,6 +165,15 @@ export function MapPage() {
       else if (top > window.innerHeight * 0.7) window.scrollBy({ top: top - window.innerHeight * 0.55, behavior: calm ? 'auto' : 'smooth' })
     })
   }
+  const pick = (id: string, from: 'picture' | 'list') => {
+    if (!known.has(id)) return
+    if (id !== chosen?.id) setMark(NO_MARK)
+    setPicked(id)
+    showPanel(from)
+  }
+  // A link to one tool shows that tool's panel, as a tap on it here does.
+  const linkedId = linked?.id ?? null
+  useEffect(() => { if (linkedId) showPanel('picture') }, [linkedId])
   const at = chosen ? drawn.findIndex((t) => t.id === chosen.id) : -1
   const next = drawn.length > 1 ? drawn[(at + 1) % drawn.length] : null
 
@@ -218,9 +229,9 @@ export function MapPage() {
       <div className="mt-3 text-sm text-[#B5BDC6]" aria-live="polite" data-testid="map-said">
         {view === 'whole'
           ? whole === 'unread' ? <Said text={MAP_WHOLE_UNREAD} onRetry={retry} /> : whole === null && <p>{mapReading(MAP_THE_LIST)}</p>
-          : pasted ? <PastedNotes tools={around.length} read={pasted.read} />
+          : pasted ? <PastedNotes tools={around.length} drawn={drawn.length} read={pasted.read} />
           : reading ? <p>{mapReading(shortName(q!))}</p>
-          : map ? <AddressNotes map={map} around={around} onRetry={retry} onAsk={submit} />
+          : map ? <AddressNotes map={map} around={around} drawn={drawn.length} onRetry={retry} onAsk={submit} />
           : !q && !refused && <p>{MAP_YOURS_EMPTY.line}</p>}
       </div>
 
@@ -248,7 +259,7 @@ export function MapPage() {
         <section className="mt-8" aria-labelledby="map-list-heading">
           <h2 id="map-list-heading" className="text-lg font-semibold text-white">{mapListHeading(tools.length)}</h2>
           <ul className="mt-2 grid gap-x-6 lg:grid-cols-2" data-testid="map-list">
-            {(all ? tools : tools.slice(0, DRAWN_MAX)).map((t) => {
+            {rows.map((t) => {
               const view = decodeCategory(t.category)
               return (
                 <li key={t.id} className="border-t border-white/[0.08]">
@@ -265,7 +276,7 @@ export function MapPage() {
               )
             })}
           </ul>
-          {!all && tools.length > DRAWN_MAX && <button type="button" onClick={() => setAll(true)} className="btn-secondary mt-4 h-11 px-5" data-testid="map-show-all">{mapShowAll(tools.length)}</button>}
+          {rows.length < tools.length && <button type="button" onClick={() => setAll(true)} className="btn-secondary mt-4 h-11 px-5" data-testid="map-show-all">{mapShowAll(tools.length)}</button>}
           <p className="mt-3 text-xs text-[#7A838D]">{tools.length === 1 ? ITEM_NOT_AFFILIATED : ITEMS_NOT_AFFILIATED}</p>
         </section>
       )}
@@ -286,7 +297,7 @@ function Said({ text, note, onRetry }: { text: string; note?: string; onRetry?: 
 }
 
 /** What was read, from where, and what was not: one short line each, only when true. */
-function AddressNotes({ map, around: tools, onRetry, onAsk }: { map: AddressMap; around: readonly MapTool[]; onRetry: () => void; onAsk: (address: string) => void }) {
+function AddressNotes({ map, around: tools, drawn, onRetry, onAsk }: { map: AddressMap; around: readonly MapTool[]; drawn: number; onRetry: () => void; onAsk: (address: string) => void }) {
   const around = tools.length
   switch (map.status) {
     case 'repo': {
@@ -295,7 +306,7 @@ function AddressNotes({ map, around: tools, onRetry, onAsk }: { map: AddressMap;
       return (
         <>
           {c.more > 0 && <p data-testid="map-spoken">{mapHeadingEnd(around, litOf(tools))}</p>}
-          <p data-testid="map-source">{c.more > 0 ? mapFromFolders(c.main, c.more, c.folders) : around ? mapFromFiles(around, f.files) : mapNoTools(f.files)}{around > DRAWN_MAX && ` ${mapDrawnOf(DRAWN_MAX)}`}</p>
+          <p data-testid="map-source">{c.more > 0 ? mapFromFolders(c.main, c.more, c.folders) : around ? mapFromFiles(around, f.files) : mapNoTools(f.files)}{around > drawn && ` ${mapDrawnOf(drawn)}`}</p>
           {f.mainOnly && <p data-testid="map-main-only">{MAP_MAIN_ONLY}</p>}
           {c.allInFolders && <p data-testid="map-all-in-folders">{mapAllInFolders(c.folders)}</p>}
           {f.packages.names > f.packages.tools && <p data-testid="map-packages">{mapPackagesAreTools(f.packages.names, f.packages.tools)}</p>}
@@ -318,7 +329,7 @@ function AddressNotes({ map, around: tools, onRetry, onAsk }: { map: AddressMap;
     case 'package':
       return (
         <>
-          <p data-testid="map-source">{around ? mapFromRegistry(around, map.host) : MAP_PACKAGE_NO_TOOLS}{around > DRAWN_MAX && ` ${mapDrawnOf(DRAWN_MAX)}`}</p>
+          <p data-testid="map-source">{around ? mapFromRegistry(around, map.host) : MAP_PACKAGE_NO_TOOLS}{around > drawn && ` ${mapDrawnOf(drawn)}`}</p>
           {map.packages.names > map.packages.tools && <p data-testid="map-packages">{mapPackagesAreTools(map.packages.names, map.packages.tools)}</p>}
           {map.center.address.toLowerCase() !== map.address.toLowerCase() && <p>{mapListedAs(map.address)}</p>}
         </>
@@ -359,10 +370,10 @@ function AddressNotes({ map, around: tools, onRetry, onAsk }: { map: AddressMap;
   }
 }
 
-function PastedNotes({ tools, read }: { tools: number; read: ReadTools }) {
+function PastedNotes({ tools, drawn, read }: { tools: number; drawn: number; read: ReadTools }) {
   return (
     <>
-      <p data-testid="map-source">{mapFromPaste(tools)}{tools > DRAWN_MAX && ` ${mapDrawnOf(DRAWN_MAX)}`}</p>
+      <p data-testid="map-source">{mapFromPaste(tools)}{tools > drawn && ` ${mapDrawnOf(drawn)}`}</p>
       {read.own > 0 && <p>{mapOwnCode(read.own)}</p>}
       {read.unnamed > 0 && <p>{mapUnnamed(read.unnamed)}</p>}
     </>

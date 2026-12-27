@@ -13,7 +13,7 @@
  */
 
 import { SIDE_COLOR } from './people-block'
-import { LABEL_LINE, SMALL, placeAround, placeWhole, type Center, type PlacedGroup } from './map-layout'
+import { LABEL_LINE, SMALL, placeAround, placeWhole, type Center, type PlacedGroup, type Places } from './map-layout'
 import { MAP_COLORS, MAP_ICONS, type MapIconId } from './map-icons'
 import type { MapGroupId, SharedLine } from './map-tools'
 
@@ -35,6 +35,11 @@ export interface SceneData {
   /** The side the person has chosen for one tool, before the dialog. */
   mark: { id: string; side: 'trust' | 'against' } | null
   nameOfGroup: (id: MapGroupId) => string
+  /**
+   * Places worked out before (the home page): the picture is these, scaled to the canvas's width, and
+   * the first one starts settled, exactly over the still picture the page came with.
+   */
+  placed?: Places
 }
 
 interface Node extends SceneTool { x: number; y: number; vx: number; vy: number; r: number; alpha: number; glow: number; tx: number; ty: number; tr: number; ta: number; lines: string[]; at: number }
@@ -52,10 +57,11 @@ const INK = '#08080E'
 const AMBER = '#F5A524'
 const PALE = '#FFD27A'
 const THREAD = '#8D8675'
-const FONT = '"Inter", system-ui, sans-serif'
 
-export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => void): Scene {
+export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => void, onFirstFrame?: () => void): Scene {
   const g = canvas.getContext('2d')!
+  // The page's own type, by the name it is loaded under.
+  const FONT = getComputedStyle(canvas).fontFamily || 'system-ui, sans-serif'
   const still = window.matchMedia('(prefers-reduced-motion: reduce)')
   const icons = new Map<MapIconId, Path2D[]>()
   const pathsOf = (id: MapIconId) => {
@@ -70,6 +76,8 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   let groups: PlacedGroup[] = []
   let W = 0
   let H = 0
+  /** Screen pixels per pixel of the picture: 1, unless its places were worked out before. */
+  let scale = 1
   let raf = 0
   let last = 0
   let frames = 0
@@ -77,15 +85,19 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   let onScreen = true
   let drag: { node: Node; sx: number; sy: number; moved: number } | null = null
 
-  const labelFont = (bold: boolean, small = W < SMALL) => `${bold ? 600 : 500} ${small ? 12.5 : 13}px ${FONT}`
+  const labelFont = (bold: boolean, small = W < SMALL) => `${bold ? 600 : 500} ${data?.placed?.type ?? (small ? 12.5 : 13)}px ${FONT}`
   const measure = (text: string) => g.measureText(text).width
 
   function place() {
     if (!data) return
-    W = canvas.clientWidth || canvas.parentElement?.clientWidth || 340
+    const onPage = canvas.clientWidth || canvas.parentElement?.clientWidth || 340
+    const given = data.placed
+    W = given?.width ?? onPage
+    scale = onPage / W
     g.font = labelFont(true)
     const old = new Map(nodes.map((n) => [n.id, n]))
-    const placed = data.view === 'yours'
+    const settledAt = given && nodes.length === 0 && frames === 0
+    const placed = given ? { ...given, groups: [] as PlacedGroup[] } : data.view === 'yours'
       ? { ...placeAround(data.center?.name ?? '', data.tools.map((t) => t.name), W, measure), groups: [] as PlacedGroup[] }
       : placeWhole(data.tools, data.nameOfGroup, data.center !== null, W, measure)
     H = placed.height
@@ -95,17 +107,17 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       const p = placed.nodes[i]
       const was = old.get(t.id)
       old.delete(t.id)
-      const from = was ?? { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 0, alpha: 0, glow: 0 }
+      const from = was ?? (settledAt ? { x: p.x, y: p.y, vx: 0, vy: 0, r: p.r, alpha: 1, glow: t.people === 'lit' ? 1 : 0 } : null) ?? { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 0, alpha: 0, glow: 0 }
       return { ...t, x: from.x, y: from.y, vx: from.vx, vy: from.vy, r: from.r, alpha: from.alpha, glow: from.glow, tx: p.x, ty: p.y, tr: p.r, ta: 1, lines: p.lines, at: i }
     })
     // What left the picture fades outward instead of vanishing.
     const leaving = [...old.values()].filter((n) => n.alpha > 0.05).map((n) => ({ ...n, tx: W / 2 + (n.x - W / 2) * 1.4, ty: H / 2 + (n.y - H / 2) * 1.4, tr: 3, ta: 0, lines: [] }))
     nodes = [...leaving, ...kept]
     const d = Math.min(window.devicePixelRatio || 1, 2)
-    canvas.style.height = `${H}px`
-    canvas.width = Math.round(W * d)
-    canvas.height = Math.round(H * d)
-    g.setTransform(d, 0, 0, d, 0, 0)
+    canvas.style.height = `${H * scale}px`
+    canvas.width = Math.round(W * scale * d)
+    canvas.height = Math.round(H * scale * d)
+    g.setTransform(d * scale, 0, 0, d * scale, 0, 0)
     settled = false
     wake()
   }
@@ -287,7 +299,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     // On the whole map a name is drawn for the one that is picked; the list under the picture has them all.
     const picked = whole && data.selected ? byId.get(data.selected) : null
     if (picked) label([picked.name], picked.x, picked.y + picked.r + 17, '#FFFFFF', true, W)
-    frames++
+    if (frames++ === 0) onFirstFrame?.()
   }
 
   function loop(t: number) {
@@ -316,7 +328,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
 
   function under(e: PointerEvent): { x: number; y: number; node: Node | null; id: string | null } {
     const box = canvas.getBoundingClientRect()
-    const [x, y] = [e.clientX - box.left, e.clientY - box.top]
+    const [x, y] = [(e.clientX - box.left) / scale, (e.clientY - box.top) / scale]
     let node: Node | null = null
     let near = 16
     for (const n of nodes) if (n.ta) { const d = Math.hypot(n.x - x, n.y - y) - n.r; if (d < near) { near = d; node = n } }
@@ -365,15 +377,15 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     set(next) {
       const before = data
       data = next
-      const same = before && before.view === next.view && before.center?.id === next.center?.id && before.center?.name === next.center?.name
+      const same = before && before.view === next.view && before.placed === next.placed && before.center?.id === next.center?.id && before.center?.name === next.center?.name
         && before.tools.length === next.tools.length && before.tools.every((t, i) => t.id === next.tools[i].id && t.name === next.tools[i].name && t.group === next.tools[i].group && t.mine === next.tools[i].mine)
       if (!same) return place()
       const news = new Map(next.tools.map((t) => [t.id, t]))
       for (const n of nodes) { const t = news.get(n.id); if (t) n.people = t.people }
       wake()
     },
-    resize() { if ((canvas.parentElement?.clientWidth ?? W) !== W) place() },
-    look: () => ({ running: raf !== 0, frames, settled, nodes: nodes.filter((n) => n.ta).map((n) => ({ id: n.id, x: n.x, y: n.y, r: n.r })) }),
+    resize() { if (Math.abs((canvas.parentElement?.clientWidth ?? W * scale) - W * scale) > 0.5) place() },
+    look: () => ({ running: raf !== 0, frames, settled, nodes: nodes.filter((n) => n.ta).map((n) => ({ id: n.id, x: n.x * scale, y: n.y * scale, r: n.r * scale })) }),
     destroy() {
       rest()
       watcher.disconnect()

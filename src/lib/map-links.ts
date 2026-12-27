@@ -6,8 +6,8 @@ import type { ItemUnusableReason } from './item-address'
 const readable = (value: string) => encodeURIComponent(value).replace(/%2F/gi, '/')
 
 export const MAP_HREF = '/map'
-/** The map of one address: the link a person sends. */
-export const mapHref = (address: string) => `${MAP_HREF}?q=${readable(address)}`
+/** The map of one address: the link a person sends. `tool`: opened on that one of its tools. */
+export const mapHref = (address: string, tool?: string) => `${MAP_HREF}?q=${readable(address)}${tool ? `&tool=${readable(tool)}` : ''}`
 /** A tool's card; an agent of the registry has its own. */
 export const checkHref = (t: { id: string; address: string; name: string | null }) => (t.name ? `/check/${t.id}` : `/check?q=${encodeURIComponent(t.address)}`)
 /** The link preview of one address's map. */

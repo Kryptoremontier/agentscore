@@ -3,8 +3,8 @@
  *
  * Hero → 01 How it works → 02 Trust over time (a live card for one real agent) → 03 Agents ask first
  * (a real should_i_trust answer) → 04 Trust contexts → the closing block, then the site footer.
- * These are the source and render guards; the harness checks the phone first screen (headline + the
- * Check an agent button) and shoots each section (tests/e2e/screenshots.spec.ts).
+ * These are the source and render guards; the harness checks the phone first screen (headline, the
+ * field and the middle of the living map, Etap 16 run 1d) and shoots each section (tests/e2e/screenshots.spec.ts).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
@@ -82,7 +82,7 @@ const LUDA_EVENTS = [
 describe('the page: numbered sections, in order', () => {
   it('Hero → 01 → 02 → 03 → 04 → the closing block; no carousel, no features grid, no hero example card', () => {
     const page = code('app/page.tsx')
-    const order = ['<Hero />', '<HowItWorks />', '<TrustOverTime ', '<GateExample ', '<TrustContexts ', '<CTA />'].map((t) => page.indexOf(t))
+    const order = ['<Hero maps={', '<HowItWorks />', '<TrustOverTime ', '<GateExample ', '<TrustContexts ', '<CTA />'].map((t) => page.indexOf(t))
     expect(order.every((i) => i >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     for (const gone of ['FeaturedAgents', 'Features', 'ForDevelopers', 'ExampleAgentCard']) {
@@ -94,10 +94,12 @@ describe('the page: numbered sections, in order', () => {
     expect(page).toMatch(/export const dynamic = 'force-static'/)
     expect(page).toMatch(/export const revalidate = 120/)
     expect(page).toMatch(/export const fetchCache = 'default-no-store'/)
-    expect(page).toMatch(/await getLandingData\(\)/)
+    expect(page).toMatch(/await Promise\.all\(\[getLandingData\(\), readHomeMaps\(\)\]\)/)
     expect(page).not.toMatch(/'use client'/)
   })
-  it('the sections are server components: no "use client" in any of them', () => {
+  it('the sections are server components; only the living map and its field are client ones, and the map asks nobody anything (Etap 16, run 1d)', () => {
+    expect(read('components/landing/HomeMap.tsx')).toMatch(/^'use client'/)
+    expect(code('components/landing/HomeMap.tsx')).not.toMatch(/fetch\(|axios|useQuery|map-client|map-home-data|map-address/)
     for (const f of ['Hero', 'HowItWorks', 'TrustOverTime', 'GateExample', 'TrustContexts', 'CTA', 'story-parts']) {
       expect(read(`components/landing/${f}.tsx`), f).not.toMatch(/^'use client'/m)
     }
@@ -112,7 +114,7 @@ describe('the page: numbered sections, in order', () => {
 describe('the copy (from the spec)', () => {
   it('hero: headline with "real people" on the accent block, one line, two ways in', () => {
     expect(`${STORY_HEADLINE.before} ${STORY_HEADLINE.accent}${STORY_HEADLINE.after}`.toUpperCase()).toBe('AI AGENTS, TRUSTED BY REAL PEOPLE.')
-    expect(STORY_SUB).toBe('See who trusts an agent, and for what, before you use it, pay it, or let your agent call it.')
+    expect(STORY_SUB).toBe('See what your agent runs on, and who says it works.')
     const hero = code('components/landing/Hero.tsx')
     expect(hero).toMatch(/<AccentBlock>\{STORY_HEADLINE\.accent\}<\/AccentBlock>/)
     expect(hero.indexOf('href="/check"')).toBeLessThan(hero.indexOf('href="#how-it-works"'))

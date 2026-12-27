@@ -68,9 +68,11 @@ describe('used everywhere a primary action is', () => {
     expect(attest).not.toMatch(/background: '#8B5CF6'|primaryStyle|style=\{TRIGGER_STYLES/)
   })
 
-  it('the landing (Etap 8b): Check an agent is the primary, first screen and closing card; the second way in is secondary', () => {
+  it('the landing: on the first screen the field of the map is the primary and the older ways in are secondary (Etap 16, run 1d); on the closing card Check an agent is', () => {
     const hero = read('components/landing/Hero.tsx')
-    expect(hero).toMatch(/<Link href="\/check" className="btn-primary/)
+    expect(read('components/landing/MapDoor.tsx')).toMatch(/<button type="submit" className="btn-primary/)
+    expect(hero).toMatch(/<Link href="\/check" className="btn-secondary/)
+    expect(hero).not.toMatch(/btn-primary/)
     expect(hero).toMatch(/<a href="#how-it-works" className="btn-secondary/)
     const closing = read('components/landing/CTA.tsx')
     expect(closing).toMatch(/<Link href="\/check" className="btn-primary/)

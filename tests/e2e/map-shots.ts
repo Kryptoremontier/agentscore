@@ -45,14 +45,79 @@ const drawn = (heading: RegExp, more?: (page: Page, project: string) => Promise<
   // What the main folder names, and what only the apps, packages or services add: the picture and the list have both.
   const [, main, added] = /(\d+) tools?\.(?: Its [a-z, ]+ add (\d+) more\.)?/.exec((await page.getByTestId('map-heading').textContent()) ?? '') ?? []
   const n = Number(main) + Number(added ?? 0)
-  await expect(page.getByTestId('map-picture')).toHaveAttribute('data-drawn', String(Math.min(n, DRAWN_MAX)))
-  if (n > DRAWN_MAX) {
-    await expect(page.getByTestId('map-source')).toContainText(`${DRAWN_MAX} are in the picture`)
-    await page.getByTestId('map-show-all').click()
-  }
+  // Several packages of one npm scope take one place in the picture (run 1d), so it can have fewer than the list.
+  const inPicture = Number(await page.getByTestId('map-picture').getAttribute('data-drawn'))
+  expect(inPicture > 0 && inPicture <= Math.min(n, DRAWN_MAX), `${inPicture} of ${n} drawn`).toBe(true)
+  if (inPicture < n) await expect(page.getByTestId('map-source')).toContainText(`${inPicture} ${inPicture === 1 ? 'is' : 'are'} in the picture`)
+  if (n > DRAWN_MAX) await page.getByTestId('map-show-all').click()
   await expect(page.getByTestId('map-row')).toHaveCount(n)
   await more?.(page, project)
 }
+/** What OpenClaw's picture must show (the owner's list, run 1d): its SDKs, MCP and browser tools, not its log library. */
+export const OPENCLAW_PARTS = ['openai', '@anthropic-ai/sdk', '@google/genai', '@modelcontextprotocol/sdk', 'playwright-core', 'chrome-devtools-mcp']
+async function drawsItsOwnParts(page: Page) {
+  const rows = await page.getByTestId('map-row').evaluateAll((els) => els.slice(0, 12).map((el) => el.getAttribute('data-address') ?? ''))
+  for (const name of OPENCLAW_PARTS) expect(rows.some((a) => a.endsWith(`/${name}`)), `${name} is among the first`).toBe(true)
+}
+
+// ── The same picture on the home page (run 1d) ───────────────────────────────
+
+/** The moving picture has taken the still one's place, and nothing in it is on its way. */
+export async function homeMapReady(page: Page) {
+  const home = page.getByTestId('home-map')
+  await expect(home, 'the three examples were read when the page was made').toHaveAttribute('data-status', 'read', { timeout: CAP })
+  await expect(home).toHaveAttribute('data-moving', 'true', { timeout: CAP })
+  await expect.poll(async () => (await look(page)).settled, { timeout: CAP }).toBe(true)
+}
+
+/**
+ * The words are the server's own and the number is in them; a chip changes the map and moves nothing
+ * else; the page asks nobody about the three; the picture rests off screen; a tap on a tool opens it.
+ */
+export async function homeMapActs(page: Page, project: string) {
+  const html = await (await page.request.get('/')).text()
+  const [, count] = /OpenClaw runs on <span[^>]*>(\d+) tools<\/span>\./.exec(html) ?? []
+  expect(Number(count), 'the number is in the server’s HTML').toBeGreaterThan(0)
+  expect(html).toContain('data-testid="home-map-still-phone"')
+  await expect(page.getByTestId('home-map-runs')).toHaveText(`OpenClaw runs on ${count} tools.`)
+  await expect(page.getByTestId('home-map-said')).toHaveText(/^(Nobody has said if they work\.|People have spoken about \d+ of them\.)$/)
+  const drawnIds = (await look(page)).nodes.map((n) => n.id)
+  for (const name of OPENCLAW_PARTS) expect(drawnIds.some((id) => id.endsWith(`/${name}`)), `${name} is drawn`).toBe(true)
+
+  const asked: string[] = []
+  page.on('request', (r) => { if (/api\.github|raw\.githubusercontent|npmjs\.org|pypi\.org|\/api\/map/.test(r.url())) asked.push(r.url()) })
+  const below = () => page.getByTestId('story-check').evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY))
+  const before = await below()
+  for (const [name, runs] of [['Hermes Agent', /^Hermes Agent runs on \d+ tools\.$/], ['Claude Code Action', /^Claude Code Action runs on \d+ tools\.$/], ['OpenClaw', /^OpenClaw runs on \d+ tools\.$/]] as const) {
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect(page.getByTestId('home-map-runs')).toHaveText(runs)
+    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    expect(await below(), `${name}: nothing on the page moved`).toBe(before)
+  }
+  await expect.poll(async () => (await look(page)).settled, { timeout: CAP }).toBe(true)
+  await restsOffScreen(page)
+  expect(asked, 'a visitor asks nobody about the three').toEqual([])
+
+  const canvas = page.locator('[data-testid="home-map-picture"] canvas')
+  const node = (await look(page)).nodes.find((n) => n.id.endsWith('/playwright-core'))!
+  await canvas.evaluate((el, y) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + y - 300, behavior: 'instant' }), node.y)
+  const box = (await canvas.boundingBox())!
+  if (project === 'mobile') await page.touchscreen.tap(box.x + node.x, box.y + node.y)
+  else await page.mouse.click(box.x + node.x, box.y + node.y)
+  await expect(page).toHaveURL(/\/map\?q=github\.com\/openclaw\/openclaw&tool=npmjs\.com\/package\/playwright-core$/, { timeout: CAP })
+  await expect(page.getByTestId('map-panel'), 'the tool that was tapped is open').toContainText('playwright-core', { timeout: CAP })
+}
+
+/** Reduced motion: nothing is loaded over the still picture, and every tool in it is a link. */
+export async function homeMapStill(page: Page) {
+  await expect(page.getByTestId('home-map')).toHaveAttribute('data-moving', 'false')
+  await expect(page.locator('[data-testid="home-map-picture"] canvas')).toHaveCount(0)
+  const still = page.locator('[data-testid^="home-map-still-"]').filter({ visible: true })
+  await expect(still).toHaveCount(1)
+  expect(await still.locator('a').count()).toBe(DRAWN_MAX + 1)
+  await expect(still.locator('a').nth(1)).toHaveAttribute('href', /^\/map\?q=github\.com\/openclaw\/openclaw&tool=/)
+}
+
 const says = (words: RegExp, more?: (page: Page) => Promise<void>) => async (page: Page) => {
   await sound(page)
   await expect(page.getByTestId('map-said')).toContainText(words)
@@ -144,7 +209,8 @@ export const MAP_SHOTS: MapShot[] = [
   // A repo whose whole tree GitHub's API answers with about 19 MB: read folder by folder (run 1b).
   { name: 'map-very-large-repo', url: map('github.com/openclaw/openclaw'), prepare: on('repo'), check: drawn(/^openclaw runs on \d+ tools\. Its packages add \d+ more\.$/, async (page) => {
     await expect(page.getByTestId('map-own-packages')).toHaveText(/^\d+ packages by its own makers \(openclaw\) left out/)
-    await expect(page.getByTestId('map-row').first().getByTestId('map-row-from')).toHaveText('In package.json')
+    await expect(page.getByTestId('map-row').first().getByTestId('map-row-from')).toHaveText(/^In package\.json/)
+    await drawsItsOwnParts(page)
     await expect(page.getByTestId('map-row').last().getByTestId('map-row-from')).toContainText('In packages/')
     expect(await page.locator('[data-testid="map-row"][data-address*="@openclaw/"]').count(), 'its makers’ own packages').toBe(0)
   }) },

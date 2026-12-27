@@ -13,6 +13,7 @@ import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Hero } from '../../components/landing/Hero'
+import { homeMapsOf } from '../map-home'
 import { CheckBox } from '../../components/check/CheckBox'
 import { BuilderDoor } from '../../components/check/BuilderDoor'
 import { AgentDetails } from '../../components/profile/AgentDetails'
@@ -30,7 +31,7 @@ const SRC = path.join(__dirname, '..', '..')
 const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
 describe('1 — the hero\'s second door', () => {
-  const html = renderToStaticMarkup(createElement(Hero))
+  const html = renderToStaticMarkup(createElement(Hero, { maps: homeMapsOf([]) }))
   it('"Built an agent? Get your trust link", under the two buttons, to /check in builder mode', () => {
     expect(LANDING_DOOR_BUILDER).toBe('Built an agent? Get your trust link')
     expect(BUILDER_DOOR_HREF).toBe('/check?builder=1')
@@ -40,7 +41,7 @@ describe('1 — the hero\'s second door', () => {
     const at = (text: string) => html.indexOf(text)
     expect(at(LANDING_CTA_CHECK)).toBeLessThan(at(STORY_HOW_LINK))
     expect(at(STORY_HOW_LINK)).toBeLessThan(at(LANDING_DOOR_BUILDER))
-    // The first door stays the primary button; the second is a link, not a third button.
+    // The map's field is the primary button (Etap 16, run 1d); this door is a link, not another button.
     expect(html.match(/class="btn-primary/g)).toHaveLength(1)
     expect(door).not.toMatch(/btn-primary|btn-secondary/)
   })

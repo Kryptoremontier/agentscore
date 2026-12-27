@@ -12,7 +12,7 @@ import {
   type PinTestError, type SetupAnswer,
 } from '../admin-setup'
 import { readSetup, testPinning } from '../admin-setup-data'
-import { readGithubLimit } from '../admin-setup-github'
+import { LIMIT_ASKED_OF, readGithubLimit } from '../admin-setup-github'
 import { pinItemDocument } from '../item-pin'
 import { SEED_ENTRIES } from '../seed-items'
 
@@ -36,9 +36,9 @@ const MINIMUMS = { minDepositWei: 10n ** 16n, atomCostWei: 100_000_000_001_000_0
 const CONTRACT_READ = { status: 'read', minDepositWei: '10000000000000000', atomCostWei: '100000000001000000', tripleCostWei: '100000000002000000', readAt: '2026-12-16T08:02:47.000Z' } as const
 const { contractMinimumsNow } = vi.hoisted(() => ({ contractMinimumsNow: vi.fn() }))
 vi.mock('../admin-setup-contract', () => ({ contractMinimumsNow, SETUP_CONTRACT_TIMEOUT_MS: 50 }))
-// Etap 16, run 1c: GitHub's own answer to GET /rate_limit. No test asks GitHub.
+// Etap 16, run 1c: the headers of an ordinary answer of GitHub's. No test asks GitHub.
 const github = vi.fn<typeof fetch>()
-const LEFT = (limit: number, remaining: number) => new Response(JSON.stringify({ resources: { core: { limit, remaining, reset: 1798401503, used: limit - remaining } } }))
+const LEFT = (limit: number | string, remaining: number | string, status = 200) => new Response('{}', { status, headers: { 'x-ratelimit-limit': `${limit}`, 'x-ratelimit-remaining': `${remaining}`, 'x-ratelimit-reset': '1798401503' } })
 beforeEach(() => { github.mockReset().mockImplementation(async () => LEFT(5000, 4987)); vi.stubGlobal('fetch', github) })
 afterEach(() => vi.unstubAllGlobals())
 beforeEach(() => { contractMinimumsNow.mockReset().mockResolvedValue(MINIMUMS) })
@@ -142,8 +142,14 @@ describe('the GitHub token (Etap 16, run 1c)', () => {
   it('set: how many requests are left, asked of api.github.com alone', async () => {
     const got = await readGithubLimit(env)
     expect(githubLine(answer({ github: got }))).toEqual({ tone: 'ok', state: 'set', detail: '4,987 of 5,000 requests left until 2026-12-27T19:58:23.000Z.' })
-    expect(github.mock.calls.map(([url, init]) => [url, (init!.headers as Record<string, string>).authorization, init!.redirect])).toEqual([['https://api.github.com/rate_limit', `Bearer ${SECRETS.GITHUB_TOKEN}`, 'manual']])
+    expect(github.mock.calls.map(([url, init]) => [url, (init!.headers as Record<string, string>).authorization, init!.redirect])).toEqual([[LIMIT_ASKED_OF, `Bearer ${SECRETS.GITHUB_TOKEN}`, 'manual']])
     noSecretIn(got)
+  })
+  it('the number is the one that decides: the headers of a counted request, never /rate_limit, whose count is behind', async () => {
+    expect(new URL(LIMIT_ASKED_OF)).toMatchObject({ host: 'api.github.com', pathname: '/repos/Kryptoremontier/agentscore' })
+    // A refusal carries them too.
+    github.mockResolvedValueOnce(LEFT(60, 0, 403))
+    expect(await readGithubLimit({})).toMatchObject({ set: false, limit: { status: 'read', limit: 60, remaining: 0 } })
   })
   it('not set: what the shared limit has left, and what to do', async () => {
     github.mockResolvedValueOnce(LEFT(60, 0))
@@ -161,7 +167,7 @@ describe('the GitHub token (Etap 16, run 1c)', () => {
     expect(githubLine(answer({ github: refused }))).toMatchObject({ tone: 'warn', state: 'set, and refused' })
   })
   it('a number that was not read is never a number, and never "ok"', async () => {
-    for (const bad of [async () => { throw new Error(SECRETS.GITHUB_TOKEN) }, async () => new Response('{}'), async () => new Response('', { status: 500 }), async () => new Response('not json')]) {
+    for (const bad of [async () => { throw new Error(SECRETS.GITHUB_TOKEN) }, async () => new Response('{}'), async () => new Response('', { status: 500 }), async () => LEFT(5000, 'many'), async () => LEFT(5000, '-1')]) {
       github.mockImplementationOnce(bad)
       const got = await readGithubLimit(env)
       expect(got).toEqual({ set: true, limit: { status: 'unread' } })

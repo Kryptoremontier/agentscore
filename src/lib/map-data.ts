@@ -23,11 +23,27 @@ export const MAP_TOOLS_MAX = 300
 const CATEGORY_LANES = 12
 const CATEGORY_WAIT_MS = 6_000
 
+/**
+ * What this process has just been told, so the home page's three maps (250 tools, worked out again
+ * every few minutes) do not go to the shared cache for each. A category that was not read is not kept.
+ */
+const CATEGORY_KEPT_MS = 30 * 60_000
+const CATEGORY_KEPT_MAX = 2_000
+const known = new Map<string, { at: number; view: CategoryView }>()
+const ask = async (address: string): Promise<CategoryView> => {
+  const had = known.get(address)
+  if (had && Date.now() - had.at < CATEGORY_KEPT_MS) return had.view
+  const view = await categoryOfAddress(address)
+  if (known.size >= CATEGORY_KEPT_MAX) known.clear()
+  if (view.status !== 'unread') known.set(address, { at: Date.now(), view })
+  return view
+}
+
 async function categories(addresses: readonly string[]): Promise<Map<string, CategoryView>> {
   const out = new Map<string, CategoryView>()
   const todo = [...addresses]
   const lane = async () => {
-    for (let a = todo.shift(); a !== undefined; a = todo.shift()) out.set(a, await categoryOfAddress(a))
+    for (let a = todo.shift(); a !== undefined; a = todo.shift()) out.set(a, await ask(a))
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([Promise.all(Array.from({ length: CATEGORY_LANES }, lane)), new Promise((r) => { timer = setTimeout(r, CATEGORY_WAIT_MS) })])

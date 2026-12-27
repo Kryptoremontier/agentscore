@@ -6,7 +6,9 @@
 
 import type { StatementSides } from './agent-profile'
 import { decodeCategory, type CategoryId, type CategoryView, type CategoryWire } from './item-category'
+import { FIRST_KINDS, firstOf, scopeOf } from './map-first'
 import type { NamedIn } from './map-read'
+import { seedOfAddress } from './seed-items'
 import type { ShownKind } from './shown-kind'
 
 /** One tool on the map. */
@@ -59,19 +61,49 @@ export const DRAWN_MAX = 16
 
 export const isSpoken = (t: Pick<MapTool, 'people'>): boolean => !!t.people && t.people.for + t.people.against > 0
 
-/**
- * The brief's order: what the repo's main folder names before what only its apps, packages or
- * services do (Etap 16, run 1b); inside each, MCP servers, then our list, then what declares a category itself, then the
- * rest; inside those, tools somebody spoke about come first, then the order they were read in.
- */
-export function mapRank(t: Pick<MapTool, 'in' | 'listed' | 'category'>): 0 | 1 | 2 | 3 {
+/** What stood first before run 1d, and still does inside "the rest": our list, then what declares a category itself, then the others. */
+function mapRank(t: Pick<MapTool, 'in' | 'listed' | 'category'>): 0 | 1 | 2 | 3 {
   if (t.in === 'mcp') return 0
   if (t.listed) return 1
   return decodeCategory(t.category).status === 'declared' ? 2 : 3
 }
 
+/** [which part of the order it stands in, where in that part]: spoken about, then the kinds of map-first.ts, then the rest. */
+function placeOf(t: MapTool): [part: number, at: number] {
+  const line = firstOf(t.address)
+  // A config's MCP server and one on our list say what they are without a line of the table.
+  const kind = t.in === 'mcp' || seedOfAddress(t.address)?.group === 'mcp' ? 'mcp' : line?.kind ?? null
+  if (isSpoken(t)) return [0, mapRank(t)]
+  if (kind === null) return [1 + FIRST_KINDS.length, mapRank(t)]
+  return [1 + FIRST_KINDS.indexOf(kind), t.in === 'mcp' ? -2 : line ? line.line : -1]
+}
+
+/**
+ * The order (Etap 16, run 1d): what people spoke about, model and agent SDKs, MCP, browser tools
+ * (lib/map-first.ts), then the rest: our list, what declares a category, the others. Inside each part
+ * what the main folder names goes before what only its apps, packages or services do, and equals keep
+ * the order they were read in. Only an order: the counts never read it.
+ */
 export function inMapOrder<T extends MapTool>(tools: readonly T[]): T[] {
-  return tools.map((t, i) => ({ t, i, f: onlyInFolders(t) ? 1 : 0, r: mapRank(t), s: isSpoken(t) ? 0 : 1 })).sort((a, b) => a.f - b.f || a.r - b.r || a.s - b.s || a.i - b.i).map((x) => x.t)
+  return tools.map((t, i) => ({ t, i, f: onlyInFolders(t) ? 1 : 0, p: placeOf(t) })).sort((a, b) => a.p[0] - b.p[0] || a.f - b.f || a.p[1] - b.p[1] || a.i - b.i).map((x) => x.t)
+}
+
+/**
+ * The ones in the picture, from tools already in order. Packages of one npm scope
+ * (`@modelcontextprotocol/*`) take one place, the first one's; the list under the picture has them
+ * all. A tool somebody spoke about always has its own.
+ */
+export function drawnOf<T extends Pick<MapTool, 'address' | 'people'>>(ordered: readonly T[], max: number = DRAWN_MAX): T[] {
+  const taken = new Set<string>()
+  const out: T[] = []
+  for (const t of ordered) {
+    if (out.length === max) break
+    const scope = scopeOf(t.address)
+    if (scope && taken.has(scope) && !isSpoken(t)) continue
+    if (scope) taken.add(scope)
+    out.push(t)
+  }
+  return out
 }
 
 /** A line between two tools: the ids, and how many people said both worked. */

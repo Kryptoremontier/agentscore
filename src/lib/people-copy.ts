@@ -974,7 +974,7 @@ export const itemTileName = (address: string) => address.replace(/^(?:github\.co
 
 /** The hero's headline: one accent word on a solid block. */
 export const STORY_HEADLINE = { before: 'AI agents, trusted by', accent: 'real people', after: '.' } as const
-export const STORY_SUB = 'See who trusts an agent, and for what, before you use it, pay it, or let your agent call it.'
+export const STORY_SUB = 'See what your agent runs on, and who says it works.'
 export const STORY_HOW_LINK = 'How it works'
 /** The section eyebrows, in order: "■ 01 / How it works". */
 export const STORY_SECTIONS = {
@@ -1178,7 +1178,7 @@ export const NAV_DEVELOPERS = 'For developers'
  */
 export const NAV_CHECK_SHORT = 'Check'
 export const NAV_TRUST_SHORT = 'Trust'
-export const NAV_DEVELOPERS_SHORT = 'Developers'
+export const NAV_MAP_SHORT = 'Map'
 /** Etap 14: More → You (with a wallet connected): what you said and everything you hold. */
 export const NAV_YOU = 'You'
 
@@ -1438,7 +1438,7 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'the-map', group: 'basics', q: 'What is the map?',
-    a: (n) => `One thing in the middle, and what it runs on around it. A tool is lit when somebody has said if it works, and dark when nobody has yet. A gold line between two tools means one thing: the same person said both worked. The picture has at most ${n.map.drawn} of its tools, and the list under it has all of them. The whole map shows every tool on our list, grouped by what each says it does. Being on the map is not a rating.`,
+    a: (n) => `One thing in the middle, and what it runs on around it. A tool is lit when somebody has said if it works, and dark when nobody has yet. A gold line between two tools means one thing: the same person said both worked. The picture has at most ${n.map.drawn} of its tools: first the ones people spoke about, then model and agent SDKs, MCP packages and browser tools, then the rest. Packages of one family take one place. The list under it has all of them. The whole map shows every tool on our list, grouped by what each says it does. Being on the map is not a rating.`,
     link: { href: '/map', text: 'The map' },
   },
   {
@@ -1805,7 +1805,14 @@ export const MAP_PASTE = {
 
 // The ways to it.
 export const NAV_MAP = 'The map'
-export const LANDING_MAP = { label: 'See what a repo runs on', line: 'Type a repo, and see which of its tools somebody says work.' } as const
+/** The home page's first screen (run 1d). The sentences over the map come from the read: the second is `mapHeadingEnd`. */
+export const HOME_MAP = {
+  field: 'Type any public repo', button: 'Show the map', buttonShort: 'Show', chips: 'Another agent’s map',
+  picture: (name: string) => `What ${name} runs on. Each tool opens on the map.`,
+} as const
+/** In three parts: the number is drawn in the accent. */
+export const homeMapRuns = (name: string, n: number) => ({ before: `${name} runs on `, number: mapToolsCount(n), after: '.' })
+export const homeMapUnread = (name: string) => `Couldn’t read what ${name} runs on right now.`
 export const CHECK_MAP_LINK = 'See what it runs on, on the map'
 export const mapShareTitle = (name: string) => `What ${name} runs on`
 export const mapRunsOn = (tools: string) => `runs on ${tools}`

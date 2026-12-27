@@ -8,14 +8,14 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Menu, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { isAdminWallet } from '@/lib/constants'
-import { PRIMARY_NAV, ADMIN_NAV, MORE_LABEL, ADMIN_LABEL, ACCENT, isNavActive, isItemActive, moreNavFor, isUnderMore, type NavItem } from './nav-items'
+import { PHONE_TABS, ADMIN_NAV, MORE_LABEL, ADMIN_LABEL, ACCENT, isNavActive, isItemActive, phoneMoreFor, type NavItem } from './nav-items'
 
 /**
- * The phone's bottom nav (Etap 9c): the three jobs — Check an agent · Trust an agent · For
- * developers — as tabs, plus "More", a sheet with the same list as the sidebar's More (and Admin
- * for the admin wallet). The wallet and My Profile are in the top bar (components/wallet/WalletButton).
+ * The phone's bottom nav (Etap 9c; run 1d of Etap 16): Check before you use · The map · Trust what you
+ * use as tabs, plus "More", a sheet with For developers and the same list as the sidebar's More (and
+ * Admin for the admin wallet). The wallet and My Profile are in the top bar (components/wallet/WalletButton).
  *
- * Etap 12b: a tab prints one word (Check · Trust · Developers · More), so all four are one line;
+ * Etap 12b: a tab prints one word (Check · Map · Trust · More), so all four are one line;
  * the tab's accessible name is the full one, as in the side menu. The row's height is
  * `--bottom-nav-row` (globals.css); the footer keeps `--bottom-nav-height` free under its last
  * line, so the nav never hides the end of a page.
@@ -28,9 +28,9 @@ export function MobileBottomNav() {
   useEffect(() => { setMounted(true) }, [])
 
   const isAdmin = mounted && isAdminWallet(address)
-  const moreActive = sheetOpen || isUnderMore(pathname)
+  const moreActive = sheetOpen || phoneMoreFor(true).some((i) => isItemActive(i, pathname))
   const groups: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = [
-    { label: MORE_LABEL, items: moreNavFor(mounted && !!address) },
+    { label: MORE_LABEL, items: phoneMoreFor(mounted && !!address) },
     ...(isAdmin ? [{ label: ADMIN_LABEL, items: ADMIN_NAV }] : []),
   ]
 
@@ -47,7 +47,7 @@ export function MobileBottomNav() {
         data-testid="bottom-nav"
       >
         <div className="grid grid-cols-4 h-[var(--bottom-nav-row)]">
-          {PRIMARY_NAV.map(tab => {
+          {PHONE_TABS.map(tab => {
             const active = isNavActive(tab.href, pathname)
             return (
               <Link

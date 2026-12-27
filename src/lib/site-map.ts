@@ -61,9 +61,9 @@ const OWNER = 'The owner (admin wallet)'
 /** The owner's map: one question, one place (the brief of Etap 14, owner approved). */
 export const THE_MAP: ReadonlyArray<{ question: string; place: string; menu: string }> = [
   { question: 'Can I trust this?', place: '/check', menu: 'Start: Check before you use' },
+  { question: 'What does this run on, and which of it works?', place: '/map', menu: 'Start: The map' },
   { question: 'What do people use and trust?', place: '/agents (the list)', menu: 'Start: Trust what you use' },
   { question: 'How does my agent ask?', place: '/docs, /gate', menu: 'Start: For developers' },
-  { question: 'What does this run on, and which of it works?', place: '/map', menu: 'More: The map' },
   { question: 'Trusted for what?', place: '/domains', menu: 'More: Trust contexts' },
   { question: 'What did I say, and what do I hold?', place: '/profile', menu: 'More: You (with a wallet connected)' },
   { question: 'How does it work?', place: '/how', menu: 'More: How it works' },
@@ -112,10 +112,11 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'the gate page\'s metadata', file: 'src/lib/gate-page.ts', needle: 'gate/og' }],
   },
   {
-    route: '/map', question: 'What does this run on, and which of it works?', who: VISITOR, group: 'more', kind: 'page',
+    route: '/map', question: 'What does this run on, and which of it works?', who: VISITOR, group: 'start', kind: 'page',
     linkedFrom: [
-      { where: 'the menu: More, The map', file: NAV, needle: "href: '/map'" },
+      { where: 'the menu: Start, The map', file: NAV, needle: "href: '/map'" },
       { where: 'the landing\'s first screen, a field for a repo', file: 'src/components/landing/Hero.tsx', needle: '<MapDoor' },
+      { where: 'every tool in the landing\'s living map', file: 'src/components/landing/HomeMap.tsx', needle: 'mapHref(' },
       { where: 'a tool\'s card on /check', file: 'src/components/check/CheckResultCard.tsx', needle: 'mapHref(' },
     ],
   },
