@@ -1,6 +1,6 @@
 /** Etap 16: what a config or a package file runs on, and what is never taken out of it. */
 import { describe, it, expect } from 'vitest'
-import {
+import { packageLedger,
   addressOfCommand, addressOfServer, joinRead, packageNameOf, parseJsonc, parseTomlTables, readMcpConfig, readPackageJson,
   readPasted, readPyproject, readRequirements, NOTHING_READ,
 } from '../map-read'
@@ -78,7 +78,7 @@ describe('package files', () => {
       dependencies: { ai: '^5', viem: '^2', '@types/node': '20', '@me/core': 'workspace:*', '@me/ui': '^1.0.0', local: 'file:../x', aliased: 'npm:preact@10', fork: 'github:acme/fork#main', tar: 'https://host.dev/x.tgz' },
       devDependencies: { vitest: '4' }, peerDependencies: { react: '18' },
     })
-    expect(addresses(readPackageJson(text, new Set(['@me/ui'])))).toEqual(['github.com/vercel/ai', 'npmjs.com/package/viem', 'npmjs.com/package/preact', 'github.com/acme/fork'])
+    expect(addresses(readPackageJson(text, packageLedger(new Set(['@me/ui']))))).toEqual(['github.com/vercel/ai', 'npmjs.com/package/viem', 'npmjs.com/package/preact', 'github.com/acme/fork'])
     expect(packageNameOf(text)).toBe('@me/app')
     expect(readPackageJson('{')).toBeNull()
   })

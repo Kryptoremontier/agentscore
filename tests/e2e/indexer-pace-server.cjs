@@ -32,7 +32,7 @@
 //    recorded from this branch's Vercel preview, because the build sandbox cannot reach GitHub's API.
 //    A repository not in the file is asked for real (here: refused, so its card says it couldn't
 //    read its category). Nothing else is answered from it. The map's repositories (Etap 16) are answered
-//    from github-trees.json: that they are there, and which files they have.
+//    from github-trees.json: that they are there, and what their folders hold, one level at a time.
 const http = require('http')
 const { createHash } = require('crypto')
 
@@ -50,12 +50,30 @@ const recordedGithub = process.env.SHOTS_RECORDED_GITHUB === '1' ? require('./gi
 
 const recordedTrees = process.env.SHOTS_RECORDED_GITHUB === '1' ? require('./github-trees.json').repos : null
 
+// A recorded folder's id: its own path, hashed. The map asks for the main folder (HEAD), then for a folder by its id.
+const folderId = (repo, folder) => createHash('sha1').update(`${repo}:${folder}`).digest('hex')
+
+/** One level of a recorded repo: the direct children of `folder` ('' = the main folder). */
+function recordedLevel(key, repo, folder) {
+  const under = folder ? `${folder}/` : ''
+  const entries = new Map()
+  for (const [path, isDir] of [...(repo.dirs || []).map((d) => [d, true]), ...repo.paths.map((p) => [p, false])]) {
+    if (!path.startsWith(under)) continue
+    const [name, ...rest] = path.slice(under.length).split('/')
+    const tree = isDir || rest.length > 0
+    if (!entries.has(name)) entries.set(name, { path: name, type: tree ? 'tree' : 'blob', sha: folderId(key, under + name) })
+  }
+  return [...entries.values()]
+}
+
 function githubTree(url) {
   if (!recordedTrees) return null
-  const m = /^https:\/\/api\.github\.com\/repos\/([^/?#]+)\/([^/?#]+)(\/git\/trees\/HEAD\?recursive=1)?$/.exec(url)
-  const repo = m && recordedTrees[`${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`.toLowerCase()]
+  const m = /^https:\/\/api\.github\.com\/repos\/([^/?#]+)\/([^/?#]+)(?:\/git\/trees\/(HEAD|[0-9a-f]{40}))?$/.exec(url)
+  const key = m && `${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`.toLowerCase()
+  const repo = m && recordedTrees[key]
   if (!repo) return null
-  const body = repo.status ? {} : m[3] ? { truncated: false, tree: repo.paths.map((path) => ({ path, type: 'blob' })) } : { full_name: repo.full_name, private: false }
+  const folder = m[3] === 'HEAD' ? '' : ['apps', 'packages', 'services'].find((f) => folderId(key, f) === m[3])
+  const body = repo.status ? {} : !m[3] ? { full_name: repo.full_name, private: false } : { truncated: false, tree: recordedLevel(key, repo, folder || '') }
   return new Response(JSON.stringify(body), {
     status: repo.status || 200,
     headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': '4999', 'x-agentscore-recorded': 'github-trees.json' },

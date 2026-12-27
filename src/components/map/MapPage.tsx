@@ -21,7 +21,7 @@ import { MapPanel } from '@/components/map/MapPanel'
 import { MapIcon } from '@/components/map/MapIcon'
 import { MapPaste, type PasteAnswer } from '@/components/map/MapPaste'
 import { fetchAddressMap, fetchToolsMap, fetchWholeMap, type AddressMap } from '@/lib/map-client'
-import { DRAWN_MAX, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
+import { DRAWN_MAX, FOLDERS_MAX, countedOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
 import { MAP_HREF, askedOf, mapHref } from '@/lib/map-links'
 import { readPasted, type ReadTools } from '@/lib/map-read'
 import { decodeCategory } from '@/lib/item-category'
@@ -35,12 +35,12 @@ import {
   MAP_LIST_CUT, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK,
   MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_TITLE, MAP_TRY, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
   MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapFromPaste, mapFromRegistry, mapHeading, mapListHeading,
-  mapListedAs, mapMissing, mapMoreFiles, mapNoFiles, mapNoTools, mapOwnCode, mapPastedHeading, mapReading, mapReadingHeading, mapShowAll, mapUnnamed,
+  mapAllInFolders, mapFromFolders, mapHeadingApart, mapHeadingEnd, mapListedAs, mapMissing, mapMoreFiles, mapMoreFolders, mapNoFiles, mapNoTools, mapOwnCode, mapOwnPackages, mapPackagesAreTools, mapReadIn, mapPastedHeading, mapReading, mapReadingHeading, mapShowAll, mapUnnamed,
   mapUnread, mapWholeHeading,
 } from '@/lib/people-copy'
 
 type View = 'yours' | 'whole'
-const EXAMPLES = ['intuition-box/Ontology', 'Kryptoremontier/agentscore', 'intuition-box/Atlas', 'vercel/ai-chatbot'] as const
+const EXAMPLES = ['openclaw/openclaw', 'intuition-box/Ontology', 'intuition-box/Atlas', 'vercel/ai-chatbot'] as const
 const NO_MARK = { side: null as Side | null, context: '' }
 
 
@@ -170,10 +170,12 @@ export function MapPage() {
   const showPicture = view === 'whole' ? !!wholeTools : reading || !!center || !!pasted
   const retry = () => { setAnswer(null); setWhole((w) => (w === 'unread' ? null : w)); setAgain((n) => n + 1) }
 
+  const counted = countedOf(around)
   const heading = view === 'whole'
     ? wholeTools ? mapWholeHeading(wholeTools.length, wholeTools.filter(isSpoken).length) : MAP_WHOLE_LOADING
     : pasted ? mapPastedHeading(around.length, litOf(around))
     : !q ? MAP_YOURS_EMPTY.heading
+    : center && counted.more > 0 ? mapHeadingApart(nameOf(center), counted.main, counted.folders, counted.more)
     : center && around.length ? mapHeading(nameOf(center), around.length, litOf(around))
     : center ? nameOf(center)
     : map?.status === 'person' ? map.name ?? map.wallet
@@ -218,7 +220,7 @@ export function MapPage() {
           ? whole === 'unread' ? <Said text={MAP_WHOLE_UNREAD} onRetry={retry} /> : whole === null && <p>{mapReading(MAP_THE_LIST)}</p>
           : pasted ? <PastedNotes tools={around.length} read={pasted.read} />
           : reading ? <p>{mapReading(shortName(q!))}</p>
-          : map ? <AddressNotes map={map} around={around.length} onRetry={retry} onAsk={submit} />
+          : map ? <AddressNotes map={map} around={around} onRetry={retry} onAsk={submit} />
           : !q && !refused && <p>{MAP_YOURS_EMPTY.line}</p>}
       </div>
 
@@ -256,6 +258,7 @@ export function MapPage() {
                       <span className="block font-semibold text-white break-words">{nameOf(t)}</span>
                       <span className="block text-[#7A838D] break-all">{t.address}</span>
                       <span className="block text-[#B5BDC6]">{t.people ? searchPeopleLine(t.people.for, t.people.against, t.sides?.bothSides.length) : MAP_PEOPLE_UNREAD} · {groupName(groupOf(view))}</span>
+                      {t.from && t.from.length > 0 && <span className="block text-xs text-[#7A838D] [overflow-wrap:anywhere]" data-testid="map-row-from">{mapReadIn(t.from)}</span>}
                     </span>
                   </button>
                 </li>
@@ -283,15 +286,22 @@ function Said({ text, note, onRetry }: { text: string; note?: string; onRetry?: 
 }
 
 /** What was read, from where, and what was not: one short line each, only when true. */
-function AddressNotes({ map, around, onRetry, onAsk }: { map: AddressMap; around: number; onRetry: () => void; onAsk: (address: string) => void }) {
+function AddressNotes({ map, around: tools, onRetry, onAsk }: { map: AddressMap; around: readonly MapTool[]; onRetry: () => void; onAsk: (address: string) => void }) {
+  const around = tools.length
   switch (map.status) {
     case 'repo': {
       const f = map.found
+      const c = countedOf(tools)
       return (
         <>
-          <p data-testid="map-source">{around ? mapFromFiles(around, f.files) : mapNoTools(f.files)}{around > DRAWN_MAX && ` ${mapDrawnOf(DRAWN_MAX)}`}</p>
+          {c.more > 0 && <p data-testid="map-spoken">{mapHeadingEnd(around, litOf(tools))}</p>}
+          <p data-testid="map-source">{c.more > 0 ? mapFromFolders(c.main, c.more, c.folders) : around ? mapFromFiles(around, f.files) : mapNoTools(f.files)}{around > DRAWN_MAX && ` ${mapDrawnOf(DRAWN_MAX)}`}</p>
+          {c.allInFolders && <p data-testid="map-all-in-folders">{mapAllInFolders(c.folders)}</p>}
+          {f.packages.names > f.packages.tools && <p data-testid="map-packages">{mapPackagesAreTools(f.packages.names, f.packages.tools)}</p>}
+          {f.ownPackages > 0 && <p data-testid="map-own-packages">{mapOwnPackages(f.ownPackages, f.repo.split('/')[0])}</p>}
           {f.unreadFiles.length > 0 && <p data-testid="map-files-unread">{mapFilesUnread(f.unreadFiles)}</p>}
           {f.moreFiles > 0 && <p data-testid="map-more-files">{mapMoreFiles(f.moreFiles, f.files.length + f.unreadFiles.length)}</p>}
+          {f.moreFolders > 0 && <p>{mapMoreFolders(f.moreFolders, FOLDERS_MAX)}</p>}
           {f.listCut && <p>{MAP_LIST_CUT}</p>}
           {f.own > 0 && <p>{mapOwnCode(f.own)}</p>}
           {f.unnamed > 0 && <p>{mapUnnamed(f.unnamed)}</p>}
@@ -308,6 +318,7 @@ function AddressNotes({ map, around, onRetry, onAsk }: { map: AddressMap; around
       return (
         <>
           <p data-testid="map-source">{around ? mapFromRegistry(around, map.host) : MAP_PACKAGE_NO_TOOLS}{around > DRAWN_MAX && ` ${mapDrawnOf(DRAWN_MAX)}`}</p>
+          {map.packages.names > map.packages.tools && <p data-testid="map-packages">{mapPackagesAreTools(map.packages.names, map.packages.tools)}</p>}
           {map.center.address.toLowerCase() !== map.address.toLowerCase() && <p>{mapListedAs(map.address)}</p>}
         </>
       )

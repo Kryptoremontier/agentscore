@@ -2,7 +2,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { FILE_BYTES, FILES_MAX, PACKAGE_HOSTS, REPO_HOSTS, filesToRead, readPackage, readRepo, repoOf } from '../repo-read'
+import { createHash } from 'node:crypto'
+import openclaw from './fixtures/openclaw-tree.json'
+import { FILE_BYTES, FILES_MAX, PACKAGE_HOSTS, REPO_HOSTS, readPackage, readRepo, repoOf } from '../repo-read'
+import { FOLDERS_MAX, countedOf } from '../map-tools'
 
 type Answer = { status?: number; body?: unknown; location?: string; text?: string }
 /** GitHub, played: answers by URL; anything else is 404. Every request is kept. */
@@ -17,10 +20,14 @@ function github(answers: Record<string, Answer>) {
   return { impl, asked }
 }
 const API = 'https://api.github.com/repos/acme/app'
-const TREE = `${API}/git/trees/HEAD?recursive=1`
+const TREE = `${API}/git/trees/HEAD`
 const RAW = 'https://raw.githubusercontent.com/Acme/App/HEAD'
 const repo = { body: { full_name: 'Acme/App', private: false } }
-const tree = (...paths: string[]): Answer => ({ body: { truncated: false, tree: paths.map((p) => ({ path: p, type: 'blob' })) } })
+const sha = (folder: string) => createHash('sha1').update(folder).digest('hex')
+const FOLDER = (folder: string) => `https://api.github.com/repos/Acme/App/git/trees/${sha(folder)}`
+/** One listing, one level: `apps/` is a folder, anything else a file. */
+const tree = (...paths: string[]): Answer => ({ body: { truncated: false, tree: paths.map((p) => (p.endsWith('/') ? { path: p.slice(0, -1), type: 'tree', sha: sha(p.slice(0, -1)) } : { path: p, type: 'blob', sha: sha(p) })) } })
+const deps = (...names: string[]): Answer => ({ body: { dependencies: Object.fromEntries(names.map((n) => [n, '1'])) } })
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -38,7 +45,7 @@ describe('what is asked, and of whom', () => {
   })
   it('a renamed repo is followed once, on the same host only', async () => {
     const moved = 'https://api.github.com/repositories/42'
-    const ok = github({ [API]: { status: 301, location: moved }, [moved]: repo, [TREE]: { status: 301, location: `${moved}/git/trees/HEAD?recursive=1` }, [`${moved}/git/trees/HEAD?recursive=1`]: tree('README.md') })
+    const ok = github({ [API]: { status: 301, location: moved }, [moved]: repo, [TREE]: { status: 301, location: `${moved}/git/trees/HEAD` }, [`${moved}/git/trees/HEAD`]: tree('README.md') })
     expect(await readRepo('acme', 'app', ok.impl)).toEqual({ status: 'no-files', repo: 'Acme/App' })
     const away = github({ [API]: { status: 301, location: 'https://evil.example/x' }, [TREE]: tree('package.json') })
     expect(await readRepo('acme', 'app', away.impl)).toEqual({ status: 'unread' })
@@ -70,7 +77,8 @@ describe('the four answers', () => {
     expect(g.asked.some((a) => a.url.startsWith(RAW))).toBe(false)
   })
   it('there, with none of the files; an empty repo is the same', async () => {
-    expect(await readRepo('acme', 'app', github({ [API]: repo, [TREE]: tree('README.md', 'deep/er/package.json') }).impl)).toEqual({ status: 'no-files', repo: 'Acme/App' })
+    expect(await readRepo('acme', 'app', github({ [API]: repo, [TREE]: tree('README.md', 'src/') }).impl)).toEqual({ status: 'no-files', repo: 'Acme/App' })
+    expect(await readRepo('acme', 'app', github({ [API]: repo, [TREE]: tree('apps/'), [FOLDER('apps')]: tree('web/') }).impl)).toEqual({ status: 'no-files', repo: 'Acme/App' })
     expect(await readRepo('acme', 'app', github({ [API]: repo, [TREE]: { status: 409 } }).impl)).toEqual({ status: 'no-files', repo: 'Acme/App' })
   })
   it('there, with files that name no tool', async () => {
@@ -84,12 +92,38 @@ describe('the four answers', () => {
 })
 
 describe('the limits', () => {
-  it('main folder first, then the workspace folders\' direct children; at most 20, and how many more', () => {
-    const many = Array.from({ length: 30 }, (_, i) => `packages/p${String(i).padStart(2, '0')}/package.json`)
-    const { files, more } = filesToRead(['apps/web/.mcp.json', 'node_modules/x/package.json', 'packages/a/b/package.json', 'package.json', '.mcp.json', 'services/api/requirements.txt', 'examples/x/package.json', ...many])
-    expect(files.slice(0, 4)).toEqual(['.mcp.json', 'package.json', 'apps/web/.mcp.json', 'packages/p00/package.json'])
-    expect(files).toHaveLength(FILES_MAX)
-    expect(more).toBe(34 - FILES_MAX)
+  it('main folder first, then the workspace folders\' direct children by file name; at most 20, and how many more', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => `p${String(i).padStart(2, '0')}`)
+    const g = github({
+      [API]: repo, [TREE]: tree('package.json', '.mcp.json', 'apps/', 'packages/', 'examples/', 'node_modules/'), [`${RAW}/package.json`]: deps('viem'), [`${RAW}/.mcp.json`]: { body: {} },
+      [FOLDER('apps')]: tree('web/', 'README.md'), [`${RAW}/apps/web/.mcp.json`]: { body: {} },
+      [FOLDER('packages')]: tree(...many.map((p) => `${p}/`)), ...Object.fromEntries(many.map((p) => [`${RAW}/packages/${p}/package.json`, deps(`lib-${p}`)])),
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    expect(r).toMatchObject({ status: 'read', files: ['.mcp.json', 'package.json', 'apps/web/.mcp.json', ...many.slice(0, 17).map((p) => `packages/${p}/package.json`)], moreFiles: 13, moreFolders: 0, unreadFiles: [] })
+    expect(r.status === 'read' && r.files).toHaveLength(FILES_MAX)
+    expect(g.asked.some((a) => /examples|node_modules/.test(a.url))).toBe(false)
+  })
+  it('no more than so many workspace folders are looked into, and it says how many were not', async () => {
+    const many = Array.from({ length: FOLDERS_MAX + 7 }, (_, i) => `p${String(i).padStart(3, '0')}/`)
+    const g = github({ [API]: repo, [TREE]: tree('package.json', 'packages/'), [`${RAW}/package.json`]: deps('viem'), [FOLDER('packages')]: tree(...many) })
+    expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', moreFolders: 7, moreFiles: 0 })
+    expect(g.asked.length).toBeLessThanOrEqual(4 + FOLDERS_MAX * 6)
+  })
+  it('a folder that does not answer is named, and the main folder is still read', async () => {
+    const g = github({ [API]: repo, [TREE]: tree('package.json', 'apps/'), [FOLDER('apps')]: { status: 403 }, [`${RAW}/package.json`]: deps('viem') })
+    expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', files: ['package.json'], unreadFiles: ['apps/'] })
+  })
+  it('a file asked for by name: 404 says it is not there, any other answer that it could not be read', async () => {
+    const g = github({ [API]: repo, [TREE]: tree('package.json', '.vscode/', 'apps/'), [`${RAW}/package.json`]: deps('viem'), [FOLDER('apps')]: tree('web/'), [`${RAW}/apps/web/package.json`]: { status: 429 } })
+    expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', files: ['package.json'], unreadFiles: ['apps/web/package.json'] })
+    const none = github({ [API]: repo, [TREE]: tree('apps/'), [FOLDER('apps')]: tree('web/'), [`${RAW}/apps/web/package.json`]: { status: 429 } })
+    expect(await readRepo('acme', 'app', none.impl), 'nothing read and something unread is never "none of the files"').toEqual({ status: 'unread' })
+  })
+  it('.cursor and .vscode are asked for their one file, when they are there', async () => {
+    const g = github({ [API]: repo, [TREE]: tree('.cursor/'), [`${RAW}/.cursor/mcp.json`]: { body: { mcpServers: { a: { command: 'npx', args: ['@playwright/mcp'] } } } } })
+    expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ files: ['.cursor/mcp.json'], tools: [{ address: 'github.com/microsoft/playwright-mcp', in: 'mcp', from: ['.cursor/mcp.json'] }] })
+    expect(g.asked.some((a) => a.url.includes('.vscode'))).toBe(false)
   })
   it('a file past the size limit is named as not read, and the others still are', async () => {
     const g = github({
@@ -104,12 +138,71 @@ describe('the limits', () => {
   })
   it('the repo\'s own packages and the repo itself are not its tools', async () => {
     const g = github({
-      [API]: repo, [TREE]: tree('package.json', 'packages/ui/package.json'),
+      [API]: repo, [TREE]: tree('package.json', 'packages/'), [FOLDER('packages')]: tree('ui/'),
       [`${RAW}/package.json`]: { body: { name: 'root', dependencies: { '@acme/ui': '^1', self: 'github:acme/app', viem: '2' } } },
       [`${RAW}/packages/ui/package.json`]: { body: { name: '@acme/ui', dependencies: { viem: '2', clsx: '2' } } },
     })
     const r = await readRepo('acme', 'app', g.impl)
     expect(r.status === 'read' && r.tools.map((t) => t.address)).toEqual(['npmjs.com/package/viem', 'npmjs.com/package/clsx'])
+    expect(r).toMatchObject({ ownPackages: 1 })
+  })
+})
+
+describe('what counts (run 1b)', () => {
+  it('packages under the owner\'s npm scope are left out, letter case folded, in a config too, and counted once', async () => {
+    const g = github({
+      [API]: repo, [TREE]: tree('package.json', '.mcp.json', 'apps/'), [FOLDER('apps')]: tree('web/'),
+      [`${RAW}/package.json`]: deps('@acme/core', '@acme-labs/x', '@Acme/Kit', 'viem'), [`${RAW}/apps/web/package.json`]: { body: { dependencies: { '@acme/core': 'workspace:*', ui: 'npm:@acme/ui@2' } } },
+      [`${RAW}/.mcp.json`]: { body: { mcpServers: { a: { command: 'npx', args: ['-y', '@acme/mcp'] } } } },
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    expect(r).toMatchObject({ ownPackages: 4 })
+    expect(r.status === 'read' && r.tools.map((t) => t.address)).toEqual(['npmjs.com/package/@acme-labs/x', 'npmjs.com/package/viem'])
+  })
+  it('the main folder and the apps are apart; each tool says where it was read', async () => {
+    const g = github({
+      [API]: repo, [TREE]: tree('package.json', 'apps/', 'services/'), [FOLDER('apps')]: tree('web/'), [FOLDER('services')]: tree('api/'), [`${RAW}/package.json`]: deps('viem', 'zod'),
+      [`${RAW}/apps/web/package.json`]: deps('zod', 'react'), [`${RAW}/services/api/requirements.txt`]: { text: 'httpx\n' },
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    if (r.status !== 'read') throw new Error(r.status)
+    expect(r.tools.map((t) => [t.address.split('/').pop(), t.from])).toEqual([['viem', ['package.json']], ['zod', ['package.json', 'apps/web/package.json']], ['react', ['apps/web/package.json']], ['httpx', ['services/api/requirements.txt']]])
+    expect(countedOf(r.tools)).toEqual({ main: 2, more: 2, folders: ['apps', 'services'], allInFolders: false })
+  })
+  it('nothing in the main folder: all are counted, and it says so', async () => {
+    const g = github({ [API]: repo, [TREE]: tree('package.json', 'packages/'), [FOLDER('packages')]: tree('a/'), [`${RAW}/package.json`]: { body: {} }, [`${RAW}/packages/a/package.json`]: deps('ai', '@ai-sdk/openai', 'zod') })
+    const r = await readRepo('acme', 'app', g.impl)
+    expect(r.status === 'read' && countedOf(r.tools)).toEqual({ main: 2, more: 0, folders: ['packages'], allInFolders: true })
+    expect(r).toMatchObject({ packages: { names: 3, tools: 2 } })
+  })
+  it('several packages, one tool on our list: the headline\'s packages only', async () => {
+    const g = github({ [API]: repo, [TREE]: tree('package.json', 'apps/'), [FOLDER('apps')]: tree('web/'), [`${RAW}/package.json`]: deps('ai', '@ai-sdk/openai', '@ai-sdk/xai', 'zod'), [`${RAW}/apps/web/package.json`]: deps('@ai-sdk/google', 'react') })
+    expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ packages: { names: 4, tools: 2 } })
+  })
+})
+
+describe('a recorded very large repo: openclaw/openclaw, 2026-12-27', () => {
+  type Entry = [string, string, string]
+  const listings = openclaw.listings as unknown as Record<'' | 'apps' | 'packages', Entry[]>
+  const listing = (entries: readonly Entry[]): Answer => ({ body: { truncated: false, tree: entries.map(([path_, type, id]) => ({ path: path_, type, sha: id })) } })
+  const BASE = 'https://api.github.com/repos/openclaw/openclaw'
+  const idOf = (folder: string) => listings[''].find(([p]) => p === folder)![2]
+  const answers = {
+    [BASE]: { body: { full_name: 'openclaw/openclaw', private: false } }, [`${BASE}/git/trees/HEAD`]: listing(listings['']),
+    [`${BASE}/git/trees/${idOf('apps')}`]: listing(listings.apps), [`${BASE}/git/trees/${idOf('packages')}`]: listing(listings.packages),
+    ...Object.fromEntries(Object.entries(openclaw.files).map(([p, body]) => [`https://raw.githubusercontent.com/openclaw/openclaw/HEAD/${p}`, { body }])),
+  }
+  it('answers from four small listings, and never asks for the whole tree', async () => {
+    expect(openclaw.entriesInWholeTree).toBeGreaterThan(70_000)
+    const g = github(answers)
+    const r = await readRepo('openclaw', 'openclaw', g.impl)
+    if (r.status !== 'read') throw new Error(r.status)
+    expect(g.asked.filter((a) => a.url.includes('api.github.com'))).toHaveLength(4)
+    expect(g.asked.some((a) => a.url.includes('recursive'))).toBe(false)
+    expect(countedOf(r.tools)).toMatchObject({ main: 72, folders: ['packages'], allInFolders: false })
+    expect(r).toMatchObject({ unreadFiles: [], listCut: false, moreFolders: 0, moreFiles: Object.keys(openclaw.files).length - FILES_MAX })
+    expect(r.ownPackages).toBeGreaterThan(0)
+    expect(r.tools.some((t) => t.address.includes('@openclaw/'))).toBe(false)
   })
 })
 
@@ -123,7 +216,7 @@ describe('a package: what its registry says it lists', () => {
   const PYPI = 'https://pypi.org/pypi/acme-tool/json'
   it('npm: the latest version\'s dependencies, nothing else, and only npm is asked', async () => {
     const g = github({ [NPM]: { body: { version: '2.0.0', dependencies: { zod: '4', '@types/node': '22' }, devDependencies: { vitest: '4' }, peerDependencies: { react: '19' } } } })
-    expect(await readPackage('npm', '@acme/tool', g.impl)).toEqual({ status: 'read', address: 'npmjs.com/package/@acme/tool', tools: [{ address: 'npmjs.com/package/zod', in: 'package' }] })
+    expect(await readPackage('npm', '@acme/tool', g.impl)).toEqual({ status: 'read', address: 'npmjs.com/package/@acme/tool', tools: [{ address: 'npmjs.com/package/zod', in: 'package' }], packages: { names: 1, tools: 1 } })
     expect(g.asked.map((a) => [a.url, a.auth, a.redirect])).toEqual([[NPM, null, 'manual']])
   })
   it('PyPI: what it requires, without the optional extras', async () => {

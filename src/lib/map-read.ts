@@ -319,6 +319,28 @@ export function readMcpConfig(text: string): ReadTools | null {
   return root === undefined ? null : readEntries(serverEntries(root))
 }
 
+/**
+ * What the server keeps while it reads one repo's package files (lib/repo-read.ts). A pasted text is
+ * read without one: a package's bare name is not among what this module may return there.
+ */
+export interface PackageLedger {
+  /** The names of the repo's other package.json files: its own packages. */
+  workspace: ReadonlySet<string>
+  /** The npm scope of the repo's makers, lowercased, without the `@`: `openclaw` for `@openclaw/*`. */
+  scope: string | null
+  /** The repo's own packages this file names: left out of its tools. */
+  own: Set<string>
+  /** Every package named, under the address of its tool, lowercased: several may be one tool on our list. */
+  names: Map<string, Set<string>>
+}
+export const packageLedger = (workspace: ReadonlySet<string> = new Set(), scope: string | null = null): PackageLedger => ({ workspace, scope, own: new Set(), names: new Map() })
+
+function keepName(ledger: PackageLedger | undefined, address: string, name: string) {
+  if (!ledger) return
+  const key = address.toLowerCase()
+  ledger.names.set(key, (ledger.names.get(key) ?? new Set()).add(name.toLowerCase()))
+}
+
 /** The package's own name in a package.json; null = none. */
 export function packageNameOf(text: string): string | null {
   const name = record(parseJsonc(text))?.name
@@ -326,45 +348,55 @@ export function packageNameOf(text: string): string | null {
 }
 
 /**
- * package.json: its `dependencies` only. No `@types`, no package of the repo itself: the names in
- * `workspace` (its other package.json files) and anything linked from inside it.
+ * package.json: its `dependencies` only. No `@types`, and no package of the repo itself: its other
+ * package.json files, anything linked from inside it, and the npm scope of its own makers.
  */
-export function readPackageJson(text: string, workspace: ReadonlySet<string> = new Set()): ReadTools | null {
+export function readPackageJson(text: string, ledger?: PackageLedger): ReadTools | null {
   const root = record(parseJsonc(text))
   if (!root) return null
   const tools: NamedTool[] = []
   for (const [name, version] of Object.entries(record(root.dependencies) ?? {})) {
     const v = typeof version === 'string' ? version.trim() : ''
-    if (name.startsWith('@types/') || workspace.has(name) || /^(?:workspace|file|link|portal|catalog:workspace):/.test(v)) continue
+    if (name.startsWith('@types/')) continue
     // `"react": "npm:preact@10"` installs preact; `github:owner/repo` installs the repository.
     const alias = /^npm:(.+)$/.exec(v)?.[1]
+    if (ledger?.workspace.has(name) || /^(?:workspace|file|link|portal|catalog:workspace):/.test(v) || (ledger?.scope && (alias ?? name).toLowerCase().startsWith(`@${ledger.scope}/`))) { ledger?.own.add(name.toLowerCase()); continue }
     const git = addressOfGit(v)
     // A tarball or a repository somewhere else: the name says nothing about what is installed.
     if (!git && v.includes('://')) continue
     const named = git ? { address: git } : addressOfNpmSpec(alias ?? name)
-    if (typeof named === 'object') tools.push({ address: named.address, in: 'package' })
+    if (typeof named !== 'object') continue
+    tools.push({ address: named.address, in: 'package' })
+    keepName(ledger, named.address, git ? named.address : (alias ?? name).replace(/(?!^)@.*$/, ''))
   }
   return { ...NOTHING_READ, tools }
 }
 
-const fromPySpecs = (specs: readonly string[]): ReadTools => ({
-  ...NOTHING_READ,
-  tools: specs.map(addressOfPySpec).filter((n): n is { address: string } => typeof n === 'object').map((n) => ({ address: n.address, in: 'package' })),
-})
+function fromPySpecs(specs: readonly string[], ledger?: PackageLedger): ReadTools {
+  const tools: NamedTool[] = []
+  for (const spec of specs) {
+    const named = addressOfPySpec(spec)
+    if (typeof named !== 'object') continue
+    tools.push({ address: named.address, in: 'package' })
+    // PyPI reads `a_b`, `a.b` and `A-B` as one project.
+    keepName(ledger, named.address, (/^[A-Za-z0-9._-]+/.exec(spec.trim())?.[0] ?? named.address).replace(/[._-]+/g, '-'))
+  }
+  return { ...NOTHING_READ, tools }
+}
 
 /** requirements.txt: one requirement a line; options (`-r`, `--index-url`) and comments are left out. */
-export function readRequirements(text: string): ReadTools {
+export function readRequirements(text: string, ledger?: PackageLedger): ReadTools {
   const specs = text.split(/\r?\n/).map((l) => l.replace(/(?:^|\s)#.*$/, '').trim()).filter((l) => l && !l.startsWith('-'))
-  return fromPySpecs(specs)
+  return fromPySpecs(specs, ledger)
 }
 
 /** pyproject.toml: `[project] dependencies`, and Poetry's table of them. */
-export function readPyproject(text: string): ReadTools {
+export function readPyproject(text: string, ledger?: PackageLedger): ReadTools {
   const toml = parseTomlTables(text)
   const own = toml.get('project')?.get('name') ?? toml.get('tool.poetry')?.get('name')
   const listed = toml.get('project')?.get('dependencies')
   const poetry = [...(toml.get('tool.poetry.dependencies')?.keys() ?? [])].filter((n) => n.toLowerCase() !== 'python')
-  return fromPySpecs([...(Array.isArray(listed) ? listed : []), ...poetry].filter((n) => n !== own))
+  return fromPySpecs([...(Array.isArray(listed) ? listed : []), ...poetry].filter((n) => n !== own), ledger)
 }
 
 /** A config in TOML (Codex): `[mcp_servers.<name>]` tables. */

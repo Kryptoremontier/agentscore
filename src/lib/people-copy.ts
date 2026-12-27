@@ -1443,7 +1443,7 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'map-reads', group: 'basics', q: 'What do you read from my repo?',
-    a: (n) => `Only a public repo, and only the files that name its tools: .mcp.json, .cursor/mcp.json, .vscode/mcp.json, package.json, requirements.txt and pyproject.toml, in its main folder and in apps, packages and services, at most ${n.map.files} of them. From package.json we read “dependencies” and nothing else. Nothing in it is run. We keep the names of the tools for ${n.map.hours} hours, so the next visit is quick. For a package we read what its registry says it needs. A config you paste is read in your browser: only the tools’ public addresses leave it, never a key, a header or the text itself.`,
+    a: (n) => `Only a public repo, and only the files that name its tools: .mcp.json, .cursor/mcp.json, .vscode/mcp.json, package.json, requirements.txt and pyproject.toml, in its main folder and one level into apps, packages and services, at most ${n.map.files} of them. From package.json we read “dependencies” and nothing else. The number in the heading is what the main folder names; what only its apps, packages or services name is said apart. Packages by the repo’s own makers are left out, and we say how many. Nothing in it is run. We keep the names of the tools for ${n.map.hours} hours, so the next visit is quick. For a package we read what its registry says it needs. A config you paste is read in your browser: only the tools’ public addresses leave it, never a key, a header or the text itself.`,
     link: { href: '/map', text: 'The map' },
   },
   // Trust and Against
@@ -1705,6 +1705,11 @@ export const mapHeadingEnd = (n: number, lit: number | null) =>
     : lit === 0 ? `Nobody has said if ${n === 1 ? 'it works' : 'they work'}.`
     : n === 1 ? 'Somebody has said if it works.' : `People have spoken about ${lit === n ? 'all' : lit} of them.`
 export const mapHeading = (name: string, n: number, lit: number | null) => `${name} runs on ${mapToolsCount(n)}. ${mapHeadingEnd(n, lit)}`
+/** "apps", "apps and packages", "apps, packages and services". */
+export const mapFolders = (folders: readonly string[]) => (folders.length < 2 ? folders.join('') : `${folders.slice(0, -1).join(', ')} and ${folders[folders.length - 1]}`)
+/** The main folder's tools are the number; what only the apps, packages or services name is said apart. */
+export const mapAddsMore = (folders: readonly string[], more: number) => `Its ${mapFolders(folders)} add ${more} more.`
+export const mapHeadingApart = (name: string, main: number, folders: readonly string[], more: number) => `${name} runs on ${mapToolsCount(main)}. ${mapAddsMore(folders, more)}`
 export const mapPastedHeading = (n: number, lit: number | null) => `Your agent runs ${mapToolsCount(n)}. ${mapHeadingEnd(n, lit)}`
 export const mapWholeHeading = (n: number, lit: number) => `${mapToolsCount(n)} people use. ${lit === 0 ? 'Nobody has spoken about one yet.' : `People have spoken about ${lit === n ? 'all' : lit} of them.`}`
 export const MAP_THE_LIST = 'the list'
@@ -1716,14 +1721,20 @@ export const MAP_YOURS_EMPTY = { heading: 'What does your agent run on?', line: 
 
 // Where a number was read. Never two sources in one number.
 export const mapFromFiles = (n: number, files: readonly string[]) => `${mapToolsCount(n)} from ${files.length === 1 ? `its ${files[0]}` : `${files.length} of its files`}.`
+export const mapFromFolders = (main: number, more: number, folders: readonly string[]) => `${mapToolsCount(main)} from its main folder, ${more} more from its ${mapFolders(folders)}.`
+export const mapAllInFolders = (folders: readonly string[]) => `Its main folder names no tools, so the number counts what its ${mapFolders(folders)} name.`
+export const mapPackagesAreTools = (packages: number, tools: number) => `${packages} packages, ${tools === 1 ? '1 tool' : `${tools} tools`}: some of the packages belong to one tool on our list.`
+export const mapOwnPackages = (n: number, owner: string) => `${n === 1 ? '1 package' : `${n} packages`} by its own makers (${owner}) left out: the map is for what others made.`
+export const mapReadIn = (files: readonly string[]) => `In ${files.length > 3 ? `${files.slice(0, 2).join(', ')} and ${files.length - 2} more files` : mapFolders(files)}`
 export const mapFromRegistry = (n: number, host: 'npm' | 'pypi') => `${mapToolsCount(n)} from ${MAP_HOST[host]}.`
 export const mapFromPaste = (n: number) => `${mapToolsCount(n)} from what you pasted. The text has been cleared.`
 export const MAP_HOST = { github: 'GitHub', npm: 'npm', pypi: 'PyPI' } as const
 export const mapDrawnOf = (drawn: number) => `${drawn} are in the picture, all are in the list.`
 export const MAP_WHICH_FILES = 'Which files?'
 export const mapMoreFiles = (more: number, max: number) => `${more === 1 ? '1 more file was' : `${more} more files were`} not read: we read at most ${max}.`
-export const mapFilesUnread = (files: readonly string[]) => `Couldn’t read ${files.join(', ')}, so tools may be missing.`
-export const MAP_LIST_CUT = 'This repo is so large that GitHub cut its list of files, so tools may be missing.'
+export const mapMoreFolders = (more: number, max: number) => `${more === 1 ? '1 more folder was' : `${more} more folders were`} not looked into: we look into at most ${max}.`
+export const mapFilesUnread = (files: readonly string[]) => `Couldn’t read ${files.length > 3 ? `${files.length} of its files` : mapFolders(files)}, so tools may be missing.`
+export const MAP_LIST_CUT = 'This repo is so large that GitHub cut its list of folders, so tools may be missing.'
 export const mapOwnCode = (n: number) => `${n === 1 ? '1 more is' : `${n} more are`} its own code, so ${n === 1 ? 'it is' : 'they are'} not on the map.`
 export const mapUnnamed = (n: number) => `${n === 1 ? '1 more names' : `${n} more name`} no public address, so ${n === 1 ? 'it is' : 'they are'} not on the map.`
 export const mapListedAs = (address: string) => `${address} is how our list’s tool is installed, so its people are the same.`

@@ -19,6 +19,8 @@ export interface MapTool {
   kind: ShownKind
   /** Where the repo or the pasted text names it; null = it is here because it is on the list. */
   in: NamedIn | null
+  /** The repo's files that name it, main folder first; null = it was not read in a repo. */
+  from: string[] | null
   /** On our list (lib/seed-items.ts). */
   listed: boolean
   category: CategoryWire
@@ -28,14 +30,36 @@ export interface MapTool {
   sides: StatementSides | null
 }
 
+/** The folders of a monorepo whose direct children are read too (lib/repo-read.ts). */
+export const WORKSPACE_FOLDERS = ['apps', 'packages', 'services'] as const
+/** How many of their direct children are looked into: each is asked for the files we read by name. */
+export const FOLDERS_MAX = 40
+export type WorkspaceFolder = (typeof WORKSPACE_FOLDERS)[number]
+/** The workspace folder a repo's file is in; null = the main folder (`.cursor/mcp.json` is the main folder's own). */
+export const folderOf = (file: string): WorkspaceFolder | null => WORKSPACE_FOLDERS.find((f) => file.startsWith(`${f}/`)) ?? null
+/** Only the repo's apps, packages or services name it, not its main folder. */
+const onlyInFolders = (t: Pick<MapTool, 'from'>): boolean => !!t.from?.length && t.from.every((f) => folderOf(f) !== null)
+
+/**
+ * The headline's two numbers: what the main folder names, and what only the workspace folders add.
+ * `folders`: the ones that add. With nothing in the main folder everything counts, and `allInFolders` says so.
+ */
+export function countedOf(tools: readonly Pick<MapTool, 'from'>[]): { main: number; more: number; folders: WorkspaceFolder[]; allInFolders: boolean } {
+  const added = tools.filter(onlyInFolders)
+  const folders = WORKSPACE_FOLDERS.filter((w) => added.some((t) => t.from!.some((f) => folderOf(f) === w)))
+  const allInFolders = added.length > 0 && added.length === tools.length
+  return { main: allInFolders ? tools.length : tools.length - added.length, more: allInFolders ? 0 : added.length, folders, allInFolders }
+}
+
 /** Tools drawn around a repo; the list under the picture has all of them. */
 export const DRAWN_MAX = 16
 
 export const isSpoken = (t: Pick<MapTool, 'people'>): boolean => !!t.people && t.people.for + t.people.against > 0
 
 /**
- * The brief's order: MCP servers, then our list, then what declares a category itself, then the
- * rest. Inside each, tools somebody spoke about come first, then the order they were read in.
+ * The brief's order: what the repo's main folder names before what only its apps, packages or
+ * services do (Etap 16, run 1b); inside each, MCP servers, then our list, then what declares a category itself, then the
+ * rest; inside those, tools somebody spoke about come first, then the order they were read in.
  */
 export function mapRank(t: Pick<MapTool, 'in' | 'listed' | 'category'>): 0 | 1 | 2 | 3 {
   if (t.in === 'mcp') return 0
@@ -44,7 +68,7 @@ export function mapRank(t: Pick<MapTool, 'in' | 'listed' | 'category'>): 0 | 1 |
 }
 
 export function inMapOrder<T extends MapTool>(tools: readonly T[]): T[] {
-  return tools.map((t, i) => ({ t, i, r: mapRank(t), s: isSpoken(t) ? 0 : 1 })).sort((a, b) => a.r - b.r || a.s - b.s || a.i - b.i).map((x) => x.t)
+  return tools.map((t, i) => ({ t, i, f: onlyInFolders(t) ? 1 : 0, r: mapRank(t), s: isSpoken(t) ? 0 : 1 })).sort((a, b) => a.f - b.f || a.r - b.r || a.s - b.s || a.i - b.i).map((x) => x.t)
 }
 
 /** A line between two tools: the ids, and how many people said both worked. */

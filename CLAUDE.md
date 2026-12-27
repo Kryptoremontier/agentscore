@@ -691,8 +691,17 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **Reading** (`src/lib/repo-read.ts`): only `api.github.com`, `raw.githubusercontent.com`, `registry.npmjs.org`,
   `pypi.org` (a test reads the source), no redirect followed to another host, limits per file and per repo, 6 h cache,
   nothing run. A repo has four answers that never share a sentence: not there · none of the files · files with no
-  tools · not read. `src/lib/package-seeds.ts` maps a package, a server host or an image to the listed tool it
+  tools · not read. **The whole tree is never asked for** (run 1b; openclaw's is 73,000 entries, about 19 MB):
+  the main folder is listed, then `apps`, `packages`, `services` one level each, and in at most `FOLDERS_MAX` (40)
+  folders there the known files are asked for by name (a 404 = not there, any other failure = not read, and said).
+  `src/lib/package-seeds.ts` maps a package, a server host or an image to the listed tool it
   installs, each line with its source: one tool, one atom, however a config names it.
+- **The headline is the main folder's number** (run 1b, `countedOf` in `map-tools.ts`): what only the apps, packages
+  or services name is said apart ("Its apps add 105 more."), drawn after, and every row of the list says where it was
+  read (`from`). Nothing in the main folder: all count, and the page says so. An npm scope equal to the repo's owner
+  (letter case folded) and packages linked from inside are its makers' own: left out, with how many. Several
+  packages of one listed tool: "20 packages, 17 tools". A change of the kept answer's shape renames its cache key
+  (`map-repo-2`).
 - **A pasted config never leaves the browser (hard rule).** `readPasted` (`src/lib/map-read.ts`) returns public
   addresses only; `src/lib/map-client.ts` is the only file that sends anything; the box is cleared; the page's address
   stays `/map`. `map-paste-privacy.test.ts` and the shot `map-pasted-config` look for planted secrets in everything
