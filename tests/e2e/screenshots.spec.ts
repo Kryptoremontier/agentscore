@@ -641,7 +641,7 @@ async function navTarget(page: Page): Promise<Locator> {
 const FOOTER_MORE_LINKS = ['How it works', 'Trust contexts', 'Archive']
 const NAV_FULL = ['Check before you use', 'Trust what you use', 'For developers']
 const NAV_SHORT = ['Check', 'Trust', 'Developers']
-const MORE_LINKS = ['Trust contexts', 'How it works'] // Etap 14 Run B: How it works is /how; You needs a wallet
+const MORE_LINKS = ['The map', 'Trust contexts', 'How it works'] // Etap 14 Run B: How it works is /how; You needs a wallet. Etap 16: the map is first
 async function navWords(page: Page, project: string) {
   const nav = project === 'mobile' ? page.locator('nav.fixed.bottom-0') : page.locator('aside').first()
   const links = (await nav.locator('a').allInnerTexts()).map((t) => t.trim()).filter((t) => !/^0x/.test(t))
@@ -2099,6 +2099,8 @@ async function showSeedAtomsPlan(page: Page) {
   await installMockWallet(page, { account: ADMIN_WALLET, balanceStandIn: 3n * 10n ** 18n })
   await page.reload({ waitUntil: 'domcontentloaded' })
   await connectFromTopBar(page)
+  // The page's other reads turn a spinner until they are in (the first one after a start builds the whole stats answer).
+  await page.locator('[data-testid="setup-admin"][data-read="done"]').waitFor({ timeout: 30_000 })
   const card = page.locator('[data-testid="setup-seed-atoms"][data-state="read"]')
   await card.waitFor({ timeout: 30_000 })
   // Etap 14j: once every seed has its atom there is nothing to create, and the card says so (the checks below then
