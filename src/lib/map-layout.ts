@@ -57,17 +57,24 @@ function covers(boxes: readonly Box[]): boolean {
   return false
 }
 
+/** Rounds: pulled home until the first, parted up and down from the second, given up at the third. */
+type Rounds = readonly [pulled: number, upDown: number, end: number]
+const PATIENT: Rounds = [300, 400, 600]
+/** For a picture tried in many ways: a way that is not settled soon is left for the next. */
+const QUICK: Rounds = [100, 160, 240]
+
 /** Push apart what covers, pull back towards home, keep inside. The same input gives the same picture. */
-function settle(boxes: Box[], W: number, H: number): boolean {
-  for (let round = 0; round < 600; round++) {
-    const pull = round < 300 ? 0.02 : 0
+function settle(boxes: Box[], W: number, H: number, [pulled, parted, end]: Rounds = PATIENT): boolean {
+  for (let round = 0; round < end; round++) {
+    const pull = round < pulled ? 0.02 : 0
     // Two things that keep passing each other sideways are parted up and down: there the picture can grow.
-    const upDown = round >= 400
+    const upDown = round >= parted
     for (const b of boxes) if (!b.fixed) { b.x += (b.homeX - b.x) * pull; b.y += (b.homeY - b.y) * pull }
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       const [a, b] = [boxes[i], boxes[j]]
+      if (Math.abs(b.x - a.x) >= a.hw + b.hw) continue // most pairs are nowhere near each other
       const g = gapOf(a, b)
-      if (g.ox <= 0 || g.oy <= 0) continue
+      if (g.oy <= 0) continue
       const share = a.fixed || b.fixed ? 1 : 0.5
       if (g.ox < g.oy && !upDown) {
         const d = (g.ox + 0.6) * share * (g.dx < 0 ? -1 : 1)
@@ -83,7 +90,7 @@ function settle(boxes: Box[], W: number, H: number): boolean {
       b.x = Math.max(b.hw, Math.min(W - b.hw, b.x))
       b.y = Math.max(b.up, Math.min(H - b.down, b.y))
     }
-    if (round >= 300 && !covers(boxes)) return true
+    if (round >= pulled && !covers(boxes)) return true
   }
   return !covers(boxes)
 }
@@ -94,13 +101,20 @@ export interface Center extends Placed { shown: boolean }
 /** The same scatter for the same place in the order: a picture that does not jump between two visits. */
 const scatter = (i: number) => { const x = Math.sin(i * 127.1 + 3) * 43758.5; return x - Math.floor(x) }
 
-/** One thing in the middle, its tools around it. */
-export function placeAround(center: string, names: readonly string[], width: number, measure: Measure): { height: number; center: Center; nodes: Placed[] } {
+/** How far out each third of the tools stands, when there are three rings; the first is /map's. */
+const RINGS = [[1, 0.55, 0.78], [1, 0.6, 1], [1, 0.8, 0.5]] as const
+
+/**
+ * One thing in the middle, its tools around it. `atLeast`: a height it does not go under, so several
+ * pictures shown in one place are all the same size. `tight`: as low as it goes: every height is tried
+ * with several turns and rings before the picture grows (the home page, worked out on the server).
+ */
+export function placeAround(center: string, names: readonly string[], width: number, measure: Measure, { atLeast = 0, tight = false }: { atLeast?: number; tight?: boolean } = {}): { height: number; center: Center; nodes: Placed[] } {
   const small = width < SMALL
   const n = names.length
   const cr = small ? 28 : 38
-  const r = n === 0 ? 0 : Math.round(Math.max(small ? 15 : 20, Math.min(small ? 22 : 32, (small ? 72 : 120) / Math.sqrt(n))))
-  const labelMax = small ? Math.max(76, width / 4 - 8) : 128
+  const r = n === 0 ? 0 : Math.round(Math.max(small ? 15 : 20, Math.min(small ? 22 : 32, (small ? 72 : tight ? 104 : 120) / Math.sqrt(n))))
+  const labelMax = small ? Math.max(76, width / 4 - 8) : tight ? 162 : 128
   const nodes = names.map((name) => ({ lines: wrapName(name, labelMax, measure) }))
   const centerLines = wrapName(center, small ? 150 : 220, measure)
   const boxOf = (lines: string[], radius: number, gap: number): Omit<Box, 'x' | 'y' | 'homeX' | 'homeY'> => ({
@@ -109,29 +123,35 @@ export function placeAround(center: string, names: readonly string[], width: num
   const middle = boxOf(centerLines, cr, 6)
   const sizes = nodes.map((o) => boxOf(o.lines, r, small ? 4 : 7))
   const area = [middle, ...sizes].reduce((s, b) => s + 2 * b.hw * (b.up + b.down), 0)
-  let height = n === 0 ? (small ? 250 : 320) : Math.round(Math.max(small ? 330 : 440, (area * (small ? 1.5 : 1.9)) / width))
+  let height = n === 0 ? (small ? 250 : 320) : Math.round(Math.max(small ? 330 : 440, (area * (tight ? 1.05 : small ? 1.5 : 1.9)) / width))
+  height = Math.max(height, atLeast)
+  const turns = tight ? 12 * RINGS.length : 1
+  const last = tight ? 40 * turns : 12
   for (let tries = 0; ; tries++) {
     const cx = width / 2
     const cy = height / 2 - 6
     const boxes: Box[] = [{ ...middle, x: cx, y: cy, homeX: cx, homeY: cy, fixed: true }]
-    const rings = n > (small ? 14 : 18) ? 3 : n > (small ? 7 : 11) ? 2 : 1
+    const rings = n > (small ? 14 : tight ? 11 : 18) ? 3 : n > (small ? 7 : 11) ? 2 : 1
     sizes.forEach((s, i) => {
-      const t = -Math.PI / 2 + 0.35 + (i * 2 * Math.PI) / n + (scatter(i) - 0.5) * 0.25
-      const k = rings === 3 ? [1, 0.55, 0.78][i % 3] : rings === 2 ? (i % 2 ? 0.98 : 0.6) : 0.84 + scatter(i + 9) * 0.16
+      const t = -Math.PI / 2 + 0.35 + ((i + (tight ? (tries % 12) / 12 : 0)) * 2 * Math.PI) / n + (scatter(i) - 0.5) * 0.25
+      const k = rings === 3 ? RINGS[tight ? Math.floor(tries / 12) % RINGS.length : 0][i % 3] : rings === 2 ? (i % 2 ? 0.98 : 0.6) : 0.84 + scatter(i + 9) * 0.16
       const x = cx + Math.cos(t) * (cx - s.hw) * k
       const y = cy + Math.sin(t) * (height / 2 - s.down) * k
       boxes.push({ ...s, x, y, homeX: x, homeY: y })
     })
-    if (settle(boxes, width, height) || tries === 12) {
+    if (settle(boxes, width, height, tight ? QUICK : PATIENT) || tries === last) {
       return {
         height,
         center: { x: cx, y: cy, r: cr, lines: centerLines, shown: true },
         nodes: nodes.map((o, i) => ({ x: boxes[i + 1].x, y: boxes[i + 1].y, r, lines: o.lines })),
       }
     }
-    height += 40
+    if ((tries + 1) % turns === 0) height += tight ? 12 : 40
   }
 }
+
+/** A whole picture's places, worked out once (the home page's, on the server): drawn at any width by scaling. `type`: the size of its names. */
+export interface Places { width: number; height: number; type: number; center: Center; nodes: Placed[] }
 
 export interface PlacedGroup { id: MapGroupId; x: number; y: number; labelY: number; lines: string[] }
 

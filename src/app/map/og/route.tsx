@@ -4,7 +4,7 @@ import { wholeMap } from '@/lib/map-data'
 import { askedOf } from '@/lib/map-links'
 import { mapImage } from '@/lib/map-image'
 import { litOf, sceneOf } from '@/lib/map-scene-data'
-import { countedOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
+import { countedOf, drawnOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
 import { createRateLimiter, clientIp } from '@/lib/rate-limit'
 import { MAP_PURPOSE, MAP_TITLE, mapAddsMore, mapHeadingEnd, mapReadingHeading, mapRunsOn, mapToolsCount, mapWholeHeading, MAP_IMAGE_UNREAD, MAP_IMAGE_PERSON } from '@/lib/people-copy'
 
@@ -56,7 +56,7 @@ function draw(name: string, lines: readonly string[], image: ReturnType<typeof m
   )
 }
 
-const around = (center: MapTool, tools: readonly MapTool[]) => mapImage(sceneOf('yours', center, inMapOrder(tools).slice(0, TOOLS_IN_IMAGE), new Set()), 580)
+const around = (center: MapTool, tools: readonly MapTool[]) => mapImage(sceneOf('yours', center, drawnOf(inMapOrder(tools), TOOLS_IN_IMAGE), new Set()), 580)
 
 export async function GET(request: Request) {
   if (!limiter.take(clientIp(request.headers)).ok) return new Response('rate_limited', { status: 429, headers })

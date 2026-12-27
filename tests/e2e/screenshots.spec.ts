@@ -31,7 +31,7 @@ import { CONTEXTS_V2, contextV2Id } from '../../src/lib/contexts-v2'
 import { FORMER_CONTEXT_ATOMS } from '../../src/lib/canonical-domains'
 import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
-import { MAP_SHOTS } from './map-shots'
+import { MAP_SHOTS, homeMapActs, homeMapReady, homeMapStill } from './map-shots'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
 // Cap for each individual wait. Routes are pre-compiled by warmup.ts, so the
@@ -85,6 +85,7 @@ const LIST_SORT = { spoken: 'vouched', new: 'statement', disputed: 'vouched', fi
 const SHOTS: Shot[] = [
   { name: 'landing', url: ROUTES.landing, prepare: landingReady, check: landingChecks },
   { name: 'landing-first-screen', url: ROUTES.landing, prepare: landingReady, firstScreen: true, check: landingFirstScreen },
+  { name: 'landing-still-picture', url: ROUTES.landing, prepare: landingStill, firstScreen: true, check: homeMapStill },
   ...LANDING_SECTIONS.map((id): Shot => ({ name: `landing-section-${id}`, url: ROUTES.landing, prepare: landingReady, target: (page) => landingSection(page, id) })),
   { name: 'landing-laptop', url: ROUTES.landing, prepare: landingReady, viewport: LAPTOP, check: landingChecks },
   ...LANDING_SECTIONS.map((id): Shot => ({ name: `landing-laptop-section-${id}`, url: ROUTES.landing, prepare: landingReady, viewport: LAPTOP, target: (page) => landingSection(page, id) })),
@@ -633,23 +634,26 @@ async function navTarget(page: Page): Promise<Locator> {
 }
 
 /**
- * Etap 9c: the nav — "Start": Check an agent · Trust an agent · For developers, then a closed
- * "More" (the sidebar) or a "More" tab (the phone). The footer group "More from AgentScore" stays,
+ * Etap 9c: the nav — "Start": Check before you use · The map (Etap 16, run 1d) · Trust what you use ·
+ * For developers, then a closed "More" (the sidebar). The phone has the first three as tabs and a
+ * "More" tab, whose sheet starts with For developers. The footer group "More from AgentScore" stays,
  * and its links all go somewhere.
  */
 // Etap 12, one product: the footer group keeps How it works, Trust contexts and one "Archive" link; More is Trust contexts.
 const FOOTER_MORE_LINKS = ['How it works', 'Trust contexts', 'Archive']
-const NAV_FULL = ['Check before you use', 'Trust what you use', 'For developers']
-const NAV_SHORT = ['Check', 'Trust', 'Developers']
-const MORE_LINKS = ['The map', 'Trust contexts', 'How it works'] // Etap 14 Run B: How it works is /how; You needs a wallet. Etap 16: the map is first
+const NAV_FULL = ['Check before you use', 'The map', 'Trust what you use', 'For developers']
+const NAV_TABS = NAV_FULL.slice(0, 3)
+const NAV_SHORT = ['Check', 'Map', 'Trust']
+const MORE_LINKS = ['Trust contexts', 'How it works'] // Etap 14 Run B: How it works is /how; You needs a wallet
+const PHONE_MORE_LINKS = ['For developers', ...MORE_LINKS]
 async function navWords(page: Page, project: string) {
   const nav = project === 'mobile' ? page.locator('nav.fixed.bottom-0') : page.locator('aside').first()
   const links = (await nav.locator('a').allInnerTexts()).map((t) => t.trim()).filter((t) => !/^0x/.test(t))
   // Etap 12b: the phone's tabs print one word each; the full names are their accessible names (and the side menu's words).
-  expect(links, 'the nav: three places, in order').toEqual(project === 'mobile' ? NAV_SHORT : NAV_FULL)
+  expect(links, 'the nav, in order').toEqual(project === 'mobile' ? NAV_SHORT : NAV_FULL)
   for (const label of links) await expect(nav.getByText(label, { exact: true }).first(), label).toBeVisible()
   if (project === 'mobile') {
-    expect(await nav.locator('a').evaluateAll((tabs) => tabs.map((t) => t.getAttribute('aria-label'))), 'each tab is named in full').toEqual(NAV_FULL)
+    expect(await nav.locator('a').evaluateAll((tabs) => tabs.map((t) => t.getAttribute('aria-label'))), 'each tab is named in full').toEqual(NAV_TABS)
     await phoneEndOfPage(page)
   }
   const moreButton = project === 'mobile' ? page.getByTestId('bottom-nav-more') : page.getByTestId('nav-more')
@@ -677,11 +681,11 @@ async function navMoreTarget(page: Page): Promise<Locator> {
   if ((page.viewportSize()?.width ?? 0) < 1024) throw new Error('phone: first screen')
   return page.locator('aside').first()
 }
-/** "More" opened: the same list on both; the sidebar remembers it across a reload (this browser). */
+/** "More" opened: the same list on both, For developers before it on the phone; the sidebar remembers it across a reload (this browser). */
 async function navMoreOpen(page: Page, project: string) {
   if (project === 'mobile') {
     const sheet = page.getByTestId('more-sheet')
-    expect((await sheet.locator('a').allInnerTexts()).map((t) => t.trim()), 'the sheet').toEqual(MORE_LINKS)
+    expect((await sheet.locator('a').allInnerTexts()).map((t) => t.trim()), 'the sheet').toEqual(PHONE_MORE_LINKS)
     const box = await sheet.boundingBox()
     expect(box && box.x >= 0 && box.x + box.width <= (page.viewportSize()?.width ?? 0) + 1, 'the sheet fits the viewport').toBe(true)
     return
@@ -777,6 +781,14 @@ async function landingReady(page: Page) {
   for (const id of ['trust-over-time', 'gate-example', 'trust-contexts']) {
     await page.getByTestId(id).first().waitFor({ timeout: WAIT_CAP })
   }
+  await homeMapReady(page)
+}
+/** With reduced motion the still picture stays, so nothing is waited for (Etap 16, run 1d). */
+async function landingStill(page: Page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByTestId('home-map').waitFor({ timeout: WAIT_CAP })
+  await page.waitForTimeout(ANIMATION_GRACE_MS + 3_000) // longer than the moving picture waits for an idle browser
 }
 
 /**
@@ -849,17 +861,28 @@ async function landingChecks(page: Page) {
   expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0)
 }
 
-/** Etap 8b: on a phone, the first screen shows the headline and the Check an agent button (above the bottom nav). */
+/**
+ * Etap 8b; Etap 16, run 1d: on a phone the first screen shows the headline, the field and the middle of
+ * the living map, all above the bottom nav; on a desktop the map stands beside the field. Then the map acts.
+ */
 async function landingFirstScreen(page: Page, project: string) {
-  if (project !== 'mobile') return
+  if (project === 'mobile') await landingPhoneFits(page)
+  else {
+    const [field, picture] = [(await page.getByTestId('story-map').boundingBox())!, (await page.getByTestId('home-map-picture').boundingBox())!]
+    expect(picture.x, 'the map is on the right of the field').toBeGreaterThan(field.x + field.width - 1)
+    expect(picture.y + picture.height / 2, 'its middle is on the first screen').toBeLessThan(page.viewportSize()!.height)
+  }
+  await homeMapActs(page, project)
+}
+async function landingPhoneFits(page: Page) {
   const parts = await page.evaluate(() => {
     window.scrollTo(0, 0)
     const nav = document.querySelector('nav.fixed.bottom-0') as HTMLElement | null
     const floor = nav ? nav.getBoundingClientRect().top : window.innerHeight
-    return ['story-headline', 'story-check'].map((id) => {
-      const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
-      return { id, fits: r.top >= 0 && r.bottom <= floor, bottom: Math.round(r.bottom), floor: Math.round(floor) }
-    })
+    const at = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
+    const map = at('home-map-picture')
+    return [...['story-headline', 'story-map', 'home-map-runs', 'home-map-said'].map((id) => ({ id, top: at(id).top, bottom: at(id).bottom })), { id: 'the middle of the map, its name too', top: map.top, bottom: map.top + map.height / 2 + 50 }]
+      .map((p) => ({ ...p, fits: p.top >= 0 && p.bottom <= floor, floor }))
   })
   expect(parts.filter((p) => !p.fits), 'below the first screen').toEqual([])
 }

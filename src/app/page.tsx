@@ -5,16 +5,17 @@ import { GateExample } from '@/components/landing/GateExample'
 import { TrustContexts } from '@/components/landing/TrustContexts'
 import { CTA } from '@/components/landing/CTA'
 import { getLandingData } from '@/lib/landing-data'
+import { readHomeMaps } from '@/lib/map-home-data'
 
 /**
  * The landing (Etap 8b): the story in numbered sections, built from real data.
  *
- *   Hero → 01 How it works → 02 Trust over time (a live card for one real agent) → 03 Agents ask
+ *   Hero (with the living map, Etap 16 run 1d) → 01 How it works → 02 Trust over time (a live card for one real agent) → 03 Agents ask
  *   first (a real should_i_trust answer) → 04 Trust contexts → the closing block. The footer is the
  *   site's (app/layout.tsx).
  *
  * Rendered on the server and regenerated every LANDING_REVALIDATE_SECONDS (ISR): the live parts cost
- * a visitor no JavaScript and no request. Every part prints its age, counted again in the browser
+ * a visitor no JavaScript and no request (the hero's map moves once its script is there; its data is in the page). Every part prints its age, counted again in the browser
  * (components/shared/DataAge); a part whose read failed says so.
  *
  * `force-static` keeps the page static even though the shared reads fetch with `cache: 'no-store'`;
@@ -29,11 +30,11 @@ export const revalidate = 120
 export const fetchCache = 'default-no-store'
 
 export default async function HomePage() {
-  const data = await getLandingData()
+  const [data, maps] = await Promise.all([getLandingData(), readHomeMaps()])
   const now = new Date().toISOString()
   return (
     <div className="relative">
-      <Hero />
+      <Hero maps={maps} />
       <HowItWorks />
       <TrustOverTime story={data.story} now={now} />
       <GateExample gate={data.gate} />

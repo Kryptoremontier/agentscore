@@ -11,9 +11,9 @@ archive and admin has no link from the menu, the footer or another page.
 | The visitor's question | Place | Menu |
 |---|---|---|
 | Can I trust this? | /check | Start: Check before you use |
+| What does this run on, and which of it works? | /map | Start: The map |
 | What do people use and trust? | /agents (the list) | Start: Trust what you use |
 | How does my agent ask? | /docs, /gate | Start: For developers |
-| What does this run on, and which of it works? | /map | More: The map |
 | Trusted for what? | /domains | More: Trust contexts |
 | What did I say, and what do I hold? | /profile | More: You (with a wallet connected) |
 | How does it work? | /how | More: How it works |
@@ -28,12 +28,12 @@ archive and admin has no link from the menu, the footer or another page.
 | `/agents` | What do people use and trust? | Anyone about to use an agent, a tool or a skill | the menu: Start, Trust what you use (`src/components/layout/nav-items.ts`) |
 | `/docs` | How does my agent ask? | Builders and their agents | the menu: Start, For developers (`src/components/layout/nav-items.ts`); the footer: Build, Docs (`src/components/layout/Footer.tsx`) |
 | `/gate` | What would the gate answer about this, right now? | Builders and their agents | the landing's section 03 and every gate link (`src/lib/gate-page.ts`) |
+| `/map` | What does this run on, and which of it works? | Anyone about to use an agent, a tool or a skill | the menu: Start, The map (`src/components/layout/nav-items.ts`); the landing's first screen, a field for a repo (`src/components/landing/Hero.tsx`); every tool in the landing's living map (`src/components/landing/HomeMap.tsx`); a tool's card on /check (`src/components/check/CheckResultCard.tsx`) |
 
 ## More (the menu)
 
 | Route | Question | For | Linked from |
 |---|---|---|---|
-| `/map` | What does this run on, and which of it works? | Anyone about to use an agent, a tool or a skill | the menu: More, The map (`src/components/layout/nav-items.ts`); the landing's first screen, a field for a repo (`src/components/landing/Hero.tsx`); a tool's card on /check (`src/components/check/CheckResultCard.tsx`) |
 | `/domains` | Trusted for what? | Anyone about to use an agent, a tool or a skill | the menu: More, Trust contexts (`src/components/layout/nav-items.ts`) |
 | `/how` | How does it work? | Anyone about to use an agent, a tool or a skill | the menu: More, How it works; the footer (`src/components/layout/nav-items.ts`); the landing's How it works (`src/components/landing/HowItWorks.tsx`); every "?" explainer (`src/components/shared/Explainer.tsx`) |
 | `/profile` | What did I say, and what do I hold? | The person whose wallet is connected | the menu: More, You (with a wallet connected) (`src/components/layout/nav-items.ts`); the wallet button in the top bar (`src/components/wallet/WalletButton.tsx`) |

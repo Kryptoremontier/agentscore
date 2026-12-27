@@ -1,7 +1,7 @@
 /**
- * The nav. Etap 12, one product (plan §8): "Start": Check before you use · Trust what you use ·
- * For developers; "More": Trust contexts; "Admin" for the admin wallet. The phone: the three as
- * bottom tabs, plus a "More" sheet with the same list. The footer group keeps How it works, Trust
+ * The nav. Etap 12, one product (plan §8), and The map (Etap 16, run 1d): "Start": Check before you use ·
+ * The map · Trust what you use · For developers; "More": Trust contexts; "Admin" for the admin wallet. The phone: the first three as
+ * bottom tabs, plus a "More" sheet with For developers and the same list. The footer group keeps How it works, Trust
  * contexts and one "Archive" link to every frozen section. No route returns 404: /skills, /register
  * and /leaderboard redirect, the other frozen routes still work.
  */
@@ -11,7 +11,7 @@ import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  PRIMARY_NAV, MORE_NAV, ADMIN_NAV, START_LABEL, MORE_LABEL, MORE_OPEN_KEY, FOOTER_MORE, FOOTER_MORE_HEADING, HOW_IT_WORKS_HREF,
+  PRIMARY_NAV, PHONE_TABS, phoneMoreFor, MORE_NAV, ADMIN_NAV, START_LABEL, MORE_LABEL, MORE_OPEN_KEY, FOOTER_MORE, FOOTER_MORE_HEADING, HOW_IT_WORKS_HREF,
   ARCHIVE_HREF, isNavActive, isItemActive, moreNavFor, isUnderMore, readMoreOpen, writeMoreOpen,
 } from '../../components/layout/nav-items'
 import { ARCHIVE_SECTIONS, ARCHIVE_TITLE, WORDS_NOT_ON_AGENT_SCREENS } from '../people-copy'
@@ -23,18 +23,18 @@ const SRC = path.join(__dirname, '..', '..')
 const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
 describe('the nav model', () => {
-  it('"Start": three places, in order: Check before you use · Trust what you use · For developers', () => {
+  it('"Start": four places, in order: Check before you use · The map · Trust what you use · For developers', () => {
     expect(START_LABEL).toBe('Start')
     expect(PRIMARY_NAV.map((i) => [i.label, i.href])).toEqual([
-      ['Check before you use', '/check'], ['Trust what you use', '/agents'], ['For developers', '/docs'],
+      ['Check before you use', '/check'], ['The map', '/map'], ['Trust what you use', '/agents'], ['For developers', '/docs'],
     ])
   })
 
-  it('"More": The map (Etap 16), Trust contexts, How it works, and You with a wallet connected (Etap 14); none is one of the three', () => {
+  it('"More": Trust contexts, How it works, and You with a wallet connected (Etap 14); none is in Start', () => {
     expect(MORE_LABEL).toBe('More')
-    expect(MORE_NAV.map((i) => i.label)).toEqual(['The map', 'Trust contexts', 'How it works', 'You'])
-    expect(moreNavFor(false).map((i) => i.label)).toEqual(['The map', 'Trust contexts', 'How it works'])
-    expect(moreNavFor(true).map((i) => [i.label, i.href])).toEqual([['The map', '/map'], ['Trust contexts', '/domains'], ['How it works', '/how'], ['You', '/profile']])
+    expect(MORE_NAV.map((i) => i.label)).toEqual(['Trust contexts', 'How it works', 'You'])
+    expect(moreNavFor(false).map((i) => i.label)).toEqual(['Trust contexts', 'How it works'])
+    expect(moreNavFor(true).map((i) => [i.label, i.href])).toEqual([['Trust contexts', '/domains'], ['How it works', '/how'], ['You', '/profile']])
     // "You" is the connected wallet's page, not every person's record under it.
     const you = MORE_NAV.find((i) => i.label === 'You')!
     expect(isItemActive(you, '/profile')).toBe(true)
@@ -164,12 +164,12 @@ describe('the surfaces render it', () => {
     expect(side.indexOf('PRIMARY_NAV.map')).toBeLessThan(side.indexOf('moreNavFor('))
     expect(side.indexOf('moreNavFor(')).toBeLessThan(side.indexOf('ADMIN_NAV.map'))
   })
-  it('phone: the three tabs plus "More", a sheet with the same list (Admin only for the admin wallet)', () => {
+  it('phone: the three tabs plus "More", a sheet with For developers and the same list (Admin only for the admin wallet)', () => {
     const mobile = code('components/layout/MobileNav.tsx')
     expect(mobile).toMatch(/grid grid-cols-4 h-\[var\(--bottom-nav-row\)\]/)
-    expect(mobile).toMatch(/\{PRIMARY_NAV\.map\(tab => \{/)
+    expect(mobile).toMatch(/\{PHONE_TABS\.map\(tab => \{/)
     expect(mobile).toMatch(/data-testid="bottom-nav-more"/)
-    expect(mobile).toMatch(/\{ label: MORE_LABEL, items: moreNavFor\(mounted && !!address\) \}/)
+    expect(mobile).toMatch(/\{ label: MORE_LABEL, items: phoneMoreFor\(mounted && !!address\) \}/)
     expect(mobile).toMatch(/\.\.\.\(isAdmin \? \[\{ label: ADMIN_LABEL, items: ADMIN_NAV \}\] : \[\]\)/)
     expect(mobile).toMatch(/const isAdmin = mounted && isAdminWallet\(address\)/)
   })
@@ -198,23 +198,25 @@ describe('the phone (Etap 12b)', () => {
   const mobile = code('components/layout/MobileNav.tsx')
   const css = readFileSync(path.join(SRC, 'app', 'globals.css'), 'utf8')
 
-  it('the bottom tabs print one word each: Check · Trust · Developers · More', () => {
-    expect(PRIMARY_NAV.map((i) => i.shortLabel)).toEqual(['Check', 'Trust', 'Developers'])
+  it('the bottom tabs print one word each: Check · Map · Trust · More', () => {
+    expect(PHONE_TABS.map((i) => i.shortLabel)).toEqual(['Check', 'Map', 'Trust'])
+    expect(phoneMoreFor(false).map((i) => i.label)).toEqual(['For developers', 'Trust contexts', 'How it works'])
+    expect(phoneMoreFor(true).map((i) => i.label)).toEqual(['For developers', 'Trust contexts', 'How it works', 'You'])
     expect(MORE_LABEL).toBe('More')
-    for (const w of [...PRIMARY_NAV.map((i) => i.shortLabel ?? ''), MORE_LABEL]) expect(w, w).toMatch(/^\S+$/)
+    for (const w of [...PHONE_TABS.map((i) => i.shortLabel ?? ''), MORE_LABEL]) expect(w, w).toMatch(/^\S+$/)
     expect(mobile).toMatch(/\{tab\.shortLabel \?\? tab\.label\}/)
     expect(mobile).toMatch(/whitespace-nowrap/)
   })
 
   it('the full name stays the tab\'s accessible name, and contains the word on screen', () => {
     expect(mobile).toMatch(/aria-label=\{tab\.label\}/)
-    for (const i of PRIMARY_NAV) expect(i.label.toLowerCase(), i.label).toContain((i.shortLabel ?? '').toLowerCase())
+    for (const i of PHONE_TABS) expect(i.label.toLowerCase(), i.label).toContain((i.shortLabel ?? '').toLowerCase())
   })
 
   it('the side menu keeps the full names', () => {
     const side = code('components/layout/Sidebar.tsx')
     expect(side).not.toMatch(/shortLabel/)
-    expect(PRIMARY_NAV.map((i) => i.label)).toEqual(['Check before you use', 'Trust what you use', 'For developers'])
+    expect(PRIMARY_NAV.map((i) => i.label)).toEqual(['Check before you use', 'The map', 'Trust what you use', 'For developers'])
   })
 
   it('the footer keeps the nav\'s whole height free under its last line, on the phone only', () => {

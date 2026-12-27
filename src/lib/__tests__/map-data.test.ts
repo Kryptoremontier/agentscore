@@ -8,7 +8,7 @@ vi.mock('../item-category-read', () => ({ categoryOfAddress: vi.fn(async (a: str
 
 import { mapToolsOf, namedFromBrowser, wholeMap } from '../map-data'
 import { loadItems } from '../agents-page-data'
-import { inMapOrder, sharedLines, shortName, type MapTool } from '../map-tools'
+import { DRAWN_MAX, countedOf, drawnOf, inMapOrder, sharedLines, shortName, type MapTool } from '../map-tools'
 import { itemTilesOf } from '../item-tiles'
 import { itemOfAddress } from '../item-address'
 import { encodeForCache, decodeFromCache } from '../json-codec'
@@ -72,16 +72,35 @@ describe('the people on a tool', () => {
 
 describe('the order', () => {
   const t = (address: string, p: Partial<MapTool>): MapTool => ({ id: address, address, name: null, kind: 'tool', in: 'package', from: null, listed: false, category: 'none', people: { for: 0, against: 0 }, sides: null, ...p })
-  it('what the main folder names is drawn before what only an app names, whatever it is (run 1b)', () => {
-    expect(inMapOrder([
-      t('app-mcp', { in: 'mcp', from: ['apps/web/.mcp.json'], people: { for: 3, against: 0 } }), t('main', { from: ['package.json'] }), t('both', { listed: true, from: ['.cursor/mcp.json', 'apps/web/package.json'] }),
-    ]).map((x) => x.id)).toEqual(['both', 'main', 'app-mcp'])
+  const npm = (name: string, p: Partial<MapTool> = {}) => t(`npmjs.com/package/${name}`, p)
+  const names = (tools: MapTool[]) => tools.map((x) => shortName(x.address))
+  const spoken = { people: { for: 1, against: 0 } }
+
+  it('spoken about, SDKs, MCP, browser tools, then the rest as before: our list, a declared category, the others (run 1d)', () => {
+    expect(names(inMapOrder([
+      npm('rest'), npm('unread', { category: 'unread' }), npm('rest-spoken', { people: { for: 0, against: 1 } }), npm('declared', { category: 'data:npm' }), t('github.com/obra/superpowers', { listed: true, category: 'coding:list' }),
+      npm('playwright-core'), npm('chrome-devtools-mcp'), t('github.com/makenotion/notion-mcp-server', { listed: true }), npm('some-server', { in: 'mcp' }), npm('@anthropic-ai/sdk'), npm('openai'), npm('mcp-spoken', { in: 'mcp', ...spoken }),
+    ]))).toEqual(['mcp-spoken', 'rest-spoken', 'openai', '@anthropic-ai/sdk', 'some-server', 'notion-mcp-server', 'chrome-devtools-mcp', 'playwright-core', 'superpowers', 'declared', 'rest', 'unread'])
   })
-  it('MCP servers, our list, a declared category, the rest; spoken first inside each', () => {
-    expect(inMapOrder([
-      t('rest', {}), t('unread', { category: 'unread' }), t('rest-spoken', { people: { for: 0, against: 1 } }), t('declared', { category: 'data:npm' }),
-      t('listed', { listed: true, category: 'coding:list' }), t('mcp', { in: 'mcp' }), t('mcp-spoken', { in: 'mcp', people: { for: 1, against: 0 } }),
-    ]).map((x) => x.address)).toEqual(['mcp-spoken', 'mcp', 'listed', 'declared', 'rest-spoken', 'rest', 'unread'])
+  it('inside each part, what the main folder names goes before what only an app names (run 1b)', () => {
+    expect(names(inMapOrder([
+      npm('app-rest', { listed: true, from: ['apps/web/package.json'] }), npm('main-rest', { from: ['package.json'] }), npm('openai', { from: ['apps/web/package.json'] }),
+      npm('ollama', { from: ['package.json'] }), npm('app-spoken', { from: ['apps/web/.mcp.json'], ...spoken }),
+    ]))).toEqual(['app-spoken', 'ollama', 'openai', 'main-rest', 'app-rest'])
+  })
+  it('one npm scope takes one place in the picture, the first of it; the list keeps all, and one people spoke about keeps its own', () => {
+    const tools = inMapOrder([npm('@modelcontextprotocol/client'), npm('@modelcontextprotocol/sdk'), npm('@modelcontextprotocol/server'), npm('@babel/parser'), npm('@babel/traverse', spoken), npm('zod')])
+    expect(names(tools)).toHaveLength(6)
+    expect(names(drawnOf(tools))).toEqual(['@babel/traverse', '@modelcontextprotocol/sdk', 'zod'])
+    expect(names(drawnOf(inMapOrder([npm('@babel/parser', spoken), npm('@babel/traverse', spoken)])))).toHaveLength(2)
+    // PyPI has no scopes: two names are two makers for all we know.
+    expect(drawnOf([t('pypi.org/project/opentelemetry-api', {}), t('pypi.org/project/opentelemetry-sdk', {})])).toHaveLength(2)
+  })
+  it('sixteen at most, and no order changes a count', () => {
+    const tools = Array.from({ length: 40 }, (_, i) => npm(`p${i}`, { from: [i % 3 ? 'package.json' : 'apps/a/package.json'] })).concat(npm('openai', { from: ['apps/a/package.json'] }))
+    expect(drawnOf(inMapOrder(tools))).toHaveLength(DRAWN_MAX)
+    expect(countedOf(inMapOrder(tools))).toEqual(countedOf(tools))
+    expect(countedOf(tools)).toMatchObject({ main: 26, more: 15 })
   })
 })
 

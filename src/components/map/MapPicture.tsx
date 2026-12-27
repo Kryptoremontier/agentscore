@@ -8,17 +8,17 @@
 import { useEffect, useRef } from 'react'
 import { createScene, type Scene, type SceneData } from '@/lib/map-scene'
 
-export function MapPicture({ data, onPick }: { data: SceneData; onPick: (id: string) => void }) {
+export function MapPicture({ data, onPick, onFirstFrame, className = 'relative min-h-[250px]' }: { data: SceneData; onPick: (id: string) => void; onFirstFrame?: () => void; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<Scene | null>(null)
-  const latest = useRef({ data, onPick })
-  latest.current = { data, onPick }
+  const latest = useRef({ data, onPick, onFirstFrame })
+  latest.current = { data, onPick, onFirstFrame }
 
   useEffect(() => {
     let cancelled = false
     const el = canvas.current
     if (!el) return
-    const s = createScene(el, (id) => latest.current.onPick(id))
+    const s = createScene(el, (id) => latest.current.onPick(id), () => latest.current.onFirstFrame?.())
     scene.current = s
     s.set(latest.current.data)
     // The names are measured in Inter: placed again once it is there.
@@ -33,7 +33,7 @@ export function MapPicture({ data, onPick }: { data: SceneData; onPick: (id: str
   useEffect(() => { scene.current?.set(data) }, [data])
 
   return (
-    <div className="relative min-h-[250px]" data-testid="map-picture" data-view={data.view} data-drawn={data.tools.length}>
+    <div className={className} data-testid="map-picture" data-view={data.view} data-drawn={data.tools.length}>
       <canvas ref={canvas} aria-hidden className="block w-full" style={{ touchAction: 'pan-x pan-y pinch-zoom' }} />
     </div>
   )

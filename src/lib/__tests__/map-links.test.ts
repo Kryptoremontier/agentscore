@@ -19,4 +19,8 @@ describe('the typed text, reduced in the browser before it is in any link or req
     expect(mapHref('github.com/acme/app')).toBe('/map?q=github.com/acme/app')
     expect(mapImageHref('npmjs.com/package/@playwright/mcp')).toBe('/map/og?q=npmjs.com/package/%40playwright/mcp')
   })
+  it('a link can open one tool of the map (the home page, run 1d)', () => {
+    expect(mapHref('github.com/acme/app', 'npmjs.com/package/@a/b')).toBe('/map?q=github.com/acme/app&tool=npmjs.com/package/%40a/b')
+    expect(new URL(mapHref('github.com/acme/app', 'https://mcp.x.dev/mcp?a=1&b=2'), 'https://a.b').searchParams.get('tool')).toBe('https://mcp.x.dev/mcp?a=1&b=2')
+  })
 })

@@ -5,7 +5,7 @@
  */
 
 import { MAP_COLORS, MAP_ICONS, type MapIconId } from './map-icons'
-import { placeAround, placeWhole, roughMeasure } from './map-layout'
+import { placeAround, placeWhole, roughMeasure, type PlacedGroup, type Places } from './map-layout'
 import type { SceneData } from './map-scene'
 
 const AMBER = '#F5A524'
@@ -18,12 +18,26 @@ const n = (v: number) => Math.round(v * 10) / 10
 const icon = (id: MapIconId, x: number, y: number, size: number, colour: string) =>
   `<g transform="translate(${n(x - size / 2)} ${n(y - size / 2)}) scale(${n((size / 24) * 100) / 100})" fill="none" stroke="${colour}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MAP_ICONS[id].map((d) => `<path d="${d}"/>`).join('')}</g>`
 
-export function mapImage(data: Pick<SceneData, 'view' | 'center' | 'tools' | 'lines' | 'nameOfGroup'>, width: number): MapImage {
-  const whole = data.view === 'whole'
-  const placed = whole
+type Drawn = Pick<SceneData, 'view' | 'center' | 'tools' | 'lines'>
+
+export function mapImage(data: Drawn & Pick<SceneData, 'nameOfGroup'>, width: number): MapImage {
+  const placed = data.view === 'whole'
     ? placeWhole(data.tools, data.nameOfGroup, false, width, roughMeasure)
     : { ...placeAround(data.center?.name ?? '', data.tools.map((t) => t.name), width, roughMeasure), groups: [] }
-  const { height, center, nodes, groups } = placed
+  const names: MapImage['names'] = []
+  const write = (lines: readonly string[], x: number, y: number, strong: boolean) => lines.forEach((text, i) => names.push({ text, x: n(x), y: n(y + i * 15), strong }))
+  if (data.center && data.view !== 'whole') write(placed.center.lines, placed.center.x, placed.center.y + placed.center.r + 5, true)
+  placed.nodes.forEach((p) => write(p.lines, p.x, p.y + p.r + 5, false))
+  for (const g of placed.groups) write(g.lines, g.x, g.labelY - 12, true)
+  return {
+    width, height: placed.height, names,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${placed.height}" viewBox="0 0 ${width} ${placed.height}">${marksOf(data, placed, 'g')}</svg>`,
+  }
+}
+
+/** Everything in the picture but its names, as SVG markup. `glow`: the id of its gradient, one per picture on a page. */
+export function marksOf(data: Drawn, { center, nodes, groups }: Pick<Places, 'center' | 'nodes'> & { groups: readonly PlacedGroup[] }, glow: string): string {
+  const whole = data.view === 'whole'
   const at = new Map(data.tools.map((t, i) => [t.id, nodes[i]]))
   const lit = (i: number) => data.tools[i].people === 'lit'
   const parts: string[] = []
@@ -31,7 +45,7 @@ export function mapImage(data: Pick<SceneData, 'view' | 'center' | 'tools' | 'li
     parts.push(`<path d="M${n(x1)} ${n(y1)}Q${n((x1 + x2) / 2 - (y2 - y1) * bend)} ${n((y1 + y2) / 2 + (x2 - x1) * bend)} ${n(x2)} ${n(y2)}" fill="none" stroke="${colour}" stroke-width="${w}" stroke-opacity="${o}"/>`)
 
   if (data.center && !whole) {
-    if (nodes.length || data.center.people === 'lit') parts.push(`<circle cx="${n(center.x)}" cy="${n(center.y)}" r="${center.r * 2.6}" fill="url(#g)"/>`)
+    if (nodes.length || data.center.people === 'lit') parts.push(`<circle cx="${n(center.x)}" cy="${n(center.y)}" r="${center.r * 2.6}" fill="url(#${glow})"/>`)
     nodes.forEach((p, i) => line(center.x, center.y, p.x, p.y, lit(i) ? AMBER : '#B8AE98', lit(i) ? 1.8 : 1.1, lit(i) ? 0.75 : 0.35))
   }
   for (const g of groups) data.tools.forEach((t, i) => { if (t.group === g.id) line(g.x, g.y, nodes[i].x, nodes[i].y, THREAD, 1, 0.35) })
@@ -41,20 +55,12 @@ export function mapImage(data: Pick<SceneData, 'view' | 'center' | 'tools' | 'li
   })
   nodes.forEach((p, i) => {
     const t = data.tools[i]
-    if (lit(i)) parts.push(`<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(p.r * 2.7)}" fill="url(#g)"/>`)
+    if (lit(i)) parts.push(`<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(p.r * 2.7)}" fill="url(#${glow})"/>`)
     parts.push(`<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${p.r}" fill="#12121A"/><circle cx="${n(p.x)}" cy="${n(p.y)}" r="${p.r}" fill="${MAP_COLORS[t.group]}" fill-opacity="${lit(i) ? 0.85 : 0.3}" stroke="${lit(i) ? PALE : THREAD}" stroke-width="1.2"${t.people === 'unread' ? ' stroke-dasharray="3 3"' : ''}/>`)
     parts.push(icon(t.group, p.x, p.y, p.r * 1.05, lit(i) ? '#FFFFFF' : '#C9C5BB'))
   })
   if (data.center && !whole) {
     parts.push(`<circle cx="${n(center.x)}" cy="${n(center.y)}" r="${center.r}" fill="#14110A" stroke="${AMBER}" stroke-width="2.2"/>${icon(data.center.icon, center.x, center.y, center.r * 1.05, PALE)}`)
   }
-  const names: MapImage['names'] = []
-  const write = (lines: readonly string[], x: number, y: number, strong: boolean) => lines.forEach((text, i) => names.push({ text, x: n(x), y: n(y + i * 15), strong }))
-  if (data.center && !whole) write(center.lines, center.x, center.y + center.r + 5, true)
-  nodes.forEach((p) => write(p.lines, p.x, p.y + p.r + 5, false))
-  for (const g of groups) write(g.lines, g.x, g.labelY - 12, true)
-  return {
-    width, height, names,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><radialGradient id="g"><stop offset="0" stop-color="${AMBER}" stop-opacity="0.55"/><stop offset="0.4" stop-color="${AMBER}" stop-opacity="0.2"/><stop offset="1" stop-color="${AMBER}" stop-opacity="0"/></radialGradient></defs>${parts.join('')}</svg>`,
-  }
+  return `<defs><radialGradient id="${glow}"><stop offset="0" stop-color="${AMBER}" stop-opacity="0.55"/><stop offset="0.4" stop-color="${AMBER}" stop-opacity="0.2"/><stop offset="1" stop-color="${AMBER}" stop-opacity="0"/></radialGradient></defs>${parts.join('')}`
 }

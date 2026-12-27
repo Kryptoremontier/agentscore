@@ -58,8 +58,8 @@ shows or returns one number about an item, it is people. Capital on an item's ow
   for a wallet with a backing position, its amount and `Redeem backing` (`components/agents/BackingLines.tsx`,
   `src/lib/backing-lines.ts`): shares read with `getShares` on every curve and side, the amount = the contract's
   `previewRedeem`; a preview not read disables the button. Nobody is left with a locked deposit.
-- **One product (Etap 12)**: menu Start: Check before you use · Trust what you use · For developers; More: Trust
-  contexts; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=skill` (Etap 14; not with
+- **One product (Etap 12)**: menu Start: Check before you use · The map (Etap 16, run 1d) · Trust what you use ·
+  For developers; More: Trust contexts, How it works; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=skill` (Etap 14; not with
   `?open=`: You opens older skill positions there), `/register` → `/check`, `/leaderboard` → `/agents`
   (`next.config.js`, temporary). `/claims`, `/evaluators`, `/explore/intuforge` still work.
 - **Agent tier = attestations only, both sides** (thesis §6 "Agent tiers"): `agentTierOf(entries)` in
@@ -145,8 +145,8 @@ Detail calls warm it; list calls read it. Automatic invalidation on new stake.
   Intuition Testnet `eth_estimateGas` is unreliable. See `src/lib/intuition.ts`
   for the standard gas budgets per operation.
 - **The phone's bottom nav** (`components/layout/MobileNav.tsx`, Etap 12b): a tab prints its `shortLabel`
-  (Check · Trust · Developers · More, one line each); the full name is its `aria-label`, and the side menu keeps
-  the full names. The nav's height is `--bottom-nav-height` (`globals.css`: its row, its border and the safe-area
+  (Check · Map · Trust · More, one line each; For developers is first in the phone's More, `phoneMoreFor`); the full
+  name is its `aria-label`, and the side menu keeps the full names. The nav's height is `--bottom-nav-height` (`globals.css`: its row, its border and the safe-area
   inset), and the footer keeps that much free under its last line, so the nav never hides the end of a page.
   No button floats over a page (the old "back to top" button is gone): the harness's `phoneEndOfPage` fails on a
   fixed element that is not one of the two bars, and on a button, link or tab standing under one.
@@ -724,6 +724,18 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   one thing: the same person said both worked (`sharedLines`). Icons are ours by category, never a tool's logo; no
   colour of the picture is green or red but the side a person has just chosen. At most `DRAWN_MAX` (16) are drawn,
   MCP servers first; the list under the picture has every one and works with a keyboard.
+- **Which sixteen are drawn** (run 1d; `inMapOrder` and `drawnOf` in `map-tools.ts`, here, on `/` and in the link preview):
+  tools people spoke about, then `src/lib/map-first.ts` (model and agent SDKs, MCP packages, browser tools), then the rest
+  as before; inside each part the main folder goes first. The table has one line per name with the words that put it
+  there (its registry entry, or `described` of a listed tool); `npm run check:map-first` reads every line again. One npm
+  scope takes one place in the picture, a tool people spoke about always keeps its own; the list has all. It is only an
+  order: no count, tier or decision reads it.
+- **The map on `/`** (run 1d; `map-home.ts` pure, `map-home-data.ts`, `components/landing/HomeMap.tsx`): three examples
+  (`HOME_MAPS`) through `mapAnswerOf` itself, read when the page is regenerated, never by a visitor. The HTML has the two
+  sentences, the number and a still SVG (a phone's and a wider one, CSS shows one) with a link on every tool
+  (`/map?q=…&tool=…` opens that tool's panel). `MapPicture` is loaded when the browser is idle and laid over it from the
+  same places; with reduced motion never. All three maps have one height: a chip moves nothing. An answer that was not
+  read says so and has no number. The harness: `landing-first-screen`, `landing-still-picture`.
 - **Saying it**: the panel shows the statement and its side, looks the address up as `/check` does (`toolLookup`), and
   opens the one Trust / Against dialog (`AttestButton`, `startSide`). No context is chosen for the person.
 - **Counted**: how many times a public repo was put on the map, per UTC day (`src/lib/map-asks.ts`, `/admin/setup`):

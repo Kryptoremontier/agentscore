@@ -70,7 +70,7 @@ const RULES = [
 ]
 
 describe('no rule and no public answer reads the map', () => {
-  it('the map has modules to look for', () => expect(MAP_MODULES).toEqual(expect.arrayContaining(['lib/map-address.ts', 'lib/map-data.ts', 'lib/map-tools.ts', 'lib/repo-read.ts', 'lib/package-seeds.ts'])))
+  it('the map has modules to look for', () => expect(MAP_MODULES).toEqual(expect.arrayContaining(['lib/map-address.ts', 'lib/map-data.ts', 'lib/map-tools.ts', 'lib/map-first.ts', 'lib/map-home.ts', 'lib/repo-read.ts', 'lib/package-seeds.ts'])))
   for (const rule of RULES) {
     it(`${rule} never reaches it`, () => {
       const reached = reach(rule)
