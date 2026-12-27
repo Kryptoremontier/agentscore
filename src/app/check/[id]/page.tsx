@@ -1,5 +1,7 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
+import { isAddress } from 'viem'
 import { PageBackground } from '@/components/shared/PageBackground'
 import { CheckBox } from '@/components/check/CheckBox'
 import { CheckResultCard } from '@/components/check/CheckResultCard'
@@ -9,6 +11,8 @@ import { BuilderDoor } from '@/components/check/BuilderDoor'
 import { CheckYourTrust } from '@/components/check/CheckYourTrust'
 import { CheckUnread } from '@/components/check/CheckUnread'
 import { checkCard, builderContext } from '@/lib/check-data'
+import { nameInPath } from '@/lib/person-by-name'
+import { WalletRecordLink } from '@/components/check/WalletRecordLink'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { encodeForCache } from '@/lib/json-codec'
 import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_BROWSE, CHECK_IMAGE_ALT, TIER_UNREAD, OVER_TIME_NOBODY, STORY_SECTIONS } from '@/lib/people-copy'
@@ -41,7 +45,10 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   }
 }
 
-export default async function CheckCardPage({ params, searchParams }: { params: { id: string }; searchParams?: { for?: string | string[] } }) {
+export default async function CheckCardPage({ params, searchParams }: { params: { id: string }; searchParams?: { for?: string | string[]; wallet?: string | string[] } }) {
+  // An ENS name is a person (Etap 16): /check resolves it to their public record.
+  const person = nameInPath(params.id)
+  if (person) redirect(`/check?q=${encodeURIComponent(person)}`)
   const card = await checkCard(params.id)
   // What agents report through ARP (Etap 13): items only, beside the card's own reads. A failed read is null → the line says so.
   const isItem = typeof card !== 'string' && card.origin === 'item'
@@ -60,6 +67,8 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
       <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16">
         <CheckBox />
         <div className="mt-8 space-y-4">
+          {/* Found by the wallet that registered it: the wallet is a person, and has a record of their own. */}
+          {typeof searchParams?.wallet === 'string' && isAddress(searchParams.wallet, { strict: false }) && <WalletRecordLink wallet={searchParams.wallet} />}
           {typeof card !== 'string' ? (
             <CheckResultCard
               encoded={encodeForCache(card)}

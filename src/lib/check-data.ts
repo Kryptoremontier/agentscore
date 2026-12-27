@@ -10,7 +10,7 @@ import { agentsPageView, type AgentsPagePayload, type AgentsPageView } from './a
 import { loadErc8004Cohort } from './api-data'
 import { bestContextFor, checkCardOf, parseCheckQuery, resolveCheckQuery, type CheckCard, type CheckResolution } from './check-agent'
 import type { TrustContext } from './trust-contexts'
-import { parseItemAddress } from './item-address'
+import { ensNameOf, parseItemAddress } from './item-address'
 import { itemCardById, lookupItemForServer, type ItemAnswer } from './item-data'
 
 async function snapshot(): Promise<{ payload: AgentsPagePayload; view: AgentsPageView } | null> {
@@ -44,6 +44,8 @@ export interface CheckLookup {
    * null = the box held no address, or the address has its card (`card`).
    */
   address: Exclude<ItemAnswer, { status: 'atom' }> | null
+  /** Etap 16 — the box held an ENS name: a person, not a tool. Whose wallet it is: lib/person-by-name.ts. */
+  person?: string
 }
 
 /** A host with nothing after it (`cursor.com`, `node.js`): it may be an agent's name. */
@@ -60,6 +62,8 @@ function bareHost(raw: string): boolean {
  */
 export async function checkLookup(raw: string | null | undefined, opts: { exactName?: boolean } = {}): Promise<CheckLookup> {
   const text = (raw ?? '').trim()
+  const person = ensNameOf(text)
+  if (person) return { resolution: { status: 'not-found', query: { kind: 'name', name: person } }, card: null, address: null, person }
   const shape = parseItemAddress(text).status
   if (shape !== 'not-an-address') {
     if (bareHost(text)) {
