@@ -85,7 +85,7 @@ const LIST_SORT = { spoken: 'vouched', new: 'statement', disputed: 'vouched', fi
 const SHOTS: Shot[] = [
   { name: 'landing', url: ROUTES.landing, prepare: landingReady, check: landingChecks },
   { name: 'landing-first-screen', url: ROUTES.landing, prepare: landingReady, firstScreen: true, check: landingFirstScreen },
-  { name: 'landing-still-picture', url: ROUTES.landing, prepare: landingStill, firstScreen: true, check: homeMapStill },
+  { name: 'landing-still-picture', url: ROUTES.landing, prepare: landingStill, firstScreen: true, check: async (page, project) => { await homeMapStill(page); await heroMarginsEqualAnywhere(page, project) } },
   ...LANDING_SECTIONS.map((id): Shot => ({ name: `landing-section-${id}`, url: ROUTES.landing, prepare: landingReady, target: (page) => landingSection(page, id) })),
   { name: 'landing-laptop', url: ROUTES.landing, prepare: landingReady, viewport: LAPTOP, check: landingChecks },
   ...LANDING_SECTIONS.map((id): Shot => ({ name: `landing-laptop-section-${id}`, url: ROUTES.landing, prepare: landingReady, viewport: LAPTOP, target: (page) => landingSection(page, id) })),
@@ -885,6 +885,50 @@ async function landingPhoneFits(page: Page) {
       .map((p) => ({ ...p, fits: p.top >= 0 && p.bottom <= floor, floor }))
   })
   expect(parts.filter((p) => !p.fits), 'below the first screen').toEqual([])
+  await heroMarginsEqual(page, 'at the phone’s own width')
+}
+
+/**
+ * The first screen's content stands between two equal margins: nothing in it reaches past the padding of
+ * its column, on either side, and the page is no wider than the screen. On an iPhone the letters are a
+ * little wider than here, and two buttons side by side once widened the whole column: 16 px on the left,
+ * 4 px on the right. So it is measured again where that shows: narrower screens, and larger letters.
+ */
+async function heroMarginsEqual(page: Page, when: string) {
+  const m = await page.evaluate(() => {
+    const grid = document.querySelector<HTMLElement>('[data-section="hero"] .grid')!
+    const pad = parseFloat(getComputedStyle(grid).paddingLeft)
+    const width = document.documentElement.clientWidth
+    let [left, right] = [Infinity, -Infinity]
+    const past: string[] = []
+    for (const el of grid.querySelectorAll('*')) {
+      // A picture counts as its own box; what is drawn inside an SVG is not laid out by the page.
+      if (!(el instanceof HTMLElement) && el.tagName.toLowerCase() !== 'svg') continue
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0) continue
+      left = Math.min(left, r.left)
+      right = Math.max(right, r.right)
+      if (r.left < pad - 0.5 || r.right > width - pad + 0.5) past.push(`${el.getAttribute('data-testid') ?? el.tagName.toLowerCase()} ${Math.round(r.left)}..${Math.round(r.right)}`)
+    }
+    return { pad, left: Math.round(left * 10) / 10, right: Math.round((width - right) * 10) / 10, past: past.slice(0, 6), wider: document.documentElement.scrollWidth - width }
+  })
+  expect(m.past, `${when}: reaches past the column’s padding (${m.pad} px)`).toEqual([])
+  expect(m.wider, `${when}: the page is wider than the screen`).toBeLessThanOrEqual(0)
+  expect(Math.abs(m.left - m.right), `${when}: left margin ${m.left} px, right margin ${m.right} px`).toBeLessThanOrEqual(0.5)
+  expect(m.left, `${when}: the content fills its column`).toBeCloseTo(m.pad, 0)
+}
+/** The same on a narrower phone, on the narrowest, and with letters a tenth larger (as a phone's own fonts can be). */
+async function heroMarginsEqualAnywhere(page: Page, project: string) {
+  if (project !== 'mobile') return
+  const own = page.viewportSize()!
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: own.height })
+    await heroMarginsEqual(page, `${width} px wide`)
+  }
+  await page.setViewportSize(own)
+  const larger = await page.addStyleTag({ content: 'html { font-size: 110% !important; } [data-section="hero"] a, [data-section="hero"] button { letter-spacing: 0.04em !important; }' })
+  await heroMarginsEqual(page, 'with larger letters')
+  await larger.evaluate((el) => (el as Element).remove())
 }
 
 // Etap 5b copy (lib/people-copy.ts), spelled out here so the harness checks the words a person reads.

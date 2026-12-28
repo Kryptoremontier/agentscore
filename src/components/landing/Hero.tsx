@@ -26,8 +26,9 @@ export function Hero({ maps }: { maps: readonly HomeMapData[] }) {
       <div className="absolute inset-0 bg-gradient-to-b from-[rgb(10,10,15)]/70 via-transparent to-[rgb(10,10,15)]/80" />
       <div className="absolute inset-0 shadow-[inset_0_0_200px_rgba(0,0,0,0.7)]" />
 
-      {/* pt clears the fixed header (64px) */}
-      <div className="relative z-10 mx-auto grid w-full max-w-6xl gap-x-10 px-4 pb-14 pt-20 sm:px-6 sm:pt-24 lg:px-8 xl:grid-cols-2">
+      {/* pt clears the fixed header (64px). One column of `minmax(0, 1fr)`: no child's widest line can widen the column
+          past the screen (two buttons side by side did, on a phone whose letters are wider: 16 px left, 4 px right). */}
+      <div className="relative z-10 mx-auto grid w-full max-w-6xl grid-cols-1 gap-x-10 px-4 pb-14 pt-20 sm:px-6 sm:pt-24 lg:px-8 xl:grid-cols-2">
         <div className="xl:self-end">
           <StoryEyebrow>{LIVE_ON_TESTNET}</StoryEyebrow>
           <h1 className={`mt-3 text-[2.05rem] sm:mt-5 sm:text-6xl xl:text-[4.1rem] ${DISPLAY}`} data-testid="story-headline">
@@ -40,12 +41,13 @@ export function Hero({ maps }: { maps: readonly HomeMapData[] }) {
           <HomeMap maps={maps} />
         </div>
         <div className="mt-6 xl:mt-5">
-          <div className="flex gap-3">
-            <Link href="/check" className="btn-secondary group flex-1 !px-3 sm:flex-none sm:!px-6" data-testid="story-check">
+          {/* Side by side while both fit; on a narrower screen, or with larger letters, one under the other. */}
+          <div className="flex flex-wrap gap-2 sm:gap-3">
+            <Link href="/check" className="btn-secondary group flex-1 whitespace-nowrap !px-2 sm:flex-none sm:!px-6" data-testid="story-check">
               {LANDING_CTA_CHECK}
               <ArrowRight aria-hidden className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
             </Link>
-            <a href="#how-it-works" className="btn-secondary flex-1 !px-3 sm:flex-none sm:!px-6">
+            <a href="#how-it-works" className="btn-secondary flex-1 whitespace-nowrap !px-2 sm:flex-none sm:!px-6">
               {STORY_HOW_LINK}
               <ArrowDown aria-hidden className="w-4 h-4" />
             </a>
