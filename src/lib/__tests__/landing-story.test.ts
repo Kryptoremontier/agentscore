@@ -106,6 +106,13 @@ describe('the page: numbered sections, in order', () => {
     expect(read('components/trust/TrustOverTimeCard.tsx')).not.toMatch(/^'use client'|useState|useEffect/m)
     expect(read('components/layout/Footer.tsx')).not.toMatch(/^'use client'/m)
   })
+  it('the first screen is one column that no child can widen: equal margins on a phone (the harness measures them)', () => {
+    const hero = code('components/landing/Hero.tsx')
+    // `grid-cols-1` is `minmax(0, 1fr)`; a bare grid's column is as wide as its widest child's longest line.
+    expect(hero).toMatch(/className="[^"]*\bgrid\b[^"]*\bgrid-cols-1\b[^"]*\bxl:grid-cols-2\b/)
+    // The two buttons go one under the other rather than past the edge.
+    expect(hero).toMatch(/<div className="flex flex-wrap gap-2 sm:gap-3">\s*<Link href="\/check"/)
+  })
   it('each section has a mono eyebrow "■ 0N / …" in order', () => {
     expect(Object.values(STORY_SECTIONS).map(storyEyebrow)).toEqual(['01 / How it works', '02 / Trust over time', '03 / Agents ask first', '04 / Trust contexts'])
   })

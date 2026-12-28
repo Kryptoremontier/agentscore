@@ -735,7 +735,10 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   sentences, the number and a still SVG (a phone's and a wider one, CSS shows one) with a link on every tool
   (`/map?q=…&tool=…` opens that tool's panel). `MapPicture` is loaded when the browser is idle and laid over it from the
   same places; with reduced motion never. All three maps have one height: a chip moves nothing. An answer that was not
-  read says so and has no number. The harness: `landing-first-screen`, `landing-still-picture`.
+  read says so and has no number. The harness: `landing-first-screen`, `landing-still-picture`. The hero's grid is one
+  `minmax(0, 1fr)` column (`grid-cols-1`): a bare grid's column grows to its widest child's longest line, which on an
+  iPhone left 16 px on the left and 4 px on the right. `heroMarginsEqual` measures both margins at 390, 360 and 320 px
+  and with larger letters.
 - **Saying it**: the panel shows the statement and its side, looks the address up as `/check` does (`toolLookup`), and
   opens the one Trust / Against dialog (`AttestButton`, `startSide`). No context is chosen for the person.
 - **Counted**: how many times a public repo was put on the map, per UTC day (`src/lib/map-asks.ts`, `/admin/setup`):
