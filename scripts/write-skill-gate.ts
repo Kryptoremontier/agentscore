@@ -25,7 +25,7 @@ const END = '## The full trust breakdown'
 const section = [
   '### Any address',
   '',
-  '`q` (and `address` or `agentId` over MCP) is the address of a tool — `github.com/owner/repo`, `npmjs.com/package/name`, `pypi.org/project/name`, an MCP server URL, a website — or an agent id (below). AgentScore never fetches the address. An address nobody has said anything about is `deny` with `signal: "none"`: not an error and not a warning.',
+  '`q` (and `address` or `agentId` over MCP) is the address of a tool — `github.com/owner/repo`, `npmjs.com/package/name`, `pypi.org/project/name`, an MCP server URL, a website — or an agent id (below). AgentScore never fetches the address. An address nobody has said anything about is `deny` with `signal: "none"`: not an error. ' + DOCS.SIGNAL_NONE_LINE,
   '',
   'One real response per kind of question (`data` only):',
   '',

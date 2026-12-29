@@ -20,3 +20,17 @@ export async function GET(request: NextRequest) {
   if (!address || address.length > 300) return NextResponse.json({ success: false, error: 'no_address' }, { status: 400, headers: NO_STORE })
   return NextResponse.json({ success: true, data: await toolLookup(address) }, { headers: NO_STORE })
 }
+
+/**
+ * POST { address, pasted?, allowed? } — the same lookup with the address in the body, so it is in no
+ * URL and no access log (Etap 17). `pasted`: the address came from a person's text; one that is not on
+ * our list is answered `ask-first` and nothing is asked of anyone, until the person presses the
+ * panel's button and the page sends `allowed`.
+ */
+export async function POST(request: NextRequest) {
+  if (!limiter.take(clientIp(request.headers)).ok) return NextResponse.json({ success: false, error: 'rate_limited' }, { status: 429, headers: NO_STORE })
+  const body = await request.json().catch(() => null) as { address?: unknown; pasted?: unknown; allowed?: unknown } | null
+  const address = typeof body?.address === 'string' ? body.address.trim() : ''
+  if (!address || address.length > 300) return NextResponse.json({ success: false, error: 'no_address' }, { status: 400, headers: NO_STORE })
+  return NextResponse.json({ success: true, data: await toolLookup(address, body?.pasted === true, body?.allowed === true) }, { headers: NO_STORE })
+}

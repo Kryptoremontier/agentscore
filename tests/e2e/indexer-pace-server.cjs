@@ -66,6 +66,16 @@ function recordedLevel(key, repo, folder) {
   return [...entries.values()]
 }
 
+/** Every folder a recorded repo has: the ones listed, and the ones on the way to a recorded file. */
+function recordedFolders(repo) {
+  const all = new Set()
+  for (const p of [...(repo.dirs || []), ...(repo.paths || []).map((f) => f.split('/').slice(0, -1).join('/'))]) {
+    const parts = p.split('/').filter(Boolean)
+    parts.forEach((_, i) => all.add(parts.slice(0, i + 1).join('/')))
+  }
+  return [...all]
+}
+
 /** GitHub says its limit on every answer; /admin/setup reads it there. */
 const limitHeaders = (remaining) => ({ 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': String(remaining), 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 3600) })
 
@@ -75,7 +85,9 @@ function githubTree(url) {
   const key = m && `${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`.toLowerCase()
   const repo = m && recordedTrees[key]
   if (!repo) return null
-  const folder = m[3] === 'HEAD' ? '' : ['apps', 'packages', 'services', 'lib', 'libs'].find((f) => folderId(key, f) === m[3])
+  // Any recorded folder can be asked for by its id (Etap 17: a repo declares where its packages are).
+  const folder = m[3] === 'HEAD' || !m[3] || repo.status ? '' : recordedFolders(repo).find((f) => folderId(key, f) === m[3])
+  if (folder === undefined) return new Response('{"message":"Not Found"}', { status: 404, headers: { 'content-type': 'application/json', ...limitHeaders(4999), 'x-agentscore-recorded': 'github-trees.json' } })
   const body = repo.status ? {} : !m[3] ? { full_name: repo.full_name, private: false, ...(recordedGithub[key] ? { topics: recordedGithub[key], language: null } : {}) } : { truncated: false, tree: recordedLevel(key, repo, folder || '') }
   return new Response(JSON.stringify(body), {
     status: repo.status || 200,

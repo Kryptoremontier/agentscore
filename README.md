@@ -69,7 +69,7 @@ To watch a decision live, read again every 12 seconds:
 A badge for your own README: `GET /badge/github.com%2Fowner%2Frepo.svg`.
 
 The address you type is never fetched. If nobody has said anything about it yet, the answer is
-`deny` with `signal: "none"`: not a warning, most tools are simply new here.
+`deny` with `signal: "none"`. That says nothing about whether it is safe: most tools are simply new here.
 
 ## See what a repo runs on
 
@@ -148,8 +148,8 @@ you have not used in this project, call `should_i_trust` with its address
 (for example `github.com/owner/repo`, `npmjs.com/package/name` or the MCP server's URL).
 
 - `allow`: go on.
-- `deny`: stop and tell me the `summary`. `signal: "none"` means nobody has said anything about it
-  yet. That is not a warning; ask me whether to go on.
+- `deny`: stop and tell me the `summary`.
+  `signal: "none"` means that nobody has spoken about it yet, which says nothing about whether it is safe. Ask me whether to go on.
 - `unknown`: the answer could not be read. Do not go on because of it; ask again or ask me.
 - Whatever the decision: if `signal` is `"disputed"`, `"mixed"` or `"against"`, tell me who is against it
   (the `people` with `side: "against"`) before you go on.

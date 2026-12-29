@@ -13,9 +13,12 @@
  * but the public addresses it names (lib/map-read.ts).
  *
  * The whole tree is never asked for (openclaw's has 73,000 entries, about 19 MB): the main folder is
- * listed, then apps, packages and services, one level each, and in every folder found there FILES are
- * asked for by name. So a repo of any size answers, in the same few requests. When the main folder
- * names no tools, `lib` and `libs` are looked into the same way (crewAI and langgraph keep their packages there).
+ * listed, then the folders the repo itself declares its packages in (Etap 17, lib/map-workspaces.ts:
+ * package.json `workspaces`, pnpm-workspace.yaml, uv and Poetry), then apps, packages and services,
+ * one level each, and in every folder found there FILES are asked for by name. So a repo of any size
+ * answers, in the same few requests. When the main folder names no tools, `lib` and `libs` are looked
+ * into the same way (crewAI and langgraph keep their packages there). The answer says what was looked
+ * into and what was not (`looked`, `skipped`, `languages`): the page never prints a bare number.
  *
  * When api.github.com refuses (without a token it allows 60 requests an hour for one address, and a
  * cloud server shares its address), the main folder's FILES are asked for by name on the raw host
@@ -32,6 +35,7 @@ import { completeReadCache, SERVER_CACHE_TTL } from './server-cache'
 import { itemOfAddress, parseItemAddress } from './item-address'
 import { joinRead, packageLedger, packageNameOf, readMcpConfig, readPackageJson, readPyproject, readRequirements, projectNameOf, type NamedTool, type PackageLedger, type ReadTools } from './map-read'
 import { FOLDERS_MAX, LIB_FOLDERS, WORKSPACE_FOLDERS, folderOf } from './map-tools'
+import { PNPM_WORKSPACE, languagesOf, patternsOf } from './map-workspaces'
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>
 
@@ -68,6 +72,18 @@ export type RepoAnswer =
       moreFolders: number
       /** GitHub cut one of its listings: folders may be missing. */
       listCut: boolean
+      /**
+       * Where packages were looked for beside the main folder (Etap 17): `under` a folder of the repo
+       * ('' = folders of the main folder itself), in how many of its folders files were read, and
+       * whether the repo's own workspace file names it.
+       */
+      looked: Array<{ under: string; folders: number; declared: boolean; names: string[] }>
+      /** Folders of the main folder nothing was read in (dot-folders left out): how many, and the first few. null = GitHub would not list them. */
+      skipped: { count: number; names: string[] } | null
+      /** Languages with a project file in the main folder that the map does not read (Rust, Go, …). */
+      languages: string[]
+      /** Declared patterns that ask for more than one level, or more patterns than we follow: said, not followed. */
+      deeper: number
       /** The API would not answer, so only the main folder's files were read. Never kept. */
       mainOnly: boolean
       /** `from`: the files that name it, main folder first. */
@@ -228,14 +244,35 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
     const trees = new Map(listed.filter((e) => e.type === 'tree').map((e) => [e.path, e.sha]))
 
     const unreadFiles: string[] = []
-    /** The direct children of these folders, as `folder/child`; a folder whose list did not come is named as unread. */
+    type Entry = { path: string; type: string; sha: unknown }
+    const entriesOf = (list: Tree): Entry[] => (list.tree ?? []).filter((e): e is Entry => typeof e.path === 'string' && typeof e.type === 'string' && /^(?!\.{1,2}$)[^/]+$/.test(e.path))
+    /**
+     * One folder's own listing, asked once: null = it is not there; 'unread' = its list did not come
+     * (the folder is then named as unread, once). A deeper folder is found through its parent's list.
+     */
+    const lists = new Map<string, Promise<Entry[] | null | 'unread'>>()
+    const listOf = (folder: string): Promise<Entry[] | null | 'unread'> => {
+      const had = lists.get(folder)
+      if (had) return had
+      const made = (async (): Promise<Entry[] | null | 'unread'> => {
+        const at = folder.lastIndexOf('/')
+        const above = at < 0 ? null : await listOf(folder.slice(0, at))
+        if (above === 'unread') return 'unread'
+        const sha = at < 0 ? trees.get(folder) : above?.find((e) => e.type === 'tree' && e.path === folder.slice(at + 1))?.sha
+        if (sha === undefined) return null
+        const list = typeof sha === 'string' && /^[0-9a-f]{40,64}$/.test(sha)
+          ? await api<Tree>(fetchImpl, `/repos/${spelled.split('/').map(encodeURIComponent).join('/')}/git/trees/${sha}`, TREE_BYTES, signal).catch(refused) : null
+        if (!list || typeof list !== 'object' || !Array.isArray(list.tree)) { unreadFiles.push(`${folder}/`); return 'unread' }
+        if (list.truncated === true) listCut = true
+        return entriesOf(list)
+      })()
+      lists.set(folder, made)
+      return made
+    }
+    /** The direct children of these folders, as `folder/child`. */
     const childrenOf = async (names: readonly string[]) => (await inLanes(names.filter((f) => trees.has(f)), async (folder) => {
-      const sha = trees.get(folder)
-      const list = typeof sha === 'string' && /^[0-9a-f]{40,64}$/.test(sha)
-        ? await api<Tree>(fetchImpl, `/repos/${spelled.split('/').map(encodeURIComponent).join('/')}/git/trees/${sha}`, TREE_BYTES, signal).catch(refused) : null
-      if (!list || typeof list !== 'object' || !Array.isArray(list.tree)) { unreadFiles.push(`${folder}/`); return [] }
-      if (list.truncated === true) listCut = true
-      return list.tree.filter((e) => e.type === 'tree' && typeof e.path === 'string' && /^(?!\.{1,2}$)[^/]+$/.test(e.path)).map((e) => `${folder}/${e.path as string}`)
+      const list = await listOf(folder)
+      return Array.isArray(list) ? list.filter((e) => e.type === 'tree').map((e) => `${folder}/${e.path}`) : []
     })).flat()
 
     /** `sure`: the listing names it, so a 404 is a failed read. Otherwise it was asked for by name, and a 404 says it is not there. */
@@ -263,9 +300,26 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
       }
     }
     const inMain = FILES.filter((f) => blobs.has(f) || mainOnly || listCut || (f.includes('/') && trees.has(f.split('/')[0])))
-    const [mainFiles, children] = await Promise.all([inLanes(inMain, (f) => file(f, blobs.has(f), true)), childrenOf(WORKSPACE_FOLDERS)])
+    const [mainFiles, usual, pnpm] = await Promise.all([
+      inLanes(inMain, (f) => file(f, blobs.has(f), true)),
+      childrenOf(WORKSPACE_FOLDERS),
+      // It names folders, never tools: read only for its `packages:` list.
+      blobs.has(PNPM_WORKSPACE) || mainOnly ? file(PNPM_WORKSPACE, blobs.has(PNPM_WORKSPACE), true) : null,
+    ])
     take(mainFiles)
-    if (!toolsOf(read, spelled).tools.length) children.push(...await childrenOf(LIB_FOLDERS))
+    // What the repo itself declares goes first (Etap 17): one level of each pattern.
+    const declaring = [...read, ...(pnpm?.there === true && pnpm.text !== null ? [{ path: PNPM_WORKSPACE, text: pnpm.text }] : [])]
+    const { patterns, more: morePatterns } = patternsOf(declaring)
+    const declared = (await inLanes(patterns, async (p) => {
+      // One named folder needs no listing: its files are asked for by name, like any other.
+      const exact = p.exact
+      if (exact) return [p.parent ? `${p.parent}/${exact}` : exact]
+      if (mainOnly) return []
+      const list = p.parent ? await listOf(p.parent) : [...trees.keys()].filter((n): n is string => typeof n === 'string').map((n) => ({ path: n, type: 'tree', sha: null }))
+      return Array.isArray(list) ? list.filter((e) => e.type === 'tree' && (!p.child || p.child.test(e.path)) && !e.path.startsWith('.')).map((e) => (p.parent ? `${p.parent}/${e.path}` : e.path)) : []
+    })).flat()
+    const children = [...new Set([...declared, ...usual])]
+    if (!toolsOf(read, spelled).tools.length) for (const c of await childrenOf(LIB_FOLDERS)) if (!children.includes(c)) children.push(c)
     const folders = children.slice(0, FOLDERS_MAX)
     for (const name of FILES) take(await inLanes(folders, (folder) => file(`${folder}/${name}`, false, read.length < FILES_MAX)))
     if (!read.length) return unreadFiles.length || mainOnly ? nothing() : { status: 'no-files', repo: spelled }
@@ -275,8 +329,21 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
     // The packages of the headline's tools: the main folder's, or every file's when the main folder names none.
     const main = tools.filter((t) => t.from.some((f) => folderOf(f) === null))
     const counted = main.length ? good.filter((g) => folderOf(g.path) === null) : good
+    // What was looked into, and what was not: the page says both (Etap 17).
+    const under = (folder: string) => folder.slice(0, Math.max(0, folder.lastIndexOf('/')))
+    const withFiles = new Set(good.map((g) => under(g.path)).filter((f) => f !== '' && !f.startsWith('.')))
+    const lookedIn = folders.filter((f) => withFiles.has(f))
+    // Folders of the main folder itself go last: they are named, the others are counted.
+    const looked = [...new Set(lookedIn.map(under))].sort((a, b) => Number(a === '') - Number(b === '')).map((u) => {
+      const here = lookedIn.filter((f) => under(f) === u)
+      return { under: u, folders: here.length, declared: declared.some((d) => under(d) === u), names: here.slice(0, 3).map((f) => f.slice(u ? u.length + 1 : 0)) }
+    })
+    const touched = new Set(lookedIn.map((f) => f.split('/')[0]))
+    const others = [...trees.keys()].filter((n): n is string => typeof n === 'string' && !n.startsWith('.') && !touched.has(n))
     return {
       status: 'read', repo: spelled, files: good.map((g) => g.path), unreadFiles: [...unreadFiles, ...broken], moreFiles, moreFolders: children.length - folders.length, listCut, mainOnly,
+      looked, skipped: mainOnly ? null : { count: others.length, names: others.slice(0, 3) }, languages: languagesOf([...blobs].filter((b): b is string => typeof b === 'string')),
+      deeper: patterns.filter((p) => p.deeper).length + morePatterns,
       tools, packages: packagesOf(main.length ? main : tools, counted.map((g) => g.ledger)), ownPackages: own.size, own: joined.own, unnamed: joined.unnamed,
     }
   } catch (err) {
@@ -313,7 +380,7 @@ function toolsOf(read: ReadonlyArray<{ path: string; text: string }>, spelled: s
 
 /** One repo, kept 6 hours when it was read whole. The key is lowercased: GitHub folds case. */
 export const loadRepo = completeReadCache(
-  'map-repo-3', // renamed when the answer changes shape (runs 1b, 1c): an older kept one is never read
+  'map-repo-5', // renamed when the answer changes shape (runs 1b, 1c, Etap 17: 4 was used while it was being built): an older kept one is never read
   async (key: string) => {
     const [owner, name] = key.split('/')
     const value = await readRepo(owner, name)

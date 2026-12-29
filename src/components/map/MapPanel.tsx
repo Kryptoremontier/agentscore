@@ -24,7 +24,7 @@ import { SIDE_COLOR } from '@/lib/people-block'
 import {
   CATEGORY_NAMES, CATEGORY_NONE, CATEGORY_UNREAD, SHOWN_KIND_LABEL, contextWhen,
   MAP_USED_IT, MAP_SAY, MAP_FOR_WHAT, MAP_CHOOSE_CONTEXT, MAP_STATEMENT, MAP_STATEMENT_WORD, MAP_STATEMENT_SIDE, MAP_SAY_IT,
-  MAP_LOOKING_UP, MAP_TOOL_MISSING, MAP_TOOL_UNREAD, MAP_RETRY, MAP_OPEN_CARD, MAP_RUNS_ON, mapNext,
+  MAP_LOOKING_UP, MAP_NOT_ASKED, MAP_ASK_FIRST, MAP_TOOL_MISSING, MAP_TOOL_UNREAD, MAP_RETRY, MAP_OPEN_CARD, MAP_RUNS_ON, mapNext,
 } from '@/lib/people-copy'
 
 const NOBODY = { trust: [], against: [], bothSides: [] }
@@ -32,7 +32,7 @@ const CONTEXTS = pickerOrder(null)
 
 export interface MapMark { side: Side; context: string }
 
-export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore }: {
+export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, pasted = false }: {
   tool: MapTool
   mark: { side: Side | null; context: string }
   onMark: (mark: { side: Side | null; context: string }) => void
@@ -43,10 +43,12 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore }
   onNext: () => void
   /** Put this tool in the middle; null = it already is, or its list is not public. */
   onExplore: (() => void) | null
+  /** The map was made from a pasted text: an address that is not on our list is looked up only when the person asks (Etap 17). */
+  pasted?: boolean
 }) {
   const name = nameOf(tool)
   const view = decodeCategory(tool.category)
-  const category = view.status === 'declared' ? CATEGORY_NAMES[view.category] : view.status === 'none' ? CATEGORY_NONE : CATEGORY_UNREAD
+  const category = tool.asked === false ? MAP_NOT_ASKED : view.status === 'declared' ? CATEGORY_NAMES[view.category] : view.status === 'none' ? CATEGORY_NONE : CATEGORY_UNREAD
   const context = CONTEXTS.find((c) => c.label === mark.context) ?? null
   return (
     <section
@@ -106,7 +108,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore }
               <span className="rounded-full border border-[#C8963C] px-3 py-1">{context.label}</span>
             </p>
             <p className="mt-2 text-sm" style={{ color: SIDE_COLOR[mark.side] }} data-side-word>{MAP_STATEMENT_SIDE[mark.side]}</p>
-            <SayIt key={tool.id} tool={tool} name={name} side={mark.side} context={context} onDone={onDone} />
+            <SayIt key={tool.id} tool={tool} name={name} side={mark.side} context={context} onDone={onDone} pasted={pasted} />
           </div>
         )}
       </div>
@@ -120,18 +122,29 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore }
 }
 
 /** The button to the dialog, once the address is looked up. An agent of the registry has its atom already. */
-function SayIt({ tool, name, side, context, onDone }: { tool: MapTool; name: string; side: Side; context: (typeof CONTEXTS)[number]; onDone: () => void }) {
+function SayIt({ tool, name, side, context, onDone, pasted }: { tool: MapTool; name: string; side: Side; context: (typeof CONTEXTS)[number]; onDone: () => void; pasted: boolean }) {
   const [found, setFound] = useState<ToolLookup | null>(null)
   const [again, setAgain] = useState(0)
+  // A pasted address that is not on our list: nothing is asked of anyone until the person presses "Look it up".
+  const [allowed, setAllowed] = useState(false)
   const registered = tool.name !== null
+  const askFirst = pasted && !tool.listed && !registered && !allowed
   useEffect(() => {
-    if (registered) return
+    if (registered || askFirst) return
     let cancelled = false
     setFound(null)
-    fetchTool(tool.address).then((r) => { if (!cancelled) setFound(r) })
+    fetchTool(tool.address, { pasted, allowed }).then((r) => { if (!cancelled) setFound(r) })
     return () => { cancelled = true }
-  }, [tool.address, registered, again])
+  }, [tool.address, registered, askFirst, pasted, allowed, again])
 
+  if (askFirst || found?.status === 'ask-first') {
+    return (
+      <div className="mt-3" data-testid="map-ask-first">
+        <p className="text-sm text-[#B5BDC6]">{MAP_ASK_FIRST.line}</p>
+        <button type="button" onClick={() => { setFound(null); setAllowed(true) }} className="btn-secondary mt-2 h-11 px-4" data-testid="map-ask-first-look">{MAP_ASK_FIRST.button}</button>
+      </div>
+    )
+  }
   if (registered || found?.status === 'ready') {
     const item = found?.status === 'ready' ? itemOfAddress(found.address) : null
     return (

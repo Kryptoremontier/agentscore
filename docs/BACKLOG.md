@@ -119,3 +119,13 @@ When an item is built, delete its line in the same pull request.
   one, `apps`, `packages`, `services`). (Etap 16)
 - What an MCP server runs on is not public, and nobody can say it in the app: the map offers "Know its repo? Enter that."
   and keeps no link between the two. (Etap 16)
+- A repo that declares no workspaces and keeps its packages in folders of its own (`run-llama/llama_index`:
+  `llama-index-core/`, `llama-index-integrations/…`) is read as its main folder only, and the page says how many folders
+  were not read. Three of the four packages its main `pyproject.toml` names are its makers' own, which the map cannot
+  know without reading those folders. Looking into every folder of the main folder is not built. (Etap 17, run A)
+- A workspace exclusion (`!apps/docs` in pnpm-workspace.yaml) is not followed: the folder is still read with its
+  siblings. Rust and Go project files are named as not read; reading them is not built. (Etap 17, run A)
+- The home page's headline keeps "X runs on N tools" for the main folder's number, with a small line under the picture
+  that says which part it counts. Whether the headline itself should change is the owner's to decide. (Etap 17, run A)
+- An address that came from a pasted text and is not a seed is never passed on to a registry, even when it already
+  has an atom here: its row reads "Not looked up in a registry" until the person asks. (Etap 17, run A)

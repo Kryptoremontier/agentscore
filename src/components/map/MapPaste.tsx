@@ -1,42 +1,128 @@
 'use client'
 
 /**
- * The second way in (Etap 16): paste a config. The text lives in this box until the button is pressed;
- * then the box is cleared, whatever the answer, and the text is read in this browser. It is in no
- * request, no storage, no log and no address (`map-paste-privacy.test.ts` and the harness check it).
+ * The second way in (Etap 16): paste a config. Two steps since Etap 17, because the box promised more
+ * than it kept (a private package's name is an "address" too):
+ *
+ *  1. "Read it here": the text is read in this browser (lib/map-read.ts) and the box is cleared. No
+ *     request is made. What was found is listed, every address with a tick.
+ *  2. "Look these up": the addresses still ticked are sent, and nothing else. An unticked one is in
+ *     no request, and is not drawn.
+ *
+ * The text itself is in no request, no storage, no log and no address (`map-paste-privacy.test.ts`
+ * and the harness check it, and that nothing is asked before the second button).
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MAP_PASTE } from '@/lib/people-copy'
+import { readPasted, type NamedTool, type ReadTools } from '@/lib/map-read'
 
-export type PasteAnswer = { status: 'shown' | 'repo' | 'unread' } | { status: 'nothing'; own: number }
+/** What the browser found in the text: the tools named, or one repo's address. */
+export interface PasteFound { tools: NamedTool[]; own: number; unnamed: number; repo: string | null }
+/** What the person left ticked, to look up. `left`: how many they unticked. */
+export interface PasteLook { tools: NamedTool[]; read: ReadTools; repo: string | null; left: number }
 
-export function MapPaste({ onPaste }: { onPaste: (text: string) => Promise<PasteAnswer> }) {
+/** The first step, pure: what a text names. null = nothing with a public address (`own`: how much of it is the person's own code). */
+export function foundInPaste(text: string): PasteFound | { nothing: true; own: number } {
+  const p = readPasted(text)
+  if (p.kind === 'repo') return { tools: [{ address: `github.com/${p.repo}`, in: 'list' }], own: 0, unnamed: 0, repo: p.repo }
+  if (p.kind === 'nothing') return { nothing: true, own: p.read.own }
+  return { tools: p.read.tools, own: p.read.own, unnamed: p.read.unnamed, repo: null }
+}
+
+/** The second step, pure: of what was found, only what is still ticked. */
+export function lookOf(found: PasteFound, unticked: ReadonlySet<string>): PasteLook {
+  const tools = found.tools.filter((t) => !unticked.has(t.address))
+  return { tools, read: { tools: [], own: found.own, unnamed: found.unnamed }, repo: found.repo && tools.length ? found.repo : null, left: found.tools.length - tools.length }
+}
+
+export function MapPaste({ onLook, handed }: {
+  /** Looks the ticked addresses up. false = the answer did not come. */
+  onLook: (look: PasteLook) => Promise<boolean>
+  /** A config typed into the page's one-line field: read here, like a paste. `n` changes with each one. */
+  handed?: { n: number; text: string } | null
+}) {
   const [text, setText] = useState('')
-  const [said, setSaid] = useState<PasteAnswer | null>(null)
+  const [found, setFound] = useState<PasteFound | null>(null)
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
+  const [said, setSaid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const read = async () => {
-    const given = text
+  const section = useRef<HTMLElement>(null)
+
+  /** Step 1: here, in the browser. Nothing is sent. */
+  const read = (given: string) => {
     setText('')
-    setBusy(true)
-    setSaid(await onPaste(given))
-    setBusy(false)
+    const f = foundInPaste(given)
+    setUnticked(new Set())
+    if ('nothing' in f) { setFound(null); setSaid(f.own > 0 ? MAP_PASTE.own(f.own) : MAP_PASTE.nothing); return }
+    setFound(f)
+    setSaid(null)
   }
+  const seen = useRef(0)
+  useEffect(() => {
+    if (!handed || handed.n === seen.current) return
+    seen.current = handed.n
+    read(handed.text)
+    section.current?.scrollIntoView({ block: 'start' })
+  }, [handed])
+
+  /** Step 2: the ticked addresses, and only those. */
+  const look = async () => {
+    if (!found) return
+    const picked = lookOf(found, unticked)
+    if (!picked.tools.length) { setSaid(MAP_PASTE.none); return }
+    setBusy(true)
+    setSaid(null)
+    const shown = await onLook(picked)
+    setBusy(false)
+    if (shown) { setFound(null); setUnticked(new Set()) } else setSaid(MAP_PASTE.unread)
+  }
+  const tick = (address: string, on: boolean) => setUnticked((had) => { const next = new Set(had); if (on) next.delete(address); else next.add(address); return next })
+
   return (
-    <section className="mt-10 max-w-2xl" aria-labelledby="map-paste-heading" data-testid="map-paste">
+    <section ref={section} className="mt-10 max-w-2xl scroll-mt-20" aria-labelledby="map-paste-heading" data-testid="map-paste" data-step={found ? 'found' : 'empty'}>
       <h2 id="map-paste-heading" className="text-lg font-semibold text-white">{MAP_PASTE.heading}</h2>
-      <p className="mt-1 text-sm text-[#B5BDC6]">{MAP_PASTE.what}</p>
-      <label htmlFor="map-paste-text" className="sr-only">{MAP_PASTE.label}</label>
-      <textarea
-        id="map-paste-text" value={text} onChange={(e) => setText(e.target.value)} placeholder={MAP_PASTE.placeholder} rows={5}
-        autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-        className="mt-3 block w-full rounded-sm border border-white/15 bg-[#0D0F13] p-3 font-mono text-base text-white placeholder:text-[#5C6570] focus:border-accent/70 focus:outline-none sm:text-sm"
-      />
-      <p className="mt-2 text-xs text-[#7A838D]">{MAP_PASTE.privacy}</p>
-      <button type="button" onClick={() => void read()} disabled={busy || !text.trim()} className="btn-secondary mt-3 h-11 px-5 disabled:opacity-50" data-testid="map-paste-read">{MAP_PASTE.button}</button>
-      <p className="mt-2 text-sm text-[#B5BDC6]" aria-live="polite" data-testid="map-paste-said">
-        {said?.status === 'nothing' ? (said.own > 0 ? MAP_PASTE.own(said.own) : MAP_PASTE.nothing) : said?.status === 'repo' ? MAP_PASTE.repo : said?.status === 'unread' ? MAP_PASTE.unread : null}
-      </p>
+      {!found ? (
+        <>
+          <p className="mt-1 text-sm text-[#B5BDC6]">{MAP_PASTE.what}</p>
+          <label htmlFor="map-paste-text" className="sr-only">{MAP_PASTE.label}</label>
+          <textarea
+            id="map-paste-text" value={text} onChange={(e) => setText(e.target.value)} placeholder={MAP_PASTE.placeholder} rows={5}
+            autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            className="mt-3 block w-full rounded-sm border border-white/15 bg-[#0D0F13] p-3 font-mono text-base text-white placeholder:text-[#5C6570] focus:border-accent/70 focus:outline-none sm:text-sm"
+          />
+          <p className="mt-2 text-xs text-[#7A838D]" data-testid="map-paste-privacy">{MAP_PASTE.privacy}</p>
+          <button type="button" onClick={() => read(text)} disabled={!text.trim()} className="btn-secondary mt-3 h-11 px-5 disabled:opacity-50" data-testid="map-paste-read">{MAP_PASTE.button}</button>
+        </>
+      ) : (
+        <div className="mt-2 rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="map-paste-found">
+          <p className="text-sm text-white" data-testid="map-paste-count">{MAP_PASTE.found(found.tools.length)}</p>
+          {found.repo && <p className="mt-1 text-sm text-[#B5BDC6]">{MAP_PASTE.repo}</p>}
+          <ul className="mt-3">
+            {found.tools.map((t) => (
+              <li key={t.address} className="border-t border-white/[0.08]">
+                <label className="flex min-h-[44px] cursor-pointer items-start gap-3 py-2.5">
+                  <input
+                    type="checkbox" checked={!unticked.has(t.address)} onChange={(e) => tick(t.address, e.target.checked)}
+                    className="mt-0.5 h-5 w-5 flex-shrink-0 accent-[#C8963C]" data-testid="map-paste-tick" data-address={t.address}
+                  />
+                  <span className="min-w-0 text-sm">
+                    <span className="block font-mono text-[#D7DBE0] break-all">{t.address}</span>
+                    <span className="block text-xs text-[#7A838D]">{MAP_PASTE.in[t.in]}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm font-semibold text-white" data-testid="map-paste-promise">{MAP_PASTE.ticked}</p>
+          {!found.repo && <p className="mt-1 text-xs text-[#7A838D]">{MAP_PASTE.where}</p>}
+          <p className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => void look()} disabled={busy} className="btn-primary h-11 px-5 disabled:opacity-50" data-testid="map-paste-look">{MAP_PASTE.look}</button>
+            <button type="button" onClick={() => { setFound(null); setUnticked(new Set()); setSaid(null) }} disabled={busy} className="btn-secondary h-11 px-5 disabled:opacity-50" data-testid="map-paste-forget">{MAP_PASTE.forget}</button>
+          </p>
+        </div>
+      )}
+      <p className="mt-2 text-sm text-[#B5BDC6]" aria-live="polite" data-testid="map-paste-said">{said}</p>
     </section>
   )
 }

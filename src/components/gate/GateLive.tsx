@@ -13,6 +13,7 @@
  * decides nothing: the decision word, the reason and the summary are the gate's own.
  */
 
+import { BuilderMark } from '@/components/people/BuilderMark'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AttestButton } from '@/components/attest/AttestButton'
@@ -47,6 +48,8 @@ function Person({ person }: { person: GatePerson }) {
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2 border-t border-white/5 first:border-t-0" data-testid="gate-person" data-counts={String(person.counts)} data-side={person.side}>
       <span className="text-white font-medium" title={person.wallet}>{personName(person.wallet, person.name)}</span>
+      {/* Etap 17: who is speaking. One person like any other; the label changes no count. */}
+      <BuilderMark wallet={person.wallet} />
       {/* Etap 11: the side next to the name. Trust: it worked for them. Against: it didn't. */}
       <span className="text-xs font-medium" style={{ color: person.side === 'against' ? '#EF6B6B' : '#2ECC71' }} data-testid="gate-person-side">{SIDE_LABEL[person.side]}</span>
       <span className="text-sm text-[#B5BDC6]">{person.context}</span>

@@ -131,7 +131,7 @@ describe('the API field', () => {
     const labelled = await withGateLabels(answer, async () => first) as unknown as { decision: string; reason: string; people: Array<Record<string, unknown>>; peopleYouTrust: { people: Array<Record<string, unknown>> } }
     expect(labelled.people.map((p) => p.first100)).toEqual([1, false])
     expect(labelled.peopleYouTrust.people.map((p) => p.first100)).toEqual([1])
-    for (const p of labelled.people) expect(Object.keys(p)).toEqual([...Object.keys(person('')), 'first100'])
+    for (const p of labelled.people) expect(Object.keys(p)).toEqual([...Object.keys(person('')), 'first100', 'buildsAgentScore'])
     expect(labelled.decision).toBe('allow')
     expect(labelled.reason).toBe('r')
     // Not read: null on every entry, and the answer is otherwise the same.

@@ -55,11 +55,25 @@ async function categories(addresses: readonly string[]): Promise<Map<string, Cat
 /** The list's read, or null when it failed: every tool is then unread. */
 const readItemsOrNull = () => loadItems().catch(() => null)
 
-/** The named tools with what is known about each, in the map's order. */
-export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] })[], now: number = Date.now()): Promise<MapTool[]> {
+/**
+ * An address a person pasted is never passed on to a registry (Etap 17): only an address on our own
+ * list may be (lib/seed-items.ts: it is public already, and we wrote it there ourselves). Anything
+ * else from a paste could be a private package's name, and asking npm, PyPI or GitHub about it would
+ * tell them that name.
+ */
+export const mayAskRegistry = (address: string, pasted: boolean): boolean => !pasted || seedOfAddress(address) !== null
+
+/**
+ * The named tools with what is known about each, in the map's order. `pasted`: the addresses came
+ * from a person's own text, so what each says it does is read only for the ones on our list; the
+ * others are marked `asked: false` and keep no category at all.
+ */
+export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] })[], now: number = Date.now(), pasted = false): Promise<MapTool[]> {
   const tools = named.slice(0, MAP_TOOLS_MAX)
-  const [items, views] = await Promise.all([readItemsOrNull(), categories(tools.map((t) => t.address))])
-  const all = tools.map((t) => toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from))
+  const [items, views] = await Promise.all([readItemsOrNull(), categories(tools.map((t) => t.address).filter((a) => mayAskRegistry(a, pasted)))])
+  const all = tools.map((t) => (mayAskRegistry(t.address, pasted)
+    ? toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from)
+    : { ...toolOf(t.address, t.in, items, { status: 'none' }, now, t.from), asked: false as const }))
   // Two spellings of one repository are one tool once the list knows its atom.
   return inMapOrder(all.filter((t, i) => all.findIndex((x) => x.id === t.id) === i))
 }
@@ -89,12 +103,19 @@ function toolOf(address: string, namedIn: MapTool['in'], items: ItemsRead | null
 /** Which atom a statement about a tool goes on: the one that exists (in any letter case), or the one its address derives. */
 export type ToolLookup =
   | { status: 'ready'; id: string; address: string }
+  /** It came from a paste and is not on our list: nothing is asked of anyone until the person says so (Etap 17). */
+  | { status: 'ask-first' }
   /** Its registry or GitHub says there is nothing there: no statement is ever made about a typo. */
   | { status: 'missing' }
   | { status: 'unread' }
 
-/** The lookup /check runs, for one tool on the map, before its dialog opens. */
-export async function toolLookup(address: string): Promise<ToolLookup> {
+/**
+ * The lookup /check runs, for one tool on the map, before its dialog opens. `pasted`: the address came
+ * from a person's text; unless it is on our list or the person has just asked for the lookup (`allowed`),
+ * nothing is looked up: not the indexer, not a registry.
+ */
+export async function toolLookup(address: string, pasted = false, allowed = false): Promise<ToolLookup> {
+  if (!allowed && !mayAskRegistry(address, pasted)) return { status: 'ask-first' }
   const answer = await lookupItemForServer(address).catch(() => null)
   if (answer?.status === 'atom' || answer?.status === 'no-atom') return { status: 'ready', id: answer.card.id, address: answer.card.item!.address }
   return { status: answer?.status === 'missing' ? 'missing' : 'unread' }

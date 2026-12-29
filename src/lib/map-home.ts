@@ -36,6 +36,8 @@ export interface HomeMap {
   status: 'read' | 'unread'
   /** "OpenClaw runs on 72 tools.": the tools its main folder names, as on /map. null = not read, and no number. */
   count: number | null
+  /** The number counts everything its packages name, because its main folder names none (Etap 17: said beside the number). */
+  allInFolders: boolean
   /** "Nobody has said if they work."; null = there is no number to say it about. */
   said: string | null
   /** When the oldest read behind it was made. */
@@ -53,7 +55,7 @@ export function homeMapsOf(answers: ReadonlyArray<{ answer: MapAnswer | null; re
     const { answer, readAt } = answers[i] ?? { answer: null, readAt: null }
     if (answer?.status !== 'repo' || answer.tools.length === 0) {
       const scene: HomeMap['scene'] = { view: 'yours', center: { id: address, name: shortName(address), icon: 'agent', people: 'dark' }, tools: [], lines: [] }
-      return { name, address, status: 'unread' as const, count: null, said: null, readAt: null, scene }
+      return { name, address, status: 'unread' as const, count: null, allInFolders: false, said: null, readAt: null, scene }
     }
     const shown = drawnOf(inMapOrder(answer.tools))
     const { view, center, tools, lines } = sceneOf('yours', answer.center, shown, new Set())
@@ -63,7 +65,8 @@ export function homeMapsOf(answers: ReadonlyArray<{ answer: MapAnswer | null; re
       tools: tools.map((t) => ({ ...t, id: addressOf.get(t.id)! })),
       lines: lines.map((l) => ({ ...l, a: addressOf.get(l.a)!, b: addressOf.get(l.b)! })),
     }
-    return { name, address, status: 'read' as const, count: countedOf(answer.tools).main, said: mapHeadingEnd(answer.tools.length, litOf(answer.tools)), readAt, scene }
+    const counted = countedOf(answer.tools)
+    return { name, address, status: 'read' as const, count: counted.main, allInFolders: counted.allInFolders, said: mapHeadingEnd(answer.tools.length, litOf(answer.tools)), readAt, scene }
   })
   // One height for the three: changing the map moves nothing on the page.
   const place = (size: HomeSize, atLeast: number) => drawn.map((m) => placeAround(m.scene.center!.name, m.scene.tools.map((t) => t.name), HOME_WIDTHS[size], measureAt(size), { atLeast, tight: true }))

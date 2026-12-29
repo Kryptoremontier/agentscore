@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Wallet, X } from 'lucide-react'
 import { useConnect, type Connector } from 'wagmi'
+import { LATER_WALLETS, laterConnector, type LaterWalletId } from '@/lib/wagmi'
 
 interface ConnectRequest {
   /** Runs once the wallet connected (not on dismiss or a rejected connection). */
@@ -46,6 +47,12 @@ export function ConnectModalProvider({ children }: { children: ReactNode }) {
               setRequest(null)
               connect({ connector }, { onSuccess: () => onConnected?.() })
             }}
+            // Coinbase Wallet and WalletConnect are loaded here, when the person picks one: never on a page load.
+            onConnectLater={(id) => {
+              const onConnected = request.onConnected
+              setRequest(null)
+              void laterConnector(id).then((connector) => connect({ connector }, { onSuccess: () => onConnected?.() }), () => {})
+            }}
             onClose={() => setRequest(null)}
           />
         )}
@@ -64,10 +71,11 @@ interface WalletModalProps {
   connectors: readonly Connector[]
   reason?: string
   onConnect: (connector: Connector) => void
+  onConnectLater: (id: LaterWalletId) => void
   onClose: () => void
 }
 
-function WalletModal({ connectors, reason, onConnect, onClose }: WalletModalProps) {
+function WalletModal({ connectors, reason, onConnect, onConnectLater, onClose }: WalletModalProps) {
   useEffect(() => {
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = '' }
@@ -117,6 +125,22 @@ function WalletModal({ connectors, reason, onConnect, onClose }: WalletModalProp
                 <span className="text-sm text-text-secondary">
                   {connector.type === 'injected' ? 'Browser Wallet' : 'Mobile Wallet'}
                 </span>
+              </span>
+            </button>
+          ))}
+          {LATER_WALLETS.map((wallet) => (
+            <button
+              key={wallet.id}
+              onClick={() => onConnectLater(wallet.id)}
+              className="w-full glass glass-hover rounded-lg p-4 text-left transition-all flex items-center gap-3"
+              data-testid={`connect-later-${wallet.id}`}
+            >
+              <span className="w-10 h-10 rounded-lg bg-gradient-to-br from-[#C8963C] to-[#A87820] flex items-center justify-center">
+                <Wallet className="w-5 h-5 text-white" />
+              </span>
+              <span className="flex flex-col">
+                <span className="font-medium">{wallet.name}</span>
+                <span className="text-sm text-text-secondary">Mobile Wallet</span>
               </span>
             </button>
           ))}

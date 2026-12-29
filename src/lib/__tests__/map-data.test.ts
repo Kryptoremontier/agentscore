@@ -5,8 +5,12 @@ import type { ItemsRead } from '../item-tiles'
 const state = vi.hoisted(() => ({ items: null as unknown, categories: {} as Record<string, unknown> }))
 vi.mock('../agents-page-data', () => ({ loadItems: vi.fn(async () => { if (!state.items) throw new Error('down'); return state.items }) }))
 vi.mock('../item-category-read', () => ({ categoryOfAddress: vi.fn(async (a: string) => state.categories[a] ?? { status: 'none' }) }))
+vi.mock('../item-data', () => ({ lookupItemForServer: vi.fn(async (a: string) => ({ status: 'no-atom', card: { id: `id-of-${a}`, item: { address: a } } })) }))
 
-import { mapToolsOf, namedFromBrowser, wholeMap } from '../map-data'
+import { mapToolsOf, mayAskRegistry, namedFromBrowser, toolLookup, wholeMap } from '../map-data'
+import { categoryOfAddress } from '../item-category-read'
+import { lookupItemForServer } from '../item-data'
+import { readFileSync } from 'node:fs'
 import { loadItems } from '../agents-page-data'
 import { DRAWN_MAX, countedOf, drawnOf, inMapOrder, sharedLines, shortName, type MapTool } from '../map-tools'
 import { itemTilesOf } from '../item-tiles'
@@ -35,7 +39,7 @@ const read = (): ItemsRead => ({
   } as unknown as ItemsRead['attestations'],
 })
 
-beforeEach(() => { state.items = read(); state.categories = {}; vi.mocked(loadItems).mockClear() })
+beforeEach(() => { state.items = read(); state.categories = {}; vi.mocked(loadItems).mockClear(); vi.mocked(categoryOfAddress).mockClear(); vi.mocked(lookupItemForServer).mockClear() })
 
 describe('the people on a tool', () => {
   it('one read for all addresses, and the counts are the list\'s tiles\'', async () => {
@@ -124,4 +128,58 @@ describe('what a browser may send', () => {
 
 it('short names', () => {
   expect(['github.com/a/b', 'npmjs.com/package/@s/n', 'pypi.org/project/x', 'cursor.com', 'hub.docker.com/r/a/b', 'github.com/a/b?skill=pdf'].map(shortName)).toEqual(['b', '@s/n', 'x', 'cursor.com', 'b', 'pdf'])
+})
+
+describe('Etap 17: an address from a pasted text is never passed on to a registry unless it is on our list', () => {
+  const PRIVATE = 'npmjs.com/package/@example-corp-private/secret-tool'
+  const PRIVATE_PY = 'pypi.org/project/example-corp-internal'
+  const PRIVATE_REPO = 'github.com/example-corp-private/monorepo'
+  const LISTED = 'github.com/upstash/context7'
+  const pasted = [{ address: PRIVATE, in: 'package' as const }, { address: PRIVATE_PY, in: 'package' as const }, { address: PRIVATE_REPO, in: 'list' as const }, { address: PLAYWRIGHT, in: 'mcp' as const }, { address: LISTED, in: 'mcp' as const }]
+
+  it('which addresses may be asked about: any that was typed as an address, and of a pasted text only our list\'s', () => {
+    expect(mayAskRegistry(PRIVATE, true)).toBe(false)
+    expect(mayAskRegistry(PRIVATE_PY, true)).toBe(false)
+    expect(mayAskRegistry(PRIVATE_REPO, true)).toBe(false)
+    expect(mayAskRegistry(PLAYWRIGHT, true)).toBe(true)
+    expect(mayAskRegistry(LISTED, true)).toBe(true)
+    expect(mayAskRegistry(PRIVATE, false)).toBe(true)
+  })
+  it('the map of a paste: only the listed tool\'s category is read; the private names reach no registry reader', async () => {
+    const tools = await mapToolsOf(pasted, NOW, true)
+    // (A category this process was told a moment ago is not asked for twice, so the listed tool here is a fresh one.)
+    expect(vi.mocked(categoryOfAddress).mock.calls.map((c) => c[0])).toEqual([LISTED])
+    // The list's own read is one request for the whole list: no pasted address is in it.
+    expect(vi.mocked(loadItems).mock.calls).toEqual([[]])
+    const of = (a: string) => tools.find((t) => t.address === a)!
+    for (const a of [PRIVATE, PRIVATE_PY, PRIVATE_REPO]) {
+      expect(of(a).asked).toBe(false)
+      expect(of(a).category).toBe('none')
+      expect(of(a).listed).toBe(false)
+      expect(of(a).people).toEqual({ for: 0, against: 0 })
+    }
+    expect(of(PLAYWRIGHT).asked).toBeUndefined()
+    expect(of(PLAYWRIGHT).people).toEqual({ for: 2, against: 1 })
+  })
+  it('the same addresses on a repo\'s map (read from public files) are asked about as before', async () => {
+    await mapToolsOf(pasted, NOW)
+    expect(vi.mocked(categoryOfAddress).mock.calls.map((c) => c[0]).sort()).toEqual([PRIVATE, PRIVATE_PY, PRIVATE_REPO].sort())
+  })
+  it('before a statement: a pasted, unlisted address is answered "ask-first" and nobody is asked; with the person\'s go-ahead it is looked up', async () => {
+    expect(await toolLookup(PRIVATE, true)).toEqual({ status: 'ask-first' })
+    expect(await toolLookup(PRIVATE_REPO, true, false)).toEqual({ status: 'ask-first' })
+    expect(vi.mocked(lookupItemForServer)).not.toHaveBeenCalled()
+    expect(await toolLookup(PRIVATE, true, true)).toEqual({ status: 'ready', id: `id-of-${PRIVATE}`, address: PRIVATE })
+    expect(await toolLookup(PLAYWRIGHT, true)).toMatchObject({ status: 'ready' })
+    expect(vi.mocked(lookupItemForServer).mock.calls.map((c) => c[0])).toEqual([PRIVATE, PLAYWRIGHT])
+  })
+  it('the paste\'s route says the addresses came from a paste, and the lookup\'s takes the address in the body', () => {
+    expect(readFileSync('src/app/api/map/tools/route.ts', 'utf8')).toMatch(/mapToolsOf\(named, Date\.now\(\), true\)/)
+    const tool = readFileSync('src/app/api/map/tool/route.ts', 'utf8')
+    expect(tool).toMatch(/toolLookup\(address, body\?\.pasted === true, body\?\.allowed === true\)/)
+    // The browser asks with the address in the body: it is in no URL.
+    const client = readFileSync('src/lib/map-client.ts', 'utf8')
+    expect(client).toMatch(/ask\('\/api\/map\/tool', \{ method: 'POST'/)
+    expect(client).not.toMatch(/\/api\/map\/tool\?address=/)
+  })
 })

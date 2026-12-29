@@ -22,6 +22,7 @@ import { categoryForApi, categoryOf, type CategoryView } from './item-category'
 import { categoryOfAddress, categoryOfOasf } from './item-category-read'
 import { loadErc8004Cohort } from './api-data'
 import { first100Field, type First100Field, type FirstHundred } from './first-100'
+import { buildsAgentScore } from './builder-wallet'
 import { getFirstHundred } from './first-100-data'
 
 export type ApiLabels = { kind: ShownKind | null } & ReturnType<typeof categoryForApi>
@@ -72,9 +73,13 @@ export async function gateLabelsOf(answer: Pick<GateAnswer, 'subject' | 'agentId
   return (await agentLabels([answer.agentId])).get(answer.agentId.toLowerCase())!
 }
 
-/** Etap 14h — `first100` after every older key of a people entry: the wallet's number, false, or null (not read). */
-function withFirst100<P extends { wallet: string }>(people: readonly P[] | undefined, first: FirstHundred | null): Array<P & { first100: First100Field }> | undefined {
-  return people?.map((p) => ({ ...p, first100: first100Field(first, p.wallet) }))
+/**
+ * Etap 14h: `first100` after every older key of a people entry: the wallet's number, false, or null (not read).
+ * Etap 17: after it `buildsAgentScore`, true for the wallet that owns AgentScore and false for any other
+ * (lib/builder-wallet.ts). Both say who is speaking; neither is part of a count.
+ */
+function withMarks<P extends { wallet: string }>(people: readonly P[] | undefined, first: FirstHundred | null): Array<P & { first100: First100Field; buildsAgentScore: boolean }> | undefined {
+  return people?.map((p) => ({ ...p, first100: first100Field(first, p.wallet), buildsAgentScore: buildsAgentScore(p.wallet) }))
 }
 
 /**
@@ -83,7 +88,7 @@ function withFirst100<P extends { wallet: string }>(people: readonly P[] | undef
  *
  * Etap 14h: each entry of `people` (and of `peopleYouTrust.people`) gains `first100`, the "First 100"
  * mark of that wallet (lib/first-100.ts). It is read here, after the decision, and nothing the
- * decision reads ever sees it.
+ * decision reads ever sees it. Etap 17: each gains `buildsAgentScore` the same way.
  */
 export async function withGateLabels<T extends Pick<GateAnswer, 'subject' | 'agentId' | 'decision'> & Partial<Pick<GateAnswer, 'policy' | 'areas' | 'areasAgainst' | 'people' | 'peopleYouTrust'>>>(
   answer: T,
@@ -93,8 +98,8 @@ export async function withGateLabels<T extends Pick<GateAnswer, 'subject' | 'age
   const [labels, first] = await Promise.all([gateLabelsOf(answer), listsPeople ? loadFirst() : null])
   const marked = {
     ...answer,
-    ...(answer.people ? { people: withFirst100(answer.people, first) } : {}),
-    ...(answer.peopleYouTrust ? { peopleYouTrust: { ...answer.peopleYouTrust, people: withFirst100(answer.peopleYouTrust.people, first) } } : {}),
+    ...(answer.people ? { people: withMarks(answer.people, first) } : {}),
+    ...(answer.peopleYouTrust ? { peopleYouTrust: { ...answer.peopleYouTrust, people: withMarks(answer.peopleYouTrust.people, first) } } : {}),
   } as T
   return { ...marked, ...labels, areaLabels: gateAreaLabels(answer) }
 }

@@ -32,6 +32,7 @@ import { FORMER_CONTEXT_ATOMS } from '../../src/lib/canonical-domains'
 import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 import { MAP_SHOTS, homeMapActs, homeMapReady, homeMapStill } from './map-shots'
+import { onlyOurHosts, watchHosts } from './outside-hosts'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
 // Cap for each individual wait. Routes are pre-compiled by warmup.ts, so the
@@ -84,13 +85,14 @@ const LIST_SORT = { spoken: 'vouched', new: 'statement', disputed: 'vouched', fi
 
 const SHOTS: Shot[] = [
   { name: 'landing', url: ROUTES.landing, prepare: landingReady, check: landingChecks },
-  { name: 'landing-first-screen', url: ROUTES.landing, prepare: landingReady, firstScreen: true, check: landingFirstScreen },
+  // Etap 17: with no wallet action the page asks only our own hosts (outside-hosts.ts); the same on `check` and `map-whole`.
+  { name: 'landing-first-screen', url: ROUTES.landing, prepare: landingReady, firstScreen: true, check: async (page, project) => { await landingFirstScreen(page, project); await onlyOurHosts(page) } },
   { name: 'landing-still-picture', url: ROUTES.landing, prepare: landingStill, firstScreen: true, check: async (page, project) => { await homeMapStill(page); await heroMarginsEqualAnywhere(page, project) } },
   ...LANDING_SECTIONS.map((id): Shot => ({ name: `landing-section-${id}`, url: ROUTES.landing, prepare: landingReady, target: (page) => landingSection(page, id) })),
   { name: 'landing-laptop', url: ROUTES.landing, prepare: landingReady, viewport: LAPTOP, check: landingChecks },
   ...LANDING_SECTIONS.map((id): Shot => ({ name: `landing-laptop-section-${id}`, url: ROUTES.landing, prepare: landingReady, viewport: LAPTOP, target: (page) => landingSection(page, id) })),
   // Etap 7 Run B: "Check an agent" — the box, and one agent's card at its permalink.
-  { name: 'check', url: ROUTES.check, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, check: pageFitsViewport },
+  { name: 'check', url: ROUTES.check, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, check: async (page) => { await pageFitsViewport(page); await onlyOurHosts(page) } },
   { name: 'check-dackie', url: ROUTES.checkCard(AGENTS.dackie), prepare: checkCardReady, check: checkCardChecks },
   { name: 'check-luda', url: ROUTES.checkCard(AGENTS.luda), prepare: checkCardReady, check: checkCardChecks },
   // Etap 9b: the trust dialog with a harness wallet (tests/e2e/mock-wallet.ts — no key, signs nothing):
@@ -416,6 +418,7 @@ for (const shot of SHOTS) {
     )
 
     const inFlight = trackRequests(page)
+    watchHosts(page)
     await paceIndexer(page)
     await page.goto(shot.url, { waitUntil: 'domcontentloaded' })
 
@@ -528,6 +531,8 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   await expect(page.getByTestId('gate-policy-words')).toHaveText(/\.$/)
   await expect(page.getByTestId('gate-people')).toBeVisible()
   expect(await page.getByTestId('gate-person').count(), 'the people behind the answer are named').toBeGreaterThan(0)
+  // Etap 17: the gate's people say who is speaking too.
+  await builderMarkIsNeutral(page.getByTestId('gate-people'))
   await expect(page.getByTestId('gate-json')).toHaveAttribute('href', /^\/api\/v1\/gate\?q=/)
   // Etap 14f: how an agent gets this answer. The one-tool server first, the owner's own line, the REST call for a cron.
   await expect(page.getByTestId('gate-add')).toHaveText(/^claude mcp add --transport http agentscore https:\/\/\S+\/api\/mcp-gate\/mcp$/)
@@ -1740,8 +1745,18 @@ async function checkCardChecks(page: Page) {
   await expect(page.getByTestId('builder-door')).toBeVisible()
   // Etap 14h: beside the name of the first wallet whose statement came to count, its mark.
   await firstMarkIs(page.getByTestId('people-block'), 1)
+  // Etap 17: who is speaking. The wallet that owns AgentScore carries "builds AgentScore" beside its name.
+  await builderMarkIsNeutral(page.getByTestId('people-block'))
   await pageFitsViewport(page)
   await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'the /check card')
+}
+
+/** Etap 17: the builder's label is there, says exactly this, and is neither side's colour nor the accent. */
+async function builderMarkIsNeutral(within: Locator) {
+  const mark = within.getByTestId('builder-mark').first()
+  await expect(mark).toHaveText('builds AgentScore')
+  const colour = await mark.evaluate((el) => getComputedStyle(el).color)
+  expect(colour, 'a neutral grey').toBe('rgb(181, 189, 198)')
 }
 
 /**
@@ -3569,7 +3584,9 @@ async function recordChecks(page: Page) {
   expect(await lines.count(), 'the owner\'s test wallet has said something').toBeGreaterThan(0)
   for (const t of await lines.allInnerTexts()) expect(t).toMatch(/(Trust|Against)/)
   for (const t of await page.getByTestId('record-when').allInnerTexts()) expect(t).toMatch(/^since [A-Z][a-z]{2} \d{1,2}, \d{4}/)
-  await expect(page.locator('main').first()).not.toContainText(/tTRUST|\b\d+(st|nd|rd|th) of\b|score/i)
+  // Etap 17: this wallet owns AgentScore, and its record says so with a small neutral label. The product's name in it is not a score.
+  await builderMarkIsNeutral(page.locator('main').first())
+  expect((await page.locator('main').first().innerText()).replace(/builds AgentScore/g, '')).not.toMatch(/tTRUST|\b\d+(st|nd|rd|th) of\b|score/i)
   // Etap 14h: the first wallet whose statement came to count carries its mark, under its address.
   await firstMarkIs(page.locator('main').first(), 1)
   console.log(`record: ${(await page.getByTestId('record-list').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`)

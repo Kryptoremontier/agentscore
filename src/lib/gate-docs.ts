@@ -145,6 +145,7 @@ const PERSON: JsonSchema = {
     name: { type: 'string' }, wallet: { type: 'string' }, side: { enum: ['trust', 'against'] }, context: { type: 'string' },
     since: { type: ['string', 'null'] }, counts: { type: 'boolean' }, countsFrom: { type: ['string', 'null'] },
     first100: { type: ['integer', 'boolean', 'null'] },
+    buildsAgentScore: { type: 'boolean' },
   },
 }
 export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; meaning: string; schema: JsonSchema }> = [
@@ -168,8 +169,8 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
     meaning: 'one plain sentence about what people have said. Not the decision.' },
   { name: 'signal', type: '"trusted" | "none" | "unknown" | "pending" | "mixed" | "against" | "disputed"', schema: { enum: ['trusted', 'none', 'unknown', 'pending', 'mixed', 'against', 'disputed'] },
     meaning: 'what people have said, apart from the policy; each value is explained under `signal` on this page.' },
-  { name: 'people', type: '[{ name, wallet, side, context, since, counts, countsFrom, first100 }]', schema: { type: 'array', items: PERSON },
-    meaning: 'the people behind it, the ones who count first: `name` (ENS when there is one), `wallet`, `side` (`trust`: it worked for them; `against`: it did not), the trust `context`, `since`, whether they count yet (`counts`) and from when (`countsFrom`). `first100`: the wallet’s number among the first hundred people whose first statement came to count, `false` when it has no such mark, null when that could not be read; it is a mark and never part of a count, a tier or the decision.' },
+  { name: 'people', type: '[{ name, wallet, side, context, since, counts, countsFrom, first100, buildsAgentScore }]', schema: { type: 'array', items: PERSON },
+    meaning: 'the people behind it, the ones who count first: `name` (ENS when there is one), `wallet`, `side` (`trust`: it worked for them; `against`: it did not), the trust `context`, `since`, whether they count yet (`counts`) and from when (`countsFrom`). `first100`: the wallet’s number among the first hundred people whose first statement came to count, `false` when it has no such mark, null when that could not be read; it is a mark and never part of a count, a tier or the decision. `buildsAgentScore`: true for the wallet that owns AgentScore, false for any other; it says who is speaking, and that wallet counts as one person like any other.' },
   { name: 'peopleMore', type: 'number', schema: { type: 'integer', minimum: 0 },
     meaning: 'how many more people there are than `people` lists.' },
   { name: 'sayUrl', type: 'string | null', schema: { type: ['string', 'null'] },
@@ -215,6 +216,14 @@ export function gateAnswerSchema(): JsonSchema {
 }
 
 /**
+ * Etap 17: what `signal: "none"` means, in one sentence, for every document an agent reads (llms.txt,
+ * SKILL.md, /docs, the MCP description, the standing rule). Nobody has spoken: that is all it says.
+ * It is no warning, and it is no word about safety either: an agent must not read it as "clean".
+ */
+export const SIGNAL_NONE_MEANS = 'nobody has spoken about it yet, which says nothing about whether it is safe'
+export const SIGNAL_NONE_LINE = `signal "none" means that ${SIGNAL_NONE_MEANS}.`
+
+/**
  * The longer standing rule, for the builder's own CLAUDE.md, AGENTS.md or rules file. It names the tool,
  * the moment, what each answer means and what to hand the human afterwards. (Addressed to the agent by
  * its owner: this text is never in a tool description.)
@@ -227,8 +236,8 @@ export const ASK_FIRST_RULE = [
   '(for example `github.com/owner/repo`, `npmjs.com/package/name` or the MCP server\'s URL).',
   '',
   '- `allow`: go on.',
-  '- `deny`: stop and tell me the `summary`. `signal: "none"` means nobody has said anything about it',
-  '  yet. That is not a warning; ask me whether to go on.',
+  '- `deny`: stop and tell me the `summary`.',
+  `  \`signal: "none"\` means that ${SIGNAL_NONE_MEANS}. Ask me whether to go on.`,
   '- `unknown`: the answer could not be read. Do not go on because of it; ask again or ask me.',
   '- Whatever the decision: if `signal` is `"disputed"`, `"mixed"` or `"against"`, tell me who is against it',
   '  (the `people` with `side: "against"`) before you go on.',
@@ -243,7 +252,7 @@ export const ASK_FIRST_RULE = [
  */
 export const GATE_SIGNAL_MEANINGS: ReadonlyArray<{ signal: string; meaning: string; reserved?: true }> = [
   { signal: 'trusted', meaning: 'somebody who trusts it counts, and nobody is against it (whether that is enough is your policy\'s call: read `decision`)' },
-  { signal: 'none', meaning: 'nobody has said anything about it yet. Not a warning: most tools are simply new here' },
+  { signal: 'none', meaning: `${SIGNAL_NONE_MEANS}. Not a warning either: most tools are simply new here` },
   { signal: 'unknown', meaning: 'it could not be read right now. Do not proceed on this answer' },
   { signal: 'pending', meaning: 'people have spoken and none of them counts yet (a person counts after the days your policy applies). Before Etap 11 this read `trusted`' },
   { signal: 'mixed', meaning: 'people on both sides: some trust it, some are against it, and it is not Disputed. Read `people`, each with its `side`' },

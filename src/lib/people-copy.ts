@@ -1708,7 +1708,10 @@ export const mapHeading = (name: string, n: number, lit: number | null) => `${na
 /** "apps", "apps and packages", "apps, packages and services". */
 export const mapFolders = (folders: readonly string[]) => (folders.length < 2 ? folders.join('') : `${folders.slice(0, -1).join(', ')} and ${folders[folders.length - 1]}`)
 /** The main folder's tools are the number; what only the apps, packages or services name is said apart. */
-export const mapAddsMore = (folders: readonly string[], more: number) => `Its ${mapFolders(folders)} add ${more} more.`
+/** The folders many repos keep packages in read as plain words ("Its apps and packages"); any other folder is named as a place ("Its packages in src/"). */
+const MAP_USUAL_FOLDERS: readonly string[] = ['apps', 'packages', 'services', 'lib', 'libs']
+const mapWhere = (folders: readonly string[]) => (folders.every((f) => MAP_USUAL_FOLDERS.includes(f)) ? mapFolders(folders) : `packages in ${mapFolders(folders.map((f) => `${f}/`))}`)
+export const mapAddsMore = (folders: readonly string[], more: number) => `Its ${mapWhere(folders)} add ${more} more.`
 export const mapHeadingApart = (name: string, main: number, folders: readonly string[], more: number) => `${name} runs on ${mapToolsCount(main)}. ${mapAddsMore(folders, more)}`
 export const mapPastedHeading = (n: number, lit: number | null) => `Your agent runs ${mapToolsCount(n)}. ${mapHeadingEnd(n, lit)}`
 export const mapWholeHeading = (n: number, lit: number) => `${mapToolsCount(n)} people use. ${lit === 0 ? 'Nobody has spoken about one yet.' : `People have spoken about ${lit === n ? 'all' : lit} of them.`}`
@@ -1721,13 +1724,43 @@ export const MAP_YOURS_EMPTY = { heading: 'What does your agent run on?', line: 
 
 // Where a number was read. Never two sources in one number.
 export const mapFromFiles = (n: number, files: readonly string[]) => `${mapToolsCount(n)} from ${files.length === 1 ? `its ${files[0]}` : `${files.length} of its files`}.`
-export const mapFromFolders = (main: number, more: number, folders: readonly string[]) => `${mapToolsCount(main)} from its main folder, ${more} more from its ${mapFolders(folders)}.`
-export const mapAllInFolders = (folders: readonly string[]) => `Its main folder names no tools, so the number counts what is named in its ${mapFolders(folders)} ${folders.length === 1 ? 'folder' : 'folders'}.`
+export const mapFromFolders = (main: number, more: number, folders: readonly string[]) => `${mapToolsCount(main)} from its main folder, ${more} more from its ${mapWhere(folders)}.`
+export const mapAllInFolders = (folders: readonly string[]) =>
+  folders.every((f) => MAP_USUAL_FOLDERS.includes(f))
+    ? `Its main folder names no tools, so the number counts what is named in its ${mapFolders(folders)} ${folders.length === 1 ? 'folder' : 'folders'}.`
+    : `Its main folder names no tools, so the number counts what is named in its ${mapWhere(folders)}.`
+/** Etap 17: what a count leaves out, said wherever a count of dependencies is printed. */
+export const MAP_NOT_COUNTED = 'Dev dependencies and optional extras are not counted.'
+/**
+ * Etap 17: what was read and what was not, always under a repo's headline: never a bare number when
+ * folders were skipped. `looked`: where packages were read beside the main folder; `skipped`: the main
+ * folder's other folders (null = GitHub would not list them); `languages`: project files we do not read.
+ */
+export function mapReadLine(r: {
+  looked: ReadonlyArray<{ under: string; folders: number; names: readonly string[] }>
+  skipped: { count: number; names: readonly string[] } | null
+  languages: readonly string[]
+}): string {
+  const some = (count: number, names: readonly string[]) => (count > names.length ? `${names.join(', ')} and ${count - names.length} more` : mapFolders(names))
+  const packages = (l: { under: string; folders: number; names: readonly string[] }) =>
+    l.under ? `${l.folders === 1 ? '1 package' : `${l.folders} packages`} under ${l.under}/` : `its ${l.folders === 1 ? 'folder' : 'folders'} ${some(l.folders, l.names)}`
+  const read = mapFolders(['its main folder', ...r.looked.map(packages)])
+  const s = r.skipped
+  const not = [
+    ...(s === null ? ['its other folders'] : s.count ? [`${s.count === 1 ? 'its 1 other folder' : `its ${s.count} other folders`} (${some(s.count, s.names)})`] : []),
+    ...(r.languages.length ? [`${mapFolders(r.languages)} files`] : []),
+  ]
+  return `Read: ${read}.${not.length ? ` Not read: ${not.join(', ')}.` : ''} ${MAP_NOT_COUNTED}`
+}
+/** A declared pattern that asks for folders further down than one level. */
+export const mapDeeper = (n: number) => `${n === 1 ? 'One workspace pattern of this repo asks' : `${n} workspace patterns of this repo ask`} for folders further down: only the first level was read.`
+/** A link to a folder inside a repo: the map is of the repo, and says so. */
+export const mapWholeRepo = (folder: string, repo: string) => `You asked about ${folder}/ in ${repo}. This is the map of the whole repo, not of that folder.`
 export const MAP_MAIN_ONLY = 'Only its main folder was read.'
 export const mapPackagesAreTools = (packages: number, tools: number) => `${packages} packages, ${tools === 1 ? '1 tool' : `${tools} tools`}: some of the packages belong to one tool on our list.`
 export const mapOwnPackages = (n: number, owner: string) => `${n === 1 ? '1 package' : `${n} packages`} by its own makers (${owner}) left out: the map is for what others made.`
 export const mapReadIn = (files: readonly string[]) => `In ${files.length > 3 ? `${files.slice(0, 2).join(', ')} and ${files.length - 2} more files` : mapFolders(files)}`
-export const mapFromRegistry = (n: number, host: 'npm' | 'pypi') => `${mapToolsCount(n)} from ${MAP_HOST[host]}.`
+export const mapFromRegistry = (n: number, host: 'npm' | 'pypi') => `${mapToolsCount(n)} from ${MAP_HOST[host]}. ${MAP_NOT_COUNTED}`
 export const mapFromPaste = (n: number) => `${mapToolsCount(n)} from what you pasted. The text has been cleared.`
 export const MAP_HOST = { github: 'GitHub', npm: 'npm', pypi: 'PyPI' } as const
 export const mapDrawnOf = (drawn: number) => `${drawn} are in the picture, all are in the list.`
@@ -1751,6 +1784,12 @@ export const MAP_SLOW = 'GitHub asks us to slow down. Try again in a few minutes
 export const MAP_BUSY = 'That was many addresses in one minute. Wait a minute and try again.'
 export const MAP_RETRY = 'Try again'
 export const MAP_NOTHING = 'That is no address, and no agent on our list has this name or id.'
+/** Etap 17: a bare name ("react") can be a package on npm or a project on PyPI. Two links; nothing is asked of a registry until one is chosen. */
+export const PACKAGE_READINGS = {
+  line: (name: string) => `“${name}” is a name, not an address. If you mean a package, which one?`,
+  host: { npm: 'On npm', pypi: 'On PyPI' },
+  note: 'Nothing is looked up until you choose one.',
+} as const
 export const MAP_NOTHING_HINT = 'Try a repo like github.com/owner/repo, a package like npmjs.com/package/name, or paste a config below.'
 export const MAP_ALONE = 'What it runs on is not public, so it stands alone here. Know its repo? Enter that.'
 export const mapAloneRepo = (address: string) => `What it runs on is not public, so it stands alone here. Its repo is ${address}.`
@@ -1793,14 +1832,30 @@ export const mapNext = (name: string) => `Next: ${name}`
 export const MAP_PASTE = {
   heading: 'Private repo, or an agent on your computer?',
   what: 'Paste the config your agent already has: .mcp.json, claude_desktop_config.json or Cursor’s mcp.json. A plain list of addresses works too.',
-  privacy: 'It is read here, in this browser. Only the tools’ public addresses leave the page, to look up who has spoken about them. Keys, headers and everything else in the text are never sent, and the box is cleared after reading.',
+  // Etap 17: the promise says what is true. Nothing is sent when the text is read; the person then sees every address and decides.
+  privacy: 'It is read here, in this browser, and reading it sends nothing. You then see the addresses found in it, each with a tick. Only the addresses you see ticked here leave the page. Keys, headers and everything else in the text are never sent, and the box is cleared after reading.',
   label: 'Your config',
   placeholder: '{ "mcpServers": { "playwright": { "command": "npx", "args": ["@playwright/mcp@latest"] } } }',
-  button: 'Show my agent',
+  button: 'Read it here',
   nothing: 'No tools found in that text, and the box has been cleared. Paste the whole file, or one address per line.',
   own: (n: number) => `Only your own code found in that text (${n}), and nothing with a public address. The box has been cleared.`,
-  repo: 'That is a repo’s address, so it was read as one.',
-  unread: 'Couldn’t look the tools up right now. The box has been cleared: paste it again in a minute.',
+  found: (n: number) => `${n === 1 ? '1 address' : `${n} addresses`} found in your text. Nothing has left this page yet.`,
+  ticked: 'Only the addresses you see ticked here leave the page.',
+  where: 'They go to AgentScore, to look up who has spoken about them. One that is not on our list is not passed on to npm, PyPI or GitHub.',
+  repo: 'That is a repo’s address. Looking it up reads its public files on GitHub.',
+  in: { mcp: 'a server in the config', package: 'a package', list: 'an address in the text' },
+  look: 'Look these up',
+  forget: 'Forget them',
+  none: 'Tick at least one address to look up.',
+  unread: 'Couldn’t look them up right now. Nothing else was sent. Try again in a minute.',
+  left: (n: number) => `${n === 1 ? '1 address you unticked was' : `${n} addresses you unticked were`} not sent, and ${n === 1 ? 'is' : 'are'} not drawn.`,
+} as const
+/** A pasted address that is not on our list: no registry was asked what it is, which is not the same as "no category". */
+export const MAP_NOT_ASKED = 'Not looked up in a registry'
+/** Before a statement about such an address: nothing is asked of anyone until the person presses the button. */
+export const MAP_ASK_FIRST = {
+  line: 'This address came from your text and is not on our list, so nothing has been asked about it. Before you can say something, it is looked up: our indexer is asked for its atom, and its registry whether it exists.',
+  button: 'Look it up',
 } as const
 
 // The ways to it.
@@ -1809,6 +1864,8 @@ export const NAV_MAP = 'The map'
 export const HOME_MAP = {
   field: 'Type any public repo', button: 'Show the map', buttonShort: 'Show', chips: 'Another agent’s map',
   picture: (name: string) => `What ${name} runs on. Each tool opens on the map.`,
+  /** Etap 17: the number is never bare. Which part of the repo it counts, and the way to the line that says what was read. */
+  counted: (all: boolean) => (all ? 'The number counts its packages.' : 'The number counts its main folder.'), whatWasRead: 'What was read',
 } as const
 /** In three parts: the number is drawn in the accent. */
 export const homeMapRuns = (name: string, n: number) => ({ before: `${name} runs on `, number: mapToolsCount(n), after: '.' })

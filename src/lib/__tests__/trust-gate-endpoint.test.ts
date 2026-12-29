@@ -314,7 +314,7 @@ describe('MCP should_i_trust — same inputs, same answer', () => {
       expect(text).toMatch(/unknown means the data could not be read; it is not an allow\./)
       expect(text).not.toMatch(/before you|call this|BEFORE|YOUR|treat it as/i)
     }
-    expect(MCP_TOOL_TEXT.should_i_trust.description).toMatch(/"none" means nobody has spoken yet, which is not a warning\./)
+    expect(MCP_TOOL_TEXT.should_i_trust.description).toContain('"none" means nobody has spoken about it yet, which says nothing about whether it is safe.')
   })
 })
 
@@ -482,10 +482,11 @@ describe('Etap 13 — any address: a tool is asked about like an agent', () => {
     })
     // Etap 14h: `first100` after the older keys: Ada holds number 1, Bob holds no mark (the mock below).
     expect(body.data.people).toEqual([
-      { name: 'ada.eth', wallet: ADA, side: 'trust', context: 'AI / Coding', since: '2026-09-08T14:00:00.000Z', counts: true, countsFrom: null, first100: 1 },
-      { name: null, wallet: BOB, side: 'trust', context: 'AI / Coding', since: '2026-10-16T14:00:00.000Z', counts: false, countsFrom: '2026-10-23T14:00:00.000Z', first100: false },
+      { name: 'ada.eth', wallet: ADA, side: 'trust', context: 'AI / Coding', since: '2026-09-08T14:00:00.000Z', counts: true, countsFrom: null, first100: 1, buildsAgentScore: false },
+      { name: null, wallet: BOB, side: 'trust', context: 'AI / Coding', since: '2026-10-16T14:00:00.000Z', counts: false, countsFrom: '2026-10-23T14:00:00.000Z', first100: false, buildsAgentScore: false },
     ])
-    expect(Object.keys(body.data.people[0]).pop()).toBe('first100')
+    // Etap 17: `buildsAgentScore` after it, the last key.
+    expect(Object.keys(body.data.people[0]).slice(-2)).toEqual(['first100', 'buildsAgentScore'])
     // The same atom by its id, by a URL, in another letter case: one item, one answer.
     for (const q of [ARP.atomId, `https://${ARP.address}`, ARP.address.toLowerCase()]) {
       expect((await gateQ(q, 'minPeople=1&area=AI%20%2F%20Coding')).body.data, q).toEqual(body.data)
