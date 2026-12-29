@@ -814,6 +814,19 @@
     "llama-index-utils",
     "scripts"
    ]
+  },
+  "omni6nt/viewpoint": {
+   "full_name": "omni6nt/viewpoint",
+   "paths": [
+    "README.md",
+    "package.json"
+   ],
+   "dirs": [
+    "docs",
+    "public",
+    "scripts",
+    "src"
+   ]
   }
  }
 }

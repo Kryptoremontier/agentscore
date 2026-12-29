@@ -16,7 +16,8 @@
  */
 
 import { SIDE_COLOR } from './people-block'
-import { LABEL_LINE, SMALL, placeAround, placeShare, placeWhole, type Center, type PlacedGroup, type Places } from './map-layout'
+import { LABEL_LINE, SMALL, crosses, nameBaseline, nameRect, placeAround, placePicked, placeShare, placeWhole, type Center, type PlacedGroup, type Places, type Rect } from './map-layout'
+import { controlOf, othersOf, passing, pointsOf, shareLines, type ShareLine } from './map-lines'
 import { MAP_COLORS, MAP_ICONS, WARNED, type MapIconId } from './map-icons'
 import type { MapGroupId, SharedLine } from './map-tools'
 
@@ -62,7 +63,7 @@ export interface Scene {
   resize(): void
   destroy(): void
   /** Where things stand now, in the canvas's own pixels, and whether it is drawing (the harness reads it). */
-  look(): { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }> }
+  look(): { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }>; picked: (Rect & { id: string; lines: string[] }) | null; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
 }
 
 const INK = '#08080E'
@@ -89,12 +90,16 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   let groups: PlacedGroup[] = []
   let W = 0
   let H = 0
+  /** "What we share": the curves, bent round every tool they do not go to; `bend` and `along` move to `to`. */
+  let curves = new Map<string, ShareLine & { to: ShareLine }>()
   /** Screen pixels per pixel of the picture: 1, unless its places were worked out before. */
   let scale = 1
   let raf = 0
   let last = 0
   let frames = 0
   let settled = false
+  /** The picked node's name, when the picture writes it only because it is picked: where it was last drawn. */
+  let written: (Rect & { id: string; lines: string[] }) | null = null
   let onScreen = true
   let drag: { node: Node; sx: number; sy: number; moved: number } | null = null
 
@@ -135,13 +140,28 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     canvas.width = Math.round(W * scale * d)
     canvas.height = Math.round(H * scale * d)
     g.setTransform(d * scale, 0, 0, d * scale, 0, 0)
+    route()
     settled = false
     wake()
+  }
+
+  /** Bends each line of "What we share" round the tools it does not go to: where they will stand, and again as one is dragged. */
+  function route() {
+    if (!center || !other || !data) { curves = new Map(); return }
+    const at = nodes.filter((n) => n.ta).sort((a, b) => a.at - b.at)
+    const stand = at.map((n) => (drag?.node === n ? { x: n.x, y: n.y, r: n.tr } : { x: n.tx, y: n.ty, r: n.tr }))
+    const old = curves
+    curves = new Map(shareLines([center, other], stand, at.map((n) => n.only), W, H).map((to) => {
+      const key = `${to.side}${at[to.node].id}`
+      const was = old.get(key)
+      return [key, { ...to, bend: was?.bend ?? to.bend, along: was?.along ?? to.along, to }]
+    }))
   }
 
   function step(dt: number): number {
     const f = Math.min(dt / 16.7, 2)
     let moving = 0
+    if (drag && drag.moved > 5) route()
     if (drag && data) for (const l of data.lines) {
       const other = l.a === drag.node.id ? l.b : l.b === drag.node.id ? l.a : null
       const o = other && nodes.find((n) => n.id === other)
@@ -163,17 +183,33 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     }
     if (center) center.glow += ((data?.center?.people === 'lit' ? 1 : 0) - center.glow) * ease
     if (other) other.glow += ((data?.other?.people === 'lit' ? 1 : 0) - other.glow) * ease
+    for (const c of curves.values()) {
+      const [b, a] = [c.to.bend - c.bend, c.to.along - c.along]
+      c.bend += b * ease
+      c.along += a * ease
+      moving += (Math.abs(b) + Math.abs(a)) * 10
+    }
     if (nodes.some((n) => n.ta === 0 && n.alpha < 0.02)) nodes = nodes.filter((n) => n.ta > 0 || n.alpha >= 0.02)
     return moving
   }
 
-  /** A soft curve; with `phase`, two small lights travel along it. */
-  function wire(x1: number, y1: number, x2: number, y2: number, bend: number, colour: string, width: number, alpha: number, phase: number | null, t: number) {
-    const cx = (x1 + x2) / 2 - (y2 - y1) * bend
-    const cy = (y1 + y2) / 2 + (x2 - x1) * bend
-    g.globalAlpha = alpha
+  /** A soft curve; with `phase`, two small lights travel along it. `faint`: which of its pieces pass behind something. */
+  function wire(x1: number, y1: number, x2: number, y2: number, bend: number, colour: string, width: number, alpha: number, phase: number | null, t: number, along = 0.5, faint: readonly boolean[] | null = null) {
+    const { x: cx, y: cy } = controlOf({ x: x1, y: y1, r: 0 }, { x: x2, y: y2, r: 0 }, { along, bend })
     g.strokeStyle = colour
     g.lineWidth = width
+    if (faint) {
+      const at = pointsOf({ x: x1, y: y1, r: 0 }, { x: x2, y: y2, r: 0 }, { along, bend })
+      faint.forEach((f, i) => {
+        g.globalAlpha = f ? alpha * 0.2 : alpha
+        g.beginPath()
+        g.moveTo(at[i].x, at[i].y)
+        g.lineTo(at[i + 1].x, at[i + 1].y)
+        g.stroke()
+      })
+      return
+    }
+    g.globalAlpha = alpha
     g.beginPath()
     g.moveTo(x1, y1)
     g.quadraticCurveTo(cx, cy, x2, y2)
@@ -229,6 +265,24 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     })
   }
 
+  /** Does the picked name stand on words of the picture: a group's name, another tool's, or a thing in the middle and its name? */
+  function coversWords(at: Rect, whole: boolean): boolean {
+    if (whole && groups.some((grp) => crosses(at, nameRect(grp.lines, grp.x, grp.labelY, W, measure)))) return true
+    if (nodes.some((n) => n.lines.length > 0 && crosses(at, nameRect(n.lines, n.x, nameBaseline(n.lines.length, n, H), W, measure)))) return true
+    return [center, other].some((c) => c !== null && (crosses(at, { x0: c.x - c.r, x1: c.x + c.r, y0: c.y - c.r, y1: c.y + c.r })
+      || (!whole && crosses(at, nameRect(c.lines, c.x, c.y + c.r + 17, W, measure)))))
+  }
+  /** The dark ground a picked name gets where it stands on other words: only it can be read there. */
+  function plate(at: Rect) {
+    g.globalAlpha = 0.92
+    g.fillStyle = INK
+    g.beginPath()
+    if (g.roundRect) g.roundRect(at.x0 - 3, at.y0, at.x1 - at.x0 + 6, at.y1 - at.y0, 5)
+    else g.rect(at.x0 - 3, at.y0, at.x1 - at.x0 + 6, at.y1 - at.y0)
+    g.fill()
+    g.globalAlpha = 1
+  }
+
   function paint(t: number) {
     if (!data) return
     g.clearRect(0, 0, W, H)
@@ -243,13 +297,21 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     if (center && other) {
       // Two things: a line from each to what both run on, a thread from each to its own.
       for (const c of [center, other]) glow(c.x, c.y, c.r * 2 + Math.min(spoken, 9) * 6, 0.32 + c.glow * 0.4)
+      const stand = nodes.filter((n) => n.ta)
       for (const n of nodes) {
         if (n.alpha < 0.05) continue
         const y = n.y + lift(n)
-        if (n.only) { const c = n.only === 'a' ? center : other; wire(c.x, c.y, n.x, y, 0.08, THREAD, 1, 0.4 * n.alpha, null, t); continue }
-        const on = n.glow > 0.5
-        wire(center.x, center.y, n.x, y, 0.1, on ? AMBER : '#B8AE98', on ? 1.6 : 1.1, (on ? 0.7 : 0.36) * n.alpha, on ? (n.at * 0.37) % 1 : null, t)
-        wire(other.x, other.y, n.x, y, -0.1, on ? AMBER : '#B8AE98', on ? 1.6 : 1.1, (on ? 0.7 : 0.36) * n.alpha, on ? (n.at * 0.61) % 1 : null, t)
+        for (const side of ['a', 'b'] as const) {
+          if (n.only && n.only !== side) continue
+          const c = side === 'a' ? center : other
+          const curve = curves.get(`${side}${n.id}`)
+          const bend = curve?.bend ?? (side === 'a' ? 0.1 : -0.1)
+          // No curve kept clear of the others: fainter where it passes behind one.
+          const faint = curve && !curve.to.clear ? passing(pointsOf(c, n, curve), othersOf({ side, node: stand.indexOf(n) }, [center, other], stand)) : null
+          if (n.only) { wire(c.x, c.y, n.x, y, bend, THREAD, 1, 0.4 * n.alpha, null, t, curve?.along, faint); continue }
+          const on = n.glow > 0.5
+          wire(c.x, c.y, n.x, y, bend, on ? AMBER : '#B8AE98', on ? 1.6 : 1.1, (on ? 0.7 : 0.36) * n.alpha, on ? (n.at * (side === 'a' ? 0.37 : 0.61)) % 1 : null, t, curve?.along, faint)
+        }
       }
     } else if (center) {
       // Alone in the middle, it is lit or dark like any other; with tools round it, it is where the light comes from.
@@ -335,13 +397,20 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     for (const n of nodes) {
       if (n.alpha < 0.4 || !n.lines.length) continue
       g.globalAlpha = n.alpha
-      label(n.lines, n.x, n.y + n.r + 17, '#F4F1EA', false, W)
+      label(n.lines, n.x, nameBaseline(n.lines.length, n, H), '#F4F1EA', false, W)
     }
     g.globalAlpha = 1
     for (const grp of groups) label(grp.lines, grp.x, grp.labelY, '#D8C79A', true, W)
     // A node without a name (the whole map, a side's own dot) gets it while it is picked; the list under the picture has them all.
     const picked = data.selected ? byId.get(data.selected) : null
-    if (picked && (whole || !picked.lines.length)) label([picked.name], picked.x, picked.y + picked.r + 17, '#FFFFFF', true, W)
+    written = null
+    if (picked && (whole || !picked.lines.length)) {
+      g.font = labelFont(true)
+      const name = placePicked(picked.name, picked, W, H, measure)
+      written = { ...name.rect, id: picked.id, lines: name.lines }
+      if (coversWords(name.rect, whole)) plate(name.rect)
+      label(name.lines, name.x, name.y, '#FFFFFF', true, W)
+    }
     if (frames++ === 0) onFirstFrame?.()
   }
 
@@ -408,7 +477,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     pressed = null
     drag = null
     canvas.style.cursor = 'default'
-    if (held && held.moved > 5) { held.node.tx = held.node.x; held.node.ty = held.node.y; wake(); return }
+    if (held && held.moved > 5) { held.node.tx = held.node.x; held.node.ty = held.node.y; route(); wake(); return }
     if (e.type !== 'pointerup' || !was) return
     const p = under(e)
     if (Math.hypot(p.x - was.sx, p.y - was.sy) <= 10) onPick(was.id)
@@ -431,7 +500,12 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       wake()
     },
     resize() { if (Math.abs((canvas.parentElement?.clientWidth ?? W * scale) - W * scale) > 0.5) place() },
-    look: () => ({ running: raf !== 0, frames, settled, nodes: nodes.filter((n) => n.ta).map((n) => ({ id: n.id, x: n.x * scale, y: n.y * scale, r: n.r * scale })) }),
+    look: () => ({ running: raf !== 0, frames, settled, nodes: nodes.filter((n) => n.ta).map((n) => ({ id: n.id, x: n.x * scale, y: n.y * scale, r: n.r * scale })),
+      picked: written && { ...written, x0: written.x0 * scale, x1: written.x1 * scale, y0: written.y0 * scale, y1: written.y1 * scale },
+      lines: nodes.filter((n) => n.ta).flatMap((n) => (['a', 'b'] as const).flatMap((side) => {
+        const [c, curve] = [side === 'a' ? center : other, curves.get(`${side}${n.id}`)]
+        return c && curve ? [{ id: n.id, side, points: pointsOf(c, n, curve).map((p) => ({ x: p.x * scale, y: p.y * scale })) }] : []
+      })) }),
     destroy() {
       rest()
       watcher.disconnect()

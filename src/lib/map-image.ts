@@ -6,6 +6,7 @@
 
 import { MAP_COLORS, MAP_ICONS, WARNED, type MapIconId } from './map-icons'
 import { placeAround, placeShare, placeWhole, roughMeasure, type Center, type PlacedGroup, type Places } from './map-layout'
+import { controlOf, othersOf, passing, pointsOf, shareLines } from './map-lines'
 import type { SceneData } from './map-scene'
 
 const AMBER = '#F5A524'
@@ -35,12 +36,12 @@ export function mapImage(data: Drawn & Pick<SceneData, 'nameOfGroup'>, width: nu
   for (const g of placed.groups) write(g.lines, g.x, g.labelY - 12, true)
   return {
     width, height: placed.height, names,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${placed.height}" viewBox="0 0 ${width} ${placed.height}">${marksOf(data, placed, 'g')}</svg>`,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${placed.height}" viewBox="0 0 ${width} ${placed.height}">${marksOf(data, placed, 'g', { width, height: placed.height })}</svg>`,
   }
 }
 
 /** Everything in the picture but its names, as SVG markup. `glow`: the id of its gradient, one per picture on a page. */
-export function marksOf(data: Drawn, { center, nodes, groups, other }: Pick<Places, 'center' | 'nodes'> & { groups: readonly PlacedGroup[]; other?: Center }, glow: string): string {
+export function marksOf(data: Drawn, { center, nodes, groups, other }: Pick<Places, 'center' | 'nodes'> & { groups: readonly PlacedGroup[]; other?: Center }, glow: string, size: { width: number; height: number } = { width: Infinity, height: Infinity }): string {
   const whole = data.view === 'whole'
   const at = new Map(data.tools.map((t, i) => [t.id, nodes[i]]))
   const lit = (i: number) => data.tools[i].people === 'lit'
@@ -50,12 +51,17 @@ export function marksOf(data: Drawn, { center, nodes, groups, other }: Pick<Plac
 
   if (data.center && other) {
     for (const c of [center, other]) parts.push(`<circle cx="${n(c.x)}" cy="${n(c.y)}" r="${c.r * 2.4}" fill="url(#${glow})"/>`)
-    nodes.forEach((p, i) => {
-      const only = data.tools[i].only
-      if (only) { const c = only === 'a' ? center : other; line(c.x, c.y, p.x, p.y, THREAD, 1, 0.4); return }
-      line(center.x, center.y, p.x, p.y, lit(i) ? AMBER : '#B8AE98', lit(i) ? 1.8 : 1.1, lit(i) ? 0.75 : 0.4, 0.1)
-      line(other.x, other.y, p.x, p.y, lit(i) ? AMBER : '#B8AE98', lit(i) ? 1.8 : 1.1, lit(i) ? 0.75 : 0.4, -0.1)
-    })
+    // The page's own curves: bent round every tool they do not go to, fainter where none fits.
+    const both = [center, other] as const
+    for (const l of shareLines(both, nodes, data.tools.map((t) => t.only), size.width, size.height)) {
+      const [from, to] = [both[l.side === 'a' ? 0 : 1], nodes[l.node]]
+      const on = !data.tools[l.node].only && lit(l.node)
+      const [colour, w, o] = data.tools[l.node].only ? [THREAD, 1, 0.4] : on ? [AMBER, 1.8, 0.75] : ['#B8AE98', 1.1, 0.4]
+      const m = controlOf(from, to, l)
+      if (l.clear) { parts.push(`<path d="M${n(from.x)} ${n(from.y)}Q${n(m.x)} ${n(m.y)} ${n(to.x)} ${n(to.y)}" fill="none" stroke="${colour}" stroke-width="${w}" stroke-opacity="${o}"/>`); continue }
+      const at = pointsOf(from, to, l)
+      passing(at, othersOf(l, both, nodes)).forEach((f, i) => parts.push(`<path d="M${n(at[i].x)} ${n(at[i].y)}L${n(at[i + 1].x)} ${n(at[i + 1].y)}" fill="none" stroke="${colour}" stroke-width="${w}" stroke-opacity="${f ? n(Number(o) * 2) / 10 : o}"/>`))
+    }
   } else if (data.center && !whole) {
     if (nodes.length || data.center.people === 'lit') parts.push(`<circle cx="${n(center.x)}" cy="${n(center.y)}" r="${center.r * 2.6}" fill="url(#${glow})"/>`)
     nodes.forEach((p, i) => line(center.x, center.y, p.x, p.y, lit(i) ? AMBER : '#B8AE98', lit(i) ? 1.8 : 1.1, lit(i) ? 0.75 : 0.35))

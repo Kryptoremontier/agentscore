@@ -20,8 +20,8 @@ import { LIB_FOLDERS, WORKSPACE_FOLDERS } from '../../src/lib/map-tools'
 import { PNPM_WORKSPACE, patternsOf } from '../../src/lib/map-workspaces'
 
 const FILE = path.resolve(__dirname, '..', '..', 'tests', 'e2e', 'github-trees.json')
-/** Repos added with Etap 17: a declared `src/*`, and one that declares nothing. */
-const ADDED: Record<string, string> = { 'modelcontextprotocol/servers': 'modelcontextprotocol/servers', 'run-llama/llama_index': 'run-llama/llama_index' }
+/** Repos added with Etap 17: a declared `src/*`, and one that declares nothing; then a stranger's repo that shares tools with ours (2026-12-29). */
+const ADDED: Record<string, string> = { 'modelcontextprotocol/servers': 'modelcontextprotocol/servers', 'run-llama/llama_index': 'run-llama/llama_index', 'omni6nt/viewpoint': 'omni6nt/viewpoint' }
 /** Project files of languages the map does not read: recorded so that the line under the headline can name them. A README, so that a repo with none of our files still has a file. */
 const OTHER = /^(?:README(?:\.md)?|Cargo\.toml|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|Gemfile|composer\.json|mix\.exs|Package\.swift|.*\.(?:csproj|sln))$/
 

@@ -28,10 +28,10 @@ import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { MapReadme } from '@/components/map/MapReadme'
 import { MapListOffer } from '@/components/map/MapListLink'
 import { CopyButton } from '@/components/map/MapCopy'
-import { fetchAddressMap, fetchListMap, fetchToolsMap, fetchWholeMap, tellSaidFromList, type AddressMap } from '@/lib/map-client'
+import { fetchAddressMap, fetchListMap, fetchToolsMap, fetchWholeMap, tellFromMap, type AddressMap } from '@/lib/map-client'
 import { LIST_MAX, listHref, listOfRead, parseList, type ListOffer } from '@/lib/map-list'
 import { drawnShare, sameSide, sharedOf, sideOf, type ShareSide } from '@/lib/map-share'
-import { DRAWN_MAX, FOLDERS_MAX, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
+import { DRAWN_MAX, FOLDERS_MAX, askedAbout, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
 import { MAP_HREF, MAP_SITE, askedOf, folderLinkOf, mapHref, mapShareHref } from '@/lib/map-links'
 import { PackageReadings } from '@/components/shared/PackageReadings'
 import type { ReadTools } from '@/lib/map-read'
@@ -43,7 +43,7 @@ import type { ItemUnusableReason } from '@/lib/item-address'
 import {
   ITEM_NOBODY, ITEM_NOT_AFFILIATED, ITEM_UNUSABLE, ITEMS_NOT_AFFILIATED, checkPickMore, searchPeopleLine,
   MAP_LEGEND_SHARE, MAP_LIST, MAP_SHARE, mapShareReading, mapListLeft, mapListMany, mapListTitle, mapOnlyList, mapShareDrawn, mapShareHeading, mapShareMessage, mapShareNotReadable, mapShareOwn, mapShareSide, mapSharedList,
-  MAP_ALONE, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_UNREAD,
+  MAP_ALONE, MAP_ASK, mapAskFor, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_UNREAD,
   MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_NOT_ASKED, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK,
   MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_TITLE, MAP_TRY, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
   MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapDeeper, mapFromPaste, mapFromRegistry, mapHeading, mapReadLine, mapWholeRepo, mapListHeading,
@@ -56,6 +56,23 @@ const VIEWS: readonly View[] = ['yours', 'share', 'whole']
 const EXAMPLES = ['openclaw/openclaw', 'intuition-box/Ontology', 'intuition-box/Atlas', 'vercel/ai-chatbot'] as const
 const NO_MARK = { side: null as Side | null, context: '' }
 
+/**
+ * Brings `el` to the middle of the screen and keeps it there while the panel round it still grows (its
+ * registry's block arrives after a moment and pushes everything under it down), until the person moves the page.
+ */
+function holdInSight(el: HTMLElement | null, round: HTMLElement | null) {
+  if (!el || !round) return
+  el.focus({ preventScroll: true })
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+  let high = round.offsetHeight
+  const watcher = new ResizeObserver(() => { if (round.offsetHeight !== high) { high = round.offsetHeight; el.scrollIntoView({ block: 'center', behavior: 'auto' }) } })
+  const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+  const stop = () => { watcher.disconnect(); clearTimeout(timer); moves.forEach((m) => window.removeEventListener(m, stop)) }
+  const timer = setTimeout(stop, 6000)
+  watcher.observe(round)
+  moves.forEach((m) => window.addEventListener(m, stop, { passive: true }))
+}
 
 export function MapPage() {
   const params = useSearchParams()
@@ -97,6 +114,7 @@ export function MapPage() {
   /** Read again: after a failed read, and after a statement went through. */
   const [again, setAgain] = useState(0)
   const panel = useRef<HTMLDivElement>(null)
+  const say = useRef<HTMLDivElement>(null)
 
   // ── The address in the link ─────────────────────────────────────────────
   useEffect(() => {
@@ -245,8 +263,10 @@ export function MapPage() {
   const known = useMemo(() => new Map([...(center ? [center] : []), ...(view === 'share' && sideB && share ? [sideB.center] : []), ...tools].map((t) => [t.id, t])), [center, tools, view, sideB, share])
 
   const linked = view === 'yours' && wanted ? tools.find((t) => t.address.toLowerCase() === wanted) ?? null : null
-  // Nobody has picked yet: the one the link names, the first one somebody spoke about, or simply the first.
-  const chosen = (picked && known.get(picked)) || linked || (view === 'share' ? share?.shared[0] ?? null : view === 'whole' ? tools.find(isSpoken) ?? null : tools[0] ?? center)
+  // The dark tool the map asks about: the button under the picture names it (on the whole map there is no button).
+  const ask = useMemo(() => askedAbout(drawn, view === 'share' ? shareDrawn?.shared : undefined), [drawn, view, shareDrawn])
+  // Nobody has picked yet: the one the link names, then that same dark tool; when all are lit, the first one.
+  const chosen = (picked && known.get(picked)) || linked || ask || (view === 'share' ? share?.shared[0] ?? null : view === 'whole' ? tools.find(isSpoken) ?? null : tools[0] ?? center)
   const middleName = center ? nameOf(center) : pasted ? MAP_YOUR_AGENT : q ? shortName(q) : null
 
   const scene = useMemo((): SceneData => ({
@@ -274,6 +294,14 @@ export function MapPage() {
     if (id !== chosen?.id) setMark(NO_MARK)
     setPicked(id)
     showPanel(from)
+  }
+  /** The button under the picture: that tool's panel, at "Used it? Say if it worked." No side and no context is chosen. */
+  const askNow = () => {
+    if (!ask) return
+    tellFromMap('button')
+    if (ask.id !== chosen?.id) setMark(NO_MARK)
+    setPicked(ask.id)
+    requestAnimationFrame(() => holdInSight(say.current, panel.current))
   }
   // A link to one tool shows that tool's panel, as a tap on it here does.
   const linkedId = linked?.id ?? null
@@ -386,6 +414,12 @@ export function MapPage() {
             <BlockBoundary name="map-picture" line={MAP_PICTURE_FAILED}>
               <MapPicture data={scene} onPick={(id) => pick(id, 'picture')} />
             </BlockBoundary>
+            {!reading && drawn.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="map-ask">
+                <p className="text-sm font-medium text-white">{MAP_ASK}</p>
+                {ask && view !== 'whole' && <button type="button" onClick={askNow} className="btn-primary min-h-[44px] px-4 text-left [overflow-wrap:anywhere]" data-testid="map-ask-button" data-address={ask.address}>{mapAskFor(nameOf(ask))}</button>}
+              </div>
+            )}
             {!reading && <Legend share={view === 'share'} unread={[...known.values()].some((t) => t.people === null)} />}
             {/* A list is somebody's choice of tools, and says nothing by itself. */}
             {inList && view === 'yours' && <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="map-list-not-verdict">{MAP_LIST.notVerdict} <span className="text-[#7A838D]">{inList.length === 1 ? ITEM_NOT_AFFILIATED : ITEMS_NOT_AFFILIATED}</span></p>}
@@ -393,10 +427,12 @@ export function MapPage() {
           {chosen && !reading && (
             <div ref={panel} tabIndex={-1} className="scroll-mt-20 focus:outline-none lg:sticky lg:top-20">
               <MapPanel
-                key={chosen.id} tool={chosen} mark={mark} onDone={spokeNow}
+                key={chosen.id} tool={chosen} mark={mark} onDone={spokeNow} say={say}
                 onMark={(m) => {
-                  // Trust or Against started from a list: a number (lib/map-asks.ts), once for a tool.
-                  if (inList && view === 'yours' && m.side && !toldSaid.current.has(chosen.id)) { toldSaid.current.add(chosen.id); tellSaidFromList() }
+                  // Trust or Against started from a map: a number (lib/map-asks.ts), once for a tool.
+                  if (m.side && !toldSaid.current.has(chosen.id)) { toldSaid.current.add(chosen.id); tellFromMap(inList && view === 'yours' ? 'list' : 'map') }
+                  // It is the person's tool from here on: once it is lit, the panel stays on it.
+                  setPicked(chosen.id)
                   setMark(m)
                 }}
                 note={view === 'share' && share?.shared.some((t) => t.id === chosen.id) ? MAP_SHARE.both : null}

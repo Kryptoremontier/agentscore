@@ -8,7 +8,7 @@
  * looks it up: an atom that exists is used as it is, and nothing is ever said about a typo.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type Ref } from 'react'
 import Link from 'next/link'
 import { AttestButton, type Side } from '@/components/attest/AttestButton'
 import { PeopleBlock } from '@/components/trust/PeopleBlock'
@@ -33,7 +33,9 @@ const CONTEXTS = pickerOrder(null)
 
 export interface MapMark { side: Side; context: string }
 
-export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, pasted = false, note = null }: {
+export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, pasted = false, note = null, say }: {
+  /** The part where the person says it: the button under the picture brings it into sight. */
+  say?: Ref<HTMLDivElement>
   /** One short line under the address ("Both run on it."); null = none. */
   note?: string | null
   tool: MapTool
@@ -82,7 +84,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
 
       <PeopleBlock framed={false} className="mt-2" sides={tool.people === null ? null : tool.sides ?? NOBODY} count={tool.people} />
 
-      <div className="mt-4 border-t border-white/[0.08] pt-4">
+      <div ref={say} tabIndex={-1} className="mt-4 scroll-mt-24 border-t border-white/[0.08] pt-4 focus:outline-none" data-testid="map-used-it">
         <p className="text-sm font-medium text-white">{MAP_USED_IT}</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           {(['trust', 'against'] as const).map((side) => (

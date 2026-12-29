@@ -16,7 +16,7 @@ describe('the count', () => {
     await recordMapRepo(null, NOW - (MAP_ASKS_DAYS - 1) * DAY)
     await recordMapRepo(null, NOW - MAP_ASKS_DAYS * DAY)
     await recordMapRepo(new Headers({ [INTERNAL_HEADER]: '1' }), NOW)
-    expect(await readMapRepos(NOW)).toEqual({ status: 'read', repos: 2, lists: 0, says: 0, readmes: null, days: MAP_ASKS_DAYS })
+    expect(await readMapRepos(NOW)).toEqual({ status: 'read', repos: 2, lists: 0, says: 0, readmes: null, days: MAP_ASKS_DAYS, presses: 0, started: 0 })
     for (const k of store.data.keys()) expect(k).toMatch(/^agentscore:\w+:map-repos:v1:\d{4}-\d\d-\d\d$/)
   })
   it('run 2: list links opened and statements started from a list are numbers too, each its own', async () => {
@@ -27,9 +27,24 @@ describe('the count', () => {
     await recordMapCount('says', null, NOW)
     await recordMapCount('says', new Headers({ [INTERNAL_HEADER]: '1' }), NOW)
     await recordMapRepo(null, NOW)
-    expect(await readMapRepos(NOW)).toEqual({ status: 'read', repos: 1, lists: 2, says: 1, readmes: null, days: MAP_ASKS_DAYS })
+    expect(await readMapRepos(NOW)).toEqual({ status: 'read', repos: 1, lists: 2, says: 1, readmes: null, days: MAP_ASKS_DAYS, presses: 0, started: 0 })
     for (const k of store.data.keys()) expect(k).toMatch(/^agentscore:\w+:map-(?:repos|lists|list-says):v1:\d{4}-\d\d-\d\d$/)
     expect(mapAsksLine({ data: { status: 'read', repos: 1, lists: 2, says: 1, days: 14 } }).detail).toContain('List links opened: 2. Trust or Against started from a list: 1.')
+  })
+  it('the button under the picture, and statements started from any map: the route takes one word and counts a day', async () => {
+    const store = memoryGateCallStore()
+    setGateCallStoreForTests(store)
+    const { POST } = await import('../../app/api/map/said/route')
+    const say = (body: unknown, headers: Record<string, string> = {}) => POST(new Request('http://localhost/api/map/said', { method: 'POST', body: JSON.stringify(body), headers }) as never)
+    for (const from of ['button', 'button', 'map', 'list']) expect((await say({ from, tool: 'npmjs.com/package/viem', wallet: '0xabc' })).status).toBe(204)
+    for (const body of [{ from: 'elsewhere' }, { from: 'toString' }, { from: ['map'] }, {}, null]) expect((await say(body)).status).toBe(400)
+    await say({ from: 'button' }, { [INTERNAL_HEADER]: '1' })
+    // A list's map is a map: its statements are in both numbers.
+    expect(await readMapRepos()).toEqual({ status: 'read', repos: 0, lists: 0, says: 1, readmes: null, days: MAP_ASKS_DAYS, presses: 2, started: 2 })
+    // A number and a day: no tool, no address, no wallet.
+    for (const k of store.data.keys()) expect(k).toMatch(/^agentscore:\w+:map-(?:list-says|button|started):v1:\d{4}-\d\d-\d\d$/)
+    expect(mapAsksLine({ data: await readMapRepos() }).detail).toContain('The button under the picture pressed: 2. Trust or Against started from any map: 2.')
+    expect(mapAsksLine({ data: { status: 'read', repos: 1, lists: 2, says: 1, days: 14 } }).detail).not.toContain('button')
   })
   it('run 2: READMEs that show a map = the repos GitHub\'s image proxy asked a kept picture for; 1,000 views are one write', async () => {
     setGateCallStoreForTests(memoryGateCallStore())
@@ -45,7 +60,7 @@ describe('the count', () => {
     await recordReadme('someone/else', null)
     expect(readmes.adds).toBe(2)
     expect([...readmes.data]).toEqual(['kryptoremontier/agentscore', 'intuition-box/atlas'])
-    expect(await readMapRepos(NOW)).toEqual({ status: 'read', repos: 0, lists: 0, says: 0, readmes: 2, days: MAP_ASKS_DAYS })
+    expect(await readMapRepos(NOW)).toEqual({ status: 'read', repos: 0, lists: 0, says: 0, readmes: 2, days: MAP_ASKS_DAYS, presses: 0, started: 0 })
     expect(mapAsksLine({ data: { status: 'read', repos: 0, lists: 0, says: 0, readmes: 2, days: 14 } }).detail).toContain('READMEs on GitHub that show a map, so far: 2.')
     expect(mapAsksLine({ data: { status: 'read', repos: 0, lists: 0, says: 0, readmes: null, days: 14 } }).detail).toContain('READMEs on GitHub that show a map: couldn’t check.')
     // A store that fails: not counted, said in the log, and tried again at the next view.

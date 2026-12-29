@@ -90,12 +90,12 @@ function mapRank(t: Pick<MapTool, 'in' | 'listed' | 'category'>): 0 | 1 | 2 | 3 
 }
 
 /** [which part of the order it stands in, where in that part]: spoken about, what a registry warns about, then the kinds of map-first.ts, then the rest. */
-function placeOf(t: MapTool): [part: number, at: number] {
+function placeOf(t: MapTool, warnedFirst = true): [part: number, at: number] {
   const line = firstOf(t.address)
   // A config's MCP server and one on our list say what they are without a line of the table.
   const kind = t.in === 'mcp' || seedOfAddress(t.address)?.group === 'mcp' ? 'mcp' : line?.kind ?? null
   if (isSpoken(t)) return [0, mapRank(t)]
-  if (isWarned(t)) return [1, mapRank(t)]
+  if (warnedFirst && isWarned(t)) return [1, mapRank(t)]
   if (kind === null) return [2 + FIRST_KINDS.length, mapRank(t)]
   return [2 + FIRST_KINDS.indexOf(kind), t.in === 'mcp' ? -2 : line ? line.line : -1]
 }
@@ -106,8 +106,8 @@ function placeOf(t: MapTool): [part: number, at: number] {
  * what the main folder names goes before what only its apps, packages or services do, and equals keep
  * the order they were read in. Only an order: the counts never read it.
  */
-export function inMapOrder<T extends MapTool>(tools: readonly T[]): T[] {
-  return tools.map((t, i) => ({ t, i, f: onlyInFolders(t) ? 1 : 0, p: placeOf(t) })).sort((a, b) => a.p[0] - b.p[0] || a.f - b.f || a.p[1] - b.p[1] || a.i - b.i).map((x) => x.t)
+export function inMapOrder<T extends MapTool>(tools: readonly T[], warnedFirst = true): T[] {
+  return tools.map((t, i) => ({ t, i, f: onlyInFolders(t) ? 1 : 0, p: placeOf(t, warnedFirst) })).sort((a, b) => a.p[0] - b.p[0] || a.f - b.f || a.p[1] - b.p[1] || a.i - b.i).map((x) => x.t)
 }
 
 /**
@@ -126,6 +126,19 @@ export function drawnOf<T extends Pick<MapTool, 'address' | 'people' | 'warnings
     out.push(t)
   }
   return out
+}
+
+/** Nobody has said if it works. A tool whose people could not be read is not this: it is not known. */
+export const isDark = (t: Pick<MapTool, 'people'>): boolean => t.people !== null && !isSpoken(t)
+
+/**
+ * The tool the map asks about: the button under the picture names it, and the panel opens on it when
+ * nobody has picked one. Dark and drawn, and a base library only when there is nothing else (the order
+ * of map-first.ts; a registry's warning puts nothing forward here). In "What we share", what both run
+ * on goes before a side's own (`first`). null = every drawn tool is lit, or its people were not read.
+ */
+export function askedAbout(drawn: readonly MapTool[], first: readonly MapTool[] = drawn): MapTool | null {
+  return inMapOrder(first.filter(isDark), false)[0] ?? inMapOrder(drawn.filter(isDark), false)[0] ?? null
 }
 
 /** A line between two tools: the ids, and how many people said both worked. */
