@@ -1395,7 +1395,8 @@ export interface HowNumbers {
   categoryCount: number
   /** Etap 14h — how many wallets get the "First …" mark (lib/first-100.ts FIRST_HUNDRED). */
   /** /map: tools drawn, files read at most, hours a reading is kept. */
-  map: { drawn: number; files: number; hours: number }
+  /** `fileNames`, `declaredIn`, `folderNames`, `libNames`: what the reader asks for by name (lib/repo-read.ts, map-workspaces.ts, map-tools.ts). */
+  map: { drawn: number; files: number; hours: number; folders: number; fileNames: readonly string[]; declaredIn: readonly MapDeclaredSource[]; pastedAsks: boolean; folderNames: readonly string[]; libNames: readonly string[] }
   firstHundred: number
   /** Etap 17, run B — what its registry says (lib/registry-facts.ts): days a first release is "new", advisory ids listed, addresses in one config check. */
   registry: { newDays: number; advisoryIds: number; configMax: number }
@@ -1465,7 +1466,8 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'map-reads', group: 'basics', q: 'What do you read from my repo?',
-    a: (n) => `Only a public repo, and only the files that name its tools: .mcp.json, .cursor/mcp.json, .vscode/mcp.json, package.json, requirements.txt and pyproject.toml, in its main folder and one level into apps, packages and services (and into lib and libs when the main folder names no tools), at most ${n.map.files} of them. From package.json we read “dependencies” and nothing else. The number in the heading is what the main folder names; what only its apps, packages or services name is said apart. Packages by the repo’s own makers are left out, and we say how many. Nothing in it is run. We keep the names of the tools for ${n.map.hours} hours, so the next visit is quick. For a package we read what its registry says it needs. A config you paste is read in your browser: only the tools’ public addresses leave it, never a key, a header or the text itself.`,
+    // Etap 17: what runs A and B do. The lists are the reader's own (`n.map`), the paste sentences are the box's (`MAP_PASTE_SAYS`).
+    a: (n) => `Only a public repo, and only the files that name its tools: ${mapFolders(n.map.fileNames)}. Its main folder first. Then the folders the repo itself declares as its workspaces (${mapFolders(n.map.declaredIn.map((d) => MAP_DECLARED[d]))}), then ${mapFolders(n.map.folderNames)}, and ${mapFolders(n.map.libNames)} when the main folder names no tools: one level of each, at most ${n.map.folders} folders and ${n.map.files} files. Under the heading the page says which folders were read and which were not. From package.json we read “dependencies” and nothing else. ${MAP_NOT_COUNTED} The number in the heading is what the main folder names; what only its other folders name is said apart. Packages by the repo’s own makers are left out, and we say how many. Nothing in it is run. We keep the names of the tools for ${n.map.hours} hours, so the next visit is quick. For a package we read what its registry says it needs. A config you paste has two steps. In the box’s own words: ${MAP_PASTE_SAYS.read} ${MAP_PASTE_SAYS.ticked} ${mapPasteWhere(n.map.pastedAsks)} ${MAP_PASTE_SAYS.never}`,
     link: { href: '/map', text: 'The map' },
   },
   // Trust and Against
@@ -1753,6 +1755,14 @@ export const mapAllInFolders = (folders: readonly string[]) =>
     : `Its main folder names no tools, so the number counts what is named in its ${mapWhere(folders)}.`
 /** Etap 17: what a count leaves out, said wherever a count of dependencies is printed. */
 export const MAP_NOT_COUNTED = 'Dev dependencies and optional extras are not counted.'
+/** Where a repo declares its workspaces, in words: one entry per source the reader follows (`WORKSPACE_SOURCES`). */
+export const MAP_DECLARED = {
+  npm: 'package.json “workspaces”',
+  pnpm: 'pnpm-workspace.yaml',
+  uv: 'uv’s workspace members in pyproject.toml',
+  poetry: 'Poetry’s dependencies with a path',
+} as const
+export type MapDeclaredSource = keyof typeof MAP_DECLARED
 /**
  * Etap 17: what was read and what was not, always under a repo's headline: never a bare number when
  * folders were skipped. `looked`: where packages were read beside the main folder; `skipped`: the main
@@ -1850,6 +1860,26 @@ export const MAP_OPEN_CARD = 'Its card'
 export const MAP_RUNS_ON = 'What it runs on'
 export const mapNext = (name: string) => `Next: ${name}`
 
+/**
+ * The paste box's promise, sentence by sentence. The box prints them (`MAP_PASTE.privacy`, `.ticked`,
+ * `mapPasteWhere`) and /how's "What do you read from my repo?" is made of the same ones, so the two
+ * cannot say different things (`how-page.test.ts` holds both to these).
+ */
+export const MAP_PASTE_SAYS = {
+  // Etap 17: nothing is sent when the text is read; the person then sees every address and decides.
+  read: 'It is read here, in this browser, and reading it sends nothing. You then see the addresses found in it, each with a tick.',
+  ticked: 'Only the addresses you see ticked here leave the page.',
+  never: 'Keys, headers and everything else in the text are never sent, and the box is cleared after reading.',
+  // Run B: a registry's warnings can only be read by asking it, by name. `whereOurs` is run A's sentence, for the rule switched back (lib/paste-rule.ts).
+  where: 'They go to AgentScore, which looks up who has spoken about them and asks npm, PyPI, GitHub and OSV what they say about each.',
+  whereOurs: 'They go to AgentScore, to look up who has spoken about them. One that is not on our list is not passed on to npm, PyPI or GitHub.',
+} as const
+/**
+ * Where a ticked address goes. The rule is handed in (`PASTED_ASKS_REGISTRIES` in `paste-rule.ts`): the box and /how
+ * pass the same switch, and this file imports no map or registry module (the rules that count read this copy).
+ */
+export const mapPasteWhere = (asks: boolean): string => (asks ? MAP_PASTE_SAYS.where : MAP_PASTE_SAYS.whereOurs)
+
 // The second way in.
 export const MAP_PASTE = {
   heading: 'Private repo, or an agent on your computer?',
@@ -1857,18 +1887,17 @@ export const MAP_PASTE = {
   /** Run 2: its own line, with three addresses that exist. */
   list: 'A list of addresses works too, one a line or in a sentence. A list of public tools can get a link to send:',
   examples: ['github.com/anthropics/skills?skill=pdf', 'npmjs.com/package/@modelcontextprotocol/sdk', 'pypi.org/project/mcp'],
-  // Etap 17: the promise says what is true. Nothing is sent when the text is read; the person then sees every address and decides.
-  privacy: 'It is read here, in this browser, and reading it sends nothing. You then see the addresses found in it, each with a tick. Only the addresses you see ticked here leave the page. Keys, headers and everything else in the text are never sent, and the box is cleared after reading.',
+  // Etap 17: the promise says what is true (`MAP_PASTE_SAYS`).
+  privacy: `${MAP_PASTE_SAYS.read} ${MAP_PASTE_SAYS.ticked} ${MAP_PASTE_SAYS.never}`,
   label: 'Your config',
   placeholder: '{ "mcpServers": { "playwright": { "command": "npx", "args": ["@playwright/mcp@latest"] } } }',
   button: 'Read it here',
   nothing: 'No tools found in that text, and the box has been cleared. Paste the whole file, or one address per line.',
   own: (n: number) => `Only your own code found in that text (${n}), and nothing with a public address. The box has been cleared.`,
   found: (n: number) => `${n === 1 ? '1 address' : `${n} addresses`} found in your text. Nothing has left this page yet.`,
-  ticked: 'Only the addresses you see ticked here leave the page.',
-  // Run B: a registry's warnings can only be read by asking it, by name. `whereOurs` is run A's sentence, for the rule switched back (lib/paste-rule.ts).
-  where: 'They go to AgentScore, which looks up who has spoken about them and asks npm, PyPI, GitHub and OSV what they say about each.',
-  whereOurs: 'They go to AgentScore, to look up who has spoken about them. One that is not on our list is not passed on to npm, PyPI or GitHub.',
+  ticked: MAP_PASTE_SAYS.ticked,
+  where: MAP_PASTE_SAYS.where,
+  whereOurs: MAP_PASTE_SAYS.whereOurs,
   repo: 'That is a repo’s address. Looking it up reads its public files on GitHub.',
   in: { mcp: 'a server in the config', package: 'a package', list: 'an address in the text' },
   /** A package that belongs to a listed tool: its own page is sent with the tool's address, to ask its registry about it. */

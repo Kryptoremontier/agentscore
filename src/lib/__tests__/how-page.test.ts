@@ -61,7 +61,7 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     defaultTrust: 'DEFAULT', vaultFeesMaxPct: 'VAULTPCT', gatePeopleMax: 'GATEMAX' as unknown as number,
     pollSeconds: 'POLL' as unknown as number, fee, categoryCount: 'CATS' as unknown as number,
     contract: fee ? { minDeposit: 'MIN', atomCost: 'ATOM', tripleCost: 'TRIPLE' } : null, firstHundred: 'FIRST' as unknown as number,
-    map: { drawn: 'DRAWN' as unknown as number, files: 'FILES' as unknown as number, hours: 'HOURS' as unknown as number },
+    map: { drawn: 'DRAWN' as unknown as number, files: 'FILES' as unknown as number, hours: 'HOURS' as unknown as number, folders: 'FOLDERS' as unknown as number, fileNames: ['FILE'], declaredIn: ['npm'], pastedAsks: true, folderNames: ['FOLDER'], libNames: ['LIB'] },
     registry: { newDays: 'NEWDAYS' as unknown as number, advisoryIds: 'ADVISORIES' as unknown as number, configMax: 'CONFIGMAX' as unknown as number },
   })
   it.each([['fee read', { fixed: 'FIXED', pct: 'PCT' }], ['fee not read', null]] as const)('%s', (_, fee) => {
@@ -93,6 +93,53 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     expect(a).toContain(NO_WARNING_LINE.replace(/\.$/, ''))
     expect(a).toContain('never a person')
     expect(a).not.toMatch(/\bsafe\b/i)
+  })
+  it('"What do you read from my repo?" says what the reader and the paste box do, in their own words', async () => {
+    const { MAP_PASTE, MAP_PASTE_SAYS, MAP_DECLARED, MAP_NOT_COUNTED, mapPasteWhere } = await import('../people-copy')
+    const { PASTED_ASKS_REGISTRIES } = await import('../paste-rule')
+    const { FILES, FILES_MAX } = await import('../repo-read')
+    const { FOLDERS_MAX, WORKSPACE_FOLDERS, LIB_FOLDERS } = await import('../map-tools')
+    const { WORKSPACE_SOURCES, PNPM_WORKSPACE, declaredIn } = await import('../map-workspaces')
+    const a = answer('map-reads')
+
+    // The paste box. Every sentence the box prints is in the answer, letter for letter, and in the box's order.
+    const box = [MAP_PASTE_SAYS.read, MAP_PASTE_SAYS.ticked, mapPasteWhere(PASTED_ASKS_REGISTRIES), MAP_PASTE_SAYS.never]
+    expect(a.endsWith(`A config you paste has two steps. In the box’s own words: ${box.join(' ')}`)).toBe(true)
+    // ... and the box prints exactly these: its promise, the line beside the ticks, and where a ticked address goes.
+    expect(MAP_PASTE.privacy).toBe(`${MAP_PASTE_SAYS.read} ${MAP_PASTE_SAYS.ticked} ${MAP_PASTE_SAYS.never}`)
+    expect(MAP_PASTE.ticked).toBe(MAP_PASTE_SAYS.ticked)
+    expect([MAP_PASTE.where, MAP_PASTE.whereOurs]).toEqual([MAP_PASTE_SAYS.where, MAP_PASTE_SAYS.whereOurs])
+    const paste = code('components/map/MapPaste.tsx')
+    for (const drawn of ['{MAP_PASTE.privacy}', '{MAP_PASTE.ticked}', '{mapPasteWhere(PASTED_ASKS_REGISTRIES)}']) expect(paste, drawn).toContain(drawn)
+    // No sentence of its own about what leaves: the box's words come from the copy, never from a string typed in the component.
+    expect(paste).not.toMatch(/['"`][^'"`\n]*(leave the page|go to AgentScore|never sent)[^'"`\n]*['"`]/)
+    // Where a ticked address goes follows the one switch, on both: our server, then the registries (run B), or our list only (run A).
+    expect(howNumbers(null).map.pastedAsks).toBe(PASTED_ASKS_REGISTRIES)
+    const ours = HOW_QUESTIONS.find((q) => q.id === 'map-reads')!.a({ ...howNumbers(null), map: { ...howNumbers(null).map, pastedAsks: false } })
+    expect(ours).toContain(MAP_PASTE_SAYS.whereOurs)
+    expect(ours).not.toContain(MAP_PASTE_SAYS.where)
+    expect(mapPasteWhere(true)).toMatch(/^They go to AgentScore, which .* asks npm, PyPI, GitHub and OSV /)
+    expect(mapPasteWhere(false)).toMatch(/^They go to AgentScore, .* not passed on to npm, PyPI or GitHub\.$/)
+    // What it said before Etap 17 is gone.
+    expect(read('../README.md')).not.toMatch(/only the tools[’'] public addresses leave it/)
+    expect(a).not.toMatch(/only the tools’ public addresses leave it|never a key, a header or the text itself/)
+
+    // The repo. Every file, every source of declared workspaces and every folder the reader asks for by name, and its limits.
+    for (const f of FILES) expect(a, f).toContain(f)
+    expect(Object.keys(MAP_DECLARED).sort()).toEqual([...WORKSPACE_SOURCES].sort())
+    for (const s of WORKSPACE_SOURCES) expect(a, s).toContain(MAP_DECLARED[s])
+    expect(MAP_DECLARED.pnpm).toBe(PNPM_WORKSPACE)
+    for (const f of [...WORKSPACE_FOLDERS, ...LIB_FOLDERS]) expect(a, f).toMatch(new RegExp(`\\b${f}\\b`))
+    expect(a).toContain(`at most ${FOLDERS_MAX} folders and ${FILES_MAX} files`)
+    expect(a).toContain(MAP_NOT_COUNTED)
+    // Each source named is one the reader follows: a file of that kind declares a folder.
+    const samples: Record<(typeof WORKSPACE_SOURCES)[number], [string, string]> = {
+      npm: ['package.json', '{ "workspaces": ["src/*"] }'],
+      pnpm: [PNPM_WORKSPACE, 'packages:\n  - "src/*"\n'],
+      uv: ['pyproject.toml', '[tool.uv.workspace]\nmembers = ["src/*"]\n'],
+      poetry: ['pyproject.toml', '[tool.poetry.dependencies]\ncore = { path = "src/core" }\n'],
+    }
+    for (const s of WORKSPACE_SOURCES) expect(declaredIn(...samples[s]).length, s).toBe(1)
   })
   it('Etap 14c: the labels, with the category count from the fixed list', async () => {
     const { CATEGORY_IDS } = await import('../item-category')

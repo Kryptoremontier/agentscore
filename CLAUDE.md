@@ -739,6 +739,11 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   everything returned, sent, logged and stored, and for any request before the second button. What is typed in the
   one-line field is reduced to its address (`askedOf`, `src/lib/map-links.ts`) before it is in a link; a config typed
   there is handed to the box.
+  The box's promise is kept sentence by sentence in `MAP_PASTE_SAYS` (`people-copy.ts`), and where a ticked address goes
+  is `mapPasteWhere(asks)`, handed the switch below by the box and by `how-questions.ts` (the copy imports no map
+  module). `/how#map-reads` is made of the same sentences and of the reader's own lists (`n.map`: `FILES`,
+  `WORKSPACE_SOURCES` with their words in `MAP_DECLARED`, `WORKSPACE_FOLDERS`, `LIB_FOLDERS`, `FOLDERS_MAX`,
+  `FILES_MAX`): `how-page.test.ts` fails when the answer and the box, or the answer and the reader, say different things.
 - **Where a ticked address goes is one switch** (`PASTED_ASKS_REGISTRIES` in `src/lib/paste-rule.ts`, read by
   `mayAskRegistry` in `src/lib/map-data.ts`). Run B set it to `true`: a ticked address goes to AgentScore, which asks
   npm, PyPI, GitHub and OSV about it, because a registry's warnings can only be read by asking it by name, and the
