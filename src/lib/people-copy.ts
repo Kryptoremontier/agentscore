@@ -1845,6 +1845,9 @@ export const mapListHeading = (n: number) => (n === 1 ? 'The tool' : `All ${n} t
 export const MAP_PEOPLE_UNREAD = 'Couldn’t read who has spoken'
 
 // The panel.
+/** Under the picture, over its legend: that a tool can be tapped, and one dark tool of this map by name (nothing is chosen but the tool). */
+export const MAP_ASK = 'Used one of these? Tap it and say if it worked.'
+export const mapAskFor = (name: string) => `Say it for ${name}`
 export const MAP_USED_IT = 'Used it? Say if it worked.'
 export const MAP_SAY = { trust: 'Trust: it worked', against: 'Against: it didn’t' } as const
 export const MAP_FOR_WHAT = 'For what?'

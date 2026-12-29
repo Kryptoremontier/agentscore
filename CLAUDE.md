@@ -813,6 +813,20 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   Trust or Against started from a list (`POST /api/map/said`), and how many READMEs on GitHub show a map: the repos
   whose kept picture GitHub's image proxy (`github-camo`) asked for, one set of public repo names.
 
+- **A picked name is whole (2026-12-29)**: `placePicked` (`map-layout.ts`, pure): under its node, else over it, else held
+  inside the picture on all four sides; a name wider than the picture wraps. The scene asks it on every frame, so a
+  dragged one is whole too; on a group's name, another name or a middle circle it stands on a dark plate.
+  `map-picked-name.test.ts` walks every seed at five widths, `map-picked-name` is the shot.
+- **A line of "What we share" goes round every node that is not its end** (`src/lib/map-lines.ts`, pure; the scene and
+  the link preview use the same `shareLines`): the straightest of the curves tried that keeps clear; when none does it is
+  drawn fainter where it passes. Asked again while a tool is dragged. `mapLook().lines` is what the shots measure.
+- **The map asks**: under every picture, over the legend, `MAP_ASK` and one button, `mapAskFor(<tool>)`. `askedAbout`
+  (`map-tools.ts`) picks the tool: dark, drawn, in the order of `map-first.ts` (a registry's warning puts nothing
+  forward here); in "What we share" what both run on goes first. All lit = no button; the whole map has the line only.
+  The panel opens on the picked tool, then the linked one, then that same dark tool. The button opens the panel at
+  "Used it? Say if it worked."; no side and no trust context is ever chosen by it. Two more numbers per UTC day
+  (`map-asks.ts`, `POST /api/map/said`): the button pressed, and Trust or Against started from any map. No address, no wallet.
+
 ## Keeping the promises the pages make (Etap 17, run A)
 
 - **No third party is told about a visit.** `src/lib/wagmi.ts` configures only `injected()`. Coinbase Wallet and

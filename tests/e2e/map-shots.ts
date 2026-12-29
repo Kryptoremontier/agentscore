@@ -10,9 +10,11 @@ import { installMockWallet } from './mock-wallet'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 import { DRAWN_MAX } from '../../src/lib/map-tools'
 import { hostsAsked, onlyOurHosts } from './outside-hosts'
+import { parseItemAddress } from '../../src/lib/item-address'
 import { LIST_MAX, listHref } from '../../src/lib/map-list'
 import { SHARED_DRAWN_MAX } from '../../src/lib/map-share'
 import { mapShareHref } from '../../src/lib/map-links'
+import { distanceTo } from '../../src/lib/map-lines'
 import { SVG_CACHE, SVG_CACHE_NEUTRAL } from '../../src/lib/map-svg'
 
 interface MapShot {
@@ -26,7 +28,7 @@ interface MapShot {
 const CAP = 20_000
 const map = (q?: string) => (q ? `/map?q=${encodeURIComponent(q).replace(/%2F/g, '/')}` : '/map')
 
-type Look = { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }> }
+type Look = { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }>; picked: { id: string; lines: string[]; x0: number; y0: number; x1: number; y1: number } | null; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
 const look = (page: Page) => page.evaluate(() => (document.querySelector('[data-testid="map-picture"] canvas') as unknown as { mapLook(): Look }).mapLook())
 
 /** The answer has arrived, and nothing in the picture is still on its way. */
@@ -41,6 +43,50 @@ async function sound(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0)
   await expect(page.locator('h1')).toHaveCount(1)
   await onlySideWordsAreGreenOrRed(page)
+}
+
+/** Under the picture, over its legend: that a tool can be tapped, and a button for one drawn tool nobody has spoken about. The panel is open on that one. */
+async function asks(page: Page) {
+  const ask = page.getByTestId('map-ask')
+  await expect(ask).toContainText('Used one of these? Tap it and say if it worked.')
+  const y = async (l: Locator) => (await l.boundingBox())!.y
+  expect(await y(ask), 'it is under the picture').toBeGreaterThan(await y(page.locator('[data-testid="map-picture"] canvas')))
+  expect(await y(ask), 'it is over the legend').toBeLessThan(await y(page.getByText('Dark: nobody has yet.')))
+  const button = ask.getByTestId('map-ask-button')
+  if (!(await button.count())) return null
+  const address = (await button.getAttribute('data-address'))!
+  const row = page.locator(`[data-testid="map-row"][data-address="${address}"]`).first()
+  if (await row.count()) await expect(row.getByTestId('map-row-people')).toHaveText(/^Nobody has said anything /)
+  return address
+}
+/** The button opens that tool where the person says it, and chooses neither a side nor a trust context. */
+async function pressAsk(page: Page) {
+  const address = await page.getByTestId('map-ask-button').getAttribute('data-address')
+  // Whatever is open, the button goes to its own tool.
+  await page.getByTestId('map-row').first().click()
+  const told = page.waitForRequest((r) => r.url().endsWith('/api/map/said'))
+  await page.getByTestId('map-ask-button').click()
+  expect((await told).postData(), 'a number is counted, not which tool').toBe('{"from":"button"}')
+  await expect(page.getByTestId('map-panel')).toHaveAttribute('data-address', address!)
+  await expect(page.getByTestId('registry-says')).toBeVisible({ timeout: CAP })
+  await page.waitForTimeout(1_200)
+}
+async function saidNothingYet(page: Page) {
+  await expect(page.getByTestId('map-used-it')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('map-say-trust')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByTestId('map-say-against')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByTestId('map-context')).toHaveCount(0)
+}
+/** No line of "What we share" passes behind a tool it does not go to: no closer than that tool's radius. */
+async function linesGoRound(page: Page) {
+  const { nodes, lines } = await look(page)
+  expect(lines.length).toBeGreaterThan(nodes.length - 2)
+  for (const l of lines) for (const n of nodes) {
+    const end = n.id === l.id || Math.hypot(n.x - l.points[0].x, n.y - l.points[0].y) < 1
+    if (end) continue
+    const near = Math.min(...l.points.slice(1).map((p, i) => distanceTo(n, l.points[i], p)))
+    expect(near, `the line from ${l.side} to ${l.id} and ${n.id}`).toBeGreaterThanOrEqual(n.r)
+  }
 }
 
 /** `tools`: how many the heading, the picture and the list must agree on; null = the number moves with the repo, only the agreement is checked. */
@@ -60,6 +106,7 @@ const drawn = (heading: RegExp, more?: (page: Page, project: string) => Promise<
   if ((await page.getByTestId('map-page').getAttribute('data-state')) === 'repo') {
     await expect(page.getByTestId('map-read-line')).toHaveText(/^Read: its main folder.*Dev dependencies and optional extras are not counted\.$/)
   }
+  await asks(page)
   await more?.(page, project)
 }
 /** What OpenClaw's picture must show (the owner's list, run 1d): its SDKs, MCP and browser tools, not its log library. */
@@ -143,6 +190,34 @@ async function tapTool(page: Page, project: string, n: number) {
   if (project === 'mobile') await page.touchscreen.tap(x, y)
   else await page.mouse.click(x, y)
   await expect(page.getByTestId('map-panel')).toHaveAttribute('data-id', node.id)
+}
+
+const figmaItem = parseItemAddress('github.com/figma/mcp-server-guide')
+const FIGMA = figmaItem.status === 'item' ? figmaItem.item.atomId : ''
+/** The one tool on the list whose name used to be cut by the picture's bottom edge (the first outside tester, 2026-12-29), tapped where it stands. */
+async function pickFigma(page: Page) {
+  const { nodes } = await look(page)
+  const at = nodes.findIndex((n) => n.id === FIGMA)
+  expect(at, 'it is in the picture').toBeGreaterThanOrEqual(0)
+  // It stands at the lower edge: brought clear of the phone's bottom bar before the tap, and the whole picture after it.
+  const top = (y: number) => page.locator('[data-testid="map-picture"] canvas').evaluate((el, to) => {
+    window.scrollBy({ top: el.getBoundingClientRect().top - to, behavior: 'instant' })
+    return Math.round(el.getBoundingClientRect().top - to)
+  }, y)
+  await top(400 - nodes[at].y)
+  await tapTool(page, page.viewportSize()!.width < 500 ? 'mobile' : 'desktop', at)
+  await expect.poll(async () => (await look(page)).picked?.id, { timeout: CAP }).toBe(FIGMA)
+  // The page's own smooth scroll to the panel goes on for a while: asked until the picture stays where it was put.
+  await page.waitForTimeout(800)
+  await expect.poll(async () => { await top(72); await page.waitForTimeout(250); return Math.abs(await top(72)) <= 1 }, { timeout: CAP, message: 'the picture stands under the header' }).toBe(true)
+}
+/** The picked name, in the page's own type, is whole and inside the picture. */
+async function pickedIsWhole(page: Page, what: string) {
+  const { picked } = await look(page)
+  const size = await page.locator('[data-testid="map-picture"] canvas').evaluate((el) => ({ w: el.clientWidth, h: el.clientHeight }))
+  expect(picked, `${what}: its name is written`).not.toBeNull()
+  expect(picked!.x0 >= 0 && picked!.y0 >= 0 && picked!.x1 <= size.w && picked!.y1 <= size.h, `${what}: ${JSON.stringify(picked)} in ${size.w} x ${size.h}`).toBe(true)
+  return picked!
 }
 
 /** It draws while it is seen and not after it is scrolled away. */
@@ -263,6 +338,7 @@ async function statement(page: Page, project: string) {
 // ── Run 2: what two share, the picture for a README, a list as a map ──────────
 const ATLAS = 'github.com/intuition-box/Atlas'
 const OURS = 'github.com/Kryptoremontier/agentscore'
+const VIEWPOINT = 'github.com/omni6nt/viewpoint'
 const sharedRows = (page: Page) => page.locator('section[aria-labelledby="map-list-heading"]').getByTestId('map-row')
 
 /** The finding is the heading; the picture, the list and the message for the other side agree with it. */
@@ -290,6 +366,8 @@ const shares = (heading: RegExp, more?: (page: Page) => Promise<void>) => async 
     await expect(page.getByTestId('map-share-copy')).toHaveAttribute('data-copied', '')
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text)
   }
+  await asks(page)
+  await linesGoRound(page)
   await more?.(page)
 }
 
@@ -336,6 +414,7 @@ const listed = (addresses: readonly string[], more?: (page: Page, project: strin
   const words = (await page.getByTestId('map-page').innerText()).replace(/Trusted for|trusts? it|people trust/gi, '')
   expect(words).not.toMatch(/\bverified\b|\btrusted\b|✓|✔|\brank(ed|ing)?\b|\bscore\b/i)
   await expect(page.getByTestId('map-readme')).toHaveCount(0)
+  await asks(page)
   await more?.(page, project)
 }
 
@@ -386,10 +465,28 @@ export const MAP_SHOTS: MapShot[] = [
     await sound(page)
     await expect(page.getByTestId('map-heading')).toHaveText(/^\d+ tools people use\. People have spoken about \d+ of them\.$/)
     await expect(page.getByTestId('map-page')).toHaveAttribute('data-view', 'whole')
+    expect(await asks(page), 'the same line, no button').toBeNull()
     await restsOffScreen(page)
     // Etap 17: no wallet action, so nobody outside is asked (outside-hosts.ts).
     await onlyOurHosts(page)
     expect(Object.keys(hostsAsked(page)).some((h) => /coinbase|walletconnect|web3modal/.test(h))).toBe(false)
+  } },
+  { name: 'map-picked-name', url: map(), prepare: async (page) => { await ready(page, 'whole'); await pickFigma(page) }, firstScreen: true, check: async (page, project) => {
+    const picked = await pickedIsWhole(page, 'figma/mcp-server-guide')
+    expect([picked.id, ...picked.lines]).toEqual([FIGMA, 'mcp-server-guide'])
+    if (project === 'mobile') return // a finger scrolls the page: only a mouse drags
+    const canvas = page.locator('[data-testid="map-picture"] canvas')
+    await canvas.scrollIntoViewIfNeeded()
+    for (const [toX, toY] of [[0, 0], [1, 1], [1, 0], [0, 1]]) {
+      const box = (await canvas.boundingBox())!
+      const node = (await look(page)).nodes.find((n) => n.id === FIGMA)!
+      await page.mouse.move(box.x + node.x, box.y + node.y)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 2 + toX * (box.width - 4), box.y + 2 + toY * (box.height - 4), { steps: 6 })
+      await page.mouse.up()
+      await expect.poll(async () => (await look(page)).settled, { timeout: CAP }).toBe(true)
+      await pickedIsWhole(page, `dragged to the corner ${toX}, ${toY}`)
+    }
   } },
   { name: 'map-one-tool', url: map('github.com/sindresorhus/p-limit'), prepare: on('repo'), check: drawn(/^p-limit runs on 1 tool\. Nobody has said if it works\.$/, readme('sindresorhus/p-limit', /<title>p-limit runs on 1 tool\. Used one\? Say if it worked<\/title>/)) },
   { name: 'map-seven-tools', url: map('github.com/intuition-box/Ontology'), prepare: on('repo'), check: drawn(/^Ontology runs on \d+ tools\. /, async (page) => {
@@ -467,6 +564,18 @@ export const MAP_SHOTS: MapShot[] = [
     await expect(page.getByTestId('map-view-share')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('map-readme')).toHaveCount(0)
   }) },
+  // Two real people's phone screenshots (2026-12-29): a stranger's repo, whose map asked nothing, and that repo with ours, where a line passed behind `react`.
+  { name: 'map-asks', url: map(VIEWPOINT), prepare: async (page) => {
+    await ready(page, 'repo')
+    // Nobody has picked: the panel is open on the dark tool the button names, not on the first one somebody spoke about.
+    await expect(page.getByTestId('map-panel')).toHaveAttribute('data-address', (await asks(page))!)
+    await page.getByTestId('map-source').evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 72, behavior: 'instant' }))
+  }, firstScreen: true, check: async (page) => {
+    await sound(page)
+    await expect(page.getByTestId('map-ask-button'), 'on the same screen as the picture').toBeInViewport({ ratio: 1 })
+  } },
+  { name: 'map-asks-pressed', url: map(VIEWPOINT), prepare: async (page) => { await ready(page, 'repo'); await pressAsk(page) }, firstScreen: true, check: saidNothingYet },
+  { name: 'map-share-lines', url: mapShareHref(VIEWPOINT, OURS), prepare: on('share'), check: shares(/^viewpoint and agentscore share \d+ tools\.$/) },
   { name: 'map-share-package', url: mapShareHref('npmjs.com/package/@rainbow-me/rainbowkit', OURS), prepare: on('share'), check: shares(/^.*rainbowkit and agentscore share \d+ tools?\.$/) },
   { name: 'map-share-nothing-in-common', url: mapShareHref('github.com/sindresorhus/p-limit', 'github.com/intuition-box/Ontology'), prepare: on('share'), check: shares(/^p-limit and Ontology share no tool that can be read\.$/) },
   { name: 'map-share-same-twice', url: mapShareHref(ATLAS, 'https://github.com/intuition-box/atlas'), prepare: on('share-same'), firstScreen: true, check: async (page) => {

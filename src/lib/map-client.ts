@@ -85,7 +85,7 @@ export async function fetchListMap(addresses: readonly string[], again = false, 
   }
 }
 
-/** A person chose a side for a tool on a list's map: counted as a number, and nothing about it is sent. */
-export function tellSaidFromList(): void {
-  void fetch('/api/map/said', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'list' }), keepalive: true }).catch(() => {})
+/** A person chose a side for a tool on a map (`list`: on a list's), or pressed the button under the picture: counted as a number, and nothing about it is sent. */
+export function tellFromMap(from: 'map' | 'list' | 'button'): void {
+  void fetch('/api/map/said', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from }), keepalive: true }).catch(() => {})
 }

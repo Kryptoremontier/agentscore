@@ -296,7 +296,9 @@ export function mapAsksLine(body: unknown): SetupLine {
   const lists = typeof d.lists === 'number' && typeof d.says === 'number' ? ` List links opened: ${d.lists}. Trust or Against started from a list: ${d.says}.` : ''
   const r = (d as { readmes?: unknown }).readmes
   const readmes = typeof r === 'number' ? ` READMEs on GitHub that show a map, so far: ${r}.` : r === null && lists ? ' READMEs on GitHub that show a map: couldn’t check.' : ''
-  return { tone: 'ok', state: `${d.repos} in the last ${d.days} days`, detail: `Times a public repo was put on the map. Which repo, and who asked, is kept nowhere.${lists}${readmes}` }
+  const { presses, started } = d as { presses?: unknown; started?: unknown }
+  const asked = typeof presses === 'number' && typeof started === 'number' ? ` The button under the picture pressed: ${presses}. Trust or Against started from any map: ${started}.` : ''
+  return { tone: 'ok', state: `${d.repos} in the last ${d.days} days`, detail: `Times a public repo was put on the map. Which repo, and who asked, is kept nowhere.${lists}${readmes}${asked}` }
 }
 
 /** The config check's three numbers (Etap 17, run B, GET /api/admin/setup/config-checks). Only our own shape is read. */

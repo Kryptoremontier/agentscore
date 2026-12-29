@@ -37,6 +37,43 @@ export function wrapName(name: string, max: number, measure: Measure): string[] 
   return lines.map((l) => l.trim()).filter(Boolean)
 }
 
+/** What a name takes round its baselines, its dark rim included: over the first one, and under the last one. */
+const NAME_UP = 13
+const NAME_DOWN = 5
+/** A rectangle in the picture. */
+export interface Rect { x0: number; y0: number; x1: number; y1: number }
+export const crosses = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+
+/** The rectangle of a name whose first baseline is at `y`, moved sideways so that it stays inside `width`. */
+export function nameRect(lines: readonly string[], x: number, y: number, width: number, measure: Measure): Rect {
+  const half = Math.max(0, ...lines.map(measure)) / 2 + 2
+  const at = Math.max(half, Math.min(width - half, x))
+  return { x0: at - half, x1: at + half, y0: y - NAME_UP, y1: y + (lines.length - 1) * LABEL_LINE + NAME_DOWN }
+}
+
+/**
+ * The first baseline of a node's name, wherever the node stands (a person can drag it): under the node;
+ * over it when there is no room under it; and never past the picture's upper or lower edge.
+ */
+export function nameBaseline(lines: number, node: { y: number; r: number }, height: number): number {
+  const more = (lines - 1) * LABEL_LINE
+  const under = node.y + node.r + 17
+  if (under + more + NAME_DOWN <= height) return under
+  const over = node.y - node.r - 11 - more
+  if (over >= NAME_UP) return over
+  // No room for all of it on either side: the end that has more, moved in from the edge.
+  const last = height - NAME_DOWN - more
+  return node.y > height / 2 ? Math.max(NAME_UP, Math.min(over, last)) : Math.max(NAME_UP, Math.min(under, last))
+}
+
+/** The name of the node a person picked, where the picture has no room kept for it: whole, and inside the picture on all four sides. */
+export function placePicked(name: string, node: { x: number; y: number; r: number }, width: number, height: number, measure: Measure): { lines: string[]; x: number; y: number; rect: Rect } {
+  const lines = wrapName(name, width - 12, measure)
+  const y = nameBaseline(lines.length, node, height)
+  const rect = nameRect(lines, node.x, y, width, measure)
+  return { lines, x: (rect.x0 + rect.x1) / 2, y, rect }
+}
+
 /** A thing that takes room: a node with its name under it, or a group. x, y is the node's (the group's) own centre. */
 interface Box { x: number; y: number; hw: number; up: number; down: number; homeX: number; homeY: number; fixed?: boolean }
 

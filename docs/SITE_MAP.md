@@ -95,7 +95,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/map/tools` | Who spoke about the tools of a pasted config? (public addresses only) | The app | the map, for a pasted config (`src/lib/map-client.ts`) |
 | `/api/map/whole` | Every tool on the list, for the whole map | The app | the map: The whole map (`src/lib/map-client.ts`) |
 | `/api/map/list` | Who spoke about the tools of a list link? (the addresses in the link, in its order) | The app | the map, for a list link (`src/lib/map-client.ts`) |
-| `/api/map/said` | Count one Trust or Against started from a list (a number, nothing about the visitor) | The app | the map of a list, when the dialog opens (`src/lib/map-client.ts`) |
+| `/api/map/said` | Count one Trust or Against started from a map, or one press of the button under its picture (a number, nothing about the visitor) | The app | the map, when a side is chosen or the button under the picture is pressed (`src/lib/map-client.ts`) |
 | `/api/people/first-100` | Which wallets hold the "First 100" mark, and who is on the way? | The app | the People block, You, a public record (`src/lib/use-first-100.ts`) |
 | `/api/items/pin` | Pin a new tool's record before its atom is made | The app | the first Trust on a new address (`src/lib/attest-service.ts`) |
 | `/api/items/facts` | What does its registry say about one address? (deprecated, a placeholder, archived, advisories) | The app | the card on /check and the map's panel (`src/components/trust/RegistrySays.tsx`) |
