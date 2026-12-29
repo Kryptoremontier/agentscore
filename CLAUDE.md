@@ -855,6 +855,17 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   `fixtures/registry-recorded.json`, written by `npm run record:registry`), or `quietRegistry` to leave it out.
 - `npm run demo:install` asks about crossenv, @modelcontextprotocol/server-github and @playwright/mcp.
   `/how#warnings`: "What do the warnings mean?".
+- **Harness** (`tests/e2e/registry-shots.ts`: the card, the gate, the config check on a phone, the home page's door,
+  the map's mark): npm, PyPI, OSV and the confirming file are read live; GitHub's marks and dates are in
+  `tests/e2e/github-facts.json` (read on a pull request's preview, where GitHub answers). A repository in none of the
+  recordings is answered 502 by the harness server: the sandbox's own refusal is a 403, which the app reads as
+  GitHub's rate limit and then asks GitHub nothing for ten minutes.
+- **A preview counts as production**: previews share production's store, so `GET /api/v1/gate` on a preview without
+  `X-AgentScore-Internal: 1` adds to `gateCalls7d`. To read a preview's answer without counting, open the page
+  `/gate?q=…` (its first read is on the server, not the endpoint).
+- **Measured, 10 npm servers in one config** (2026-12-29, the harness server): cold 44 requests = 20 to npm (the
+  latest version and the whole document for its dates), 1 to OSV, 9 files and 8 repository records on GitHub, 6 to
+  the indexer for the people; warm (6 h) none to a registry. A read that failed is asked again.
 
 ## Two MCP servers; descriptions describe (Etap 14f)
 
