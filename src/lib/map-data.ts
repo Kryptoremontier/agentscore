@@ -16,7 +16,7 @@ import { kindOfItem } from './shown-kind'
 import { seedOfAddress } from './seed-items'
 import { inMapOrder, shortName, type MapTool } from './map-tools'
 import { VIA_MAX, type NamedTool } from './map-read'
-import { factsOfAddress } from './registry-facts-read'
+import { factsOfAddress, warmFacts } from './registry-facts-read'
 import { PASTED_ASKS_REGISTRIES } from './paste-rule'
 
 /** At most this many tools of one repo or one pasted text are looked at. */
@@ -67,7 +67,8 @@ async function warningsOf(tools: readonly Asked[], now: number): Promise<Map<str
   const out = new Map<string, string[]>()
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([
-    Promise.all(tools.map(async (t) => {
+    // Every registry document first, then every advisory question in one moment: OSV gets one request for all of them.
+    warmFacts(tools.flatMap((t) => [t.address, ...(t.via ?? [])])).catch(() => {}).then(() => Promise.all(tools.map(async (t) => {
       // A package that belongs to a listed tool: its own registry page is asked, and its warning names it.
       const read = await Promise.all([
         factsOfAddress(t.address, false, {}, now).then((f) => f.warnings.map((w) => w.text)).catch(() => []),
@@ -75,7 +76,7 @@ async function warningsOf(tools: readonly Asked[], now: number): Promise<Map<str
       ])
       const warnings = read.flat()
       if (warnings.length > 0) out.set(t.address, warnings)
-    })),
+    }))),
     new Promise((r) => { timer = setTimeout(r, WARNINGS_WAIT_MS) }),
   ])
   clearTimeout(timer)

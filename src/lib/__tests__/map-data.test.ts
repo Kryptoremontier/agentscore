@@ -2,12 +2,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ItemsRead } from '../item-tiles'
 
-const state = vi.hoisted(() => ({ items: null as unknown, categories: {} as Record<string, unknown>, warnings: {} as Record<string, string[]>, asks: true }))
+const state = vi.hoisted(() => ({ items: null as unknown, categories: {} as Record<string, unknown>, warnings: {} as Record<string, string[]>, asks: true, warmed: [] as string[][], order: [] as string[] }))
 vi.mock('../agents-page-data', () => ({ loadItems: vi.fn(async () => { if (!state.items) throw new Error('down'); return state.items }) }))
 vi.mock('../item-category-read', () => ({ categoryOfAddress: vi.fn(async (a: string) => state.categories[a] ?? { status: 'none' }) }))
 // What a registry says (Etap 17, run B) is its own read: here it answers what the test puts in, and reaches no network.
 vi.mock('../registry-facts-read', () => ({
-  factsOfAddress: vi.fn(async (a: string) => ({ status: 'read', warnings: (state.warnings[a] ?? []).map((text) => ({ kind: 'deprecated', text })) })),
+  factsOfAddress: vi.fn(async (a: string) => { state.order.push(`facts ${a}`); return { status: 'read', warnings: (state.warnings[a] ?? []).map((text) => ({ kind: 'deprecated', text })) } }),
+  warmFacts: vi.fn(async (addresses: readonly string[]) => { state.order.push('warm'); state.warmed.push([...addresses]) }),
 }))
 // The rule for a pasted address is one switch (lib/paste-rule.ts); a test turns it to read both sides of it.
 vi.mock('../paste-rule', () => ({ get PASTED_ASKS_REGISTRIES() { return state.asks } }))
@@ -46,7 +47,7 @@ const read = (): ItemsRead => ({
   } as unknown as ItemsRead['attestations'],
 })
 
-beforeEach(() => { state.items = read(); state.categories = {}; state.warnings = {}; state.asks = true; vi.mocked(factsOfAddress).mockClear(); vi.mocked(loadItems).mockClear(); vi.mocked(categoryOfAddress).mockClear(); vi.mocked(lookupItemForServer).mockClear() })
+beforeEach(() => { state.items = read(); state.categories = {}; state.warnings = {}; state.asks = true; state.warmed = []; state.order = []; vi.mocked(factsOfAddress).mockClear(); vi.mocked(loadItems).mockClear(); vi.mocked(categoryOfAddress).mockClear(); vi.mocked(lookupItemForServer).mockClear() })
 
 describe('the people on a tool', () => {
   it('one read for all addresses, and the counts are the list\'s tiles\'', async () => {
@@ -195,6 +196,10 @@ describe('Etap 17: where an address from a pasted text goes', () => {
     const [tool] = await mapToolsOf([{ address: PLAYWRIGHT, in: 'mcp', via: [page] }], NOW, true)
     expect(vi.mocked(factsOfAddress).mock.calls.map((c) => c[0]).sort()).toEqual([PLAYWRIGHT, page].sort())
     expect(tool).toMatchObject({ address: PLAYWRIGHT, via: [page], warnings: ['@playwright/mcp: Deprecated. npm says: "moved"'] })
+    // Before any of them is read, all are warmed in one moment (every document, then every advisory question):
+    // OSV gets one request for the whole map, not one per moment a document happened to arrive in.
+    expect(state.warmed).toEqual([[PLAYWRIGHT, page]])
+    expect(state.order[0]).toBe('warm')
     // Its people are the tool's: a package page adds none.
     expect(tool.people).toEqual({ for: 2, against: 1 })
   })

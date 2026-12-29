@@ -1106,7 +1106,8 @@ async function gateAreaChecks(page: Page, asked: string) {
   const answer = await ask(asked)
   expect(answer.decision).toBe(decision)
   expect(answer.policy.area, 'answered with the shown name').toBe('Payments / Commerce')
-  expect(Object.keys(answer).pop(), 'an addition after every older key').toBe('areaLabels')
+  // Etap 17, run B: what its registry says stands after it (facts, warnings, related), again after every older key.
+  expect(Object.keys(answer).slice(-4), 'additions after every older key').toEqual(['areaLabels', 'facts', 'warnings', 'related'])
   // Etap 14l: the atom is the document, whose label is the name; asked by its old plain word or not.
   expect(answer.areaLabels).toContainEqual({ area: 'Payments / Commerce', onChainLabel: 'Payments / Commerce', termId: '0x529d4af3e9a9c78572ef1cd509ed21e10e5cb9c6cbf90e4c3f2ef66542d36300' })
   for (const a of answer.areaLabels) expect(TRUST_CONTEXTS.find((c) => c.label === a.area)?.onChainLabel, a.area).toBe(a.onChainLabel)

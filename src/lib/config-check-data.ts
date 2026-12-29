@@ -9,7 +9,7 @@
 
 import { mapToolsOf } from './map-data'
 import type { NamedTool } from './map-read'
-import { factsOfAddress, warmFacts } from './registry-facts-read'
+import { factsOfAddress } from './registry-facts-read'
 import { unreadFacts } from './registry-facts'
 import type { ConfigRow } from './config-check'
 
@@ -18,9 +18,9 @@ const AT_ONCE = 6
 
 export async function configRowsOf(named: readonly NamedTool[], now: number = Date.now()): Promise<ConfigRow[]> {
   // What each row asks a registry about: the package pages a tool was named by, else the tool's own address.
-  const pages = named.flatMap((t) => (t.via?.length ? t.via : [t.address]))
-  // The registries' documents and one request to OSV for all of them, while the list is read.
-  const [tools] = await Promise.all([mapToolsOf(named, now, false), warmFacts(pages).catch(() => {})])
+  // The list's read warms the registries for every address and every package page in one moment (lib/map-data.ts
+  // `warningsOf`): one request to OSV for the whole config. The rows below then read what is already kept.
+  const tools = await mapToolsOf(named, now, false)
   const asks = tools.flatMap((tool) => (tool.via?.length ? tool.via : [tool.address]).map((asked) => ({ tool, asked })))
   const rows: ConfigRow[] = new Array(asks.length)
   let next = 0

@@ -159,7 +159,8 @@ describe('the rows of a check', () => {
     expect(rows[0].warnings.map((w) => w.text)).toEqual(['Deprecated. npm says: "moved"'])
     expect(rows[0].tool.people).toEqual({ for: 2, against: 0 })
     expect(CONFIG_CHECK.partOf(PLAYWRIGHT)).toBe(`Part of ${PLAYWRIGHT}. People speak about that address:`)
-    expect(state.warmed[0]).toEqual([PLAYWRIGHT_PAGE, npm('@modelcontextprotocol/server-filesystem'), npm('@modelcontextprotocol/server-memory')])
+    // Warmed once, together: every tool's address and every package page it was named by.
+    expect(state.warmed).toEqual([[PLAYWRIGHT, PLAYWRIGHT_PAGE, SERVERS, npm('@modelcontextprotocol/server-filesystem'), npm('@modelcontextprotocol/server-memory')]])
   })
   it('a registry read that breaks is unread for that row, and the others are whole', async () => {
     state.facts = { [npm('request')]: 'throws' }
