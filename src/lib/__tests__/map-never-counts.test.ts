@@ -67,10 +67,15 @@ const RULES = [
   'app/api/v1/gate/route.ts',
   'app/api/v1/agents/route.ts',
   'lib/mcp-gate-tool.ts',
+  // Run 2: a list of tools is a map like any other, and the First 100 mark does not read it either.
+  'lib/gate-route.ts',
+  'lib/first-100.ts',
+  'lib/first-100-data.ts',
 ]
 
 describe('no rule and no public answer reads the map', () => {
-  it('the map has modules to look for', () => expect(MAP_MODULES).toEqual(expect.arrayContaining(['lib/map-address.ts', 'lib/map-data.ts', 'lib/map-tools.ts', 'lib/map-first.ts', 'lib/map-home.ts', 'lib/repo-read.ts', 'lib/package-seeds.ts'])))
+  it('the map has modules to look for', () => expect(MAP_MODULES).toEqual(expect.arrayContaining(['lib/map-address.ts', 'lib/map-data.ts', 'lib/map-tools.ts', 'lib/map-first.ts', 'lib/map-home.ts', 'lib/repo-read.ts', 'lib/package-seeds.ts',
+    'lib/map-list.ts', 'lib/map-share.ts', 'lib/map-svg.ts', 'lib/map-svg-store.ts'])))
   for (const rule of RULES) {
     it(`${rule} never reaches it`, () => {
       const reached = reach(rule)

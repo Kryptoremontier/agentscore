@@ -775,6 +775,38 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   opens the one Trust / Against dialog (`AttestButton`, `startSide`). No context is chosen for the person.
 - **Counted**: how many times a public repo was put on the map, per UTC day (`src/lib/map-asks.ts`, `/admin/setup`):
   a number and a day, never which repo or whose.
+- **What we share** (run 2; `/map?q=<a>&with=<b>`, `src/lib/map-share.ts`, pure): the third view. Either side is a repo
+  or an npm / PyPI package (`sideOf`); anything else says why under its own name. `sharedOf` compares everything read,
+  by atom id or address with the letter case folded; the picture has room for `SHARED_DRAWN_MAX` (18) shared tools and
+  `OWN_DOTS_MAX` (12) small dots a side (`placeShare` in `map-layout.ts`), and the list has all. The heading is the
+  finding (`mapShareHeading`); each side's number stands with where it was read. The same thing twice is said, never
+  compared. "Copy a message for the other side" (`mapShareMessage`): both names, the number, the first five tools, one
+  question, and no claim about the other project (a test reads it). `/map/og?q=&with=` is its preview.
+- **The map in a README** (run 2): `GET /map/<owner>/<repo>.svg` (`src/lib/map-svg.ts`, pure: 760 x 200, no script,
+  nothing from outside, every text of a repo through `escapeXml`; a tool's name is never printed). **A view never reads
+  GitHub or the indexer.** A picture is made when the repo's map is read (`repoAnswer` → `keepPicture`) and kept per
+  repo (`map-svg-store.ts`: this process's memory, then the snapshot store, 45 days). A view asks the store at most
+  once a minute per repo per process (`LOOK_MS`; `LOOKS_A_MINUTE` in all, past it a "busy" picture). Older than
+  `SVG_FRESH_MS` (6 h): served as it is, and one new read is started after the answer, at most once per
+  `SVG_RETRY_MS` (1 h) for a repo. A repo nobody put on the map, one GitHub does not have and a failed read answer a
+  neutral picture that says so, status 200. A read that could not see who spoke never replaces a picture that says it.
+  "Put it in your README" on a repo's map (`MapReadme`, `readmeLine`); the item card's older badge is unchanged.
+- **A list of tools as a link** (run 2; `/map?list=<addresses>`, `src/lib/map-list.ts`, pure): at most `LIST_MAX` (12),
+  the maker's order, the same address once; only a public GitHub repo, an npm or PyPI package or a skill address
+  (`LIST_KINDS`). **No word a person wrote is in the link or on the page**: the heading is ours (`mapListTitle`), what is
+  not an address is left out and counted, never shown, and the address bar is rewritten to the addresses alone. A 13th
+  is refused whole. After a paste the button "Get a link to this list" appears only when every tool the person left
+  ticked was written as such an address (`listOfRead` on the ticked tools alone, Etap 17: nothing from a config or a
+  command, no host, no website; an unticked address is in no link); the page shows exactly which addresses go into the
+  link before it exists (`MapListOffer`), and the link is made by the person's click. A link's addresses are public by
+  being in a link, so a registry may be asked about them (`mapToolsOf(…, false, true)`: not pasted, the maker's order).
+  The picture is a ring with nothing in the middle; under it `MAP_LIST.notVerdict` and the not-affiliated line; a tool
+  nobody spoke about says `ITEM_NOBODY`, never a zero. The order is never called a rank. Several addresses typed into
+  `/check` get one card with a link here (`listOfLine`). A list counts nothing: `map-never-counts.test.ts` covers every
+  `map-*` module, the First 100 mark included.
+- **Counted in run 2** (numbers, nothing about the visitor; `map-asks.ts`, shown on `/admin/setup`): list links opened,
+  Trust or Against started from a list (`POST /api/map/said`), and how many READMEs on GitHub show a map: the repos
+  whose kept picture GitHub's image proxy (`github-camo`) asked for, one set of public repo names.
 
 ## Keeping the promises the pages make (Etap 17, run A)
 

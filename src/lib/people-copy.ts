@@ -1718,7 +1718,7 @@ export const MAP_FIELD_BUTTON = 'Show'
 export const MAP_FIELD_BUTTON_REST = ' what it runs on'
 export const MAP_TRY = 'Try'
 export const MAP_VIEWS_LABEL = 'View'
-export const MAP_VIEW = { yours: 'Yours', whole: 'The whole map' } as const
+export const MAP_VIEW = { yours: 'Yours', share: 'What we share', whole: 'The whole map' } as const
 
 export const mapToolsCount = (n: number) => (n === 1 ? '1 tool' : `${n} tools`)
 /** `lit`: how many of them somebody has spoken about; null = that read failed. */
@@ -1853,7 +1853,10 @@ export const mapNext = (name: string) => `Next: ${name}`
 // The second way in.
 export const MAP_PASTE = {
   heading: 'Private repo, or an agent on your computer?',
-  what: 'Paste the config your agent already has: .mcp.json, claude_desktop_config.json or Cursor’s mcp.json. A plain list of addresses works too.',
+  what: 'Paste the config your agent already has: .mcp.json, claude_desktop_config.json or Cursor’s mcp.json.',
+  /** Run 2: its own line, with three addresses that exist. */
+  list: 'A list of addresses works too, one a line or in a sentence. A list of public tools can get a link to send:',
+  examples: ['github.com/anthropics/skills?skill=pdf', 'npmjs.com/package/@modelcontextprotocol/sdk', 'pypi.org/project/mcp'],
   // Etap 17: the promise says what is true. Nothing is sent when the text is read; the person then sees every address and decides.
   privacy: 'It is read here, in this browser, and reading it sends nothing. You then see the addresses found in it, each with a tick. Only the addresses you see ticked here leave the page. Keys, headers and everything else in the text are never sent, and the box is cleared after reading.',
   label: 'Your config',
@@ -1903,3 +1906,86 @@ export const mapRunsOn = (tools: string) => `runs on ${tools}`
 export const MAP_IMAGE_UNREAD = 'Couldn’t read what it runs on right now.'
 export const MAP_IMAGE_PERSON = 'A person, not a tool.'
 export const MAP_IMAGE_ALT = 'The map: one repo in the middle, the tools it runs on around it'
+
+// ─── What we share (Etap 16, run 2): two repos, and the tools both run on ────
+export const MAP_SHARE = {
+  label: 'The other repo or package',
+  placeholder: 'github.com/their/repo',
+  button: 'Compare',
+  /** Nothing typed yet, and only one side typed. */
+  first: 'What do two repos share?',
+  firstLine: 'Enter one repo or package above, then the other one here.',
+  which: 'Which other repo?',
+  whichLine: 'A GitHub repo, or an npm or PyPI package: anything whose tools can be read.',
+  same: 'That is the same address twice.',
+  sameLine: 'Enter a different one to compare.',
+  both: 'Both run on it.',
+  noFiles: 'it is there, and has none of the files we read.',
+  copy: 'Copy a message for the other side',
+  copyLink: 'Copy the link',
+  copied: 'Copied',
+  copyRefused: 'Copy was refused here. Select the text instead.',
+  message: 'A message for the other side',
+} as const
+export const mapShareReading = (a: string, b: string) => `What do ${a} and ${b} share?`
+/** Under the picture of two: what its lines and its small dots mean. */
+export const MAP_LEGEND_SHARE = [
+  { id: 'lit', text: 'Lit: somebody has said if it works.' },
+  { id: 'dark', text: 'Dark: nobody has yet.' },
+  { id: 'line', text: 'Two lines: both run on it.' },
+  { id: 'dot', text: 'A small dot: only one of them runs on it.' },
+] as const
+export const mapShareHeading = (a: string, b: string, n: number) => (n === 0 ? `${a} and ${b} share no tool that can be read.` : `${a} and ${b} share ${mapToolsCount(n)}.`)
+/** Only one of the two can be read: what the other runs on is not public, or it is a person. */
+export const mapShareNotReadable = (name: string) => `What ${name} runs on can’t be read, so there is nothing to compare. A repo or a package can be compared.`
+/** Each side's number with where it was read: two sources are never merged. */
+export const mapShareSide = (name: string, source: string) => `${name}: ${source}`
+export const mapShareDrawn = (drawn: number, all: number) => `${drawn} of the ${all} are in the picture, all are in the list.`
+export const mapShareOwn = (a: string, na: number, b: string, nb: number) => `Not shared: ${na} of ${a}’s and ${nb} of ${b}’s. The small dots are some of them.`
+export const mapSharedList = (n: number) => (n === 1 ? 'The tool both run on' : `All ${n} tools both run on`)
+export const mapOnlyList = (name: string, n: number) => `Only ${name} (${n})`
+/** Both names, the number, the first five tools, one question. It claims nothing about the other project. */
+export const mapShareMessage = (a: string, b: string, names: readonly string[]) => {
+  const n = names.length
+  return `${a} and ${b} run on ${n === 1 ? 'the same tool' : `the same ${n} tools`}: ${names.slice(0, 5).join(', ')}${n > 5 ? ` and ${n - 5} more` : ''}. ${n === 1 ? 'Did it work for you, and for what?' : 'Which of them worked for you, and for what?'}`
+}
+export const mapShareTitleOf = (a: string, b: string) => `What ${a} and ${b} share`
+export const mapShareImage = (n: number) => (n === 0 ? 'share no tool that can be read' : `share ${mapToolsCount(n)}`)
+
+// ─── The map in a README (run 2) ─────────────────────────────────────────────
+export const MAP_README = {
+  heading: 'Put it in your README',
+  what: 'One line, and everyone who opens the repo on GitHub sees this. It lights up as people say what worked.',
+  copy: 'Copy the line',
+  copied: 'Copied',
+  copyRefused: 'Copy was refused here. Select the line instead.',
+} as const
+export const mapReadmeAlt = (name: string) => `What ${name} runs on`
+
+// ─── A list of tools as a map (run 2) ────────────────────────────────────────
+/** The heading is ours: no word a person wrote is ever on a list's page. */
+export const mapListTitle = (n: number) => (n === 1 ? '1 tool on one map' : `${n} tools on one map`)
+export const MAP_LIST = {
+  notVerdict: 'A list is not a verdict. Anyone can make one.',
+  order: 'They stand in the order the list gives them.',
+  reading: 'these tools',
+  unread: 'Couldn’t look these tools up right now, so there is nothing to draw. This does not mean nobody has spoken about them.',
+  none: 'This link names no tool a list can hold: a public GitHub repo, an npm or PyPI package, or a skill.',
+  // After a paste.
+  offer: 'Get a link to this list',
+  goes: 'Exactly these addresses go into the link, in this order:',
+  anyone: 'Anyone with the link sees these addresses.',
+  make: 'Make the link',
+  cancel: 'Not now',
+  noOther: 'A link is only for public GitHub repos, npm and PyPI packages and skills. This text also names something else, so it gets no link.',
+  copyLink: 'Copy the link',
+  copied: 'Copied',
+  copyRefused: 'Copy was refused here. Copy it from the address bar instead.',
+} as const
+export const mapListMany = (max: number) => `A list holds at most ${max} tools, so this link is not drawn.`
+export const mapListTooMany = (n: number, max: number) => `A link holds at most ${max} tools. This text names ${n}, so it gets no link.`
+export const mapListLeft = (n: number) => `${n === 1 ? '1 entry of this link is' : `${n} entries of this link are`} not an address a list can hold, so ${n === 1 ? 'it was' : 'they were'} left out.`
+export const mapListImage = (n: number, lit: number | null) => mapHeadingEnd(n, lit)
+
+// Several addresses typed into /check.
+export const CHECK_SEVERAL = { line: (n: number) => `That is ${n} addresses. A card is for one tool.`, link: 'See them on one map' } as const

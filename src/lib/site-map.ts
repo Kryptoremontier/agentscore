@@ -124,6 +124,11 @@ export const SITE_MAP: readonly MapEntry[] = [
     route: '/map/og', question: 'What does a shared map link preview as?', who: 'Link previews (chat apps, X)', group: 'page', kind: 'route',
     linkedFrom: [{ where: 'the map\'s page metadata', file: 'src/lib/map-links.ts', needle: '/map/og' }],
   },
+  {
+    route: '/map/[owner]/[repo]', question: 'What does a repo\'s README show of its map? (a picture, served from what is kept)', who: 'A README on GitHub', group: 'page', kind: 'route',
+    linkedFrom: [{ where: 'the map of a repo: Put it in your README', file: 'src/lib/map-links.ts', needle: '/map/${repo}.svg' }],
+  },
+
   // ── More ─────────────────────────────────────────────────────────────────────────────────────
   {
     route: '/domains', question: 'Trusted for what?', who: VISITOR, group: 'more', kind: 'page',
@@ -258,7 +263,15 @@ export const SITE_MAP: readonly MapEntry[] = [
   {
     route: '/api/map/whole', question: 'Every tool on the list, for the whole map', who: 'The app', group: 'app', kind: 'route',
     linkedFrom: [{ where: 'the map: The whole map', file: 'src/lib/map-client.ts', needle: "'/api/map/whole'" }],
+  },  {
+    route: '/api/map/list', question: 'Who spoke about the tools of a list link? (the addresses in the link, in its order)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map, for a list link', file: 'src/lib/map-client.ts', needle: "'/api/map/list'" }],
   },
+  {
+    route: '/api/map/said', question: 'Count one Trust or Against started from a list (a number, nothing about the visitor)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map of a list, when the dialog opens', file: 'src/lib/map-client.ts', needle: "'/api/map/said'" }],
+  },
+
   {
     route: '/api/people/first-100', question: 'Which wallets hold the "First 100" mark, and who is on the way?', who: 'The app', group: 'app', kind: 'route',
     linkedFrom: [{ where: 'the People block, You, a public record', file: 'src/lib/use-first-100.ts', needle: "fetch('/api/people/first-100')" }],

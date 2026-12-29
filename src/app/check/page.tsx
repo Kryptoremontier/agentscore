@@ -18,11 +18,12 @@ import { checkReadOf, type CheckRead } from '@/lib/check-read'
 import { walletOfName } from '@/lib/person-by-name'
 import { PersonNameMessage } from '@/components/check/PersonNameMessage'
 import { WalletRecordLink } from '@/components/check/WalletRecordLink'
+import { listHref, listOfLine } from '@/lib/map-list'
 import {
   CHECK_TITLE, CHECK_SUB, CHECK_TRY,
   CHECK_PICK, checkPickMore, CHECK_NOT_FOUND, CHECK_WALLET_NOT_FOUND, CHECK_WALLET_PROFILE, CHECK_BROWSE,
   CHECK_UNREAD, ORIGIN_LABEL, NOBODY_VOUCHES, twoSidesShort, CHECK_BUILDER_NOTE, CHECK_BUILDER_REGISTER,
-  itemMissing, itemUnchecked, ITEM_UNUSABLE, ITEM_SEARCH_BY_NAME,
+  itemMissing, itemUnchecked, ITEM_UNUSABLE, ITEM_SEARCH_BY_NAME, CHECK_SEVERAL,
 } from '@/lib/people-copy'
 
 /**
@@ -39,6 +40,9 @@ import {
  * (asked of GitHub, npm and PyPI only) gets a plain message, and nothing is created for it.
  *
  * Etap 16 — a name ending in .eth is a person: the box leads to their public record.
+ *
+ * Etap 16, run 2 — several addresses in the box (public repos, packages, skills) are a list: one link
+ * leads to their map (`/map?list=…`). A card is for one tool, so none is looked up.
  */
 export const dynamic = 'force-dynamic'
 
@@ -55,7 +59,8 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
   const builder = searchParams.builder !== undefined
   // Looked up before the page renders (the /agents answer is a warm cached read — milliseconds), so
   // one agent is a real redirect to its card's permalink, the address a person shares.
-  const lookup = q.trim() ? await checkLookup(q) : null
+  const several = listOfLine(q)
+  const lookup = q.trim() && !several ? await checkLookup(q) : null
   // A trust link by address (`?q=<address>&for=<slug>`) keeps its trust context through the redirect.
   const ask = contextBySlug(typeof searchParams.for === 'string' ? searchParams.for : undefined)
   // An ENS name is a person (Etap 16): their public record, never a card, a trust link or a badge.
@@ -83,7 +88,12 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
         )}
 
         <div className="mt-8">
-          {person ? (
+          {several ? (
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5" data-testid="check-several">
+              <p className="text-white">{CHECK_SEVERAL.line(several.length)}</p>
+              <Link href={listHref(several)} className="btn-primary mt-3 h-11 px-4" data-testid="check-several-link">{CHECK_SEVERAL.link}</Link>
+            </div>
+          ) : person ? (
             <PersonNameMessage status={person.status} />
           ) : lookup?.address ? (
             <AddressAnswer answer={lookup.address} askSlug={ask?.slug ?? null} read={read} />

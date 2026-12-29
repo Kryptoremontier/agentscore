@@ -109,7 +109,7 @@ const RINGS = [[1, 0.55, 0.78], [1, 0.6, 1], [1, 0.8, 0.5]] as const
  * pictures shown in one place are all the same size. `tight`: as low as it goes: every height is tried
  * with several turns and rings before the picture grows (the home page, worked out on the server).
  */
-export function placeAround(center: string, names: readonly string[], width: number, measure: Measure, { atLeast = 0, tight = false }: { atLeast?: number; tight?: boolean } = {}): { height: number; center: Center; nodes: Placed[] } {
+export function placeAround(center: string, names: readonly string[], width: number, measure: Measure, { atLeast = 0, tight = false, ring = false }: { atLeast?: number; tight?: boolean; ring?: boolean } = {}): { height: number; center: Center; nodes: Placed[] } {
   const small = width < SMALL
   const n = names.length
   const cr = small ? 28 : 38
@@ -122,19 +122,21 @@ export function placeAround(center: string, names: readonly string[], width: num
   })
   const middle = boxOf(centerLines, cr, 6)
   const sizes = nodes.map((o) => boxOf(o.lines, r, small ? 4 : 7))
-  const area = [middle, ...sizes].reduce((s, b) => s + 2 * b.hw * (b.up + b.down), 0)
-  let height = n === 0 ? (small ? 250 : 320) : Math.round(Math.max(small ? 330 : 440, (area * (tight ? 1.05 : small ? 1.5 : 1.9)) / width))
+  const area = [...(ring ? [] : [middle]), ...sizes].reduce((s, b) => s + 2 * b.hw * (b.up + b.down), 0)
+  let height = n === 0 ? (small ? 250 : 320) : Math.round(Math.max(ring ? (small ? 260 : 340) : small ? 330 : 440, (area * (tight ? 1.05 : small ? 1.5 : 1.9)) / width))
   height = Math.max(height, atLeast)
   const turns = tight ? 12 * RINGS.length : 1
   const last = tight ? 40 * turns : 12
   for (let tries = 0; ; tries++) {
     const cx = width / 2
     const cy = height / 2 - 6
-    const boxes: Box[] = [{ ...middle, x: cx, y: cy, homeX: cx, homeY: cy, fixed: true }]
-    const rings = n > (small ? 14 : tight ? 11 : 18) ? 3 : n > (small ? 7 : 11) ? 2 : 1
+    // A ring (a list of tools, Etap 16 run 2) has nothing in the middle: no box is kept free there.
+    const boxes: Box[] = ring ? [] : [{ ...middle, x: cx, y: cy, homeX: cx, homeY: cy, fixed: true }]
+    const first = boxes.length
+    const rings = ring ? 1 : n > (small ? 14 : tight ? 11 : 18) ? 3 : n > (small ? 7 : 11) ? 2 : 1
     sizes.forEach((s, i) => {
-      const t = -Math.PI / 2 + 0.35 + ((i + (tight ? (tries % 12) / 12 : 0)) * 2 * Math.PI) / n + (scatter(i) - 0.5) * 0.25
-      const k = rings === 3 ? RINGS[tight ? Math.floor(tries / 12) % RINGS.length : 0][i % 3] : rings === 2 ? (i % 2 ? 0.98 : 0.6) : 0.84 + scatter(i + 9) * 0.16
+      const t = ring ? -Math.PI / 2 + (i * 2 * Math.PI) / n : -Math.PI / 2 + 0.35 + ((i + (tight ? (tries % 12) / 12 : 0)) * 2 * Math.PI) / n + (scatter(i) - 0.5) * 0.25
+      const k = ring ? (n === 1 ? 0 : 0.92) : rings === 3 ? RINGS[tight ? Math.floor(tries / 12) % RINGS.length : 0][i % 3] : rings === 2 ? (i % 2 ? 0.98 : 0.6) : 0.84 + scatter(i + 9) * 0.16
       const x = cx + Math.cos(t) * (cx - s.hw) * k
       const y = cy + Math.sin(t) * (height / 2 - s.down) * k
       boxes.push({ ...s, x, y, homeX: x, homeY: y })
@@ -142,11 +144,76 @@ export function placeAround(center: string, names: readonly string[], width: num
     if (settle(boxes, width, height, tight ? QUICK : PATIENT) || tries === last) {
       return {
         height,
-        center: { x: cx, y: cy, r: cr, lines: centerLines, shown: true },
-        nodes: nodes.map((o, i) => ({ x: boxes[i + 1].x, y: boxes[i + 1].y, r, lines: o.lines })),
+        center: { x: cx, y: cy, r: cr, lines: ring ? [] : centerLines, shown: !ring },
+        nodes: nodes.map((o, i) => ({ x: boxes[i + first].x, y: boxes[i + first].y, r, lines: o.lines })),
       }
     }
     if ((tries + 1) % turns === 0) height += tight ? 12 : 40
+  }
+}
+
+/** How many shared tools are drawn between two repos, and how many of each side's own stand as dots round it. The lists have all. */
+export const SHARED_DRAWN_MAX = 18
+export const OWN_DOTS_MAX = 12
+const DOT_R = 5
+
+/**
+ * Two things and what they both run on (Etap 16, run 2): on a phone one above the other with the
+ * shared tools between them, on a wider picture one on each side. Each side's own tools are small
+ * dots on two arcs over it, without names. `nodes`: the shared ones, then `ownA` dots, then `ownB`.
+ */
+export function placeShare(a: string, b: string, shared: readonly string[], ownA: number, ownB: number, width: number, measure: Measure): { height: number; centers: [Center, Center]; nodes: Placed[] } {
+  const small = width < SMALL
+  const m = Math.min(shared.length, SHARED_DRAWN_MAX)
+  const cr = small ? 24 : 32
+  const reach = cr + 28 + DOT_R + 4 // how far the dots stand over a middle
+  const lines = [a, b].map((name) => wrapName(name, small ? 150 : 170, measure))
+  const unit = lines.map((l) => ({ hw: Math.max(reach, Math.max(...l.map(measure), 0) / 2 + 6), up: reach, down: cr + LABEL_GAP + l.length * LABEL_LINE + 8 }))
+  const r = m > 12 ? 15 : m > 6 ? 17 : 20
+
+  // Where the shared tools may stand: a strip between the two (phone), or the middle between two side columns.
+  const sideX = small ? width / 2 : Math.max(width * 0.14, unit[0].hw + 8, unit[1].hw + 8)
+  const left = small ? 0 : sideX + unit[0].hw + 10
+  const regionW = small ? width : Math.max(160, width - 2 * left)
+  const cols = Math.max(1, Math.min(m, small ? 3 : m > 12 ? 3 : m > 5 ? 2 : 1, Math.floor(regionW / 104)))
+  const rows = Math.ceil(m / cols)
+  const labelMax = Math.max(76, Math.min(150, regionW / cols - 12))
+  const names = shared.slice(0, m).map((name) => wrapName(name, labelMax, measure))
+  const sizes = names.map((l) => ({ hw: Math.max(r + 6, Math.max(...l.map(measure), 0) / 2 + (small ? 4 : 7)), up: r + 7, down: r + LABEL_GAP + l.length * LABEL_LINE + 6 }))
+  const tallest = sizes.reduce((h, s) => Math.max(h, s.up + s.down), 0)
+  const unitH = Math.max(unit[0].up + unit[0].down, unit[1].up + unit[1].down)
+  let h = m === 0 ? (small ? 36 : unitH + 20) : Math.max(small ? 0 : unitH + 20, rows * (tallest + 8))
+  let boxes: Box[] = []
+  for (let tries = 0; m > 0; tries++) {
+    boxes = sizes.map((s, i) => {
+      const [c, w] = [i % cols, Math.floor(i / cols)]
+      const inRow = w === rows - 1 && m % cols ? m % cols : cols
+      const x = (regionW * (c + 0.5 + (cols - inRow) / 2)) / cols
+      const y = rows < 2 ? (h - s.up - s.down) / 2 + s.up : s.up + ((h - s.up - s.down) * w) / (rows - 1)
+      return { ...s, x, y, homeX: x, homeY: y }
+    })
+    if (settle(boxes, regionW, h) || tries === 30) break
+    h += 30
+  }
+  const top = small ? unit[0].up + unit[0].down + 8 : 10
+  const height = Math.round(small ? top + h + unit[1].up + unit[1].down + 10 : h + 20)
+  const at = (i: 0 | 1): { x: number; y: number } => small
+    ? { x: width / 2, y: i === 0 ? unit[0].up + 4 : top + h + unit[1].up + 4 }
+    : { x: i === 0 ? sideX : width - sideX, y: height / 2 + (unit[i].up - unit[i].down) / 2 }
+  const centers = [0, 1].map((i) => ({ ...at(i as 0 | 1), r: cr, lines: lines[i], shown: true })) as [Center, Center]
+  /** Six on the inner arc, the rest on the outer one, over the upper half: the name is under the middle. */
+  const dots = (c: Center, n: number): Placed[] => Array.from({ length: Math.min(n, OWN_DOTS_MAX) }, (_, j) => {
+    const inner = Math.min(n, OWN_DOTS_MAX) <= 6 ? Math.min(n, OWN_DOTS_MAX) : 6
+    const [on, of, d] = j < inner ? [j, inner, cr + 14] : [j - inner, Math.min(n, OWN_DOTS_MAX) - inner, cr + 28]
+    const t = -Math.PI + 0.35 + ((on + 0.5) / of) * (Math.PI - 0.7)
+    return { x: c.x + Math.cos(t) * d, y: c.y + Math.sin(t) * d, r: DOT_R, lines: [] }
+  })
+  return {
+    height, centers,
+    nodes: [
+      ...names.map((l, i) => ({ x: left + boxes[i].x, y: top + boxes[i].y, r, lines: l })),
+      ...dots(centers[0], ownA), ...dots(centers[1], ownB),
+    ],
   }
 }
 

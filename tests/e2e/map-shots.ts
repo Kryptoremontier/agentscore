@@ -10,6 +10,10 @@ import { installMockWallet } from './mock-wallet'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 import { DRAWN_MAX } from '../../src/lib/map-tools'
 import { hostsAsked, onlyOurHosts } from './outside-hosts'
+import { LIST_MAX, listHref } from '../../src/lib/map-list'
+import { SHARED_DRAWN_MAX } from '../../src/lib/map-share'
+import { mapShareHref } from '../../src/lib/map-links'
+import { SVG_CACHE, SVG_CACHE_NEUTRAL } from '../../src/lib/map-svg'
 
 interface MapShot {
   name: string
@@ -244,6 +248,9 @@ async function pastedStaysHere(page: Page) {
   expect(withTicked).toHaveLength(1)
   expect(withTicked[0]).toMatch(/^POST http:\/\/[^/]+\/api\/map\/tools /)
   await expect(page).toHaveURL(/\/map$/)
+  // Run 2: a config never gets a link, for its servers or its hosts: no button, and no line that offers one.
+  for (const id of ['map-list-offer', 'map-list-confirm', 'map-list-make']) await expect(page.getByTestId(id)).toHaveCount(0)
+  expect(everything).not.toContain('list=')
 }
 
 async function statement(page: Page, project: string) {
@@ -251,6 +258,127 @@ async function statement(page: Page, project: string) {
   await page.getByTestId('map-say-trust').click()
   await page.getByTestId('map-context').selectOption('AI / Coding')
   await page.getByTestId('map-statement').getByTestId('attest-cta').waitFor({ timeout: CAP })
+}
+
+// ── Run 2: what two share, the picture for a README, a list as a map ──────────
+const ATLAS = 'github.com/intuition-box/Atlas'
+const OURS = 'github.com/Kryptoremontier/agentscore'
+const sharedRows = (page: Page) => page.locator('section[aria-labelledby="map-list-heading"]').getByTestId('map-row')
+
+/** The finding is the heading; the picture, the list and the message for the other side agree with it. */
+const shares = (heading: RegExp, more?: (page: Page) => Promise<void>) => async (page: Page) => {
+  await sound(page)
+  await expect(page.getByTestId('map-heading')).toHaveText(heading)
+  const n = Number(/share (\d+) tools?\./.exec((await page.getByTestId('map-heading').textContent()) ?? '')?.[1] ?? 0)
+  const nodes = (await look(page)).nodes
+  // Both middles, the shared tools with their names (18 at most), then each side's own as dots.
+  expect(nodes.length, 'both middles are in the picture').toBeGreaterThanOrEqual(2 + Math.min(n, SHARED_DRAWN_MAX))
+  if (n > SHARED_DRAWN_MAX) await expect(page.getByTestId('map-share-drawn')).toContainText(`${SHARED_DRAWN_MAX} of the ${n}`)
+  if (n === 0) {
+    await expect(page.getByTestId('map-share-message')).toHaveCount(0)
+    await expect(sharedRows(page)).toHaveCount(0)
+  } else {
+    // The comparison is over everything read: the list has every shared tool, whatever the picture has room for.
+    if (await page.getByTestId('map-show-all').count()) await page.getByTestId('map-show-all').click()
+    await expect(sharedRows(page)).toHaveCount(n)
+    const text = (await page.getByTestId('map-share-text').textContent()) ?? ''
+    expect(text).toMatch(n === 1 ? /^.+ and .+ run on the same tool: .+\. Did it work for you, and for what\?$/ : new RegExp(`^.+ and .+ run on the same ${n} tools: .+\\. Which of them worked for you, and for what\\?$`))
+    expect(text.split(': ')[1].split(/\. (?:Which|Did)/)[0].split(', ').length, 'the first five tools, then how many more').toBeLessThanOrEqual(5)
+    expect(text).not.toMatch(/uses? (us|agentscore)|agree|partner|endorse|recommend/i)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
+    await page.getByTestId('map-share-copy').click()
+    await expect(page.getByTestId('map-share-copy')).toHaveAttribute('data-copied', '')
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text)
+  }
+  await more?.(page)
+}
+
+/** The README block of a repo's map: the picture it shows is the one GET /map/<owner>/<repo>.svg answers. */
+const readme = (repo: string, title: RegExp) => async (page: Page) => {
+  const block = page.getByTestId('map-readme')
+  await expect(block).toBeVisible()
+  await expect(block.getByTestId('map-readme-line')).toHaveText(`[![What ${repo.split('/')[1]} runs on](https://agentscore-gilt.vercel.app/map/${repo}.svg)](https://agentscore-gilt.vercel.app/map?q=github.com/${repo})`)
+  const res = await page.request.get(`/map/${repo}.svg`)
+  const svg = await res.text()
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toBe('image/svg+xml; charset=utf-8')
+  expect(res.headers()['cache-control']).toBe(SVG_CACHE)
+  expect(svg).toMatch(title)
+  expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="760" height="200"/)
+  expect(Buffer.byteLength(svg), 'about 10 KB at most').toBeLessThan(10_240)
+  expect(svg).not.toMatch(/<script|<image|<a[\s>]|href|@import|@font-face|\son\w+=/i)
+  // The picture in the block has loaded (it is the same address, with a mark so a new answer is seen).
+  await block.locator('img').scrollIntoViewIfNeeded()
+  await expect.poll(() => block.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(760)
+}
+
+const TWELVE = [
+  'github.com/intuition-box/ARP', 'npmjs.com/package/viem', 'pypi.org/project/httpx', 'github.com/anthropics/skills?skill=pdf', 'github.com/modelcontextprotocol/servers',
+  'npmjs.com/package/@modelcontextprotocol/sdk', 'pypi.org/project/mcp', 'github.com/microsoft/playwright-mcp', 'npmjs.com/package/zod', 'github.com/vercel/ai',
+  'pypi.org/project/pydantic', 'npmjs.com/package/wagmi',
+]
+const FIVE = TWELVE.slice(0, 5)
+
+/** A list's map: our heading, the maker's order, every tool in the ring, and what a list is not. */
+const listed = (addresses: readonly string[], more?: (page: Page, project: string) => Promise<void>) => async (page: Page, project: string) => {
+  await sound(page)
+  const n = addresses.length
+  await expect(page.getByTestId('map-heading')).toHaveText(n === 1 ? '1 tool on one map' : `${n} tools on one map`)
+  await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === listHref(addresses))
+  // The order is the maker's: the rows stand as the link gives them, and nothing calls it a rank.
+  expect(await page.getByTestId('map-row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-address')))).toEqual([...addresses])
+  await expect(page.getByTestId('map-list-order')).toHaveText('They stand in the order the list gives them.')
+  expect((await look(page)).nodes.length, 'every tool of the list is in the ring').toBe(n)
+  await expect(page.getByTestId('map-list-not-verdict')).toContainText('A list is not a verdict. Anyone can make one.')
+  await expect(page.getByTestId('map-list-not-verdict')).toContainText(/not affiliated/i)
+  // Nobody spoke: a sentence, never a zero. And no tick, score or judgement anywhere on the page.
+  for (const line of await page.getByTestId('map-row-people').allTextContents()) expect(line).not.toMatch(/\b0 people\b|^0\b/)
+  const words = (await page.getByTestId('map-page').innerText()).replace(/Trusted for|trusts? it|people trust/gi, '')
+  expect(words).not.toMatch(/\bverified\b|\btrusted\b|✓|✔|\brank(ed|ing)?\b|\bscore\b/i)
+  await expect(page.getByTestId('map-readme')).toHaveCount(0)
+  await more?.(page, project)
+}
+
+/** A caption as people post it: five links between their own words. Only the five addresses may ever leave. */
+const CAPTION_WORDS = ['FAKEcaptionVerdict', 'FAKEcaptionOpinion', 'FAKEcaptionTitle']
+const CAPTION = `${CAPTION_WORDS[2]}: the 5 tools I checked this week
+1. https://github.com/intuition-box/ARP?token=${SECRETS.query} ${CAPTION_WORDS[1]}
+2. https://www.npmjs.com/package/viem (great)
+3. pypi.org/project/httpx
+4) github.com/anthropics/skills?skill=pdf
+5. https://github.com/modelcontextprotocol/servers#${SECRETS.key}
+${CAPTION_WORDS[0]}: all five are fine.`
+
+async function pasteCaption(page: Page) {
+  const out: string[] = []
+  sent.set(page, out)
+  page.on('request', (r) => { out.push(`${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ''}`) })
+  page.on('console', (m) => { out.push(`console ${m.text()}`) })
+  await page.getByLabel('Your config').fill(CAPTION)
+  await page.getByTestId('map-paste-read').click()
+  // Etap 17: read here first. The five addresses are listed with a tick each, and nothing has been sent.
+  await expect(paste(page)).toHaveAttribute('data-step', 'found')
+  await expect(page.getByLabel('Your config')).toHaveCount(0)
+  await expect(page.getByTestId('map-paste-tick')).toHaveCount(FIVE.length)
+  expect(out.filter((r) => /\/api\//.test(r)), 'a request to our API before "Look these up"').toEqual([])
+  await page.getByTestId('map-paste-look').click()
+  await ready(page, 'pasted')
+  // Before the person's click there is no link: the address is /map and nothing named a list.
+  await expect(page).toHaveURL(/\/map$/)
+  expect(out.join('\n')).not.toContain('/api/map/list')
+  await page.getByTestId('map-list-offer').click()
+  await expect(page.getByTestId('map-list-confirm')).toContainText('Anyone with the link sees these addresses.')
+  expect(await page.getByTestId('map-list-goes').locator('li').allTextContents()).toEqual(FIVE)
+  await expect(page).toHaveURL(/\/map$/)
+}
+async function captionBecomesALink(page: Page, project: string) {
+  await page.getByTestId('map-list-make').click()
+  await ready(page, 'list')
+  await listed(FIVE)(page, project)
+  const kept = await page.evaluate(() => JSON.stringify([location.href, document.cookie, { ...localStorage }, { ...sessionStorage }, document.title, document.body.innerText]))
+  const everything = [...sent.get(page)!, kept].join('\n')
+  expect(everything, 'the list was asked about').toContain('/api/map/list')
+  for (const word of [...CAPTION_WORDS, SECRETS.query, SECRETS.key, 'great', 'all five']) expect(everything.includes(word), `"${word}" of the caption left the box`).toBe(false)
 }
 
 export const MAP_SHOTS: MapShot[] = [
@@ -263,7 +391,7 @@ export const MAP_SHOTS: MapShot[] = [
     await onlyOurHosts(page)
     expect(Object.keys(hostsAsked(page)).some((h) => /coinbase|walletconnect|web3modal/.test(h))).toBe(false)
   } },
-  { name: 'map-one-tool', url: map('github.com/sindresorhus/p-limit'), prepare: on('repo'), check: drawn(/^p-limit runs on 1 tool\. Nobody has said if it works\.$/) },
+  { name: 'map-one-tool', url: map('github.com/sindresorhus/p-limit'), prepare: on('repo'), check: drawn(/^p-limit runs on 1 tool\. Nobody has said if it works\.$/, readme('sindresorhus/p-limit', /<title>p-limit runs on 1 tool\. Used one\? Say if it worked<\/title>/)) },
   { name: 'map-seven-tools', url: map('github.com/intuition-box/Ontology'), prepare: on('repo'), check: drawn(/^Ontology runs on \d+ tools\. /, async (page) => {
     await expect(page.getByTestId('map-source')).toHaveText(/^\d+ tools from its package\.json\.$/)
   }) },
@@ -303,12 +431,12 @@ export const MAP_SHOTS: MapShot[] = [
   { name: 'map-packages-one-tool', url: map('github.com/superagent-ai/grok-cli'), prepare: on('repo'), check: drawn(/^grok-cli runs on \d+ tools\. /, async (page) => { await expect(page.getByTestId('map-packages')).toHaveText(/^\d+ packages, \d+ tools: /) }) },
   { name: 'map-repo-missing', url: map('github.com/agentscore-harness/no-such-repo'), prepare: on('missing'), firstScreen: true, check: says(/^GitHub has no public repo at github\.com\/agentscore-harness\/no-such-repo\. Check the spelling\.$/) },
   { name: 'map-repo-no-files', url: map('github.com/octocat/Hello-World'), prepare: on('no-files'), firstScreen: true, check: says(/octocat\/Hello-World is there, and has none of the files we read\./) },
-  { name: 'map-repo-no-tools', url: map('github.com/vercel/ms'), prepare: on('repo'), firstScreen: true, check: says(/^Read: its main folder\. Not read: its 2 other folders \(assets and src\)\. Dev dependencies and optional extras are not counted\.Its package\.json names no tools\.$/) },
+  { name: 'map-repo-no-tools', url: map('github.com/vercel/ms'), prepare: on('repo'), firstScreen: true, check: says(/^Read: its main folder\. Not read: its 2 other folders \(assets and src\)\. Dev dependencies and optional extras are not counted\.Its package\.json names no tools\.$/, readme('vercel/ms', /<title>ms names no tools in the files we read<\/title>/)) },
   { name: 'map-github-silent', url: map('github.com/agentscore-harness/not-answering'), prepare: on('unread'), firstScreen: true, check: says(/^GitHub did not answer right now, so there is nothing to draw\. This does not mean it runs on nothing\./, async (page) => { await expect(page.getByTestId('map-retry')).toBeVisible() }) },
   { name: 'map-github-slow', url: map('github.com/agentscore-harness/slow-down'), prepare: on('slow'), firstScreen: true, check: says(/^GitHub asks us to slow down\. Try again in a few minutes\./, async (page) => { await expect(page.getByTestId('map-retry')).toBeVisible() }) },
   // GitHub's listing refused, as at its limit: the main folder's files are read by name (run 1c).
   { name: 'map-main-folder-only', url: map('github.com/huggingface/smolagents'), prepare: on('repo'), check: drawn(/^smolagents runs on \d+ tools\. /, async (page) => { await expect(page.getByTestId('map-main-only')).toHaveText('Only its main folder was read.') }) },
-  { name: 'map-tools-in-lib', url: map('github.com/crewAIInc/crewAI'), prepare: on('repo'), check: drawn(/^crewAI runs on \d+ tools\. /, async (page) => { await expect(page.getByTestId('map-all-in-folders')).toHaveText('Its main folder names no tools, so the number counts what is named in its lib folder.') }) },
+  { name: 'map-tools-in-lib', url: map('github.com/crewAIInc/crewAI'), prepare: on('repo'), check: drawn(/^crewAI runs on \d+ tools\. /, async (page) => { await expect(page.getByTestId('map-all-in-folders')).toHaveText('Its main folder names no tools, so the number counts what is named in its lib folder.'); await readme('crewAIInc/crewAI', /<title>crewAI runs on 40 tools\. /)(page) }) },
   { name: 'map-npm-package', url: map('npmjs.com/package/@playwright/mcp'), prepare: on('package'), check: drawn(/^playwright-mcp runs on \d+ tools?\. /, async (page) => { await expect(page.getByTestId('map-said')).toContainText(' from npm.') }) },
   { name: 'map-pypi-package', url: map('pypi.org/project/httpx'), prepare: on('package'), check: drawn(/^httpx runs on \d+ tools?\. /, async (page) => { await expect(page.getByTestId('map-source')).toHaveText(/ from PyPI\. Dev dependencies and optional extras are not counted\.$/) }) },
   { name: 'map-package-lists-nothing', url: map('npmjs.com/package/is-number'), prepare: on('package'), firstScreen: true, check: says(/^It lists no tools\.$/) },
@@ -330,6 +458,50 @@ export const MAP_SHOTS: MapShot[] = [
   { name: 'map-paste-box', url: map(), prepare: on('whole'), target: async (page) => paste(page), check: pasteBoxPromise },
   { name: 'map-paste-ticks', url: map(), prepare: async (page) => { await ready(page, 'whole'); await pasteRead(page) }, target: async (page) => paste(page), check: pasteTicks },
   { name: 'map-pasted-config', url: map(), prepare: async (page) => { await ready(page, 'whole'); await pasteLookUp(page) }, check: pastedStaysHere },
+  // Run 2. What two share: two repos, a repo and a package, nothing in common, the same one twice, one that cannot be compared.
+  { name: 'map-share', url: mapShareHref(ATLAS, OURS), prepare: on('share'), check: shares(/^Atlas and agentscore share \d+ tools\.$/, async (page) => {
+    await expect(page.getByTestId('map-share-a')).toContainText(/^Atlas: /)
+    await expect(page.getByTestId('map-share-b')).toContainText(/^agentscore: /)
+    await expect(page.getByTestId('map-share-own')).toBeVisible()
+    await expect(page.getByTestId('map-only-a')).toBeVisible()
+    await expect(page.getByTestId('map-view-share')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('map-readme')).toHaveCount(0)
+  }) },
+  { name: 'map-share-package', url: mapShareHref('npmjs.com/package/@rainbow-me/rainbowkit', OURS), prepare: on('share'), check: shares(/^.*rainbowkit and agentscore share \d+ tools?\.$/) },
+  { name: 'map-share-nothing-in-common', url: mapShareHref('github.com/sindresorhus/p-limit', 'github.com/intuition-box/Ontology'), prepare: on('share'), check: shares(/^p-limit and Ontology share no tool that can be read\.$/) },
+  { name: 'map-share-same-twice', url: mapShareHref(ATLAS, 'https://github.com/intuition-box/atlas'), prepare: on('share-same'), firstScreen: true, check: async (page) => {
+    await sound(page)
+    await expect(page.getByTestId('map-share-same')).toBeVisible()
+    await expect(page.getByTestId('map-share-message')).toHaveCount(0)
+  } },
+  { name: 'map-share-not-readable', url: mapShareHref(ATLAS, 'https://mcp.deepwiki.com/mcp'), prepare: on('share-no'), firstScreen: true, check: async (page) => {
+    await sound(page)
+    await expect(page.getByTestId('map-share-no')).toBeVisible()
+    await expect(page.getByTestId('map-share-message')).toHaveCount(0)
+  } },
+  // Run 2. A list of tools as a map: 1, 5 and 12 tools, a 13th refused, an address that is not one.
+  { name: 'map-list-one', url: listHref(TWELVE.slice(0, 1)), prepare: on('list'), check: listed(TWELVE.slice(0, 1)) },
+  { name: 'map-list-five', url: listHref(FIVE), prepare: on('list'), check: listed(FIVE, async (page, project) => {
+    // A tap opens the same panel, with Trust and Against.
+    await tapTool(page, project, 1)
+    await expect(page.getByTestId('map-say-trust')).toBeVisible()
+    await expect(page.getByTestId('map-say-against')).toBeVisible()
+  }) },
+  { name: 'map-list-twelve', url: listHref(TWELVE), prepare: on('list'), check: listed(TWELVE) },
+  { name: 'map-list-thirteenth-refused', url: `/map?list=${[...TWELVE, 'npmjs.com/package/react'].join(',')}`, prepare: on('list-many'), firstScreen: true, check: says(new RegExp(`^A list holds at most ${LIST_MAX} tools`), async (page) => {
+    await expect(page.getByTestId('map-picture')).toHaveCount(0)
+    await expect(page.getByTestId('map-row')).toHaveCount(0)
+  }) },
+  { name: 'map-list-not-an-address', url: `/map?list=${FIVE[0]},My best tools FAKElistTitle,example.com,${FIVE[1]},<b>FAKElistWord</b>`, prepare: on('list'), check: listed([FIVE[0], FIVE[1]], async (page) => {
+    await expect(page.getByTestId('map-list-left')).toContainText('3')
+    // What somebody wrote into a link is in no address and on no part of the page.
+    expect(`${page.url()} ${await page.locator('body').innerText()} ${await page.title()}`).not.toMatch(/FAKElist|example\.com|My best/)
+  }) },
+  { name: 'map-pasted-caption', url: map(), prepare: async (page) => { await ready(page, 'whole'); await pasteCaption(page) }, check: captionBecomesALink },
+  { name: 'map-list-confirm', url: map(), prepare: async (page) => { await ready(page, 'whole'); await pasteCaption(page) }, target: async (page) => page.getByTestId('map-list-confirm') },
+  { name: 'check-several-addresses', url: `/check?q=${encodeURIComponent(`${FIVE[0]} ${FIVE[1]} ${FIVE[2]}`)}`, prepare: async (page) => { await page.getByTestId('check-several').waitFor({ timeout: CAP }) }, firstScreen: true, check: async (page) => {
+    await expect(page.getByTestId('check-several-link')).toHaveAttribute('href', listHref(FIVE.slice(0, 3)))
+  } },
   { name: 'map-statement', url: map('github.com/intuition-box/Ontology'), prepare: async (page) => { await ready(page, 'repo'); await statement(page, page.viewportSize()!.width < 500 ? 'mobile' : 'desktop') }, target: async (page) => page.getByTestId('map-panel'), check: async (page) => {
     const s = page.getByTestId('map-statement')
     await expect(s).toContainText('is skilled in')
@@ -348,3 +520,13 @@ export const MAP_SHOTS: MapShot[] = [
     await expect(page.locator('.glass-card').filter({ has: page.getByTestId('trust-cost') }).first()).toContainText('AI / Coding')
   } },
 ]
+
+/** Run 2: the README picture as GitHub shows it, on its light and its dark page (one PNG a repo; desktop only). */
+export const SVG_PICTURES = [
+  { name: 'svg-map-no-tools', repo: 'vercel/ms', title: /<title>ms names no tools in the files we read<\/title>/, cache: SVG_CACHE },
+  { name: 'svg-map-one-tool', repo: 'sindresorhus/p-limit', title: /<title>p-limit runs on 1 tool\. /, cache: SVG_CACHE },
+  { name: 'svg-map-forty-tools', repo: 'crewAIInc/crewAI', title: /<title>crewAI runs on 40 tools\. /, cache: SVG_CACHE },
+  { name: 'svg-map-ours', repo: 'Kryptoremontier/agentscore', title: /<title>agentscore runs on \d+ tools\. /, cache: SVG_CACHE },
+  // Nobody put it on the map: a picture that says so, and nothing is read for it.
+  { name: 'svg-map-not-on-the-map', repo: 'agentscore-harness/never-put-on-the-map', title: /Not on the map yet/, cache: SVG_CACHE_NEUTRAL },
+] as const

@@ -1,17 +1,22 @@
 import { ImageResponse } from 'next/og'
 import { mapAnswerOf, type MapAnswer } from '@/lib/map-address'
-import { wholeMap } from '@/lib/map-data'
+import { mapToolsOf, wholeMap } from '@/lib/map-data'
+import { parseList } from '@/lib/map-list'
+import { drawnShare, sameSide, sharedOf, sideOf } from '@/lib/map-share'
 import { askedOf } from '@/lib/map-links'
 import { mapImage } from '@/lib/map-image'
-import { litOf, sceneOf } from '@/lib/map-scene-data'
+import { litOf, sceneOf, shareSceneOf } from '@/lib/map-scene-data'
 import { countedOf, drawnOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
 import { createRateLimiter, clientIp } from '@/lib/rate-limit'
-import { MAP_PURPOSE, MAP_TITLE, mapAddsMore, mapHeadingEnd, mapReadingHeading, mapRunsOn, mapToolsCount, mapWholeHeading, MAP_IMAGE_UNREAD, MAP_IMAGE_PERSON } from '@/lib/people-copy'
+import { MAP_PURPOSE, MAP_TITLE, mapAddsMore, mapHeadingEnd, mapReadingHeading, mapRunsOn, mapToolsCount, mapWholeHeading, MAP_IMAGE_UNREAD, MAP_IMAGE_PERSON, MAP_LIST, mapListImage, mapListTitle, mapShareImage } from '@/lib/people-copy'
 
 /**
  * GET /map/og?q=<address> (Etap 16): the map's link preview, that address's own map, from the same
  * reads as the page (all cached). Drawn per request and sent no-store, like /gate/og. What could not
  * be read is said, never drawn as an empty map. Without `q`: the whole map.
+ *
+ * Run 2: `?q=<a>&with=<b>` is what the two share, and `?list=<addresses>` is a list of tools: its
+ * names and its lights, under our heading. No tick, no score and no word of judgement is on it.
  */
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -57,10 +62,33 @@ function draw(name: string, lines: readonly string[], image: ReturnType<typeof m
 }
 
 const around = (center: MapTool, tools: readonly MapTool[]) => mapImage(sceneOf('yours', center, drawnOf(inMapOrder(tools), TOOLS_IN_IMAGE), new Set()), 580)
+/** In a picture this small: fewer of the shared tools, and fewer dots a side. */
+const SHARED_IN_IMAGE = 9
+const DOTS_IN_IMAGE = 8
+
+/** A list of tools: its names and its lights. */
+async function listImage(addresses: readonly string[]) {
+  const tools = await mapToolsOf(addresses.map((address) => ({ address, in: 'list' as const })), Date.now(), false, true).catch(() => null)
+  if (!tools) return draw(mapListTitle(addresses.length), [MAP_IMAGE_UNREAD], null)
+  return draw(mapListTitle(tools.length), [mapListImage(tools.length, litOf(tools)), MAP_LIST.notVerdict], mapImage({ ...sceneOf('yours', null, tools, new Set()), other: null }, 580))
+}
+
+/** What two addresses share. One that cannot be compared (or the same one twice) is the first one's own map. */
+async function shareImage(a: MapAnswer, b: MapAnswer) {
+  const [sideA, sideB] = [sideOf(a), sideOf(b)]
+  if (!sideA || !sideB || sameSide(sideA.center, sideB.center)) return null
+  const shared = sharedOf(sideA, sideB)
+  const drawn = drawnShare(shared)
+  const scene = shareSceneOf(sideA.center, sideB.center, { shared: drawn.shared.slice(0, SHARED_IN_IMAGE), a: drawn.a.slice(0, DOTS_IN_IMAGE), b: drawn.b.slice(0, DOTS_IN_IMAGE) })
+  return draw(`${nameOf(sideA.center)} and ${nameOf(sideB.center)}`, [mapShareImage(shared.shared.length)], mapImage(scene, 640))
+}
 
 export async function GET(request: Request) {
   if (!limiter.take(clientIp(request.headers)).ok) return new Response('rate_limited', { status: 429, headers })
-  const asked = askedOf(new URL(request.url).searchParams.get('q') ?? '')
+  const params = new URL(request.url).searchParams
+  const list = parseList(params.get('list'))
+  if (list.status === 'list') return listImage(list.addresses)
+  const asked = askedOf(params.get('q') ?? '')
   if (asked.status !== 'ask') {
     const tools = await wholeMap()
     return tools
@@ -68,6 +96,11 @@ export async function GET(request: Request) {
       : draw(MAP_TITLE, [MAP_PURPOSE], null)
   }
   const map = await mapAnswerOf(asked.q).catch((): MapAnswer => ({ status: 'unread', host: null }))
+  const other = askedOf(params.get('with') ?? '')
+  if (other.status === 'ask') {
+    const shared = await shareImage(map, await mapAnswerOf(other.q).catch((): MapAnswer => ({ status: 'unread', host: null })))
+    if (shared) return shared
+  }
   if ('center' in map) {
     const tools = 'tools' in map ? map.tools : []
     const c = countedOf(tools)

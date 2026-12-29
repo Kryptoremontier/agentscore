@@ -31,7 +31,7 @@ import { CONTEXTS_V2, contextV2Id } from '../../src/lib/contexts-v2'
 import { FORMER_CONTEXT_ATOMS } from '../../src/lib/canonical-domains'
 import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
-import { MAP_SHOTS, homeMapActs, homeMapReady, homeMapStill } from './map-shots'
+import { MAP_SHOTS, SVG_PICTURES, homeMapActs, homeMapReady, homeMapStill } from './map-shots'
 import { REGISTRY_SHOTS } from './registry-shots'
 import { onlyOurHosts, watchHosts } from './outside-hosts'
 
@@ -505,7 +505,12 @@ test('og-gate', async ({ request }, testInfo) => {
 })
 
 /** Etap 16: the map's link preview, that repo's own map, and the whole one (desktop run only). */
-for (const [name, url] of [['og-map', '/map/og?q=github.com/intuition-box/Ontology'], ['og-map-whole', '/map/og']] as const) test(name, async ({ request }, testInfo) => {
+for (const [name, url] of [
+  ['og-map', '/map/og?q=github.com/intuition-box/Ontology'], ['og-map-whole', '/map/og'],
+  // Run 2: what two share, and a list (the names and the lights; no tick, no score, no judgement: the unit tests read its words).
+  ['og-map-share', '/map/og?q=github.com/intuition-box/Atlas&with=github.com/Kryptoremontier/agentscore'],
+  ['og-map-list', '/map/og?list=github.com/intuition-box/ARP,npmjs.com/package/viem,pypi.org/project/httpx,github.com/anthropics/skills%3Fskill%3Dpdf,github.com/modelcontextprotocol/servers'],
+] as const) test(name, async ({ request }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one image, not per viewport')
   const res = await request.get(url, { timeout: 60_000 })
   const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, `${name}.png`)
@@ -515,6 +520,35 @@ for (const [name, url] of [['og-map', '/map/og?q=github.com/intuition-box/Ontolo
   testInfo.annotations.push({ type: 'screenshot', description: path.relative(REPO_ROOT, file) })
   expect(res.headers()['content-type']).toBe('image/png')
   expect(res.headers()['cache-control']).toBe('no-store')
+})
+
+/**
+ * Etap 16, run 2: the picture for a README. Served from what is kept: the repo's map is read once here (as a
+ * visit to /map does), and from then on a view of the picture reads nothing. Shown as a README shows it, on
+ * GitHub's light page and on its dark one.
+ */
+for (const picture of SVG_PICTURES) test(picture.name, async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one picture, not per viewport')
+  const known = picture.cache !== 'public, max-age=60, s-maxage=60'
+  if (known) expect((await request.get(`/api/map/address?q=github.com/${picture.repo}`, { timeout: 90_000 })).ok()).toBe(true)
+  const res = await request.get(`/map/${picture.repo}.svg`)
+  const svg = await res.text()
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toBe('image/svg+xml; charset=utf-8')
+  expect(res.headers()['cache-control']).toBe(picture.cache)
+  expect(svg).toMatch(picture.title)
+  expect(Buffer.byteLength(svg), 'about 10 KB at most').toBeLessThan(10_240)
+  expect(svg).not.toMatch(/<script|<image|<a[\s>]|href|@import|@font-face|\son\w+=/i)
+  // 200 views in a row: every one the same picture, none of them a read (the unit test counts the store's reads).
+  const again = await Promise.all(Array.from({ length: 20 }, () => request.get(`/map/${picture.repo}.svg`).then((r) => r.text())))
+  expect(new Set(again).size).toBe(1)
+  await page.setViewportSize({ width: 840, height: 520 })
+  const src = new URL(`/map/${picture.repo}.svg`, testInfo.project.use.baseURL!).href
+  await page.setContent(`<body style="margin:0;font:14px sans-serif"><div style="background:#fff;padding:20px 40px;color:#1f2328">GitHub, light<br><img src="${src}" width="760" height="200" style="margin-top:8px"></div><div style="background:#0d1117;padding:20px 40px;color:#e6edf3">GitHub, dark<br><img src="${src}" width="760" height="200" style="margin-top:8px"></div></body>`)
+  await expect.poll(() => page.evaluate(() => [...document.images].every((i) => i.complete && i.naturalWidth === 760))).toBe(true)
+  const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, `${picture.name}.png`)
+  await page.screenshot({ path: file })
+  testInfo.annotations.push({ type: 'screenshot', description: path.relative(REPO_ROOT, file) })
 })
 
 /** /gate with an answer on it: the decision, the policy, and the age of the data. */

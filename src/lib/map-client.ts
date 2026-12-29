@@ -1,6 +1,6 @@
 /**
  * The map's requests, from the browser (Etap 16). Everything /map asks for goes through here, so
- * what can leave the page is what these four functions take: the address a person typed, a tool's
+ * what can leave the page is what these functions take: the address a person typed, a tool's
  * public address, a list of them, or nothing. A pasted text is never one of their arguments, and of
  * the addresses found in one only those the person left ticked are (Etap 17, components/map/MapPaste.tsx).
  */
@@ -70,4 +70,22 @@ export async function fetchWholeMap(signal?: AbortSignal): Promise<MapTool[] | n
   } catch {
     return null
   }
+}
+
+/** The tools of a list link, in its order; null = it couldn't be read. `again`: read again after a statement (not counted as a list opened). */
+export async function fetchListMap(addresses: readonly string[], again = false, signal?: AbortSignal): Promise<MapTool[] | null> {
+  try {
+    const { data } = await ask('/api/map/list', {
+      method: 'POST', signal, headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ addresses, ...(again ? { again: true } : {}) }),
+    })
+    return (data as { tools: MapTool[] } | null)?.tools ?? null
+  } catch {
+    return null
+  }
+}
+
+/** A person chose a side for a tool on a list's map: counted as a number, and nothing about it is sent. */
+export function tellSaidFromList(): void {
+  void fetch('/api/map/said', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: 'list' }), keepalive: true }).catch(() => {})
 }

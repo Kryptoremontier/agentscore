@@ -47,6 +47,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/agents/[id]` | Everything about one agent: its people, its backing, its record | Anyone about to use an agent, a tool or a skill | an agent card (`src/components/agents/AgentCard.tsx`) |
 | `/gate/og` | What does a shared gate link preview as? | Link previews (chat apps, X) | the gate page's metadata (`src/lib/gate-page.ts`) |
 | `/map/og` | What does a shared map link preview as? | Link previews (chat apps, X) | the map's page metadata (`src/lib/map-links.ts`) |
+| `/map/[owner]/[repo]` | What does a repo's README show of its map? (a picture, served from what is kept) | A README on GitHub | the map of a repo: Put it in your README (`src/lib/map-links.ts`) |
 | `/profile/[address]` | What has this person said, and when? | Anyone about to use an agent, a tool or a skill | every name in a People block (`src/components/trust/PeopleBlock.tsx`); You: your public record (`src/components/you/YouPage.tsx`); the Backers tab of an agent (`src/components/profile/BackersList.tsx`) |
 
 ## For developers and agents
@@ -93,6 +94,8 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/map/tool` | Which atom does a statement about this tool go on? | The app | the map, before the dialog opens (`src/lib/map-client.ts`) |
 | `/api/map/tools` | Who spoke about the tools of a pasted config? (public addresses only) | The app | the map, for a pasted config (`src/lib/map-client.ts`) |
 | `/api/map/whole` | Every tool on the list, for the whole map | The app | the map: The whole map (`src/lib/map-client.ts`) |
+| `/api/map/list` | Who spoke about the tools of a list link? (the addresses in the link, in its order) | The app | the map, for a list link (`src/lib/map-client.ts`) |
+| `/api/map/said` | Count one Trust or Against started from a list (a number, nothing about the visitor) | The app | the map of a list, when the dialog opens (`src/lib/map-client.ts`) |
 | `/api/people/first-100` | Which wallets hold the "First 100" mark, and who is on the way? | The app | the People block, You, a public record (`src/lib/use-first-100.ts`) |
 | `/api/items/pin` | Pin a new tool's record before its atom is made | The app | the first Trust on a new address (`src/lib/attest-service.ts`) |
 | `/api/items/facts` | What does its registry say about one address? (deprecated, a placeholder, archived, advisories) | The app | the card on /check and the map's panel (`src/components/trust/RegistrySays.tsx`) |
