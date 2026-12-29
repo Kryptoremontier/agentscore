@@ -14,9 +14,9 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { MAP_PASTE } from '@/lib/people-copy'
-import { readPasted, type NamedTool, type ReadTools } from '@/lib/map-read'
+import { MAP_PASTE, mapPasteWhere } from '@/lib/people-copy'
 import { PASTED_ASKS_REGISTRIES } from '@/lib/paste-rule'
+import { readPasted, type NamedTool, type ReadTools } from '@/lib/map-read'
 
 /** The words a second door may change (the config check on /check and on the home page): the rest is the box's own. */
 export interface PasteWords { heading: string; what: string; look: string; unread: string }
@@ -137,7 +137,7 @@ export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 
             ))}
           </ul>
           <p className="mt-3 text-sm font-semibold text-white" data-testid="map-paste-promise">{MAP_PASTE.ticked}</p>
-          {!found.repo && <p className="mt-1 text-xs text-[#7A838D]" data-testid="map-paste-where">{PASTED_ASKS_REGISTRIES ? MAP_PASTE.where : MAP_PASTE.whereOurs}</p>}
+          {!found.repo && <p className="mt-1 text-xs text-[#7A838D]" data-testid="map-paste-where">{mapPasteWhere(PASTED_ASKS_REGISTRIES)}</p>}
           <p className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => void look()} disabled={busy} className="btn-primary h-11 px-5 disabled:opacity-50" data-testid="map-paste-look">{w.look}</button>
             <button type="button" onClick={() => { setFound(null); setUnticked(new Set()); setSaid(null) }} disabled={busy} className="btn-secondary h-11 px-5 disabled:opacity-50" data-testid="map-paste-forget">{MAP_PASTE.forget}</button>

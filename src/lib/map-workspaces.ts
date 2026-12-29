@@ -21,6 +21,14 @@ import { parseJsonc, parseTomlTables } from './map-read'
 /** Asked for by name in the main folder, beside the files that name tools: it names folders only. */
 export const PNPM_WORKSPACE = 'pnpm-workspace.yaml'
 
+/**
+ * Where a repo can declare its workspace folders, as `declaredIn` reads them: package.json `workspaces`,
+ * pnpm-workspace.yaml `packages:`, uv's `[tool.uv.workspace] members`, Poetry's dependencies with a `path`.
+ * /how names each of these (`MAP_DECLARED` in people-copy.ts; a test holds the two lists equal).
+ */
+export const WORKSPACE_SOURCES = ['npm', 'pnpm', 'uv', 'poetry'] as const
+export type WorkspaceSource = (typeof WORKSPACE_SOURCES)[number]
+
 /** How many patterns of one repo are followed, and how deep a pattern's own folder may be. */
 export const PATTERNS_MAX = 12
 const DEPTH_MAX = 3

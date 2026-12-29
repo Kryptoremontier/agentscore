@@ -177,7 +177,7 @@ describe('Etap 17: where an address from a pasted text goes', () => {
     expect(PASTED_ASKS_REGISTRIES).toBe(true)
     for (const a of [PRIVATE, PRIVATE_PY, PRIVATE_REPO, PLAYWRIGHT, LISTED]) expect(mayAskRegistry(a, true)).toBe(true)
     // The words beside the ticks say where a ticked address goes: the same switch picks them.
-    expect(readFileSync('src/components/map/MapPaste.tsx', 'utf8')).toMatch(/PASTED_ASKS_REGISTRIES \? [^:]+\.where : [^}]+\.whereOurs/)
+    expect(readFileSync('src/components/map/MapPaste.tsx', 'utf8')).toContain('data-testid="map-paste-where">{mapPasteWhere(PASTED_ASKS_REGISTRIES)}')
   })
   it('run B: every address that was sent is asked about, with what its registry warns about; the people are still the list\'s one read', async () => {
     state.warnings = { [PRIVATE]: ['Deprecated. npm says: "gone"'] }

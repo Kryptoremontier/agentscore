@@ -98,7 +98,8 @@ curl -s -X POST "https://agentscore-gilt.vercel.app/api/v1/gate/batch" -H "conte
 [`/map?q=github.com/owner/repo`](https://agentscore-gilt.vercel.app/map) puts one address in the middle and
 what it runs on around it. A tool is lit when somebody has said if it works. A public repo's `.mcp.json`,
 `package.json`, `requirements.txt` and `pyproject.toml` are read, never run; a package is read from npm or PyPI.
-A config you paste is read in your browser: only the tools' public addresses leave it.
+A config you paste is read in your browser, and reading it sends nothing: you see the addresses found in it, each
+with a tick, and only the ones you leave ticked go on, to AgentScore, which asks npm, PyPI, GitHub and OSV about them.
 
 ## Make your agent ask first
 
