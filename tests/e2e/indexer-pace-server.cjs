@@ -30,9 +30,15 @@
 // 5. With SHOTS_RECORDED_GITHUB=1 (Etap 14c), api.github.com/repos/<owner>/<repo> is answered from
 //    github-recorded.json: what each seed's repository says about itself (topics and language),
 //    recorded from this branch's Vercel preview, because the build sandbox cannot reach GitHub's API.
-//    A repository not in the file is asked for real (here: refused, so its card says it couldn't
-//    read its category). Nothing else is answered from it. The map's repositories (Etap 16) are answered
-//    from github-trees.json: that they are there, and what their folders hold, one level at a time.
+//    The map's repositories (Etap 16) are answered from github-trees.json: that they are there, and
+//    what their folders hold, one level at a time. GitHub's marks and dates (Etap 17, run B:
+//    archived, created_at, pushed_at) are in github-facts.json for the repositories the registry
+//    shots ask about; a repository without them is answered without them ("the answer did not say").
+//    A repository in none of the files is not asked for real (Etap 17, run B): the sandbox's refusal
+//    is a 403, which the app rightly reads as GitHub's rate limit and then asks GitHub nothing for
+//    ten minutes, so one unrecorded repository made every later GitHub read of the run "unread".
+//    It is answered 502 here: that one read failed, and the page says so. Our own repository is
+//    still asked for real (the sandbox reaches it).
 const http = require('http')
 const { createHash } = require('crypto')
 
@@ -49,6 +55,8 @@ const PORT = Number(process.env.SHOTS_PACER_PORT || 3199)
 const recordedGithub = process.env.SHOTS_RECORDED_GITHUB === '1' ? require('./github-recorded.json').repos : null
 
 const recordedTrees = process.env.SHOTS_RECORDED_GITHUB === '1' ? require('./github-trees.json').repos : null
+const recordedFacts = process.env.SHOTS_RECORDED_GITHUB === '1' ? require('./github-facts.json').repos : null
+const OUR_REPO = /^https:\/\/api\.github\.com\/repos\/kryptoremontier\/agentscore(?:[/?#]|$)/i
 
 // A recorded folder's id: its own path, hashed. The map asks for the main folder (HEAD), then for a folder by its id.
 const folderId = (repo, folder) => createHash('sha1').update(`${repo}:${folder}`).digest('hex')
@@ -88,7 +96,7 @@ function githubTree(url) {
   // Any recorded folder can be asked for by its id (Etap 17: a repo declares where its packages are).
   const folder = m[3] === 'HEAD' || !m[3] || repo.status ? '' : recordedFolders(repo).find((f) => folderId(key, f) === m[3])
   if (folder === undefined) return new Response('{"message":"Not Found"}', { status: 404, headers: { 'content-type': 'application/json', ...limitHeaders(4999), 'x-agentscore-recorded': 'github-trees.json' } })
-  const body = repo.status ? {} : !m[3] ? { full_name: repo.full_name, private: false, ...(recordedGithub[key] ? { topics: recordedGithub[key], language: null } : {}) } : { truncated: false, tree: recordedLevel(key, repo, folder || '') }
+  const body = repo.status ? {} : !m[3] ? { full_name: repo.full_name, private: false, ...(recordedGithub[key] ? { topics: recordedGithub[key], language: null } : {}), ...(recordedFacts[key] || {}) } : { truncated: false, tree: recordedLevel(key, repo, folder || '') }
   return new Response(JSON.stringify(body), {
     status: repo.status || 200,
     headers: { 'content-type': 'application/json', ...limitHeaders(repo.status === 403 || repo.status === 429 ? 0 : 4999), 'x-agentscore-recorded': 'github-trees.json' },
@@ -99,10 +107,12 @@ function githubRecorded(url) {
   if (!recordedGithub) return null
   const m = /^https:\/\/api\.github\.com\/repos\/([^/?#]+)\/([^/?#]+)$/.exec(url)
   if (!m) return null
-  const words = recordedGithub[`${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`.toLowerCase()]
-  if (!words) return null
+  const key = `${decodeURIComponent(m[1])}/${decodeURIComponent(m[2])}`.toLowerCase()
+  const words = recordedGithub[key]
+  const facts = recordedFacts[key]
+  if (!words && !facts) return null
   // Topics and language as GitHub answers them; the language is the last word recorded.
-  return new Response(JSON.stringify({ topics: words, language: null, private: false }), {
+  return new Response(JSON.stringify({ ...(words ? { topics: words, language: null } : {}), private: false, ...(facts || {}) }), {
     status: 200,
     headers: { 'content-type': 'application/json', ...limitHeaders(4999), 'x-agentscore-recorded': 'github-recorded.json' },
   })
@@ -170,6 +180,9 @@ globalThis.fetch = async function fetchPaced(input, init) {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url
   const recorded = url ? githubTree(url) || githubRecorded(url) : null
   if (recorded) return recorded
+  if (recordedGithub && url && url.startsWith('https://api.github.com/repos/') && !OUR_REPO.test(url)) {
+    return new Response('{"message":"Not recorded for the harness"}', { status: 502, headers: { 'content-type': 'application/json', ...limitHeaders(4999), 'x-agentscore-recorded': 'none' } })
+  }
   if (!url || !url.includes('/v1/graphql')) return realFetch(input, init)
   if (standIn) {
     const body = bodyOf(init)

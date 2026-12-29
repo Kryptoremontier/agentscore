@@ -32,6 +32,7 @@ import { FORMER_CONTEXT_ATOMS } from '../../src/lib/canonical-domains'
 import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 import { MAP_SHOTS, homeMapActs, homeMapReady, homeMapStill } from './map-shots'
+import { REGISTRY_SHOTS } from './registry-shots'
 import { onlyOurHosts, watchHosts } from './outside-hosts'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
@@ -398,6 +399,8 @@ const SHOTS: Shot[] = [
   { name: 'search-unread', url: ROUTES.agents, prepare: (page) => openSearch(page, { listReadFails: true }), target: async (page) => page.getByTestId('search-modal'), check: searchUnreadChecks },
   // Etap 16: the map, every answer it has (map-shots.ts).
   ...MAP_SHOTS,
+  // Etap 17, run B: what its registry says (the card, the gate, the map's mark) and the config check.
+  ...REGISTRY_SHOTS,
   // Etap 12: the frozen sections still work (no link in the menu or the footer, listed on /archive)...
   { name: 'evaluators', url: ROUTES.evaluators },
   { name: 'claims', url: ROUTES.claims },
@@ -1103,7 +1106,8 @@ async function gateAreaChecks(page: Page, asked: string) {
   const answer = await ask(asked)
   expect(answer.decision).toBe(decision)
   expect(answer.policy.area, 'answered with the shown name').toBe('Payments / Commerce')
-  expect(Object.keys(answer).pop(), 'an addition after every older key').toBe('areaLabels')
+  // Etap 17, run B: what its registry says stands after it (facts, warnings, related), again after every older key.
+  expect(Object.keys(answer).slice(-4), 'additions after every older key').toEqual(['areaLabels', 'facts', 'warnings', 'related'])
   // Etap 14l: the atom is the document, whose label is the name; asked by its old plain word or not.
   expect(answer.areaLabels).toContainEqual({ area: 'Payments / Commerce', onChainLabel: 'Payments / Commerce', termId: '0x529d4af3e9a9c78572ef1cd509ed21e10e5cb9c6cbf90e4c3f2ef66542d36300' })
   for (const a of answer.areaLabels) expect(TRUST_CONTEXTS.find((c) => c.label === a.area)?.onChainLabel, a.area).toBe(a.onChainLabel)

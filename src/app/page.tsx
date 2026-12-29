@@ -1,4 +1,5 @@
 import { Hero } from '@/components/landing/Hero'
+import { ConfigDoor } from '@/components/landing/ConfigDoor'
 import { HowItWorks } from '@/components/landing/HowItWorks'
 import { TrustOverTime } from '@/components/landing/TrustOverTime'
 import { GateExample } from '@/components/landing/GateExample'
@@ -10,7 +11,7 @@ import { readHomeMaps } from '@/lib/map-home-data'
 /**
  * The landing (Etap 8b): the story in numbered sections, built from real data.
  *
- *   Hero (with the living map, Etap 16 run 1d) → 01 How it works → 02 Trust over time (a live card for one real agent) → 03 Agents ask
+ *   Hero (with the living map, Etap 16 run 1d) → the config door (Etap 17 run B) → 01 How it works → 02 Trust over time (a live card for one real agent) → 03 Agents ask
  *   first (a real should_i_trust answer) → 04 Trust contexts → the closing block. The footer is the
  *   site's (app/layout.tsx).
  *
@@ -35,6 +36,7 @@ export default async function HomePage() {
   return (
     <div className="relative">
       <Hero maps={maps} />
+      <ConfigDoor />
       <HowItWorks />
       <TrustOverTime story={data.story} now={now} />
       <GateExample gate={data.gate} />

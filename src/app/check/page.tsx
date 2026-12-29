@@ -6,6 +6,7 @@ import { checkLookup } from '@/lib/check-data'
 import { parseCheckQuery, type CheckResolution } from '@/lib/check-agent'
 import { redirect } from 'next/navigation'
 import { CheckBox } from '@/components/check/CheckBox'
+import { ConfigCheck } from '@/components/check/ConfigCheck'
 import { AddWhatYouUse } from '@/components/check/AddWhatYouUse'
 import { CheckResultCard } from '@/components/check/CheckResultCard'
 import { BuilderDoor } from '@/components/check/BuilderDoor'
@@ -100,6 +101,9 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
             </p>
           )}
         </div>
+
+        {/* Etap 17, run B: the main door is a config. Read in the browser; only ticked addresses are sent. */}
+        <ConfigCheck id="config" className="mt-10" />
 
         <AddWhatYouUse id="check-add" className="mt-10" />
       </main>

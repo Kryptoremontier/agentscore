@@ -2,7 +2,7 @@
  * Writes src/lib/gate-example.ts: one real trust-gate answer (Captain Dackie, minPeople 1 in
  * Crypto / Onchain), one real answer per id form the gate takes (Etap 9), one per kind of address
  * question (Etap 13: a repository people have spoken about, a package nobody has, the people I
- * trust, the age rule) and the paste-able snippet, for /llms.txt, SKILL.md and /docs — never hand-typed. Re-run after a change to the gate's answer or to examples/trust-gate.ts:
+ * trust, the age rule; Etap 17: a security placeholder, a deprecated package under denyOn) and the paste-able snippet, for /llms.txt, SKILL.md and /docs — never hand-typed. Re-run after a change to the gate's answer or to examples/trust-gate.ts:
  *   AGENTSCORE_URL=http://localhost:3000 node --experimental-strip-types scripts/capture-gate-example.ts
  * then `node --experimental-strip-types scripts/write-skill-gate.ts` (SKILL.md's copy of the examples).
  * gate-example.test.ts checks the snippet is byte-identical and that the gate still emits this answer.
@@ -50,6 +50,9 @@ const ADDRESSES: Array<{ what: string; query: string }> = [
   { what: 'the people I trust', query: `q=${REPO}&minPeopleITrust=1&trustedWallets=${CIRCLE}&minAgeDays=0` },
   { what: 'the same repository: at least 1 person, and nobody against it', query: `q=${REPO}&minPeople=1&minAgeDays=0&maxPeopleAgainst=0` },
   { what: 'an npm package nobody has said anything about', query: 'q=npmjs.com/package/mcp-handler' },
+  // Etap 17, run B: what its registry says.
+  { what: 'a name npm keeps with a security placeholder: a deny under every policy', query: 'q=npmjs.com/package/crossenv&minPeople=1&minAgeDays=0' },
+  { what: 'a deprecated package, under the caller\'s own rule (denyOn)', query: 'q=npmjs.com/package/request&minPeople=1&minAgeDays=0&denyOn=deprecated' },
 ]
 const addressExamples: Array<{ what: string; request: string; data: unknown }> = []
 for (const { what, query } of ADDRESSES) {

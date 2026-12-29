@@ -30,6 +30,7 @@ import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
 import { SEED_BY_ATOM_ID } from '@/lib/seed-items'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { SealRow } from '@/components/agents/SealRow'
+import { RegistrySays } from '@/components/trust/RegistrySays'
 import { PeopleBlock } from '@/components/trust/PeopleBlock'
 import { AgentTierChip } from '@/components/agents/AgentTierChip'
 import { BackingScore } from '@/components/agents/BackingScore'
@@ -114,6 +115,9 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
           <Explainer term="tiers" />
         </div>
       )}
+
+      {/* Etap 17, run B: what its registry says, above the people. Facts of a registry, never people. */}
+      {card.item && <RegistrySays key={card.item.address} address={card.item.address} className="mt-4" />}
 
       {card.attesters && !silent && <SealRow attesters={card.attesters} size="lg" className="mt-4" />}
 

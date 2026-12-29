@@ -2,14 +2,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ItemsRead } from '../item-tiles'
 
-const state = vi.hoisted(() => ({ items: null as unknown, categories: {} as Record<string, unknown> }))
+const state = vi.hoisted(() => ({ items: null as unknown, categories: {} as Record<string, unknown>, warnings: {} as Record<string, string[]>, asks: true, warmed: [] as string[][], order: [] as string[] }))
 vi.mock('../agents-page-data', () => ({ loadItems: vi.fn(async () => { if (!state.items) throw new Error('down'); return state.items }) }))
 vi.mock('../item-category-read', () => ({ categoryOfAddress: vi.fn(async (a: string) => state.categories[a] ?? { status: 'none' }) }))
+// What a registry says (Etap 17, run B) is its own read: here it answers what the test puts in, and reaches no network.
+vi.mock('../registry-facts-read', () => ({
+  factsOfAddress: vi.fn(async (a: string) => { state.order.push(`facts ${a}`); return { status: 'read', warnings: (state.warnings[a] ?? []).map((text) => ({ kind: 'deprecated', text })) } }),
+  warmFacts: vi.fn(async (addresses: readonly string[]) => { state.order.push('warm'); state.warmed.push([...addresses]) }),
+}))
+// The rule for a pasted address is one switch (lib/paste-rule.ts); a test turns it to read both sides of it.
+vi.mock('../paste-rule', () => ({ get PASTED_ASKS_REGISTRIES() { return state.asks } }))
 vi.mock('../item-data', () => ({ lookupItemForServer: vi.fn(async (a: string) => ({ status: 'no-atom', card: { id: `id-of-${a}`, item: { address: a } } })) }))
 
 import { mapToolsOf, mayAskRegistry, namedFromBrowser, toolLookup, wholeMap } from '../map-data'
 import { categoryOfAddress } from '../item-category-read'
 import { lookupItemForServer } from '../item-data'
+import { factsOfAddress } from '../registry-facts-read'
 import { readFileSync } from 'node:fs'
 import { loadItems } from '../agents-page-data'
 import { DRAWN_MAX, countedOf, drawnOf, inMapOrder, sharedLines, shortName, type MapTool } from '../map-tools'
@@ -39,7 +47,7 @@ const read = (): ItemsRead => ({
   } as unknown as ItemsRead['attestations'],
 })
 
-beforeEach(() => { state.items = read(); state.categories = {}; vi.mocked(loadItems).mockClear(); vi.mocked(categoryOfAddress).mockClear(); vi.mocked(lookupItemForServer).mockClear() })
+beforeEach(() => { state.items = read(); state.categories = {}; state.warnings = {}; state.asks = true; state.warmed = []; state.order = []; vi.mocked(factsOfAddress).mockClear(); vi.mocked(loadItems).mockClear(); vi.mocked(categoryOfAddress).mockClear(); vi.mocked(lookupItemForServer).mockClear() })
 
 describe('the people on a tool', () => {
   it('one read for all addresses, and the counts are the list\'s tiles\'', async () => {
@@ -100,6 +108,32 @@ describe('the order', () => {
     // PyPI has no scopes: two names are two makers for all we know.
     expect(drawnOf([t('pypi.org/project/opentelemetry-api', {}), t('pypi.org/project/opentelemetry-sdk', {})])).toHaveLength(2)
   })
+  it('a tool its registry warns about (Etap 17, run B) stands right after the ones people spoke about, is drawn among the sixteen, and keeps its own place', async () => {
+    const warned = { warnings: ['Deprecated. npm says: "gone"'] }
+    const many = Array.from({ length: 40 }, (_, i) => npm(`p${i}`, i % 2 ? { listed: true } : {}))
+    const tools = inMapOrder([...many, npm('openai'), npm('@babel/parser'), npm('@babel/old', warned), npm('quiet-and-last', warned), npm('spoken', spoken)])
+    expect(names(tools).slice(0, 4)).toEqual(['spoken', '@babel/old', 'quiet-and-last', 'openai'])
+    const drawn = drawnOf(tools)
+    expect(drawn).toHaveLength(DRAWN_MAX)
+    expect(names(drawn)).toEqual(expect.arrayContaining(['@babel/old', 'quiet-and-last']))
+    // One npm scope takes one place (the warned one's, which stands first), and two warned packages of one scope both keep theirs.
+    expect(names(drawnOf(inMapOrder([npm('@babel/parser'), npm('@babel/old', warned), npm('@babel/core')])))).toEqual(['@babel/old'])
+    expect(names(drawnOf(inMapOrder([npm('@babel/parser'), npm('@babel/old', warned), npm('@babel/older', warned)])))).toEqual(['@babel/old', '@babel/older'])
+    // An empty list of warnings is no warning; and the mark is only an order: no count reads it.
+    expect(names(inMapOrder([npm('a', { warnings: [] }), npm('b', warned)]))).toEqual(['b', 'a'])
+    expect(countedOf(tools)).toEqual(countedOf(tools.map(({ warnings: _w, ...t }) => t as MapTool)))
+    // The picture's data marks it, and the still picture draws the amber mark for it and for no other.
+    const { sceneOf } = await import('../map-scene-data')
+    const { mapImage } = await import('../map-image')
+    const { WARNED } = await import('../map-icons')
+    const scene = sceneOf('whole', 'my config', drawn, new Set())
+    expect(scene.tools.filter((x) => x.warned).map((x) => x.name).sort()).toEqual(['@babel/old', 'quiet-and-last'])
+    const svg = mapImage(scene, 390).svg
+    expect(svg.match(/data-warned=""/g)).toHaveLength(2)
+    expect(WARNED).toBe('#E0A94A')
+    expect(svg).toContain(`fill="${WARNED}" data-warned=""`)
+    expect(mapImage(sceneOf('whole', 'my config', drawn.map(({ warnings: _w, ...t }) => t as MapTool), new Set()), 390).svg).not.toContain('data-warned')
+  })
   it('sixteen at most, and no order changes a count', () => {
     const tools = Array.from({ length: 40 }, (_, i) => npm(`p${i}`, { from: [i % 3 ? 'package.json' : 'apps/a/package.json'] })).concat(npm('openai', { from: ['apps/a/package.json'] }))
     expect(drawnOf(inMapOrder(tools))).toHaveLength(DRAWN_MAX)
@@ -130,48 +164,94 @@ it('short names', () => {
   expect(['github.com/a/b', 'npmjs.com/package/@s/n', 'pypi.org/project/x', 'cursor.com', 'hub.docker.com/r/a/b', 'github.com/a/b?skill=pdf'].map(shortName)).toEqual(['b', '@s/n', 'x', 'cursor.com', 'b', 'pdf'])
 })
 
-describe('Etap 17: an address from a pasted text is never passed on to a registry unless it is on our list', () => {
+describe('Etap 17: where an address from a pasted text goes', () => {
   const PRIVATE = 'npmjs.com/package/@example-corp-private/secret-tool'
   const PRIVATE_PY = 'pypi.org/project/example-corp-internal'
   const PRIVATE_REPO = 'github.com/example-corp-private/monorepo'
   const LISTED = 'github.com/upstash/context7'
   const pasted = [{ address: PRIVATE, in: 'package' as const }, { address: PRIVATE_PY, in: 'package' as const }, { address: PRIVATE_REPO, in: 'list' as const }, { address: PLAYWRIGHT, in: 'mcp' as const }, { address: LISTED, in: 'mcp' as const }]
+  const askedOfRegistries = () => [...new Set([...vi.mocked(categoryOfAddress).mock.calls.map((c) => c[0]), ...vi.mocked(factsOfAddress).mock.calls.map((c) => c[0])])].sort()
 
-  it('which addresses may be asked about: any that was typed as an address, and of a pasted text only our list\'s', () => {
-    expect(mayAskRegistry(PRIVATE, true)).toBe(false)
-    expect(mayAskRegistry(PRIVATE_PY, true)).toBe(false)
-    expect(mayAskRegistry(PRIVATE_REPO, true)).toBe(false)
-    expect(mayAskRegistry(PLAYWRIGHT, true)).toBe(true)
-    expect(mayAskRegistry(LISTED, true)).toBe(true)
-    expect(mayAskRegistry(PRIVATE, false)).toBe(true)
+  it('the rule is one switch, and it is on: a ticked address is passed on (run B)', async () => {
+    const { PASTED_ASKS_REGISTRIES } = await vi.importActual<typeof import('../paste-rule')>('../paste-rule')
+    expect(PASTED_ASKS_REGISTRIES).toBe(true)
+    for (const a of [PRIVATE, PRIVATE_PY, PRIVATE_REPO, PLAYWRIGHT, LISTED]) expect(mayAskRegistry(a, true)).toBe(true)
+    // The words beside the ticks say where a ticked address goes: the same switch picks them.
+    expect(readFileSync('src/components/map/MapPaste.tsx', 'utf8')).toMatch(/PASTED_ASKS_REGISTRIES \? [^:]+\.where : [^}]+\.whereOurs/)
   })
-  it('the map of a paste: only the listed tool\'s category is read; the private names reach no registry reader', async () => {
+  it('run B: every address that was sent is asked about, with what its registry warns about; the people are still the list\'s one read', async () => {
+    state.warnings = { [PRIVATE]: ['Deprecated. npm says: "gone"'] }
     const tools = await mapToolsOf(pasted, NOW, true)
-    // (A category this process was told a moment ago is not asked for twice, so the listed tool here is a fresh one.)
-    expect(vi.mocked(categoryOfAddress).mock.calls.map((c) => c[0])).toEqual([LISTED])
-    // The list's own read is one request for the whole list: no pasted address is in it.
+    expect(askedOfRegistries()).toEqual([PRIVATE, PRIVATE_PY, PRIVATE_REPO, PLAYWRIGHT, LISTED].sort())
     expect(vi.mocked(loadItems).mock.calls).toEqual([[]])
     const of = (a: string) => tools.find((t) => t.address === a)!
-    for (const a of [PRIVATE, PRIVATE_PY, PRIVATE_REPO]) {
-      expect(of(a).asked).toBe(false)
-      expect(of(a).category).toBe('none')
-      expect(of(a).listed).toBe(false)
-      expect(of(a).people).toEqual({ for: 0, against: 0 })
-    }
-    expect(of(PLAYWRIGHT).asked).toBeUndefined()
+    for (const t of tools) expect(t.asked).toBeUndefined()
+    expect(of(PRIVATE).warnings).toEqual(['Deprecated. npm says: "gone"'])
+    expect(of(PRIVATE_PY).warnings).toBeUndefined()
     expect(of(PLAYWRIGHT).people).toEqual({ for: 2, against: 1 })
   })
-  it('the same addresses on a repo\'s map (read from public files) are asked about as before', async () => {
-    await mapToolsOf(pasted, NOW)
-    expect(vi.mocked(categoryOfAddress).mock.calls.map((c) => c[0]).sort()).toEqual([PRIVATE, PRIVATE_PY, PRIVATE_REPO].sort())
+  it('a package of a listed tool: its own page is asked, and its warning names the package', async () => {
+    const page = 'npmjs.com/package/@playwright/mcp'
+    state.warnings = { [page]: ['Deprecated. npm says: "moved"'] }
+    const [tool] = await mapToolsOf([{ address: PLAYWRIGHT, in: 'mcp', via: [page] }], NOW, true)
+    expect(vi.mocked(factsOfAddress).mock.calls.map((c) => c[0]).sort()).toEqual([PLAYWRIGHT, page].sort())
+    expect(tool).toMatchObject({ address: PLAYWRIGHT, via: [page], warnings: ['@playwright/mcp: Deprecated. npm says: "moved"'] })
+    // Before any of them is read, all are warmed in one moment (every document, then every advisory question):
+    // OSV gets one request for the whole map, not one per moment a document happened to arrive in.
+    expect(state.warmed).toEqual([[PLAYWRIGHT, page]])
+    expect(state.order[0]).toBe('warm')
+    // Its people are the tool's: a package page adds none.
+    expect(tool.people).toEqual({ for: 2, against: 1 })
   })
-  it('before a statement: a pasted, unlisted address is answered "ask-first" and nobody is asked; with the person\'s go-ahead it is looked up', async () => {
-    expect(await toolLookup(PRIVATE, true)).toEqual({ status: 'ask-first' })
-    expect(await toolLookup(PRIVATE_REPO, true, false)).toEqual({ status: 'ask-first' })
-    expect(vi.mocked(lookupItemForServer)).not.toHaveBeenCalled()
-    expect(await toolLookup(PRIVATE, true, true)).toEqual({ status: 'ready', id: `id-of-${PRIVATE}`, address: PRIVATE })
-    expect(await toolLookup(PLAYWRIGHT, true)).toMatchObject({ status: 'ready' })
-    expect(vi.mocked(lookupItemForServer).mock.calls.map((c) => c[0])).toEqual([PRIVATE, PLAYWRIGHT])
+  it('a registry read that fails is no warning line on the map, and never an error for the whole map', async () => {
+    vi.mocked(factsOfAddress).mockRejectedValueOnce(new Error('npm is down'))
+    const tools = await mapToolsOf([{ address: PRIVATE, in: 'package' }], NOW, true)
+    expect(tools).toHaveLength(1)
+    expect(tools[0].warnings).toBeUndefined()
+  })
+
+  describe('with the switch back (run A\'s rule)', () => {
+    beforeEach(() => { state.asks = false })
+    it('which addresses may be asked about: any that was typed as an address, and of a pasted text only our list\'s', () => {
+      expect(mayAskRegistry(PRIVATE, true)).toBe(false)
+      expect(mayAskRegistry(PRIVATE_PY, true)).toBe(false)
+      expect(mayAskRegistry(PRIVATE_REPO, true)).toBe(false)
+      expect(mayAskRegistry(PLAYWRIGHT, true)).toBe(true)
+      expect(mayAskRegistry(LISTED, true)).toBe(true)
+      expect(mayAskRegistry(PRIVATE, false)).toBe(true)
+      expect(mayAskRegistry(PRIVATE, true, false)).toBe(false)
+    })
+    it('the map of a paste: only the listed tools are asked about; the private names reach no registry reader', async () => {
+      const tools = await mapToolsOf(pasted, NOW, true)
+      // (A category this process was told a moment ago is not asked for twice.)
+      for (const a of askedOfRegistries()) expect([PLAYWRIGHT, LISTED]).toContain(a)
+      expect(vi.mocked(factsOfAddress).mock.calls.map((c) => c[0]).sort()).toEqual([PLAYWRIGHT, LISTED].sort())
+      // The list's own read is one request for the whole list: no pasted address is in it.
+      expect(vi.mocked(loadItems).mock.calls).toEqual([[]])
+      const of = (a: string) => tools.find((t) => t.address === a)!
+      for (const a of [PRIVATE, PRIVATE_PY, PRIVATE_REPO]) {
+        expect(of(a).asked).toBe(false)
+        expect(of(a).category).toBe('none')
+        expect(of(a).listed).toBe(false)
+        expect(of(a).people).toEqual({ for: 0, against: 0 })
+        expect(of(a).warnings).toBeUndefined()
+      }
+      expect(of(PLAYWRIGHT).asked).toBeUndefined()
+      expect(of(PLAYWRIGHT).people).toEqual({ for: 2, against: 1 })
+    })
+    it('before a statement: a pasted, unlisted address is answered "ask-first" and nobody is asked; with the person\'s go-ahead it is looked up', async () => {
+      expect(await toolLookup(PRIVATE, true)).toEqual({ status: 'ask-first' })
+      expect(await toolLookup(PRIVATE_REPO, true, false)).toEqual({ status: 'ask-first' })
+      expect(vi.mocked(lookupItemForServer)).not.toHaveBeenCalled()
+      expect(await toolLookup(PRIVATE, true, true)).toEqual({ status: 'ready', id: `id-of-${PRIVATE}`, address: PRIVATE })
+      expect(await toolLookup(PLAYWRIGHT, true)).toMatchObject({ status: 'ready' })
+      expect(vi.mocked(lookupItemForServer).mock.calls.map((c) => c[0])).toEqual([PRIVATE, PLAYWRIGHT])
+    })
+  })
+  it('the same addresses on a repo\'s map (read from public files) are asked about, whatever the switch says', async () => {
+    state.asks = false
+    await mapToolsOf(pasted.slice(0, 3), NOW)
+    expect(vi.mocked(factsOfAddress).mock.calls.map((c) => c[0]).sort()).toEqual([PRIVATE, PRIVATE_PY, PRIVATE_REPO].sort())
   })
   it('the paste\'s route says the addresses came from a paste, and the lookup\'s takes the address in the body', () => {
     expect(readFileSync('src/app/api/map/tools/route.ts', 'utf8')).toMatch(/mapToolsOf\(named, Date\.now\(\), true\)/)

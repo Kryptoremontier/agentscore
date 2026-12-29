@@ -111,6 +111,8 @@ export const MCP_TOOL_TEXT = {
       'each with a trust context. It helps with one decision: whether to add or call that tool or agent. ' +
       'unknown means the data could not be read; it is not an allow. signal says what people have said, apart from the policy; ' +
       `"none" means ${SIGNAL_NONE_MEANS}. The default policy is minTier "trusted". ` +
+      'facts and warnings carry what its registry says (npm, PyPI, GitHub, OSV), never people: ' +
+      'a security placeholder is deny under every policy, and an empty warnings list is no statement about safety. ' +
       'The address is never fetched. People are counted, never money: no price is in any answer, and no parameter or payment changes a decision. ' +
       `Policy parameters and every field of the answer: ${GATE_ANSWER_DOCS_URL} (JSON Schema: ${GATE_ANSWER_SCHEMA_URL})`,
   },
@@ -123,10 +125,10 @@ export const MCP_TOOL_TEXT = {
 export const MCP_GATE_TOOL_TEXT: McpToolText = {
   title: 'Trust gate for a tool or an agent',
   description:
-    'Read-only. Returns allow, deny or unknown for a tool or an agent named by its address or id, with the people who trust it ' +
-    'and the people against it. It helps with one decision: whether to add or call it. ' +
+    'Read-only. Returns allow, deny or unknown for a tool or an agent named by address or id, with who trusts it, ' +
+    'who is against it and registry warnings. It helps with one decision: whether to add or call it. ' +
     'unknown means the data could not be read; it is not an allow. The address is never fetched. ' +
-    `Policy and answer fields: ${GATE_ANSWER_DOCS_URL} (JSON Schema: ${GATE_ANSWER_SCHEMA_URL})`,
+    `Fields: ${GATE_ANSWER_DOCS_URL} (schema: ${GATE_ANSWER_SCHEMA_URL})`,
 }
 
 /** What the server says of itself (serverInfo). */

@@ -46,12 +46,15 @@ export async function fetchTool(address: string, from: { pasted: boolean; allowe
   }
 }
 
+/** What of a named tool is sent: its address, where it was named, and the package pages it was named by. All three are shown beside its tick. */
+export const sentOf = (t: NamedTool) => ({ address: t.address, in: t.in, ...(t.via?.length ? { via: t.via } : {}) })
+
 /** What is known about these addresses; null = it couldn't be read. Only the address and where it was named are sent. */
 export async function fetchToolsMap(tools: readonly NamedTool[], signal?: AbortSignal): Promise<MapTool[] | null> {
   try {
     const { data } = await ask('/api/map/tools', {
       method: 'POST', signal, headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ tools: tools.map((t) => ({ address: t.address, in: t.in })) }),
+      body: JSON.stringify({ tools: tools.map(sentOf) }),
     })
     return (data as { tools: MapTool[] } | null)?.tools ?? null
   } catch {

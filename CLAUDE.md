@@ -730,8 +730,8 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   `/admin/setup` says whether `GITHUB_TOKEN` is set and how many requests are left (`admin-setup-github.ts`), never its value:
   the headers of one counted request, because `GET /rate_limit` answers a count that is behind.
 - **A pasted config never leaves the browser (hard rule), and since Etap 17 nothing leaves on paste.** `readPasted`
-  (`src/lib/map-read.ts`) returns public addresses only; `src/lib/map-client.ts` is the only file that sends anything;
-  the box is cleared; the page's address stays `/map`. A private package's name is an address too, so the box
+  (`src/lib/map-read.ts`) returns public addresses only; `src/lib/map-client.ts` and, for the config check,
+  `src/lib/config-check-client.ts` (run B) are the only files that send anything; the box is cleared; the page's address stays `/map`. A private package's name is an address too, so the box
   (`components/map/MapPaste.tsx`) has two steps: "Read it here" reads in the browser and lists what it found, each with
   a tick (`foundInPaste`, no request); "Look these up" sends only what is still ticked (`lookOf`). The promise on the
   box is `MAP_PASTE`: "Only the addresses you see ticked here leave the page." `map-paste-privacy.test.ts` and the shots
@@ -739,12 +739,14 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   everything returned, sent, logged and stored, and for any request before the second button. What is typed in the
   one-line field is reduced to its address (`askedOf`, `src/lib/map-links.ts`) before it is in a link; a config typed
   there is handed to the box.
-- **An address from a paste is never passed on to a registry unless it is on our own list** (Etap 17,
-  `mayAskRegistry` in `src/lib/map-data.ts`): `POST /api/map/tools` reads a category only for a seed address; any other
-  gets `asked: false` and reads "Not looked up in a registry" (`MAP_NOT_ASKED`). The people on it come from the list's
-  own read (one request for the whole list, no pasted address in it). Before a statement about such a tool the panel
-  stops at "Look it up" (`MAP_ASK_FIRST`); only then does `POST /api/map/tool` (`allowed`) ask the indexer for its atom
-  and its registry whether it exists. The lookup's address is in the body, never in a URL.
+- **Where a ticked address goes is one switch** (`PASTED_ASKS_REGISTRIES` in `src/lib/paste-rule.ts`, read by
+  `mayAskRegistry` in `src/lib/map-data.ts`). Run B set it to `true`: a ticked address goes to AgentScore, which asks
+  npm, PyPI, GitHub and OSV about it, because a registry's warnings can only be read by asking it by name, and the
+  sentence beside the ticks says so (`MAP_PASTE.where`). `false` is run A's rule again: `POST /api/map/tools` reads a
+  registry only for a seed address, any other gets `asked: false` and reads "Not looked up in a registry"
+  (`MAP_NOT_ASKED`), and before a statement the panel stops at "Look it up" (`MAP_ASK_FIRST`, `POST /api/map/tool`
+  with `allowed`). Under either rule nothing leaves before the second button, an unticked address is in no request,
+  and an address is in a body, never in a URL.
 - **Nothing is counted here.** People are the list's own read (`loadItems`, one request for all addresses) through
   `itemTilesOf` and `statementSides`; a failed read is `people: null`, a dashed edge, never dark. `map-never-counts.test.ts`
   walks the imports of the tier, the gate, the readers, the order, the stats and the API: none reaches a map module.
@@ -795,6 +797,75 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **`signal: "none"` says nothing about safety**: one sentence, `SIGNAL_NONE_LINE` / `SIGNAL_NONE_MEANS`
   (`gate-docs.ts`), in llms.txt, SKILL.md, /docs, the MCP description and the standing rule. No document for agents
   calls such an address "fine".
+
+## What its registry says: facts before people (Etap 17, run B)
+
+- **A registry's facts are their own block, as ARP's reports are. They are never people.** The tier, the people
+  count, the people order, the stats, the First 100 mark, the public record and the item tiles never read them:
+  `registry-never-counts.test.ts` walks their imports (`app/api/v1/agents` reaches `registry-docs.ts` for the Etap 14c
+  category labels only, said in its own test). A failed read is `unread`, never "clean". **The word "safe" is on no
+  screen and in no answer** (`registry-words.test.ts` reads the copy, the documents and every sentence the recorded
+  answers make); the one sentence on what no warning means is `NO_WARNING_LINE` (`registry-facts.ts`; the gate's
+  documents carry the same words as `GATE_NO_WARNING_LINE`).
+- **Read** (`src/lib/registry-facts-read.ts`; the documents in `registry-docs.ts`): only `FACTS_HOSTS`
+  (registry.npmjs.org, pypi.org, api.github.com, raw.githubusercontent.com, api.osv.dev), paths built from parsed
+  names, the typed address never fetched. Advisories are OSV's (`POST api.osv.dev/v1/querybatch`: one request for a
+  whole config, ids only; deps.dev copies OSV). Kept like the category reads (`completeReadCache`: `itemDeclared`,
+  `npmTimes`, `advisories`, `repoNames`; 6 h, 24 h ceiling), a failed read never kept. A registry's whole document is
+  read once and serves both the category and the facts (`registry-doc`); npm's `time` is taken out of the document as
+  it arrives (`topLevelValueScanner`), the rest is not kept.
+- **Facts** (`src/lib/registry-facts.ts`, pure; `factsOf`): `deprecated` (the registry's own message, `quotedWords`:
+  escaped, at most `MESSAGE_SHOWN_MAX` characters, "npm says: …"), `securityHold` (npm's placeholder: the version npm
+  gives it and what the package says it is, `isSecurityHold`), `yanked` (PyPI), `archived` (GitHub), `advisories`
+  `{ count, ids }` for the latest version (up to `ADVISORY_IDS_MAX`), `repository { address, confirmed }`,
+  `firstReleaseAt` / `lastReleaseAt` (first release under `NEW_RELEASE_DAYS` ago is a warning), `sources`, `unread`,
+  `readAt`. `status`: `read` · `partial` (`unread` names who did not answer) · `unread` · `none` (no registry to ask:
+  a website, an MCP URL, an agent). Warnings are plain sentences from this one module, worst first (`WARNING_WEIGHT`).
+- **A repository is confirmed by one file of it** (raw host): `package.json` in the folder npm gives as
+  `repository.directory`, else the root; `pyproject.toml` then `setup.cfg` for PyPI. It names this package: `true`.
+  It names another: `false`, with a warning (loadsh names lodash/lodash). A workspace root with no directory given, or
+  a private root that names nothing published: `null`, no warning (not known is not "wrong"). A failed read: `null`
+  and GitHub in `unread`.
+- **The gate** (`src/lib/gate-facts.ts` `withGateFacts`, after the people's decision; every surface asks
+  `gateAnswerFor` in `gate-answer.ts`, the landing's own read still `trustGateFor`): `facts`, `warnings: string[]`,
+  `related` after every older key, in `GATE_ANSWER_FIELDS` and the schema. **A security placeholder is `deny` under
+  every policy** and the reason opens with the registry's words (`SECURITY_HOLD_REASON`): the one older field whose
+  value changed, named in `gate-contract-17b.test.ts`, which replays answers recorded on main before this run
+  (`fixtures/gate-before-etap17b.json`). Everything else leaves the decision to people. `denyOn=deprecated,archived,
+  advisory` is the caller's own rule, stated back in `policy.denyOn`; a bad word is a 400 (an MCP error); a fact it
+  needs that was not read turns `allow` into `unknown`. `related`: a package and a repository that name each other,
+  each with its own people, never added together; loadsh shows nothing of lodash.
+- **Many at once**: `POST /api/v1/gate/batch` (`addresses`, 1 to `GATE_BATCH_MAX` = 20, one policy; the same answer
+  per address, in the order asked) and MCP `should_i_trust` with `addresses: string[]`.
+- **On screen**: "What its registry says" (`components/trust/RegistrySays.tsx`, `POST /api/items/facts`) above the
+  people on `/check`'s card, in the map's panel and on `/gate`. Amber (`AMBER`) and neutral only. On the map a tool
+  with a warning has a small amber mark (`isWarned`, `WARNED`) and stands right after the ones people spoke about, so
+  it is among the first 16 and keeps its own place.
+- **The main door is a config** (`components/check/ConfigCheck.tsx` on `/check`, `components/landing/ConfigDoor.tsx`
+  on `/`; pure rules and words in `src/lib/config-check.ts`, the read in `config-check-data.ts`, the one request in
+  `config-check-client.ts` → `POST /api/check/config`): run A's reader and ticks, then one list, worst first
+  (`worstFirst`): each server's warnings, then its people, then "Nobody has said anything about this yet." At most
+  `CONFIG_CHECK_MAX`. A package that belongs to a listed tool keeps its own registry page (`via`): the registry is
+  asked about the package, people speak about the tool.
+- **Counted, never who** (`src/lib/config-checks.ts`, `/admin/setup`): configs checked, how many had a warning, and
+  how many browser sessions said something after a check (`config-said.ts`, `POST /api/check/said`), per UTC day.
+  No address and no wallet.
+- **Unit tests have no network**: `vitest.config.ts` loads `__tests__/no-network.setup.ts`, which makes `fetch`
+  throw. A test that needs a registry uses the recorded answers (`__tests__/registry-recorded.ts`,
+  `fixtures/registry-recorded.json`, written by `npm run record:registry`), or `quietRegistry` to leave it out.
+- `npm run demo:install` asks about crossenv, @modelcontextprotocol/server-github and @playwright/mcp.
+  `/how#warnings`: "What do the warnings mean?".
+- **Harness** (`tests/e2e/registry-shots.ts`: the card, the gate, the config check on a phone, the home page's door,
+  the map's mark): npm, PyPI, OSV and the confirming file are read live; GitHub's marks and dates are in
+  `tests/e2e/github-facts.json` (read on a pull request's preview, where GitHub answers). A repository in none of the
+  recordings is answered 502 by the harness server: the sandbox's own refusal is a 403, which the app reads as
+  GitHub's rate limit and then asks GitHub nothing for ten minutes.
+- **A preview counts as production**: previews share production's store, so `GET /api/v1/gate` on a preview without
+  `X-AgentScore-Internal: 1` adds to `gateCalls7d`. To read a preview's answer without counting, open the page
+  `/gate?q=…` (its first read is on the server, not the endpoint).
+- **Measured, 10 npm servers in one config** (2026-12-29, the harness server): cold 44 requests = 20 to npm (the
+  latest version and the whole document for its dates), 1 to OSV, 9 files and 8 repository records on GitHub, 6 to
+  the indexer for the people; warm (6 h) none to a registry. A read that failed is asked again.
 
 ## Two MCP servers; descriptions describe (Etap 14f)
 
@@ -872,11 +943,12 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   goes in only after it was read on the tool's own documentation; one that could not be read is not printed.
 - **Examples are captured, never typed**: `scripts/capture-gate-example.ts` (against a running server) writes
   `src/lib/gate-example.ts`; `scripts/write-skill-gate.ts` writes them into `SKILL.md`. Re-run both after a
-  change to the answer. `npm run demo:install` asks the live gate about three seed MCP servers.
+  change to the answer. `npm run demo:install` asks the live gate about three packages (Etap 17, run B).
 
-## REST API (15 endpoints at `/api/v1`)
+## REST API (`/api/v1`)
 
-Index: `GET /api/v1` — lists all routes with descriptions.
+Index: `GET /api/v1` — lists all routes with descriptions (`API_V1_ENDPOINTS` in `src/lib/api-endpoints.ts`; the
+newest is `POST /api/v1/gate/batch`, Etap 17 run B).
 
 ## The owner's setup page (Etap 12c)
 

@@ -12,6 +12,7 @@ import {
 import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'
 import { GATE_ADDRESS_EXAMPLES } from '@/lib/gate-example'
+import { GATE_FACTS_FIELDS, GATE_FACTS_MEANING, GATE_WARNINGS_MEANING, GATE_NO_WARNING_LINE, GATE_HOLD_MEANING, GATE_DENY_ON_MEANING, GATE_RELATED_FIELDS, GATE_RELATED_MEANING, GATE_BATCH_MEANING, GATE_BATCH_CURL } from '@/lib/gate-docs'
 import { ASK_FIRST_ANCHOR, SIGNAL_NONE_LINE, ASK_FIRST_LINE, ASK_FIRST_LINE_WORDS, SAY_AFTER_LINE, SAY_AFTER_LINE_WORDS, ASK_FIRST_RULE, ASK_FIRST_RULE_WORDS, CLAUDE_CODE_ADD_ALL, GATE_ANSWER_ANCHOR, GATE_ANSWER_FIELDS, GATE_ANSWER_SCHEMA_URL, GATE_CURL, GATE_CURL_WORDS, GATE_SCOPE, MCP_ALL_SERVER_WORDS, MCP_GATE_SERVER_URL, MCP_GATE_SERVER_WORDS, MCP_GATE_TOOLS_LIST_MAX, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_MAX_AGAINST_MEANING, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE, DOCS_DOMAINS_ARE_TOPICS } from '@/lib/people-copy'
@@ -1306,6 +1307,15 @@ function TabApiMcp() {
             <li><code>usage</code> <code>{GATE_USAGE_FIELDS}</code>: {GATE_USAGE_MEANING.replace(/`/g, '')}</li>
             <li data-testid="docs-gate-labels"><code>{GATE_LABELS_FIELDS}</code> (also on every agent object of the REST API and MCP): {GATE_LABELS_MEANING.replace(/`/g, '')}</li>
             <li data-testid="docs-gate-area-labels"><code>{GATE_AREA_LABELS_FIELDS}</code>: {GATE_AREA_LABELS_MEANING.replace(/`/g, '')} The trust contexts: <span data-testid="docs-gate-areas">{GATE_AREAS_WORDS}</span>.</li>
+            <li data-testid="docs-gate-facts"><code>{GATE_FACTS_FIELDS}</code>: {GATE_FACTS_MEANING.replace(/`/g, '')} <code>warnings</code>: {GATE_WARNINGS_MEANING.replace(/`/g, '')}<span data-testid="docs-no-warning">{GATE_NO_WARNING_LINE}</span></li>
+            <li data-testid="docs-gate-hold">{GATE_HOLD_MEANING.replace(/`/g, '')}</li>
+            <li data-testid="docs-gate-deny-on">{GATE_DENY_ON_MEANING.replace(/`/g, '')}</li>
+            <li data-testid="docs-gate-related"><code>{GATE_RELATED_FIELDS}</code>: {GATE_RELATED_MEANING.replace(/`/g, '')}</li>
+            <li data-testid="docs-gate-batch">
+              A whole config in one call. {GATE_BATCH_MEANING.replace(/`/g, '')}
+              <pre className="mt-1 text-[11px] leading-relaxed font-mono text-[#C9D1D9] rounded-xl p-3 whitespace-pre-wrap break-all"
+                style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>{GATE_BATCH_CURL}</pre>
+            </li>
             <li>People are counted, never money: no price and no position value is in any answer.</li>
             <li>The same answer as a page, read again every few seconds: <a href={GATE_LIVE_PAGE_EXAMPLE} className="text-[#C8963C] hover:underline break-all" data-testid="docs-gate-live">{GATE_LIVE_PAGE_EXAMPLE}</a></li>
           </ul>

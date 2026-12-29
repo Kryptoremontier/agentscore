@@ -16,6 +16,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { MAP_PASTE } from '@/lib/people-copy'
 import { readPasted, type NamedTool, type ReadTools } from '@/lib/map-read'
+import { PASTED_ASKS_REGISTRIES } from '@/lib/paste-rule'
+
+/** The words a second door may change (the config check on /check and on the home page): the rest is the box's own. */
+export interface PasteWords { heading: string; what: string; look: string; unread: string }
 
 /** What the browser found in the text: the tools named, or one repo's address. */
 export interface PasteFound { tools: NamedTool[]; own: number; unnamed: number; repo: string | null }
@@ -36,12 +40,22 @@ export function lookOf(found: PasteFound, unticked: ReadonlySet<string>): PasteL
   return { tools, read: { tools: [], own: found.own, unnamed: found.unnamed }, repo: found.repo && tools.length ? found.repo : null, left: found.tools.length - tools.length }
 }
 
-export function MapPaste({ onLook, handed }: {
+export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 'mt-10 max-w-2xl', level = 'h2', max }: {
   /** Looks the ticked addresses up. false = the answer did not come. */
   onLook: (look: PasteLook) => Promise<boolean>
   /** A config typed into the page's one-line field: read here, like a paste. `n` changes with each one. */
   handed?: { n: number; text: string } | null
+  /** Another door's heading and button (the config check). */
+  words?: PasteWords
+  /** The ids of its heading and field, when a page has more than one. */
+  id?: string
+  className?: string
+  level?: 'h2' | 'h3'
+  /** At most this many may stay ticked; more is said, and nothing is sent. */
+  max?: number
 }) {
+  const w = { heading: MAP_PASTE.heading, what: MAP_PASTE.what, look: MAP_PASTE.look, unread: MAP_PASTE.unread, ...words }
+  const Heading = level
   const [text, setText] = useState('')
   const [found, setFound] = useState<PasteFound | null>(null)
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
@@ -71,23 +85,24 @@ export function MapPaste({ onLook, handed }: {
     if (!found) return
     const picked = lookOf(found, unticked)
     if (!picked.tools.length) { setSaid(MAP_PASTE.none); return }
+    if (max !== undefined && picked.tools.length > max) { setSaid(MAP_PASTE.tooMany(max, picked.tools.length)); return }
     setBusy(true)
     setSaid(null)
     const shown = await onLook(picked)
     setBusy(false)
-    if (shown) { setFound(null); setUnticked(new Set()) } else setSaid(MAP_PASTE.unread)
+    if (shown) { setFound(null); setUnticked(new Set()) } else setSaid(w.unread)
   }
   const tick = (address: string, on: boolean) => setUnticked((had) => { const next = new Set(had); if (on) next.delete(address); else next.add(address); return next })
 
   return (
-    <section ref={section} className="mt-10 max-w-2xl scroll-mt-20" aria-labelledby="map-paste-heading" data-testid="map-paste" data-step={found ? 'found' : 'empty'}>
-      <h2 id="map-paste-heading" className="text-lg font-semibold text-white">{MAP_PASTE.heading}</h2>
+    <section ref={section} className={`${className} scroll-mt-20`} aria-labelledby={`${id}-heading`} data-testid="map-paste" data-step={found ? 'found' : 'empty'}>
+      <Heading id={`${id}-heading`} className="text-lg font-semibold text-white">{w.heading}</Heading>
       {!found ? (
         <>
-          <p className="mt-1 text-sm text-[#B5BDC6]">{MAP_PASTE.what}</p>
-          <label htmlFor="map-paste-text" className="sr-only">{MAP_PASTE.label}</label>
+          <p className="mt-1 text-sm text-[#B5BDC6]">{w.what}</p>
+          <label htmlFor={`${id}-text`} className="sr-only">{MAP_PASTE.label}</label>
           <textarea
-            id="map-paste-text" value={text} onChange={(e) => setText(e.target.value)} placeholder={MAP_PASTE.placeholder} rows={5}
+            id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} placeholder={MAP_PASTE.placeholder} rows={5}
             autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
             className="mt-3 block w-full rounded-sm border border-white/15 bg-[#0D0F13] p-3 font-mono text-base text-white placeholder:text-[#5C6570] focus:border-accent/70 focus:outline-none sm:text-sm"
           />
@@ -109,15 +124,16 @@ export function MapPaste({ onLook, handed }: {
                   <span className="min-w-0 text-sm">
                     <span className="block font-mono text-[#D7DBE0] break-all">{t.address}</span>
                     <span className="block text-xs text-[#7A838D]">{MAP_PASTE.in[t.in]}</span>
+                    {t.via?.map((page) => <span key={page} className="block text-xs text-[#7A838D] break-all" data-testid="map-paste-via">{MAP_PASTE.via(page)}</span>)}
                   </span>
                 </label>
               </li>
             ))}
           </ul>
           <p className="mt-3 text-sm font-semibold text-white" data-testid="map-paste-promise">{MAP_PASTE.ticked}</p>
-          {!found.repo && <p className="mt-1 text-xs text-[#7A838D]">{MAP_PASTE.where}</p>}
+          {!found.repo && <p className="mt-1 text-xs text-[#7A838D]" data-testid="map-paste-where">{PASTED_ASKS_REGISTRIES ? MAP_PASTE.where : MAP_PASTE.whereOurs}</p>}
           <p className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => void look()} disabled={busy} className="btn-primary h-11 px-5 disabled:opacity-50" data-testid="map-paste-look">{MAP_PASTE.look}</button>
+            <button type="button" onClick={() => void look()} disabled={busy} className="btn-primary h-11 px-5 disabled:opacity-50" data-testid="map-paste-look">{w.look}</button>
             <button type="button" onClick={() => { setFound(null); setUnticked(new Set()); setSaid(null) }} disabled={busy} className="btn-secondary h-11 px-5 disabled:opacity-50" data-testid="map-paste-forget">{MAP_PASTE.forget}</button>
           </p>
         </div>

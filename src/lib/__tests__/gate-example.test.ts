@@ -34,8 +34,13 @@ describe('the captured example', () => {
     // Run B: what agents report (ARP) is the resolver's own block beside the decision, never part of it.
     // Etap 14c and 14e: the labels (what it is, what it says it does, the atoms of the contexts named) are read
     // after the decision and stand after every older key; they are no part of the decision either.
-    const { agentId, usage, kind, category, categoryStatus, areaLabels, ...decision } = EXAMPLE_GATE.answer.data
-    expect(Object.keys(EXAMPLE_GATE.answer.data).slice(-4)).toEqual(['kind', 'category', 'categoryStatus', 'areaLabels'])
+    // Etap 17, run B: what its registry says (facts, warnings, related) is read after the decision too, and stands
+    // after every older key. An agent of the registry has no registry address: nothing to ask, and no warning.
+    const { agentId, usage, kind, category, categoryStatus, areaLabels, facts, warnings, related, ...decision } = EXAMPLE_GATE.answer.data
+    expect(Object.keys(EXAMPLE_GATE.answer.data).slice(-7)).toEqual(['kind', 'category', 'categoryStatus', 'areaLabels', 'facts', 'warnings', 'related'])
+    expect(facts.status).toBe('none')
+    expect(warnings).toEqual([])
+    expect(related).toBeNull()
     expect(kind).toBe('agent')
     expect(['declared', 'none', 'unread']).toContain(categoryStatus)
     expect(category === null || typeof category.id === 'string').toBe(true)
@@ -163,7 +168,7 @@ describe('Etap 13 — an address: one real answer per kind of question, on every
   const REPO = 'github.com/intuition-box/ARP'
   const byWhat = (start: string) => GATE_ADDRESS_EXAMPLES.find((ex) => ex.what.startsWith(start))!.data
 
-  it('the six questions, each a captured answer of GET /api/v1/gate, none of them a failed read', () => {
+  it('the questions, each a captured answer of GET /api/v1/gate, none of them a failed read', () => {
     expect(GATE_ADDRESS_EXAMPLES.map((ex) => ex.request)).toEqual([
       `/api/v1/gate?q=${REPO}`,
       `/api/v1/gate?q=${REPO}&minPeople=1`,
@@ -172,12 +177,46 @@ describe('Etap 13 — an address: one real answer per kind of question, on every
       // Etap 11 — the caller's own limit on the other side.
       `/api/v1/gate?q=${REPO}&minPeople=1&minAgeDays=0&maxPeopleAgainst=0`,
       '/api/v1/gate?q=npmjs.com/package/mcp-handler',
+      // Etap 17, run B — what its registry says: a security placeholder, and the caller's own rule on a deprecated package.
+      '/api/v1/gate?q=npmjs.com/package/crossenv&minPeople=1&minAgeDays=0',
+      '/api/v1/gate?q=npmjs.com/package/request&minPeople=1&minAgeDays=0&denyOn=deprecated',
     ])
     for (const ex of GATE_ADDRESS_EXAMPLES) {
       expect(ex.data.decision, ex.what).not.toBe('unknown')
       expect(ex.data.subject, ex.what).toMatchObject({ kind: 'item' })
       expect(typeof ex.data.meta.dataAgeSeconds).toBe('number')
     }
+  })
+
+  it('Etap 17, run B: every captured answer says what its registry says; a placeholder is a deny in the registry\'s words, and denyOn is stated back', () => {
+    for (const ex of GATE_ADDRESS_EXAMPLES) {
+      const d = ex.data as unknown as { facts: { status: string; unread: string[] }; warnings: string[]; related: unknown }
+      expect(Object.keys(d).slice(-3), ex.what).toEqual(['facts', 'warnings', 'related'])
+      // An example is never a read that failed: every source that was asked answered.
+      expect(d.facts.status, ex.what).toBe('read')
+      expect(d.facts.unread, ex.what).toEqual([])
+      expect(JSON.stringify(d)).not.toMatch(/\bsafe\b/i)
+    }
+    const held = byWhat('a name npm keeps') as unknown as { decision: string; reason: string; facts: { securityHold: boolean }; warnings: string[]; policy: unknown; signal: string }
+    expect(held.decision).toBe('deny')
+    expect(held.reason).toMatch(/^npm says: "security holding package"\./)
+    expect(held.facts.securityHold).toBe(true)
+    expect(held.warnings[0]).toMatch(/^npm says: "security holding package"\./)
+    // The policy is the caller's, stated back as asked; nobody has spoken, and the signal still says only that.
+    expect(held.policy).toEqual({ minPeople: 1, minAgeDays: 0 })
+    expect(held.signal).toBe('none')
+    const old = byWhat('a deprecated package') as unknown as { decision: string; reason: string; policy: unknown; facts: { deprecated: { source: string; message: string }; repository: { confirmed: boolean } }; related: { address: string; relation: string } }
+    expect(old.policy).toEqual({ minPeople: 1, minAgeDays: 0, denyOn: ['deprecated'] })
+    expect(old.decision).toBe('deny')
+    expect(old.reason).toMatch(/^Deprecated\. npm says: "request has been deprecated.*Your rule \(denyOn=deprecated\) denies a deprecated package\.$/)
+    expect(old.facts.deprecated.source).toBe('npm')
+    expect(old.facts.repository.confirmed).toBe(true)
+    expect(old.related).toMatchObject({ address: 'github.com/request/request', relation: 'repository' })
+    // A package nobody warns about: an empty list, and still a deny, because nobody has spoken.
+    const quiet = byWhat('an npm package nobody') as unknown as { decision: string; warnings: string[]; reason: string }
+    expect(quiet.warnings).toEqual([])
+    expect(quiet.decision).toBe('deny')
+    expect(quiet.reason).toBe('Nobody has said anything about this yet.')
   })
 
   it('Etap 11: every captured answer carries the other side, and the limit is in the policy and the reason', () => {

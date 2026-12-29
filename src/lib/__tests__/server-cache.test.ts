@@ -249,6 +249,8 @@ describe('every /api/v1 GET runs in a read ledger (meta.dataAgeSeconds can’t b
   walk(root)
   it.each(routes.map((r) => [path.relative(root, r)]))('%s', (rel) => {
     const src = readFileSync(path.join(root, rel), 'utf8')
+    // Etap 17, run B: the gate's batch is a POST that reads, so it runs in a ledger too.
+    if (rel === path.join('gate', 'batch', 'route.ts')) { expect(src).toMatch(/export const POST = withReadLedger\(/); return }
     if (!/\bGET\b/.test(src)) return
     expect(src).toMatch(/export const GET = withReadLedger\(/)
     expect(src).not.toMatch(/export const revalidate/)

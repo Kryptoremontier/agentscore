@@ -12,7 +12,7 @@ import { useSignMessage } from 'wagmi'
 import { Loader2, RefreshCw, Check, AlertTriangle, HelpCircle } from 'lucide-react'
 import {
   SETUP_COPY, PINGER_URLS, PINGER_INTERVAL,
-  pingerLine, upstashLine, pinningLine, walletConnectLine, githubLine, pinTestLine, setupAnswerOf, mapAsksLine,
+  pingerLine, upstashLine, pinningLine, walletConnectLine, githubLine, pinTestLine, setupAnswerOf, mapAsksLine, configChecksLine,
   contractLine, contractSeenOf, contractSeenMessage, CONTRACT_SEEN_KEY, type ContractSeen,
   type PinTestAnswer, type SetupAnswer, type SetupLine, type SetupTone,
 } from '@/lib/admin-setup'
@@ -47,6 +47,7 @@ const Card = ({ title, testId, children }: { title: string; testId: string; chil
 export function SetupAdminClient() {
   const [read, setRead] = useState<Read>({ status: 'reading' })
   const [mapAsks, setMapAsks] = useState<unknown>(null)
+  const [configChecks, setConfigChecks] = useState<unknown>(null)
   const [nonce, setNonce] = useState(0)
   const [pinTest, setPinTest] = useState<PinTestAnswer | null>(null)
   const [testing, setTesting] = useState(false)
@@ -64,6 +65,7 @@ export function SetupAdminClient() {
       .then((body) => { if (!cancelled) setRead({ status: 'done', answer: setupAnswerOf(body) }) })
       .catch(() => { if (!cancelled) setRead({ status: 'done', answer: null }) })
     fetch('/api/admin/setup/map-asks', { cache: 'no-store' }).then((res) => res.json()).catch(() => null).then((body) => { if (!cancelled) setMapAsks(body) })
+    fetch('/api/admin/setup/config-checks', { cache: 'no-store' }).then((res) => res.json()).catch(() => null).then((body) => { if (!cancelled) setConfigChecks(body) })
     return () => { cancelled = true }
   }, [nonce])
 
@@ -180,6 +182,10 @@ export function SetupAdminClient() {
 
       <Card title={SETUP_COPY.mapTitle} testId="setup-map">
         <State line={mapAsksLine(mapAsks)} reading={reading} testId="setup-map-state" />
+      </Card>
+
+      <Card title={SETUP_COPY.configTitle} testId="setup-config-checks">
+        <State line={configChecksLine(configChecks)} reading={reading} testId="setup-config-checks-state" />
       </Card>
 
       <Card title={SETUP_COPY.contractTitle} testId="setup-contract">

@@ -14,7 +14,7 @@
 
 import { SIDE_COLOR } from './people-block'
 import { LABEL_LINE, SMALL, placeAround, placeWhole, type Center, type PlacedGroup, type Places } from './map-layout'
-import { MAP_COLORS, MAP_ICONS, type MapIconId } from './map-icons'
+import { MAP_COLORS, MAP_ICONS, WARNED, type MapIconId } from './map-icons'
 import type { MapGroupId, SharedLine } from './map-tools'
 
 export interface SceneTool {
@@ -24,6 +24,8 @@ export interface SceneTool {
   people: 'lit' | 'dark' | 'unread'
   /** One of the person's own: its repo or config names it. */
   mine: boolean
+  /** Its registry warns about it (Etap 17, run B): a small amber mark, never a side's colour. */
+  warned?: true
 }
 
 export interface SceneData {
@@ -273,6 +275,19 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
         g.stroke()
       }
       if (r > 6) { g.globalAlpha = n.alpha * (0.66 + 0.34 * n.glow); icon(n.group, x, y, r * 1.05, '#FFFFFF') }
+      if (n.warned && r > 6) {
+        // A small amber dot on the circle's upper right, with a dark rim so it reads on any group's colour.
+        const m = Math.max(3.5, r * 0.26)
+        g.globalAlpha = n.alpha
+        g.fillStyle = '#12121A'
+        g.beginPath()
+        g.arc(x + r * 0.72, y - r * 0.72, m + 1.5, 0, 7)
+        g.fill()
+        g.fillStyle = WARNED
+        g.beginPath()
+        g.arc(x + r * 0.72, y - r * 0.72, m, 0, 7)
+        g.fill()
+      }
     }
 
     if (center && data.center) {
@@ -381,7 +396,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
         && before.tools.length === next.tools.length && before.tools.every((t, i) => t.id === next.tools[i].id && t.name === next.tools[i].name && t.group === next.tools[i].group && t.mine === next.tools[i].mine)
       if (!same) return place()
       const news = new Map(next.tools.map((t) => [t.id, t]))
-      for (const n of nodes) { const t = news.get(n.id); if (t) n.people = t.people }
+      for (const n of nodes) { const t = news.get(n.id); if (t) { n.people = t.people; n.warned = t.warned } }
       wake()
     },
     resize() { if (Math.abs((canvas.parentElement?.clientWidth ?? W * scale) - W * scale) > 0.5) place() },

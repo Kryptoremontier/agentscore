@@ -14,8 +14,10 @@ import { categoryOfAddress } from './item-category-read'
 import { encodeCategory, type CategoryView } from './item-category'
 import { kindOfItem } from './shown-kind'
 import { seedOfAddress } from './seed-items'
-import { inMapOrder, type MapTool } from './map-tools'
-import type { NamedTool } from './map-read'
+import { inMapOrder, shortName, type MapTool } from './map-tools'
+import { VIA_MAX, type NamedTool } from './map-read'
+import { factsOfAddress, warmFacts } from './registry-facts-read'
+import { PASTED_ASKS_REGISTRIES } from './paste-rule'
 
 /** At most this many tools of one repo or one pasted text are looked at. */
 export const MAP_TOOLS_MAX = 300
@@ -52,16 +54,46 @@ async function categories(addresses: readonly string[]): Promise<Map<string, Cat
   return out
 }
 
+/**
+ * What each address's registry warns about (Etap 17, run B), worst first, for the mark on the map. The
+ * quick read: the registry document the category was just read from (no second request), GitHub's
+ * "archived" for a repository, and OSV asked once for all of them together. Not the release dates and
+ * not whether a repository is confirmed: the panel and the gate read those for one tool. An address
+ * that is not here has no warning that was read; it is never called clean.
+ */
+const WARNINGS_WAIT_MS = 4_000
+type Asked = Pick<NamedTool, 'address' | 'via'>
+async function warningsOf(tools: readonly Asked[], now: number): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    // Every registry document first, then every advisory question in one moment: OSV gets one request for all of them.
+    warmFacts(tools.flatMap((t) => [t.address, ...(t.via ?? [])])).catch(() => {}).then(() => Promise.all(tools.map(async (t) => {
+      // A package that belongs to a listed tool: its own registry page is asked, and its warning names it.
+      const read = await Promise.all([
+        factsOfAddress(t.address, false, {}, now).then((f) => f.warnings.map((w) => w.text)).catch(() => []),
+        ...(t.via ?? []).map((page) => factsOfAddress(page, false, {}, now).then((f) => f.warnings.map((w) => `${shortName(page)}: ${w.text}`)).catch(() => [])),
+      ])
+      const warnings = read.flat()
+      if (warnings.length > 0) out.set(t.address, warnings)
+    }))),
+    new Promise((r) => { timer = setTimeout(r, WARNINGS_WAIT_MS) }),
+  ])
+  clearTimeout(timer)
+  return new Map(out)
+}
+
 /** The list's read, or null when it failed: every tool is then unread. */
 const readItemsOrNull = () => loadItems().catch(() => null)
 
 /**
- * An address a person pasted is never passed on to a registry (Etap 17): only an address on our own
- * list may be (lib/seed-items.ts: it is public already, and we wrote it there ourselves). Anything
- * else from a paste could be a private package's name, and asking npm, PyPI or GitHub about it would
- * tell them that name.
+ * May a registry be asked about this address? One that was typed or read in a public repo: yes. One
+ * from a person's own pasted text, which they left ticked: yes since run B (lib/paste-rule.ts), because
+ * the box says so beside the ticks; an address on our own list always. With the rule switched back
+ * (`asks` false) a pasted address that is not on our list is passed on to nobody: it could be a
+ * private package's name, and asking npm, PyPI or GitHub about it would tell them that name.
  */
-export const mayAskRegistry = (address: string, pasted: boolean): boolean => !pasted || seedOfAddress(address) !== null
+export const mayAskRegistry = (address: string, pasted: boolean, asks: boolean = PASTED_ASKS_REGISTRIES): boolean => !pasted || asks || seedOfAddress(address) !== null
 
 /**
  * The named tools with what is known about each, in the map's order. `pasted`: the addresses came
@@ -70,18 +102,23 @@ export const mayAskRegistry = (address: string, pasted: boolean): boolean => !pa
  */
 export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] })[], now: number = Date.now(), pasted = false): Promise<MapTool[]> {
   const tools = named.slice(0, MAP_TOOLS_MAX)
-  const [items, views] = await Promise.all([readItemsOrNull(), categories(tools.map((t) => t.address).filter((a) => mayAskRegistry(a, pasted)))])
+  const askable = tools.filter((t) => mayAskRegistry(t.address, pasted))
+  const [items, views] = await Promise.all([readItemsOrNull(), categories(askable.map((t) => t.address))])
+  // After the categories: the registry documents are then kept, so this asks only OSV (and a package page named in `via`).
+  const warned = await warningsOf(askable, now)
   const all = tools.map((t) => (mayAskRegistry(t.address, pasted)
-    ? toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from)
+    ? withWarnings(toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from), warned.get(t.address), t.via)
     : { ...toolOf(t.address, t.in, items, { status: 'none' }, now, t.from), asked: false as const }))
   // Two spellings of one repository are one tool once the list knows its atom.
   return inMapOrder(all.filter((t, i) => all.findIndex((x) => x.id === t.id) === i))
 }
 
+const withWarnings = (tool: MapTool, warnings: string[] | undefined, via?: string[]): MapTool => (warnings || via?.length ? { ...tool, ...(warnings ? { warnings } : {}), ...(via?.length ? { via } : {}) } : tool)
+
 /** One address, with whoever spoke about it. */
 export async function mapToolOf(address: string, now: number = Date.now()): Promise<MapTool> {
   const [items, view] = await Promise.all([readItemsOrNull(), categories([address])])
-  return toolOf(address, null, items, view.get(address) ?? { status: 'unread' }, now)
+  return withWarnings(toolOf(address, null, items, view.get(address) ?? { status: 'unread' }, now), (await warningsOf([{ address }], now)).get(address))
 }
 
 function toolOf(address: string, namedIn: MapTool['in'], items: ItemsRead | null, view: CategoryView, now: number, from: string[] | null = null): MapTool {
@@ -128,7 +165,8 @@ export async function wholeMap(now: number = Date.now()): Promise<MapTool[] | nu
   const { spoken, quiet } = itemSections(itemTilesOf(items, now))
   const shown = [...spoken, ...quiet]
   const views = await categories(shown.map((t) => t.address))
-  return shown.map((t) => toolOf(t.address, null, items, views.get(t.address) ?? { status: 'unread' }, now))
+  const warned = await warningsOf(shown.map((t) => ({ address: t.address })), now)
+  return shown.map((t) => withWarnings(toolOf(t.address, null, items, views.get(t.address) ?? { status: 'unread' }, now), warned.get(t.address)))
 }
 
 /** The addresses a browser sent (a pasted config, already reduced there): only ones the parser gives back unchanged. */
@@ -136,11 +174,20 @@ export function namedFromBrowser(raw: unknown): NamedTool[] | null {
   if (!Array.isArray(raw) || raw.length > MAP_TOOLS_MAX) return null
   const out: NamedTool[] = []
   for (const r of raw) {
-    const t = r as { address?: unknown; in?: unknown } | null
+    const t = r as { address?: unknown; in?: unknown; via?: unknown } | null
     if (!t || typeof t.address !== 'string' || t.address.length > 300 || (t.in !== 'mcp' && t.in !== 'package' && t.in !== 'list')) return null
     const parsed = parseItemAddress(t.address)
     if (parsed.status !== 'item' || parsed.item.address !== t.address) return null
-    out.push({ address: t.address, in: t.in })
+    // The package pages it was named by: only a registry page exactly as the parser writes it.
+    if (t.via !== undefined && (!Array.isArray(t.via) || t.via.length > VIA_MAX)) return null
+    const via: string[] = []
+    for (const page of (t.via as unknown[] | undefined) ?? []) {
+      if (typeof page !== 'string' || page.length > 300) return null
+      const p = parseItemAddress(page)
+      if (p.status !== 'item' || p.item.address !== page || (p.item.kind !== 'npm' && p.item.kind !== 'pypi')) return null
+      via.push(page)
+    }
+    out.push({ address: t.address, in: t.in, ...(via.length ? { via } : {}) })
   }
   return out
 }

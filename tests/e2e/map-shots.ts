@@ -204,6 +204,8 @@ async function pasteTicks(page: Page) {
   await expect(page.locator(`[data-testid="map-paste-tick"][data-address="${TICKED_UNLISTED}"]`)).toBeChecked()
   await expect(page.getByTestId('map-paste-promise')).toHaveText('Only the addresses you see ticked here leave the page.')
   await expect(page.getByTestId('map-paste-look')).toHaveText('Look these up')
+  // Where the ticked ones go is said before the button (run B): to us, and on to the registries.
+  await expect(page.getByTestId('map-paste-where')).toHaveText('They go to AgentScore, which looks up who has spoken about them and asks npm, PyPI, GitHub and OSV what they say about each.')
   // No request before the click: nothing to our own API, and no address or secret in anything that did go out.
   const since = nothingSentYet.get(page)!
   expect(since.filter((r) => /\/api\//.test(r)), 'a request to our API before "Look these up"').toEqual([])
@@ -220,8 +222,10 @@ async function pasteLookUp(page: Page) {
 async function pastedStaysHere(page: Page) {
   await drawn(/^Your agent runs \d+ tools\./)(page, '')
   await expect(page.getByTestId('map-paste-left')).toHaveText('1 address you unticked was not sent, and is not drawn.')
-  // A ticked address that is not on our list was sent to us and to nobody else: its row says no registry was asked.
-  await expect(page.locator(`[data-testid="map-row"][data-address="${TICKED_UNLISTED}"]`)).toContainText('Not looked up in a registry')
+  // Run B (lib/paste-rule.ts): a ticked address is sent to us, and we ask its registry about it, as the sentence
+  // beside the ticks said. So its row no longer reads "Not looked up in a registry" (run A's rule, one switch away).
+  await expect(page.locator(`[data-testid="map-row"][data-address="${TICKED_UNLISTED}"]`)).toBeVisible()
+  await expect(page.locator(`[data-testid="map-row"][data-address="${TICKED_UNLISTED}"]`)).not.toContainText('Not looked up in a registry')
   await expect(page.locator(`[data-testid="map-row"][data-address="${UNTICKED}"]`)).toHaveCount(0)
   // Say something about one, too: its lookup is a request like any other.
   await page.getByTestId('map-say-trust').click()

@@ -662,6 +662,10 @@ export const SERVER_CACHE_TTL = {
   itemDeclared: 6 * 3600,
   /** Etap 16: what a public repo runs on (lib/repo-read.ts), per repo. */
   mapRepo: 6 * 3600,
+  /** Etap 17 B: a registry's facts (lib/registry-facts-read.ts): npm's release dates, OSV's advisories, the file that confirms a repository. */
+  npmTimes: 6 * 3600,
+  advisories: 6 * 3600,
+  repoNames: 6 * 3600,
 } as const
 
 /**
@@ -681,6 +685,9 @@ export const SERVER_CACHE_CEILING = {
   platformStats: 86_400,
   domains: 86_400,
   evaluatorLeaderboard: 86_400,
+  npmTimes: 86_400,
+  advisories: 86_400,
+  repoNames: 86_400,
 } as const
 
 /**
@@ -698,7 +705,12 @@ export const SNAPSHOT_VERSION = {
   // 2 (Etap 11): the items' attestation entries carry both sides.
   items: 2,
   // 1 (Etap 14c): `{ source, words }`, one source's declared words.
-  itemDeclared: 1,
+  // 2 (Etap 17 B): the registry's whole document as the facts read it (lib/registry-docs.ts), words included.
+  itemDeclared: 2,
+  // 1 (Etap 17 B): `{ firstReleaseAt, lastReleaseAt }` · `{ ids, more }` · `{ name, workspace }`.
+  npmTimes: 1,
+  advisories: 1,
+  repoNames: 1,
   // 2 (Etap 10a): agentsEstablished / agentsVerified count people past the dust floor, after 7 days.
   platformStats: 2,
   domains: 1,

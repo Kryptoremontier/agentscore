@@ -4,7 +4,7 @@
  * without its names: the image renderer has no font inside an SVG, so /map/og writes them itself. Pure.
  */
 
-import { MAP_COLORS, MAP_ICONS, type MapIconId } from './map-icons'
+import { MAP_COLORS, MAP_ICONS, WARNED, type MapIconId } from './map-icons'
 import { placeAround, placeWhole, roughMeasure, type PlacedGroup, type Places } from './map-layout'
 import type { SceneData } from './map-scene'
 
@@ -58,6 +58,8 @@ export function marksOf(data: Drawn, { center, nodes, groups }: Pick<Places, 'ce
     if (lit(i)) parts.push(`<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(p.r * 2.7)}" fill="url(#${glow})"/>`)
     parts.push(`<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${p.r}" fill="#12121A"/><circle cx="${n(p.x)}" cy="${n(p.y)}" r="${p.r}" fill="${MAP_COLORS[t.group]}" fill-opacity="${lit(i) ? 0.85 : 0.3}" stroke="${lit(i) ? PALE : THREAD}" stroke-width="1.2"${t.people === 'unread' ? ' stroke-dasharray="3 3"' : ''}/>`)
     parts.push(icon(t.group, p.x, p.y, p.r * 1.05, lit(i) ? '#FFFFFF' : '#C9C5BB'))
+    // Its registry warns about it (Etap 17, run B): the same small amber dot the live picture draws.
+    if (t.warned) parts.push(`<circle cx="${n(p.x + p.r * 0.72)}" cy="${n(p.y - p.r * 0.72)}" r="${n(Math.max(3.5, p.r * 0.26) + 1.5)}" fill="#12121A"/><circle cx="${n(p.x + p.r * 0.72)}" cy="${n(p.y - p.r * 0.72)}" r="${n(Math.max(3.5, p.r * 0.26))}" fill="${WARNED}" data-warned=""/>`)
   })
   if (data.center && !whole) {
     parts.push(`<circle cx="${n(center.x)}" cy="${n(center.y)}" r="${center.r}" fill="#14110A" stroke="${AMBER}" stroke-width="2.2"/>${icon(data.center.icon, center.x, center.y, center.r * 1.05, PALE)}`)

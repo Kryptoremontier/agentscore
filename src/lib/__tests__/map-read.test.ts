@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { packageLedger,
   addressOfCommand, addressOfServer, joinRead, packageNameOf, parseJsonc, parseTomlTables, readMcpConfig, readPackageJson,
-  readPasted, readPyproject, readRequirements, NOTHING_READ,
+  readPasted, readPyproject, readRequirements, NOTHING_READ, VIA_MAX,
 } from '../map-read'
 
 const addresses = (r: { tools: Array<{ address: string }> } | null) => r?.tools.map((t) => t.address)
@@ -27,7 +27,29 @@ describe('a command names its tool through a runner', () => {
     ['pipx run duckduckgo-mcp-server', 'pypi.org/project/duckduckgo-mcp-server'],
     ['docker run -i --rm -e GITHUB_TOKEN ghcr.io/github/github-mcp-server:latest', 'github.com/github/github-mcp-server'],
     ['docker run -i --rm --env=K=v acme/tool:1.0 --flag', 'hub.docker.com/r/acme/tool'],
-  ])('%s', (line, address) => expect(cmd(line)).toEqual({ address }))
+  ])('%s', (line, address) => expect((cmd(line) as { address: string }).address).toBe(address))
+
+  it('a package that belongs to a listed tool keeps its own registry page beside the tool (Etap 17, run B)', () => {
+    // People speak about the tool; a registry can only be asked about the package that is installed.
+    expect(cmd('npx -y @playwright/mcp@latest')).toEqual({ address: 'github.com/microsoft/playwright-mcp', via: 'npmjs.com/package/@playwright/mcp' })
+    expect(cmd('npx @modelcontextprotocol/server-filesystem /Users/me/secret-folder')).toEqual({ address: 'github.com/modelcontextprotocol/servers', via: 'npmjs.com/package/@modelcontextprotocol/server-filesystem' })
+    expect(cmd('uvx mcp-server-git --repository /home/me/work')).toEqual({ address: 'github.com/modelcontextprotocol/servers', via: 'pypi.org/project/mcp-server-git' })
+    // A package that is its own address has no second page; a server's host and an image name no package.
+    expect(cmd('npx -y exa-mcp-server')).toEqual({ address: 'npmjs.com/package/exa-mcp-server' })
+    expect(cmd('npx -y mcp-remote https://mcp.sentry.dev/mcp')).toEqual({ address: 'github.com/getsentry/sentry-mcp' })
+    expect(cmd('docker run -i --rm -e GITHUB_TOKEN ghcr.io/github/github-mcp-server:latest')).toEqual({ address: 'github.com/github/github-mcp-server' })
+  })
+  it('two servers of one listed tool are one tool with both pages, at most VIA_MAX of them', () => {
+    const config = { mcpServers: { files: { command: 'npx', args: ['@modelcontextprotocol/server-filesystem', '/tmp'] }, memory: { command: 'npx', args: ['@modelcontextprotocol/server-memory'] }, git: { command: 'uvx', args: ['mcp-server-git'] } } }
+    expect(joinRead([readMcpConfig(JSON.stringify(config))!]).tools).toEqual([{
+      address: 'github.com/modelcontextprotocol/servers', in: 'mcp',
+      via: ['npmjs.com/package/@modelcontextprotocol/server-filesystem', 'npmjs.com/package/@modelcontextprotocol/server-memory', 'pypi.org/project/mcp-server-git'],
+    }])
+    const many = Array.from({ length: VIA_MAX + 3 }, (_, i) => ({ address: 'github.com/modelcontextprotocol/servers', in: 'mcp' as const, via: [`npmjs.com/package/p${i}`] }))
+    const joined = joinRead([{ tools: many, own: 0, unnamed: 0 }]).tools
+    expect(joined).toHaveLength(1)
+    expect(joined[0].via).toHaveLength(VIA_MAX)
+  })
 
   it('stops at the first argument it does not know: its value is never read as a package', () => {
     expect(cmd('npx --token sk-live-secret some-package')).toBe('unnamed')
@@ -56,7 +78,7 @@ describe('the config files', () => {
   const servers = { notion: { command: 'npx', args: ['-y', '@notionhq/notion-mcp-server'] }, mine: { command: 'node', args: ['x.js'] }, odd: { command: 'thing' } }
   it('reads every client\'s name for the table, nested or not', () => {
     for (const config of [{ mcpServers: servers }, { servers }, { mcp: { servers } }, { projects: { '/home/me': { mcpServers: servers } } }, { context_servers: servers }, servers]) {
-      expect(readMcpConfig(JSON.stringify(config))).toEqual({ tools: [{ address: 'github.com/makenotion/notion-mcp-server', in: 'mcp' }], own: 1, unnamed: 1 })
+      expect(readMcpConfig(JSON.stringify(config))).toEqual({ tools: [{ address: 'github.com/makenotion/notion-mcp-server', in: 'mcp', via: ['npmjs.com/package/@notionhq/notion-mcp-server'] }], own: 1, unnamed: 1 })
     }
   })
   it('reads opencode\'s one-list command and its remote servers', () => {
