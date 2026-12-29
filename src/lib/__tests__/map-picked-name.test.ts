@@ -42,13 +42,19 @@ describe('the picked name is inside the picture', () => {
   })
   it('wherever its node is dragged, and a name wider than the picture goes on more lines', () => {
     const wide = 'a-very-long-tool-name/with-many-parts-that-no-phone-has-room-for-on-one-line-of-its-picture'
+    const wrong: string[] = []
+    let looked = 0
     for (const [w, h] of [[358, 250], [390, 710], [1200, 520]]) for (const name of ['uv', 'mcp-server-guide', wide]) {
       for (let x = 8; x <= w - 8; x += 25) for (let y = 8; y <= h - 8; y += 3) for (const r of [5, 12, 32]) {
         const at = placePicked(name, { x, y, r }, w, h, roughMeasure)
-        inside(at.rect, w, h, `${name} at ${x}, ${y} of ${w} x ${h}`)
-        expect(at.lines.join('')).toBe(name)
+        // Over a hundred thousand places: looked at with plain numbers and asserted once, or a slow machine runs out of time.
+        const { x0, x1, y0, y1 } = at.rect
+        if (!(x0 >= 0 && x1 <= w && y0 >= 0 && y1 <= h) || at.lines.join('') !== name) wrong.push(`${name} at ${x}, ${y} of ${w} x ${h}`)
+        looked++
       }
     }
+    expect(wrong).toEqual([])
+    expect(looked).toBeGreaterThan(100_000)
     expect(placePicked(wide, { x: 100, y: 100, r: 10 }, 358, 700, roughMeasure).lines.length).toBeGreaterThan(1)
   })
   it('the small dots of "What we share"', () => {
