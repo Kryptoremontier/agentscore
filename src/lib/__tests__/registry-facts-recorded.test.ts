@@ -116,6 +116,19 @@ describe('@modelcontextprotocol/server-github: archived by its makers', () => {
   })
 })
 
+describe('the recorded answers are answers', () => {
+  it('none is a guess: every answer says where it came from', () => {
+    for (const [key, kept] of Object.entries(recorded.answers)) {
+      expect(kept.from, key).toBeTruthy()
+      expect(kept.from, key).not.toMatch(/provisional|guess|hand-written/i)
+    }
+    // GitHub's own answers for the repositories the five packages name.
+    for (const repo of ['request/request', 'lodash/lodash', 'microsoft/playwright-mcp', 'modelcontextprotocol/servers', 'psf/requests']) {
+      expect(github(repo), repo).toMatchObject({ archived: false, created_at: expect.stringMatching(/^20\d\d-/), pushed_at: expect.stringMatching(/^20\d\d-/) })
+    }
+  })
+})
+
 describe('request: deprecated, with a known advisory, and a repository that names it back', () => {
   it('the facts', async () => {
     const { facts, warnings } = await factsOfAddress(npm('request'), true, deps(), NOW)

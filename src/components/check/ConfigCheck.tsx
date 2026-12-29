@@ -91,11 +91,11 @@ function Row({ row }: { row: ConfigRow }) {
       )}
       {isUnread(facts.status) && <p className="mt-1.5 text-sm text-[#B5BDC6]" data-testid="config-row-unread">{facts.status === 'partial' ? partLine(facts) ?? CONFIG_CHECK.rowUnread : CONFIG_CHECK.rowUnread}</p>}
       {warnings.length === 0 && !isUnread(facts.status) && <p className="mt-1.5 text-sm text-[#7A838D]" data-testid="config-row-quiet">{facts.status === 'none' ? CONFIG_CHECK.rowNone : CONFIG_CHECK.rowNoWarning}</p>}
-      {part && <p className="mt-1 text-xs text-[#7A838D] break-all" data-testid="config-row-part">{CONFIG_CHECK.partOf(tool.address)}</p>}
+      {part && <p className="mt-1 text-xs text-[#7A838D] break-words" data-testid="config-row-part">{CONFIG_CHECK.partOf(tool.address)}</p>}
       <p className={`${part ? '' : 'mt-1 '}text-sm text-[#B5BDC6]`} data-testid="config-row-people" data-nobody={String(nobody)}>
         {people === null ? CONFIG_CHECK.peopleUnread : nobody ? ITEM_NOBODY : searchPeopleLine(people.for, people.against, tool.sides?.bothSides.length)}
       </p>
-      <Link href={checkHref(tool)} className="mt-0.5 inline-flex min-h-[36px] items-center text-sm text-[#C8963C] hover:underline" data-testid="config-row-card">{CONFIG_CHECK.card}</Link>
+      <Link href={checkHref(tool)} className="inline-flex min-h-[44px] items-center text-sm text-[#C8963C] hover:underline" data-testid="config-row-card">{CONFIG_CHECK.card}</Link>
     </li>
   )
 }

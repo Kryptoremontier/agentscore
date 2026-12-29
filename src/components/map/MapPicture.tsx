@@ -33,7 +33,7 @@ export function MapPicture({ data, onPick, onFirstFrame, className = 'relative m
   useEffect(() => { scene.current?.set(data) }, [data])
 
   return (
-    <div className={className} data-testid="map-picture" data-view={data.view} data-drawn={data.tools.length}>
+    <div className={className} data-testid="map-picture" data-view={data.view} data-drawn={data.tools.length} data-warned={data.tools.filter((t) => t.warned).length}>
       <canvas ref={canvas} aria-hidden className="block w-full" style={{ touchAction: 'pan-x pan-y pinch-zoom' }} />
     </div>
   )

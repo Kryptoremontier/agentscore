@@ -32,6 +32,7 @@ import { FORMER_CONTEXT_ATOMS } from '../../src/lib/canonical-domains'
 import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 import { MAP_SHOTS, homeMapActs, homeMapReady, homeMapStill } from './map-shots'
+import { REGISTRY_SHOTS } from './registry-shots'
 import { onlyOurHosts, watchHosts } from './outside-hosts'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
@@ -398,6 +399,8 @@ const SHOTS: Shot[] = [
   { name: 'search-unread', url: ROUTES.agents, prepare: (page) => openSearch(page, { listReadFails: true }), target: async (page) => page.getByTestId('search-modal'), check: searchUnreadChecks },
   // Etap 16: the map, every answer it has (map-shots.ts).
   ...MAP_SHOTS,
+  // Etap 17, run B: what its registry says (the card, the gate, the map's mark) and the config check.
+  ...REGISTRY_SHOTS,
   // Etap 12: the frozen sections still work (no link in the menu or the footer, listed on /archive)...
   { name: 'evaluators', url: ROUTES.evaluators },
   { name: 'claims', url: ROUTES.claims },

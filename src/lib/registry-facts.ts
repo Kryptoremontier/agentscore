@@ -313,9 +313,13 @@ export function factLines(facts: RegistryFacts): string[] {
   if (missing) lines.push(missing)
   return lines
 }
-/** Some of its sources did not answer: which ones. null = all that were asked did. */
-export const partLine = (facts: Pick<RegistryFacts, 'unread'>): string | null =>
-  (facts.unread.length > 0 ? `Couldn’t read: ${listed(facts.unread)}. What is missing is not known, and is not “none”.` : null)
+/**
+ * Some of its sources did not answer: which ones. null = all that were asked did. A source that answered one
+ * question and not another (GitHub's file that confirms the repository, and not GitHub's own record of it) is
+ * in both lists, and is named as a part.
+ */
+export const partLine = (facts: Pick<RegistryFacts, 'unread'> & Partial<Pick<RegistryFacts, 'sources'>>): string | null =>
+  (facts.unread.length > 0 ? `Couldn’t read: ${listed(facts.unread.map((s) => (facts.sources?.includes(s) ? `part of ${s}` : s)))}. What is missing is not known, and is not “none”.` : null)
 
 /** "Read from npm, GitHub and OSV." */
 export const sourcesLine = (facts: RegistryFacts): string | null => (facts.sources.length > 0 ? `Read from ${listed(facts.sources)}.` : null)

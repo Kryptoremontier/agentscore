@@ -130,6 +130,9 @@ describe('"What its registry says": one block, four states, amber and neutral on
     // A part that was not read is named beside what was.
     const partial = html({ facts: facts({ status: 'partial', unread: ['GitHub'] }), warnings: [], related: null })
     expect(partial).toContain('Couldn’t read: GitHub. What is missing is not known, and is not “none”.')
+    // A source that answered one question and not another is in both lists, and is named as a part: never "read" and "not read" in one breath.
+    const half = html({ facts: facts({ status: 'partial', sources: ['npm', 'GitHub', 'OSV'], unread: ['GitHub'], repository: { address: 'github.com/vercel-labs/mcp-handler', confirmed: true } }), warnings: [], related: null })
+    expect(half).toContain('Couldn’t read: part of GitHub. What is missing is not known, and is not “none”.')
   })
   it('no registry to ask (a website, an MCP server URL) is its own sentence', () => {
     const out = html({ facts: { ...NO_FACTS, readAt: new Date(NOW).toISOString() }, warnings: [], related: null })

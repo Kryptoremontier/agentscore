@@ -107,7 +107,7 @@ export const GATE_FACTS_MEANING =
   '`yanked` is a latest release its maintainers withdrew (PyPI); `archived` is GitHub\'s mark on the repository; `advisories` is what OSV lists for the latest version (`count`, and up to five `ids`); ' +
   '`repository` is the repository a package names, `confirmed` true only when that repository\'s own files name the package back (false: they do not; null: not known); ' +
   '`firstReleaseAt` and `lastReleaseAt` are the registry\'s dates. ' +
-  '`status` is "read", "partial" (`unread` names the sources that did not answer), "unread" (the registry did not answer: nothing is known, which is never "no warnings") or "none" (there is no registry to ask: a website, an MCP server URL, an agent). ' +
+  '`status` is "read", "partial" (`unread` names the sources that did not answer; one that answered in part is in `sources` too), "unread" (the registry did not answer: nothing is known, which is never "no warnings") or "none" (there is no registry to ask: a website, an MCP server URL, an agent). ' +
   'These are facts of a registry and never people: they enter no people count, no tier, no order and no statistic.'
 export const GATE_WARNINGS_MEANING =
   'plain sentences made from `facts`, worst first, each naming its source ("npm says: …"). An empty list with `facts.status` "read" means these sources flagged nothing. '

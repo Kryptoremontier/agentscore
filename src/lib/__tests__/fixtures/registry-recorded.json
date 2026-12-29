@@ -414,25 +414,21 @@
     "full_name": "lodash/lodash",
     "private": false,
     "archived": false,
-    "created_at": null,
-    "pushed_at": null,
-    "topics": [],
-    "language": null
+    "created_at": "2012-04-07T04:11:46Z",
+    "pushed_at": "2026-10-01T23:04:09Z"
    },
-   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+   "from": "GitHub's API as AgentScore's gate read it on the pull request's preview on 2026-12-29 (facts.archived, firstReleaseAt, lastReleaseAt of GET /api/v1/gate?q=github.com/lodash/lodash): the machine that records cannot reach api.github.com for other repositories. Topics and language were not read there and are left out."
   },
   "GET https://api.github.com/repos/request/request": {
    "status": 200,
    "body": {
     "full_name": "request/request",
     "private": false,
-    "archived": true,
-    "created_at": null,
-    "pushed_at": null,
-    "topics": [],
-    "language": null
+    "archived": false,
+    "created_at": "2011-01-23T01:25:14Z",
+    "pushed_at": "2024-08-14T00:09:41Z"
    },
-   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+   "from": "GitHub's API as AgentScore's gate read it on the pull request's preview on 2026-12-29 (facts.archived, firstReleaseAt, lastReleaseAt of GET /api/v1/gate?q=github.com/request/request): the machine that records cannot reach api.github.com for other repositories. Topics and language were not read there and are left out."
   },
   "GET https://api.github.com/repos/microsoft/playwright-mcp": {
    "status": 200,
@@ -440,12 +436,10 @@
     "full_name": "microsoft/playwright-mcp",
     "private": false,
     "archived": false,
-    "created_at": null,
-    "pushed_at": null,
-    "topics": [],
-    "language": null
+    "created_at": "2025-03-21T17:48:36Z",
+    "pushed_at": "2026-12-28T21:48:33Z"
    },
-   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+   "from": "GitHub's API as AgentScore's gate read it on the pull request's preview on 2026-12-29 (facts.archived, firstReleaseAt, lastReleaseAt of GET /api/v1/gate?q=github.com/microsoft/playwright-mcp): the machine that records cannot reach api.github.com for other repositories. Topics and language were not read there and are left out."
   },
   "GET https://api.github.com/repos/modelcontextprotocol/servers": {
    "status": 200,
@@ -453,12 +447,10 @@
     "full_name": "modelcontextprotocol/servers",
     "private": false,
     "archived": false,
-    "created_at": null,
-    "pushed_at": null,
-    "topics": [],
-    "language": null
+    "created_at": "2024-11-19T01:10:17Z",
+    "pushed_at": "2026-12-26T01:33:07Z"
    },
-   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+   "from": "GitHub's API as AgentScore's gate read it on the pull request's preview on 2026-12-29 (facts.archived, firstReleaseAt, lastReleaseAt of GET /api/v1/gate?q=github.com/modelcontextprotocol/servers): the machine that records cannot reach api.github.com for other repositories. Topics and language were not read there and are left out."
   },
   "GET https://api.github.com/repos/psf/requests": {
    "status": 200,
@@ -466,12 +458,10 @@
     "full_name": "psf/requests",
     "private": false,
     "archived": false,
-    "created_at": null,
-    "pushed_at": null,
-    "topics": [],
-    "language": null
+    "created_at": "2011-02-13T18:38:17Z",
+    "pushed_at": "2026-12-28T18:52:27Z"
    },
-   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+   "from": "GitHub's API as AgentScore's gate read it on the pull request's preview on 2026-12-29 (facts.archived, firstReleaseAt, lastReleaseAt of GET /api/v1/gate?q=github.com/psf/requests): the machine that records cannot reach api.github.com for other repositories. Topics and language were not read there and are left out."
   }
  }
 }
