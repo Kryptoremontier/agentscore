@@ -128,6 +128,7 @@ export const SETUP_COPY = {
   testing: 'Pinning…',
   walletConnectTitle: 'WalletConnect project id',
   mapTitle: 'The map',
+  configTitle: 'The config check',
   githubTitle: 'GitHub token',
   githubOff: 'Without a token GitHub counts by address, and this server shares its address with others: the map may then read only a repo’s main folder, or nothing. Set GITHUB_TOKEN (no scopes) in Vercel and redeploy.',
   githubRefused: 'GitHub does not accept this token: it may be mistyped, expired or revoked. Until it is replaced, the map reads only a repo’s main folder.',
@@ -292,6 +293,17 @@ export function mapAsksLine(body: unknown): SetupLine {
   if (d?.status === 'not-connected') return { tone: 'warn', state: 'not counted', detail: 'Upstash is not connected, so nothing is counted.' }
   if (d?.status !== 'read' || typeof d.repos !== 'number' || typeof d.days !== 'number') return unknown()
   return { tone: 'ok', state: `${d.repos} in the last ${d.days} days`, detail: 'Times a public repo was put on the map. Which repo, and who asked, is kept nowhere.' }
+}
+
+/** The config check's three numbers (Etap 17, run B, GET /api/admin/setup/config-checks). Only our own shape is read. */
+export function configChecksLine(body: unknown): SetupLine {
+  const d = (body as { data?: { status?: unknown; checks?: unknown; warned?: unknown; said?: unknown; days?: unknown } } | null)?.data
+  if (d?.status === 'not-connected') return { tone: 'warn', state: 'not counted', detail: 'Upstash is not connected, so nothing is counted.' }
+  if (d?.status !== 'read' || typeof d.checks !== 'number' || typeof d.warned !== 'number' || typeof d.said !== 'number' || typeof d.days !== 'number') return unknown()
+  return {
+    tone: 'ok', state: `${d.checks} in the last ${d.days} days`,
+    detail: `Configs checked: ${d.checks}. With at least one registry warning: ${d.warned}. Sessions that said something about a tool after a check: ${d.said}. Which addresses, and who, is kept nowhere.`,
+  }
 }
 
 const PIN_TEST_ERRORS: Record<PinTestError, string> = {

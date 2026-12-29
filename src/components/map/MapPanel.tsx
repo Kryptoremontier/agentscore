@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { AttestButton, type Side } from '@/components/attest/AttestButton'
 import { PeopleBlock } from '@/components/trust/PeopleBlock'
+import { RegistrySays } from '@/components/trust/RegistrySays'
 import { MapIcon } from '@/components/map/MapIcon'
 import { fetchTool } from '@/lib/map-client'
 import type { ToolLookup } from '@/lib/map-data'
@@ -69,6 +70,12 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
           <button type="button" onClick={onExplore} className="inline-flex min-h-[36px] items-center text-[#C8963C] hover:underline" data-testid="map-explore">{MAP_RUNS_ON}</button>
         )}
       </p>
+
+      {/* Etap 17, run B: what its registry says, above the people. A pasted address that was not looked up is asked nothing. */}
+      {tool.name === null && tool.asked !== false && (tool.via?.length
+        // Named by a package that belongs to this tool: its registry is asked about the package, and the block says which.
+        ? tool.via.map((page) => <RegistrySays key={page} address={page} about={page} className="mt-3" />)
+        : <RegistrySays key={tool.address} address={tool.address} className="mt-3" />)}
 
       <PeopleBlock framed={false} className="mt-2" sides={tool.people === null ? null : tool.sides ?? NOBODY} count={tool.people} />
 

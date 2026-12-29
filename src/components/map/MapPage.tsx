@@ -19,6 +19,7 @@ import { PERSON_NAME_WORDS } from '@/components/check/PersonNameMessage'
 import { MapPicture } from '@/components/map/MapPicture'
 import { MapPanel } from '@/components/map/MapPanel'
 import { MapIcon } from '@/components/map/MapIcon'
+import { WarningMark } from '@/components/trust/RegistrySays'
 import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { fetchAddressMap, fetchToolsMap, fetchWholeMap, type AddressMap } from '@/lib/map-client'
 import { DRAWN_MAX, FOLDERS_MAX, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
@@ -130,7 +131,7 @@ export function MapPage() {
   /** A statement went through: whoever spoke about these is read again. */
   const spokeNow = () => {
     setAgain((n) => n + 1)
-    if (pasted) void fetchToolsMap(pasted.tools.map((t) => ({ address: t.address, in: t.in ?? 'list' }))).then((tools) => { if (tools) setPasted((had) => (had?.read === pasted.read ? { ...had, tools } : had)) })
+    if (pasted) void fetchToolsMap(pasted.tools.map((t) => ({ address: t.address, in: t.in ?? 'list', ...(t.via ? { via: t.via } : {}) }))).then((tools) => { if (tools) setPasted((had) => (had?.read === pasted.read ? { ...had, tools } : had)) })
   }
 
   // ── What there is to draw ───────────────────────────────────────────────
@@ -274,7 +275,7 @@ export function MapPage() {
                   <button type="button" onClick={() => pick(t.id, 'list')} aria-pressed={t.id === chosen?.id} data-testid="map-row" data-address={t.address} className="flex min-h-[44px] w-full items-start gap-3 py-2.5 text-left aria-pressed:bg-white/[0.04]">
                     <MapIcon id={groupOf(view)} className={`mt-0.5 h-5 w-5 flex-shrink-0 ${isSpoken(t) ? 'text-[#FFD27A]' : 'text-[#7A838D]'}`} />
                     <span className="min-w-0 text-sm">
-                      <span className="block font-semibold text-white break-words">{nameOf(t)}</span>
+                      <span className="block font-semibold text-white break-words">{nameOf(t)}{t.warnings && t.warnings.length > 0 && <WarningMark count={t.warnings.length} className="ml-2 align-middle" />}</span>
                       <span className="block text-[#7A838D] break-all">{t.address}</span>
                       <span className="block text-[#B5BDC6]">{t.people ? searchPeopleLine(t.people.for, t.people.against, t.sides?.bothSides.length) : MAP_PEOPLE_UNREAD} · {t.asked === false ? MAP_NOT_ASKED : groupName(groupOf(view))}</span>
                       {t.from && t.from.length > 0 && <span className="block text-xs text-[#7A838D] [overflow-wrap:anywhere]" data-testid="map-row-from">{mapReadIn(t.from)}</span>}

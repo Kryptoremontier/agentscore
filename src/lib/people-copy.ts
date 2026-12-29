@@ -1048,6 +1048,21 @@ export function gatePolicyWords(policy: {
   minTier?: 'trusted' | 'verified'; minPeople?: number; minPeopleITrust?: number; area?: string; minAgeDays: number; trustedWallets?: number
   /** Etap 11: the most people against it the caller accepts. Left out = no limit on the number, but never Disputed (Etap 12). */
   maxPeopleAgainst?: number
+  /** Etap 17, run B: the caller's own rule on what its registry says. */
+  denyOn?: readonly string[]
+}): string {
+  return `${gatePeoplePolicyWords(policy)}${gateDenyOnWords(policy.denyOn)}`
+}
+const DENY_ON_SHOWN: Record<string, string> = { deprecated: 'deprecated', archived: 'archived', advisory: 'listed with a known advisory' }
+/** " Denied when its registry says it is deprecated or archived." Nothing when the caller gave no such rule. */
+const gateDenyOnWords = (denyOn: readonly string[] | undefined): string => {
+  const words = (denyOn ?? []).map((w) => DENY_ON_SHOWN[w]).filter(Boolean)
+  if (words.length === 0) return ''
+  return ` Denied when its registry says it is ${words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`}.`
+}
+function gatePeoplePolicyWords(policy: {
+  minTier?: 'trusted' | 'verified'; minPeople?: number; minPeopleITrust?: number; area?: string; minAgeDays: number; trustedWallets?: number
+  maxPeopleAgainst?: number
 }): string {
   // A Disputed one is never Established or Verified: the tier policy already refuses it, and says so.
   if (policy.minTier) return policy.minTier === 'verified' ? `${TIER_LABEL.verified}. Never ${DISPUTED_LABEL}.` : `${TIER_LABEL.trusted} or above. Never ${DISPUTED_LABEL}.`
@@ -1841,12 +1856,17 @@ export const MAP_PASTE = {
   own: (n: number) => `Only your own code found in that text (${n}), and nothing with a public address. The box has been cleared.`,
   found: (n: number) => `${n === 1 ? '1 address' : `${n} addresses`} found in your text. Nothing has left this page yet.`,
   ticked: 'Only the addresses you see ticked here leave the page.',
-  where: 'They go to AgentScore, to look up who has spoken about them. One that is not on our list is not passed on to npm, PyPI or GitHub.',
+  // Run B: a registry's warnings can only be read by asking it, by name. `whereOurs` is run A's sentence, for the rule switched back (lib/paste-rule.ts).
+  where: 'They go to AgentScore, which looks up who has spoken about them and asks npm, PyPI, GitHub and OSV what they say about each.',
+  whereOurs: 'They go to AgentScore, to look up who has spoken about them. One that is not on our list is not passed on to npm, PyPI or GitHub.',
   repo: 'That is a repo’s address. Looking it up reads its public files on GitHub.',
   in: { mcp: 'a server in the config', package: 'a package', list: 'an address in the text' },
+  /** A package that belongs to a listed tool: its own page is sent with the tool's address, to ask its registry about it. */
+  via: (page: string) => `named as ${page}`,
   look: 'Look these up',
   forget: 'Forget them',
   none: 'Tick at least one address to look up.',
+  tooMany: (max: number, ticked: number) => `At most ${max} at a time, and ${ticked} are ticked. Untick some; nothing was sent.`,
   unread: 'Couldn’t look them up right now. Nothing else was sent. Try again in a minute.',
   left: (n: number) => `${n === 1 ? '1 address you unticked was' : `${n} addresses you unticked were`} not sent, and ${n === 1 ? 'is' : 'are'} not drawn.`,
 } as const

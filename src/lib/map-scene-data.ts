@@ -6,7 +6,7 @@
 import { decodeCategory } from './item-category'
 import type { MapIconId } from './map-icons'
 import type { SceneData, SceneTool } from './map-scene'
-import { groupOf, isSpoken, nameOf, sharedLines, type MapGroupId, type MapTool } from './map-tools'
+import { groupOf, isSpoken, isWarned, nameOf, sharedLines, type MapGroupId, type MapTool } from './map-tools'
 import { CATEGORY_NAMES, CATEGORY_NONE, CATEGORY_UNREAD } from './people-copy'
 
 export const groupName = (id: MapGroupId): string => (id === 'none' ? CATEGORY_NONE : id === 'unread' ? CATEGORY_UNREAD : CATEGORY_NAMES[id])
@@ -29,7 +29,7 @@ export function sceneOf(view: SceneData['view'], center: MapTool | string | null
     center: center === null ? null
       : typeof center === 'string' ? { id: '', name: center, icon: 'agent', people: 'dark' }
       : { id: center.id, name: nameOf(center), icon: middleIcon(center), people: peopleState(center) },
-    tools: drawn.map((t) => ({ id: t.id, name: nameOf(t), group: groupOf(decodeCategory(t.category)), people: peopleState(t), mine: mine.has(t.id) })),
+    tools: drawn.map((t) => ({ id: t.id, name: nameOf(t), group: groupOf(decodeCategory(t.category)), people: peopleState(t), mine: mine.has(t.id), ...(isWarned(t) ? { warned: true as const } : {}) })),
     lines: sharedLines(drawn),
     nameOfGroup: groupName,
   }

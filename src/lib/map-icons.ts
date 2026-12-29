@@ -32,3 +32,6 @@ export const MAP_COLORS: Record<MapGroupId, string> = {
   coding: '#3F7CFF', cloud: '#2AA7E0', data: '#5F8FB0', web: '#1C8FC4', search: '#9AA2B8', files: '#B79A6B', communication: '#3FA0C9',
   productivity: '#C65BD6', payments: '#FF8A3D', crypto: '#E0A53A', security: '#5A74C8', media: '#EF6FA8', none: '#B07A2A', unread: '#5C6570',
 }
+
+/** The mark of a tool its registry warns about (Etap 17, run B): amber, never a side's colour. */
+export const WARNED = '#E0A94A'

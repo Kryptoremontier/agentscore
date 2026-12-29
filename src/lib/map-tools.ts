@@ -35,6 +35,16 @@ export interface MapTool {
    * (Etap 17): its category is not "none", it was never looked for. Absent on every other tool.
    */
   asked?: false
+  /**
+   * What its registry warns about (Etap 17, run B; lib/registry-facts.ts), worst first. Absent = no
+   * warning was read: never "no warning", and never read by a count or by the people's order.
+   */
+  warnings?: string[]
+  /**
+   * The package pages it was named by, when a package belongs to this listed tool (lib/map-read.ts
+   * `via`): a registry is asked about each of them, and the panel says which one a warning is about.
+   */
+  via?: string[]
 }
 
 /** The folders of a monorepo whose direct children are read too (lib/repo-read.ts), beside the ones the repo itself declares (Etap 17, lib/map-workspaces.ts). */
@@ -69,6 +79,8 @@ export function countedOf(tools: readonly Pick<MapTool, 'from'>[]): { main: numb
 export const DRAWN_MAX = 16
 
 export const isSpoken = (t: Pick<MapTool, 'people'>): boolean => !!t.people && t.people.for + t.people.against > 0
+/** Its registry warns about it (Etap 17, run B): it has the amber mark and a place in the picture. */
+export const isWarned = (t: Pick<MapTool, 'warnings'>): boolean => !!t.warnings && t.warnings.length > 0
 
 /** What stood first before run 1d, and still does inside "the rest": our list, then what declares a category itself, then the others. */
 function mapRank(t: Pick<MapTool, 'in' | 'listed' | 'category'>): 0 | 1 | 2 | 3 {
@@ -77,18 +89,19 @@ function mapRank(t: Pick<MapTool, 'in' | 'listed' | 'category'>): 0 | 1 | 2 | 3 
   return decodeCategory(t.category).status === 'declared' ? 2 : 3
 }
 
-/** [which part of the order it stands in, where in that part]: spoken about, then the kinds of map-first.ts, then the rest. */
+/** [which part of the order it stands in, where in that part]: spoken about, what a registry warns about, then the kinds of map-first.ts, then the rest. */
 function placeOf(t: MapTool): [part: number, at: number] {
   const line = firstOf(t.address)
   // A config's MCP server and one on our list say what they are without a line of the table.
   const kind = t.in === 'mcp' || seedOfAddress(t.address)?.group === 'mcp' ? 'mcp' : line?.kind ?? null
   if (isSpoken(t)) return [0, mapRank(t)]
-  if (kind === null) return [1 + FIRST_KINDS.length, mapRank(t)]
-  return [1 + FIRST_KINDS.indexOf(kind), t.in === 'mcp' ? -2 : line ? line.line : -1]
+  if (isWarned(t)) return [1, mapRank(t)]
+  if (kind === null) return [2 + FIRST_KINDS.length, mapRank(t)]
+  return [2 + FIRST_KINDS.indexOf(kind), t.in === 'mcp' ? -2 : line ? line.line : -1]
 }
 
 /**
- * The order (Etap 16, run 1d): what people spoke about, model and agent SDKs, MCP, browser tools
+ * The order (Etap 16, run 1d): what people spoke about, what a registry warns about (Etap 17, run B), model and agent SDKs, MCP, browser tools
  * (lib/map-first.ts), then the rest: our list, what declares a category, the others. Inside each part
  * what the main folder names goes before what only its apps, packages or services do, and equals keep
  * the order they were read in. Only an order: the counts never read it.
@@ -100,15 +113,15 @@ export function inMapOrder<T extends MapTool>(tools: readonly T[]): T[] {
 /**
  * The ones in the picture, from tools already in order. Packages of one npm scope
  * (`@modelcontextprotocol/*`) take one place, the first one's; the list under the picture has them
- * all. A tool somebody spoke about always has its own.
+ * all. A tool somebody spoke about always has its own, and so does one its registry warns about.
  */
-export function drawnOf<T extends Pick<MapTool, 'address' | 'people'>>(ordered: readonly T[], max: number = DRAWN_MAX): T[] {
+export function drawnOf<T extends Pick<MapTool, 'address' | 'people' | 'warnings'>>(ordered: readonly T[], max: number = DRAWN_MAX): T[] {
   const taken = new Set<string>()
   const out: T[] = []
   for (const t of ordered) {
     if (out.length === max) break
     const scope = scopeOf(t.address)
-    if (scope && taken.has(scope) && !isSpoken(t)) continue
+    if (scope && taken.has(scope) && !isSpoken(t) && !isWarned(t)) continue
     if (scope) taken.add(scope)
     out.push(t)
   }

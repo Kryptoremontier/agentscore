@@ -13,7 +13,7 @@
 import type { GateAnswer, GatePolicy, GatePolicyInput } from './trust-gate'
 
 /** The policy's query parameters: exactly the ones the REST gate reads (lib/gate-route.ts). */
-export const GATE_POLICY_PARAMS = ['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst'] as const
+export const GATE_POLICY_PARAMS = ['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst', 'denyOn'] as const
 
 /** Seconds between two reads on the page. The endpoint's own cache is 15 s: a read costs the indexer nothing most of the time. */
 export const GATE_PAGE_POLL_SECONDS = 12
@@ -27,7 +27,7 @@ export type PageSearchParams = Record<string, string | string[] | undefined>
 const all = (v: string | string[] | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : [v])
 
 /** What the page was asked: the thing, and the policy parameters as they were given (order kept, nothing else). */
-export function gatePageQuery(sp: PageSearchParams): { q: string; policyQuery: string; input: GatePolicyInput } {
+export function gatePageQuery(sp: PageSearchParams): { q: string; policyQuery: string; input: GatePolicyInput & { denyOn: string[] | null } } {
   const q = (all(sp.q)[0] ?? '').trim()
   const policy = new URLSearchParams()
   for (const name of GATE_POLICY_PARAMS) for (const value of all(sp[name])) if (value !== '') policy.append(name, value)
@@ -38,6 +38,8 @@ export function gatePageQuery(sp: PageSearchParams): { q: string; policyQuery: s
     input: {
       minTier: one('minTier'), minPeople: one('minPeople'), area: one('area'), minPeopleITrust: one('minPeopleITrust'),
       trustedWallets: policy.getAll('trustedWallets'), minAgeDays: one('minAgeDays'), maxPeopleAgainst: one('maxPeopleAgainst'),
+      // Etap 17: the caller's own rule on what its registry says (lib/gate-facts.ts parses it).
+      denyOn: policy.has('denyOn') ? policy.getAll('denyOn') : null,
     },
   }
 }

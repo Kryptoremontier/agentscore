@@ -1,5 +1,5 @@
 /**
- * Etap 14f — the nine inputs of `should_i_trust`, on both MCP servers (lib/mcp-gate-tool.ts), and as the
+ * Etap 14f — the inputs of `should_i_trust` (nine then; eleven since Etap 17: `addresses` and `denyOn`), on both MCP servers (lib/mcp-gate-tool.ts), and as the
  * `$defs.request` of the published schema (/api/mcp-gate/schema). Names and types are the ones the tool has
  * had since Etap 13 and 14e: additions only.
  */
@@ -7,7 +7,7 @@ import { z } from 'zod'
 
 import { GATE_AREAS_WORDS } from './trust-gate'
 
-/** The nine inputs, each with what it means: the twelve-tool server's list. */
+/** The inputs, each with what it means: the twelve-tool server's list. */
 export const INPUTS_FULL = {
   agentId: z.string().optional().describe(
     'What is asked about. An address: github.com/owner/repo, npmjs.com/package/name, pypi.org/project/name, an MCP server URL, a website. ' +
@@ -29,10 +29,14 @@ export const INPUTS_FULL = {
     .describe('The days a person has trusted it before they count (default 7; 0 = from their first minute). With minPeople or minPeopleITrust only.'),
   maxPeopleAgainst: z.number().int().min(0).optional()
     .describe('The most people against it (who count) the policy accepts; 0 = nobody. Left out, there is no limit on the number, but a Disputed item is denied. With minPeople or minPeopleITrust only.'),
+  addresses: z.array(z.string()).optional()
+    .describe('Several addresses at once, 20 at most (the servers of a config): the answer is then `results`, one answer per address in the order given. In place of address.'),
+  denyOn: z.array(z.string()).optional()
+    .describe('The caller’s own rule on what its registry says: any of "deprecated", "archived", "advisory". A fact it names denies; a fact it needs that could not be read gives "unknown". Any other word is refused.'),
 }
 
 /**
- * The same nine inputs with the same types, for the one-tool server: only the two that say what is asked
+ * The same inputs with the same types, for the one-tool server: only the two that say what is asked
  * about carry words, and the rest are explained on /docs (the description links there). A test holds the
  * two shapes to each other.
  */
@@ -46,6 +50,8 @@ export const INPUTS_SHORT: { [K in keyof typeof INPUTS_FULL]: (typeof INPUTS_FUL
   area: z.string().optional(),
   minAgeDays: z.number().int().min(0).optional(),
   maxPeopleAgainst: z.number().int().min(0).optional(),
+  addresses: z.array(z.string()).optional(),
+  denyOn: z.array(z.string()).optional(),
 }
 
 /** The inputs with every meaning, as a JSON Schema: what the one-tool server's list leaves to the documents. */

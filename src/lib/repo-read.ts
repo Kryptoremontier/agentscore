@@ -47,6 +47,8 @@ export const PACKAGE_HOSTS = ['registry.npmjs.org', 'pypi.org'] as const
 export const FILES = ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', 'package.json', 'requirements.txt', 'pyproject.toml'] as const
 
 export const FILES_MAX = 20
+/** At most this many of the repo's own package names are kept in an answer. */
+export const DECLARES_MAX = 80
 const LANES = 24
 export const FILE_BYTES = 256 * 1024
 const REPO_BYTES = 256 * 1024
@@ -93,6 +95,11 @@ export type RepoAnswer =
       ownPackages: number
       own: number
       unnamed: number
+      /**
+       * The names the repo's own files give their packages (Etap 17, run B): every `package.json` and
+       * `pyproject.toml` read, lowercased. What a registry entry that names this repo is held against.
+       */
+      declares: { npm: string[]; pypi: string[] }
     }
   /** The repo is there, and has none of FILES. */
   | { status: 'no-files'; repo: string }
@@ -324,7 +331,7 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
     for (const name of FILES) take(await inLanes(folders, (folder) => file(`${folder}/${name}`, false, read.length < FILES_MAX)))
     if (!read.length) return unreadFiles.length || mainOnly ? nothing() : { status: 'no-files', repo: spelled }
 
-    const { good, broken, tools, own, joined } = toolsOf(read, spelled)
+    const { good, broken, tools, own, joined, declares } = toolsOf(read, spelled)
     if (!good.length) return nothing()
     // The packages of the headline's tools: the main folder's, or every file's when the main folder names none.
     const main = tools.filter((t) => t.from.some((f) => folderOf(f) === null))
@@ -344,7 +351,7 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
       status: 'read', repo: spelled, files: good.map((g) => g.path), unreadFiles: [...unreadFiles, ...broken], moreFiles, moreFolders: children.length - folders.length, listCut, mainOnly,
       looked, skipped: mainOnly ? null : { count: others.length, names: others.slice(0, 3) }, languages: languagesOf([...blobs].filter((b): b is string => typeof b === 'string')),
       deeper: patterns.filter((p) => p.deeper).length + morePatterns,
-      tools, packages: packagesOf(main.length ? main : tools, counted.map((g) => g.ledger)), ownPackages: own.size, own: joined.own, unnamed: joined.unnamed,
+      tools, packages: packagesOf(main.length ? main : tools, counted.map((g) => g.ledger)), ownPackages: own.size, own: joined.own, unnamed: joined.unnamed, declares,
     }
   } catch (err) {
     refused(err)
@@ -375,12 +382,13 @@ function toolsOf(read: ReadonlyArray<{ path: string; text: string }>, spelled: s
   const tools = joined.tools
     .filter((t) => t.address.toLowerCase() !== self && !t.address.toLowerCase().startsWith(theirs))
     .map((t) => ({ ...t, from: from.get(t.address.toLowerCase()) ?? [] }))
-  return { good, broken, tools, own, joined }
+  const lower = (names: ReadonlySet<string>) => [...names].map((n) => n.toLowerCase()).sort().slice(0, DECLARES_MAX)
+  return { good, broken, tools, own, joined, declares: { npm: lower(workspace), pypi: lower(projects) } }
 }
 
 /** One repo, kept 6 hours when it was read whole. The key is lowercased: GitHub folds case. */
 export const loadRepo = completeReadCache(
-  'map-repo-5', // renamed when the answer changes shape (runs 1b, 1c, Etap 17: 4 was used while it was being built): an older kept one is never read
+  'map-repo-6', // renamed when the answer changes shape (runs 1b, 1c, Etap 17 run A: 5, run B: 6): an older kept one is never read
   async (key: string) => {
     const [owner, name] = key.split('/')
     const value = await readRepo(owner, name)

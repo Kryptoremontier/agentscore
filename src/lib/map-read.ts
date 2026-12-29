@@ -16,7 +16,7 @@
  */
 
 import { itemOfAddress, parseItemAddress } from './item-address'
-import { addressOfPackage, seedOfPackage } from './package-seeds'
+import { addressOfPackage, pageOfPackage, seedOfPackage } from './package-seeds'
 
 /** Where a tool was named. `mcp` = an MCP server entry, `package` = a dependency, `list` = a line that is an address. */
 export type NamedIn = 'mcp' | 'package' | 'list'
@@ -25,7 +25,17 @@ export interface NamedTool {
   /** A public address (lib/item-address.ts), and nothing more. */
   address: string
   in: NamedIn
+  /**
+   * The package pages a config named it by, when the package belongs to a listed tool
+   * (lib/package-seeds.ts: `@modelcontextprotocol/server-github` is one of the servers of
+   * github.com/modelcontextprotocol/servers). People speak about the tool; a registry is asked about
+   * the package (Etap 17, run B). Public addresses, shown beside the tick like the address itself.
+   */
+  via?: string[]
 }
+
+/** At most this many package pages per tool. */
+export const VIA_MAX = 8
 
 export interface ReadTools {
   tools: NamedTool[]
@@ -43,7 +53,9 @@ export function joinRead(parts: readonly ReadTools[]): ReadTools {
   for (const t of parts.flatMap((p) => p.tools)) {
     const key = t.address.toLowerCase()
     const had = byAddress.get(key)
-    if (!had || (had.in !== 'mcp' && t.in === 'mcp')) byAddress.set(key, t)
+    const via = [...new Set([...(had?.via ?? []), ...(t.via ?? [])])].slice(0, VIA_MAX)
+    const kept = !had || (had.in !== 'mcp' && t.in === 'mcp') ? t : had
+    byAddress.set(key, via.length ? { ...kept, via } : kept)
   }
   return {
     tools: [...byAddress.values()],
@@ -143,7 +155,15 @@ export function parseTomlTables(text: string): TomlTables {
 // ─── One MCP server entry ─────────────────────────────────────────────────────
 
 /** A tool, or why there is none: `own` = it runs from the person's own files or machine, `unnamed` = we can't tell. */
-type Named = { address: string } | 'own' | 'unnamed'
+type Named = { address: string; via?: string } | 'own' | 'unnamed'
+
+/** A package's tool: the listed tool it belongs to (then `via` is the package's own page), or its own page. */
+function namedPackage(host: 'npm' | 'pypi', name: string): Named {
+  const address = addressOfPackage(host, name)
+  if (!address) return 'unnamed'
+  const own = pageOfPackage(host, name)
+  return own && own !== address ? { address, via: own } : { address }
+}
 
 const record = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null)
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
@@ -179,8 +199,7 @@ function addressOfNpmSpec(spec: string): Named {
   if (git) return { address: git }
   if (/^[./~]|^file:|^[a-z]:\\/i.test(spec)) return 'own'
   const name = /^(@[^/@\s]+\/[^/@\s]+|[^/@\s:]+)(?:@[^\s]*)?$/.exec(spec)?.[1]
-  const address = name ? addressOfPackage('npm', name) : null
-  return address ? { address } : 'unnamed'
+  return name ? namedPackage('npm', name) : 'unnamed'
 }
 
 /** `name[extra]==1.0`, `name@1.0`, `git+https://github.com/o/r` → the project. */
@@ -190,8 +209,7 @@ function addressOfPySpec(spec: string): Named {
   if (git) return { address: git }
   if (/^[./~]|^file:|^[a-z]:\\/i.test(spec) || spec.includes('://')) return 'own'
   const name = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?:\[[^\]]*\])?\s*(?:$|[=<>!~;@\s])/.exec(spec)?.[1]
-  const address = name ? addressOfPackage('pypi', name) : null
-  return address ? { address } : 'unnamed'
+  return name ? namedPackage('pypi', name) : 'unnamed'
 }
 
 function addressOfImage(image: string): Named {
@@ -280,7 +298,8 @@ function addressOfEntry(entry: Record<string, unknown>): Named {
 function readEntries(entries: readonly Record<string, unknown>[]): ReadTools {
   const named = entries.map(addressOfEntry)
   return {
-    tools: named.filter((n): n is { address: string } => typeof n === 'object').map((n) => ({ address: n.address, in: 'mcp' })),
+    // Two servers of one listed tool are one tool; joinRead keeps each one's package page in `via`.
+    tools: named.filter((n): n is { address: string; via?: string } => typeof n === 'object').map((n) => ({ address: n.address, in: 'mcp', ...(n.via ? { via: [n.via] } : {}) })),
     own: named.filter((n) => n === 'own').length,
     unnamed: named.filter((n) => n === 'unnamed').length,
   }
@@ -366,9 +385,9 @@ export function readPackageJson(text: string, ledger?: PackageLedger): ReadTools
     const git = addressOfGit(v)
     // A tarball or a repository somewhere else: the name says nothing about what is installed.
     if (!git && v.includes('://')) continue
-    const named = git ? { address: git } : addressOfNpmSpec(alias ?? name)
+    const named: Named = git ? { address: git } : addressOfNpmSpec(alias ?? name)
     if (typeof named !== 'object') continue
-    tools.push({ address: named.address, in: 'package' })
+    tools.push({ address: named.address, in: 'package', ...(named.via ? { via: [named.via] } : {}) })
     keepName(ledger, named.address, git ? named.address : (alias ?? name).replace(/(?!^)@.*$/, ''))
   }
   return { ...NOTHING_READ, tools }
@@ -391,7 +410,7 @@ function fromPySpecs(specs: readonly string[], ledger?: PackageLedger): ReadTool
     if (name && ledger?.projects.has(pyName(name))) { ledger.own.add(pyName(name)); continue }
     const named = addressOfPySpec(spec)
     if (typeof named !== 'object') continue
-    tools.push({ address: named.address, in: 'package' })
+    tools.push({ address: named.address, in: 'package', ...(named.via ? { via: [named.via] } : {}) })
     keepName(ledger, named.address, pyName(name ?? named.address))
   }
   return { ...NOTHING_READ, tools }

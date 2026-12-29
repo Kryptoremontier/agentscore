@@ -180,6 +180,17 @@ export function seedOfPackage(host: PackageHost, name: string): string | null {
   return null
 }
 
+/** The package's own page on its registry, whatever tool it belongs to; null = not a name one can have. */
+export function pageOfPackage(host: 'npm' | 'pypi', name: string): string | null {
+  const spelled = host === 'pypi' ? name.toLowerCase().replace(/[-_.]+/g, '-') : name
+  try {
+    const item = itemOfAddress(host === 'npm' ? `npmjs.com/package/${spelled}` : `pypi.org/project/${spelled}`)
+    return item.kind === host ? item.address : null
+  } catch {
+    return null
+  }
+}
+
 /** The address of an npm package or a PyPI project: the listed tool it belongs to, or its own page. null = not a name one can have. */
 export function addressOfPackage(host: 'npm' | 'pypi', name: string): string | null {
   // PyPI folds `-`, `_`, `.` and letter case (PEP 503); npm names are as written.

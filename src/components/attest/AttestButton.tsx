@@ -38,6 +38,7 @@
  */
 
 import { useState, useEffect, useMemo } from 'react'
+import { noteSaidAfterCheck } from '@/lib/config-said'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Award, Loader2, Check, AlertTriangle, ExternalLink, Wallet, Droplets, ThumbsDown } from 'lucide-react'
@@ -447,6 +448,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
       }
       setResult({ transactionHash: res.transactionHash, side: signedSide, domain, amount, countsFrom })
       setStatus('success')
+      noteSaidAfterCheck() // one number for /admin/setup: a statement after a config check (lib/config-said.ts)
       requestRefresh(agentId) // the receipt is confirmed: refill what this trust changed (Etap 9d)
     } catch (err) {
       setErrorCode(err instanceof AttestError ? err.code : null)

@@ -24,6 +24,8 @@ import {
   GATE_PAGE_FETCH_TIMEOUT_MS, GATE_PAGE_POLL_SECONDS, gateApiPath, gateViewDecision, gateViewOf, gateViewOfError, type GateView,
 } from '@/lib/gate-page'
 import { ARP_URL } from '@/lib/arp-usage'
+import type { GateFactsFields } from '@/lib/gate-facts'
+import { RegistrySays } from '@/components/trust/RegistrySays'
 import { itemOfAddress } from '@/lib/item-address'
 import { personName } from '@/lib/person-names'
 import type { GatePerson, StatedGatePolicy } from '@/lib/trust-gate'
@@ -129,6 +131,11 @@ export function GateLive({ q, policyQuery, policy, initial }: {
     if (subject?.kind !== 'item' || !subject.address) return null
     try { return itemOfAddress(subject.address) } catch { return null }
   }, [subject?.kind, subject?.address])
+  // The registry's block is part of the gate's answer (lib/gate-facts.ts); an answer from before it has none.
+  const registry = useMemo(() => {
+    const a = answer as (typeof answer & Partial<GateFactsFields>) | null
+    return a?.facts && a.warnings ? { facts: a.facts, warnings: a.warnings, related: a.related ?? null } : null
+  }, [answer])
   // Before the first tick here (and with no script at all): the age the answer itself states.
   const ageSeconds = !answer ? null : now === null ? answer.meta.dataAgeSeconds : Math.max(0, Math.floor((now - Date.parse(answer.meta.dataReadAt)) / 1000))
 
@@ -170,6 +177,9 @@ export function GateLive({ q, policyQuery, policy, initial }: {
           {paused ? GATE_PAGE_PAUSED : gatePageEvery(GATE_PAGE_POLL_SECONDS)}
         </p>
       </div>
+
+      {/* Etap 17, run B: what its registry says, from the answer itself, above the people. Facts of a registry, never people. */}
+      {registry && registry.facts.status !== 'none' && <RegistrySays block={registry} className="mt-4" />}
 
       {answer && (
         <div className="mt-4 rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="gate-people" data-count={answer.people.length} data-against={answer.peopleAgainst ?? ''}>
