@@ -193,7 +193,7 @@ describe('GitHub refuses (run 1c)', () => {
       silent()
       const g = github({ [API]: no, [TREE]: no, 'https://raw.githubusercontent.com/acme/app/HEAD/package.json': deps('viem', '@acme/kit') })
       expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', repo: 'acme/app', mainOnly: true, files: ['package.json'], unreadFiles: [], ownPackages: 1, tools: [{ address: 'npmjs.com/package/viem', from: ['package.json'] }] })
-      expect(g.asked.filter((a) => a.url.includes('raw.')).map((a) => a.url.split('/HEAD/')[1])).toEqual(['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', 'package.json', 'requirements.txt', 'pyproject.toml'])
+      expect(g.asked.filter((a) => a.url.includes('raw.')).map((a) => a.url.split('/HEAD/')[1])).toEqual(['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', 'package.json', 'requirements.txt', 'pyproject.toml', 'pnpm-workspace.yaml'])
       expect(g.asked.some((a) => a.auth !== null), 'no token anywhere').toBe(false)
     })
   it('the same when GitHub is down or answers only half: what it did say is kept', async () => {
@@ -303,5 +303,118 @@ describe('a package: what its registry says it lists', () => {
     const g = github({ [NPM]: { status: 302, location: 'https://evil.example/x' } })
     expect(await readPackage('npm', '@acme/tool', g.impl)).toEqual({ status: 'unread' })
     expect(g.asked).toHaveLength(1)
+  })
+})
+
+describe('what the repo itself declares (Etap 17)', () => {
+  const ws = (...patterns: string[]): Answer => ({ body: { workspaces: patterns } })
+  it('modelcontextprotocol/servers\' shape: `"workspaces": ["src/*"]` is followed, and the answer says what was looked into and what was not', async () => {
+    const g = github({
+      [API]: repo, [TREE]: tree('.mcp.json', 'package.json', 'Cargo.toml', 'go.mod', 'src/', 'docs/', 'scripts/', '.github/'),
+      [`${RAW}/.mcp.json`]: { body: { mcpServers: { docs: { url: 'https://docs.example.com/mcp' } } } },
+      [`${RAW}/package.json`]: { body: { workspaces: ['src/*'], dependencies: { '@acme/everything': '*' }, devDependencies: { eslint: '9' } } },
+      [FOLDER('src')]: tree('everything/', 'fetch/', 'README.md'),
+      [`${RAW}/src/everything/package.json`]: { body: { name: '@acme/everything', dependencies: { express: '5', zod: '3' }, devDependencies: { vitest: '2' }, optionalDependencies: { fsevents: '2' } } },
+      [`${RAW}/src/fetch/pyproject.toml`]: { text: '[project]\nname = "mcp-server-fetch"\ndependencies = ["httpx>=0.27"]\n\n[project.optional-dependencies]\ndev = ["pytest"]\n\n[dependency-groups]\ndev = ["ruff"]\n' },
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    if (r.status !== 'read') throw new Error(r.status)
+    expect(r.files).toEqual(['.mcp.json', 'package.json', 'src/everything/package.json', 'src/fetch/pyproject.toml'])
+    expect(r.tools.map((t) => t.address).sort()).toEqual(['docs.example.com', 'npmjs.com/package/express', 'npmjs.com/package/zod', 'pypi.org/project/httpx'])
+    // The headline is the main folder's number; what the declared packages add is said apart.
+    expect(countedOf(r.tools)).toEqual({ main: 1, more: 3, folders: ['src'], allInFolders: false })
+    expect(r.looked).toEqual([{ under: 'src', folders: 2, declared: true, names: ['everything', 'fetch'] }])
+    // Dot-folders are not counted as folders left out.
+    expect(r.skipped).toEqual({ count: 2, names: ['docs', 'scripts'] })
+    expect(r.languages).toEqual(['Rust', 'Go'])
+    expect(r.deeper).toBe(0)
+    // Dev dependencies and optional extras are not counted.
+    for (const left of ['eslint', 'vitest', 'fsevents', 'pytest', 'ruff']) expect(r.tools.some((t) => t.address.endsWith(`/${left}`)), left).toBe(false)
+    expect(g.asked.some((a) => /docs|scripts|\.github/.test(a.url.split('/HEAD/')[1] ?? a.url.split('/git/trees/')[1] ?? ''))).toBe(false)
+  })
+  it('pnpm-workspace.yaml is asked for by name when the main folder has it; a named folder needs no listing; a nested one is found through its parent', async () => {
+    const g = github({
+      [API]: repo, [TREE]: tree('package.json', 'pnpm-workspace.yaml', 'ui-tui/', 'web/', 'agent/'),
+      [`${RAW}/package.json`]: deps('viem'),
+      [`${RAW}/pnpm-workspace.yaml`]: { text: "packages:\n  - web\n  - ui-tui/pkgs/*\n  - '!web/old'\n\nengineStrict: true\n" },
+      [`${RAW}/web/package.json`]: deps('react'),
+      [FOLDER('ui-tui')]: tree('pkgs/', 'package.json'), [FOLDER('pkgs')]: tree('ink/', 'notes.md'),
+      [`${RAW}/ui-tui/pkgs/ink/package.json`]: deps('chalk'),
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    if (r.status !== 'read') throw new Error(r.status)
+    expect(r.files).toEqual(['package.json', 'web/package.json', 'ui-tui/pkgs/ink/package.json'])
+    expect(r.tools.map((t) => t.address).sort()).toEqual(['npmjs.com/package/chalk', 'npmjs.com/package/react', 'npmjs.com/package/viem'])
+    expect(r.looked).toEqual([
+      { under: 'ui-tui/pkgs', folders: 1, declared: true, names: ['ink'] },
+      { under: '', folders: 1, declared: true, names: ['web'] },
+    ])
+    expect(r.skipped).toEqual({ count: 1, names: ['agent'] })
+    // `web` was asked for by name: its folder was never listed.
+    expect(g.asked.some((a) => a.url === FOLDER('web'))).toBe(false)
+    // The workspace file names folders, never tools.
+    expect(r.files).not.toContain('pnpm-workspace.yaml')
+  })
+  it('uv\'s members and the usual folders together: each folder is looked into once', async () => {
+    const g = github({
+      [API]: repo, [TREE]: tree('pyproject.toml', 'packages/', 'extras/'),
+      [`${RAW}/pyproject.toml`]: { text: '[project]\nname = "ws"\ndependencies = ["requests"]\n\n[tool.uv.workspace]\nmembers = ["packages/*", "extras/one"]\n' },
+      [FOLDER('packages')]: tree('core/'),
+      [`${RAW}/packages/core/pyproject.toml`]: { text: '[project]\nname = "core"\ndependencies = ["httpx"]\n' },
+      [`${RAW}/extras/one/pyproject.toml`]: { text: '[project]\nname = "one"\ndependencies = ["click", "core"]\n' },
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    if (r.status !== 'read') throw new Error(r.status)
+    expect(r.files).toEqual(['pyproject.toml', 'packages/core/pyproject.toml', 'extras/one/pyproject.toml'])
+    expect(g.asked.filter((a) => a.url === `${RAW}/packages/core/pyproject.toml`)).toHaveLength(1)
+    expect(g.asked.filter((a) => a.url === FOLDER('packages'))).toHaveLength(1)
+    expect(r.tools.map((t) => t.address).sort()).toEqual(['pypi.org/project/click', 'pypi.org/project/httpx', 'pypi.org/project/requests'])
+    expect(r.looked).toEqual([{ under: 'packages', folders: 1, declared: true, names: ['core'] }, { under: 'extras', folders: 1, declared: true, names: ['one'] }])
+    expect(r.skipped).toEqual({ count: 0, names: [] })
+  })
+  it('one level of each pattern; a pattern that asks for more is counted, and one that leaves the repo is not followed', async () => {
+    const g = github({
+      [API]: repo, [TREE]: tree('package.json', 'mods/'), [`${RAW}/package.json`]: ws('mods/**', '../outside/*', '/etc/*'),
+      [FOLDER('mods')]: tree('a/'), [`${RAW}/mods/a/package.json`]: deps('zod'),
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    if (r.status !== 'read') throw new Error(r.status)
+    expect(r.tools.map((t) => t.address)).toEqual(['npmjs.com/package/zod'])
+    expect(r.deeper).toBe(1)
+    expect(g.asked.some((a) => /outside|etc/.test(a.url))).toBe(false)
+    for (const a of g.asked) expect(REPO_HOSTS).toContain(new URL(a.url).hostname)
+  })
+  it('the same limits: declared folders go first, and no more than FOLDERS_MAX are looked into', async () => {
+    const many = Array.from({ length: FOLDERS_MAX + 5 }, (_, i) => `m${String(i).padStart(3, '0')}/`)
+    const g = github({
+      [API]: repo, [TREE]: tree('package.json', 'mods/', 'apps/'), [`${RAW}/package.json`]: ws('mods/*'),
+      [FOLDER('mods')]: tree(...many), [FOLDER('apps')]: tree('web/'), [`${RAW}/apps/web/package.json`]: deps('react'),
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    if (r.status !== 'read') throw new Error(r.status)
+    expect(r.moreFolders).toBe(6)
+    expect(g.asked.some((a) => a.url.includes('/apps/web/'))).toBe(false)
+    expect(g.asked.length).toBeLessThanOrEqual(5 + FOLDERS_MAX * 6)
+  })
+  it('a declared folder whose list does not come is named as not read', async () => {
+    const g = github({ [API]: repo, [TREE]: tree('package.json', 'mods/'), [`${RAW}/package.json`]: { body: { workspaces: ['mods/*'], dependencies: { viem: '2' } } }, [FOLDER('mods')]: { status: 502 } })
+    expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', files: ['package.json'], unreadFiles: ['mods/'], looked: [] })
+  })
+  it('a repo that declares nothing, like run-llama/llama_index: its main folder, and the folders left out are counted and named', async () => {
+    const g = github({
+      [API]: repo, [TREE]: tree('pyproject.toml', 'docs/', 'llama-dev/', 'llama-index-core/', 'llama-index-integrations/', 'scripts/'),
+      [`${RAW}/pyproject.toml`]: { text: '[project]\nname = "llama-index"\ndependencies = ["nltk>=3.9"]\n\n[dependency-groups]\ndev = ["black"]\n' },
+    })
+    const r = await readRepo('acme', 'app', g.impl)
+    if (r.status !== 'read') throw new Error(r.status)
+    expect(r.tools.map((t) => t.address)).toEqual(['pypi.org/project/nltk'])
+    expect(r.looked).toEqual([])
+    expect(r.skipped).toEqual({ count: 5, names: ['docs', 'llama-dev', 'llama-index-core'] })
+  })
+  it('when GitHub refuses its lists, what was left out cannot be counted, and the answer says so', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const g = github({ [API]: { status: 429 }, [TREE]: { status: 429 }, 'https://raw.githubusercontent.com/acme/app/HEAD/package.json': deps('viem') })
+    expect(await readRepo('acme', 'app', g.impl)).toMatchObject({ status: 'read', mainOnly: true, skipped: null, looked: [] })
+    vi.restoreAllMocks()
   })
 })

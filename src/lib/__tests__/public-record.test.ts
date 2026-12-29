@@ -124,7 +124,9 @@ describe('the page', () => {
     expect(html).toContain('since Dec 1, 2026')
   })
   it('no amount, no gain, no score, no place', () => {
-    expect(html).not.toMatch(/tTRUST|\b\d+(st|nd|rd|th) of\b|score|%/i)
+    // Etap 17: this wallet is the one that owns AgentScore, and its record says so. The product's name is not a score.
+    expect(html).toContain('data-testid="builder-mark"')
+    expect(html.replace(/builds AgentScore/g, '')).not.toMatch(/tTRUST|\b\d+(st|nd|rd|th) of\b|score|%/i)
   })
   it('a failed read says so; an empty record says what to do next', () => {
     expect(renderToStaticMarkup(createElement(PublicRecordView, { address: WALLET, entries: null }))).toContain(esc(copy.RECORD_UNREAD))

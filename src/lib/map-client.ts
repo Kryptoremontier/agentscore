@@ -1,7 +1,8 @@
 /**
  * The map's requests, from the browser (Etap 16). Everything /map asks for goes through here, so
  * what can leave the page is what these four functions take: the address a person typed, a tool's
- * public address, a list of them, or nothing. A pasted text is never one of their arguments.
+ * public address, a list of them, or nothing. A pasted text is never one of their arguments, and of
+ * the addresses found in one only those the person left ticked are (Etap 17, components/map/MapPaste.tsx).
  */
 
 import { decodeFromCache } from './json-codec'
@@ -31,10 +32,14 @@ export async function fetchAddressMap(q: string, signal?: AbortSignal): Promise<
   }
 }
 
-/** The atom a statement about this tool goes on, looked up before the dialog opens. */
-export async function fetchTool(address: string, signal?: AbortSignal): Promise<ToolLookup> {
+/**
+ * The atom a statement about this tool goes on, looked up before the dialog opens. The address is in
+ * the body, never in a URL. `pasted`: it came from the person's own text; `allowed`: they pressed
+ * "Look it up" for this one address.
+ */
+export async function fetchTool(address: string, from: { pasted: boolean; allowed: boolean } = { pasted: false, allowed: false }, signal?: AbortSignal): Promise<ToolLookup> {
   try {
-    const { data } = await ask(`/api/map/tool?address=${encodeURIComponent(address)}`, { signal })
+    const { data } = await ask('/api/map/tool', { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address, ...from }) })
     return (data as ToolLookup | null) ?? { status: 'unread' }
   } catch {
     return { status: 'unread' }

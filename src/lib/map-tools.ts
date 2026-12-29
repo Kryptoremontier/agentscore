@@ -30,28 +30,37 @@ export interface MapTool {
   people: { for: number; against: number } | null
   /** Who said what, for the panel's People block. null = nobody, or not read (`people` says which). */
   sides: StatementSides | null
+  /**
+   * false = it came from a pasted text and is not on our list, so no registry was asked what it is
+   * (Etap 17): its category is not "none", it was never looked for. Absent on every other tool.
+   */
+  asked?: false
 }
 
-/** The folders of a monorepo whose direct children are read too (lib/repo-read.ts). */
+/** The folders of a monorepo whose direct children are read too (lib/repo-read.ts), beside the ones the repo itself declares (Etap 17, lib/map-workspaces.ts). */
 export const WORKSPACE_FOLDERS = ['apps', 'packages', 'services'] as const
 /** Where some repos keep their packages instead (crewAI's `lib`, langgraph's `libs`): looked into only when the main folder names no tools. */
 export const LIB_FOLDERS = ['lib', 'libs'] as const
-const READ_FOLDERS = [...WORKSPACE_FOLDERS, ...LIB_FOLDERS] as const
+const READ_FOLDERS: readonly string[] = [...WORKSPACE_FOLDERS, ...LIB_FOLDERS]
 /** How many of their direct children are looked into: each is asked for the files we read by name. */
 export const FOLDERS_MAX = 40
-export type WorkspaceFolder = (typeof READ_FOLDERS)[number]
-/** The workspace folder a repo's file is in; null = the main folder (`.cursor/mcp.json` is the main folder's own). */
-export const folderOf = (file: string): WorkspaceFolder | null => READ_FOLDERS.find((f) => file.startsWith(`${f}/`)) ?? null
-/** Only the repo's apps, packages or services name it, not its main folder. */
+/** A folder of the repo's main folder: `apps`, or whichever the repo declares its packages in (`src`). */
+export type WorkspaceFolder = string
+/** The main folder's own files: the ones in it, and the two editors' configs that are kept in a folder of their own. */
+const IN_MAIN = /^(?:[^/]+|\.cursor\/mcp\.json|\.vscode\/mcp\.json)$/
+/** The folder of the main folder a repo's file is under; null = the main folder (`.cursor/mcp.json` is the main folder's own). */
+export const folderOf = (file: string): WorkspaceFolder | null => (IN_MAIN.test(file) ? null : file.split('/')[0])
+/** Only the repo's packages name it, not its main folder. */
 const onlyInFolders = (t: Pick<MapTool, 'from'>): boolean => !!t.from?.length && t.from.every((f) => folderOf(f) !== null)
 
 /**
- * The headline's two numbers: what the main folder names, and what only the workspace folders add.
- * `folders`: the ones that add. With nothing in the main folder everything counts, and `allInFolders` says so.
+ * The headline's two numbers: what the main folder names, and what only the packages in its folders add.
+ * `folders`: the ones that add, the usual ones first. With nothing in the main folder everything counts, and `allInFolders` says so.
  */
 export function countedOf(tools: readonly Pick<MapTool, 'from'>[]): { main: number; more: number; folders: WorkspaceFolder[]; allInFolders: boolean } {
   const added = tools.filter(onlyInFolders)
-  const folders = READ_FOLDERS.filter((w) => added.some((t) => t.from!.some((f) => folderOf(f) === w)))
+  const named = [...new Set(added.flatMap((t) => t.from!.map(folderOf).filter((f): f is string => f !== null)))]
+  const folders = [...READ_FOLDERS.filter((w) => named.includes(w)), ...named.filter((f) => !READ_FOLDERS.includes(f)).sort()]
   const allInFolders = added.length > 0 && added.length === tools.length
   return { main: allInFolders ? tools.length : tools.length - added.length, more: allInFolders ? 0 : added.length, folders, allInFolders }
 }

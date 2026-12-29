@@ -29,3 +29,17 @@ export function askedOf(raw: string): { status: 'ask'; q: string } | { status: '
   if (parsed.status === 'unusable') return { status: 'refused', reason: parsed.reason }
   return { status: 'ask', q: parsed.status === 'item' ? parsed.item.address : text }
 }
+
+/**
+ * A link to a folder or a file inside a repo (`github.com/o/r/tree/main/src/x`): the repo, and the
+ * folder that was meant (Etap 17). The map is of the whole repo; the page says so, on the screen only:
+ * the folder is in no link and in no request. A branch whose name has a slash cannot be told from a
+ * folder, so the first part after `tree` is taken as the branch.
+ */
+export function folderLinkOf(raw: string): { repo: string; folder: string } | null {
+  const m = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9._-]+)\/(tree|blob)\/[^/?#]+\/([^?#]+)/i.exec(raw.trim())
+  if (!m) return null
+  const parts = m[4].split('/').filter(Boolean)
+  const folder = (m[3].toLowerCase() === 'blob' ? parts.slice(0, -1) : parts).join('/')
+  return folder && folder.length <= 120 && parts.every((x) => /^[A-Za-z0-9._@+~-]+$/.test(x) && x !== '..' && x !== '.') ? { repo: `${m[1]}/${m[2]}`, folder } : null
+}

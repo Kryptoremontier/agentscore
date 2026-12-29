@@ -8,6 +8,8 @@ import { mapToolsOf, namedFromBrowser } from '@/lib/map-data'
  * names (Etap 16), one request for all of them. The browser has read the text already
  * (lib/map-read.ts) and sends public addresses only, in the body, never in a URL. Anything that is
  * not an address exactly as the parser writes it is refused here too, and nothing of it is logged.
+ * These addresses came from a person's own text (Etap 17): one that is not on our list is never
+ * passed on to npm, PyPI or GitHub, so a private package's name stops here.
  *
  *   200 { data: { tools } } · 400 not a list of addresses · 429 over the limit
  */
@@ -22,5 +24,5 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null) as { tools?: unknown } | null
   const named = namedFromBrowser(body?.tools)
   if (!named) return NextResponse.json({ success: false, error: 'not_addresses' }, { status: 400, headers: NO_STORE })
-  return NextResponse.json({ success: true, data: encodeForCache({ tools: await mapToolsOf(named) }) }, { headers: NO_STORE })
+  return NextResponse.json({ success: true, data: encodeForCache({ tools: await mapToolsOf(named, Date.now(), true) }) }, { headers: NO_STORE })
 }

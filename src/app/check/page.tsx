@@ -1,3 +1,4 @@
+import { PackageReadings } from '@/components/shared/PackageReadings'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { PageBackground } from '@/components/shared/PageBackground'
@@ -86,7 +87,7 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
           ) : lookup?.address ? (
             <AddressAnswer answer={lookup.address} askSlug={ask?.slug ?? null} read={read} />
           ) : lookup ? (
-            <CheckAnswer resolution={lookup.resolution} anchor={builder ? `#${BUILDER_ANCHOR}` : ''} wallet={wallet} />
+            <CheckAnswer resolution={lookup.resolution} anchor={builder ? `#${BUILDER_ANCHOR}` : ''} wallet={wallet} asked={q} />
           ) : (
             <p className="text-sm text-[#7A838D]" data-testid="check-empty">
               {CHECK_TRY}:{' '}
@@ -133,7 +134,7 @@ function AddressAnswer({ answer, askSlug, read }: { answer: NonNullable<CheckLoo
   )
 }
 
-function CheckAnswer({ resolution, anchor, wallet }: { resolution: CheckResolution; anchor: string; wallet: string | null }) {
+function CheckAnswer({ resolution, anchor, wallet, asked }: { resolution: CheckResolution; anchor: string; wallet: string | null; asked: string }) {
   if (resolution.status === 'choose') {
     return (
       <div data-testid="check-picklist">
@@ -167,6 +168,7 @@ function CheckAnswer({ resolution, anchor, wallet }: { resolution: CheckResoluti
     return (
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5" data-testid="check-notfound">
         <p className="text-white">{wallet ? CHECK_WALLET_NOT_FOUND : CHECK_NOT_FOUND}</p>
+        {!wallet && <PackageReadings asked={asked} hrefOf={(address) => `/check?q=${encodeURIComponent(address)}`} className="mt-4 border-t border-white/10 pt-4" />}
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
           {wallet && <Link href={`/profile/${wallet}`} className="text-[#C8963C] hover:underline">{CHECK_WALLET_PROFILE}</Link>}
           <Link href="/agents" className="text-[#C8963C] hover:underline">{CHECK_BROWSE}</Link>

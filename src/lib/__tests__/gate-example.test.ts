@@ -50,7 +50,10 @@ describe('the captured example', () => {
     // Etap 14h: `first100` is a mark put on each person after the decision; the decision's own people have none.
     expect(emitted.people.every((p) => !('first100' in p))).toBe(true)
     expect(person.first100).toBe(1)
-    const withoutMark = { ...decision, people: decision.people.map(({ first100: _mark, ...p }) => p) }
+    // Etap 17: the same for `buildsAgentScore`: it says who is speaking, after the decision. This one is the builder.
+    expect(emitted.people.every((p) => !('buildsAgentScore' in p))).toBe(true)
+    expect(person.buildsAgentScore).toBe(true)
+    const withoutMark = { ...decision, people: decision.people.map(({ first100: _mark, buildsAgentScore: _builder, ...p }) => p) }
     expect({ ...emitted, people: emitted.people.map((p) => ({ ...p, name: person.name })) }).toEqual(withoutMark)
   })
 

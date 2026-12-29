@@ -23,6 +23,7 @@
     "simulate:costs": "vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept",
     "simulate:batch": "SIM_FILE=scripts/sim/batch.sim.ts vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept",
     "check:package-seeds": "SIM_FILE=scripts/sim/package-seeds.sim.ts vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept",
+    "record:trees": "SIM_FILE=scripts/sim/record-trees.sim.ts vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept",
     "check:map-first": "SIM_FILE=scripts/sim/map-first.sim.ts vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept",
     "first-100": "SIM_FILE=scripts/sim/first-100.sim.ts vitest run --config scripts/sim/vitest.config.mts --disable-console-intercept",
     "site-map": "node --experimental-strip-types --no-warnings scripts/write-site-map.ts",

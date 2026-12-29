@@ -12,7 +12,7 @@
  * The full list of an answer's fields is not here either: every session of every agent would carry it.
  * It is on /docs (GATE_ANSWER_DOCS_URL) and as a JSON Schema (GATE_ANSWER_SCHEMA_URL).
  */
-import { GATE_ANSWER_DOCS_URL, GATE_ANSWER_SCHEMA_URL } from './gate-docs'
+import { GATE_ANSWER_DOCS_URL, GATE_ANSWER_SCHEMA_URL, SIGNAL_NONE_MEANS } from './gate-docs'
 
 const SITE = 'https://agentscore-gilt.vercel.app'
 const FIELDS = `${SITE}/llms.txt`
@@ -110,7 +110,7 @@ export const MCP_TOOL_TEXT = {
       'an MCP server URL, a website) or an agent id, under the caller\'s policy, with the people who trust it and the people against it, ' +
       'each with a trust context. It helps with one decision: whether to add or call that tool or agent. ' +
       'unknown means the data could not be read; it is not an allow. signal says what people have said, apart from the policy; ' +
-      '"none" means nobody has spoken yet, which is not a warning. The default policy is minTier "trusted". ' +
+      `"none" means ${SIGNAL_NONE_MEANS}. The default policy is minTier "trusted". ` +
       'The address is never fetched. People are counted, never money: no price is in any answer, and no parameter or payment changes a decision. ' +
       `Policy parameters and every field of the answer: ${GATE_ANSWER_DOCS_URL} (JSON Schema: ${GATE_ANSWER_SCHEMA_URL})`,
   },

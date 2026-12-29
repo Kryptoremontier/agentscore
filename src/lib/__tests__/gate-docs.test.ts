@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
   ASK_FIRST_LINE, ASK_FIRST_RULE, CLAUDE_CODE_ADD, CLAUDE_CODE_ADD_ALL, CLAUDE_CODE_CHECK, GATE_CURL, GATE_SCOPE, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON,
-  CURSOR_NOT_VERIFIED, GATE_ANSWER_FIELDS, GATE_SIGNAL_MEANINGS, MCP_GATE_SERVER_URL, MCP_SERVER_URL,
+  CURSOR_NOT_VERIFIED, GATE_ANSWER_FIELDS, GATE_SIGNAL_MEANINGS, MCP_GATE_SERVER_URL, MCP_SERVER_URL, SIGNAL_NONE_LINE, SIGNAL_NONE_MEANS,
 } from '../gate-docs'
 import { SITE_URL } from '../site'
 import { GATE_SIGNALS, GATE_SIGNALS_RESERVED } from '../trust-gate'
@@ -47,7 +47,8 @@ describe('the standing rule', () => {
     expect(ASK_FIRST_RULE).toMatch(/^## Ask AgentScore first\n/)
     expect(ASK_FIRST_RULE).toContain('`should_i_trust`')
     for (const word of ['`allow`', '`deny`', '`unknown`', '`signal: "none"`', '`summary`', '`sayUrl`']) expect(ASK_FIRST_RULE).toContain(word)
-    expect(ASK_FIRST_RULE).toMatch(/That is not a warning/)
+    // Etap 17: "none" is no word about safety, and the rule says so in the one sentence every document uses.
+    expect(ASK_FIRST_RULE).toContain('`signal: "none"` means that ' + SIGNAL_NONE_MEANS + '. Ask me whether to go on.')
     expect(ASK_FIRST_RULE).toMatch(/`unknown`: the answer could not be read\. Do not go on because of it/)
   })
 
@@ -148,5 +149,30 @@ describe('every surface carries the same words', () => {
 
   it('the module imports nothing, so the SKILL.md writer can load it with plain node', () => {
     expect(readFileSync('src/lib/gate-docs.ts', 'utf8')).not.toMatch(/^import /m)
+  })
+})
+
+describe('Etap 17: signal "none" says nothing about safety, in one sentence from one constant', () => {
+  it('the sentence', () => {
+    expect(SIGNAL_NONE_LINE).toBe('signal "none" means that nobody has spoken about it yet, which says nothing about whether it is safe.')
+    expect(SIGNAL_NONE_LINE).toBe(`signal "none" means that ${SIGNAL_NONE_MEANS}.`)
+    // One sentence.
+    expect(SIGNAL_NONE_LINE.match(/[.!?](?:\s|$)/g)).toHaveLength(1)
+  })
+  it('llms.txt, SKILL.md, /docs and the MCP description all carry it', async () => {
+    const { MCP_TOOL_TEXT } = await import('../mcp-tool-text')
+    expect(await llmsText()).toContain(SIGNAL_NONE_LINE)
+    expect(await llmsText()).toContain(`"none" = ${SIGNAL_NONE_MEANS}`)
+    const skill = readFileSync('SKILL.md', 'utf8')
+    expect(skill).toContain(SIGNAL_NONE_LINE)
+    expect(skill).toContain(`\`none\` = ${SIGNAL_NONE_MEANS}`)
+    expect(readFileSync('src/app/docs/page.tsx', 'utf8')).toContain('{SIGNAL_NONE_LINE}')
+    expect(MCP_TOOL_TEXT.should_i_trust.description).toContain(`"none" means ${SIGNAL_NONE_MEANS}.`)
+    expect(GATE_SIGNAL_MEANINGS.find((m) => m.signal === 'none')!.meaning.startsWith(SIGNAL_NONE_MEANS)).toBe(true)
+  })
+  it('no document for agents calls such an address fine', async () => {
+    for (const text of [await llmsText(), readFileSync('SKILL.md', 'utf8'), ASK_FIRST_RULE]) {
+      expect(text).not.toMatch(/the address\s+is fine/)
+    }
   })
 })

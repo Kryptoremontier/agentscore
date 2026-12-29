@@ -4,7 +4,9 @@
  * (and in everything it logs or throws). The harness checks the same against the page's own requests.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { readPasted } from '../map-read'
+import { foundInPaste, lookOf, type PasteFound } from '../../components/map/MapPaste'
 import { parseItemAddress } from '../item-address'
 
 const SECRETS = [
@@ -55,5 +57,67 @@ describe('nothing private leaves the box', () => {
     expect(p.kind === 'tools' && p.read.tools.map((t) => t.address)).toEqual([
       'github.com/microsoft/playwright-mcp', 'mcp.example.dev', 'hub.docker.com/r/acme/tool', 'mcp.other.dev', 'github.com/modelcontextprotocol/servers',
     ])
+  })
+})
+
+/**
+ * Etap 17. The box promised "only the tools' public addresses leave the page", and a private package's
+ * name is an address too. So nothing leaves on paste: the browser lists what it found, each with a
+ * tick, and only what is still ticked is sent when the person presses "Look these up". The harness
+ * checks the page's own requests (`map-pasted-config`); here, the two pure steps and the sources.
+ */
+describe('Etap 17: nothing leaves on paste, and only ticked addresses leave after', () => {
+  const PRIVATE = 'npmjs.com/package/@example-corp-private/secret-tool'
+  const CONFIG = JSON.stringify({ mcpServers: {
+    a: { command: 'npx', args: ['-y', '@playwright/mcp@latest'] },
+    b: { command: 'npx', args: ['-y', '@example-corp-private/secret-tool', '--token', ARG], env: { [ENVNAME]: KEY } },
+    c: { command: 'uvx', args: ['example-corp-internal'] },
+  } })
+  const found = foundInPaste(CONFIG) as PasteFound
+
+  it('step 1 is a pure read: the addresses found, a private-looking scope among them, and no secret', () => {
+    expect(found.tools.map((t) => t.address)).toEqual(['github.com/microsoft/playwright-mcp', PRIVATE, 'pypi.org/project/example-corp-internal'])
+    for (const s of SECRETS) expect(JSON.stringify(found).toLowerCase()).not.toContain(s.toLowerCase())
+  })
+  it('step 2 sends what is still ticked, and nothing of what was unticked', () => {
+    const look = lookOf(found, new Set([PRIVATE, 'pypi.org/project/example-corp-internal']))
+    expect(look.tools.map((t) => t.address)).toEqual(['github.com/microsoft/playwright-mcp'])
+    expect(look.left).toBe(2)
+    expect(JSON.stringify(look)).not.toContain('example-corp')
+    // Everything unticked: there is nothing to send.
+    expect(lookOf(found, new Set(found.tools.map((t) => t.address))).tools).toEqual([])
+    // Nothing unticked: all of them, as found.
+    expect(lookOf(found, new Set()).tools).toEqual(found.tools)
+  })
+  it('one repo\'s address is shown with a tick too, and unticked it goes nowhere', () => {
+    const repo = foundInPaste('https://github.com/example-corp-private/monorepo?token=x') as PasteFound
+    expect(repo).toMatchObject({ repo: 'example-corp-private/monorepo', tools: [{ address: 'github.com/example-corp-private/monorepo' }] })
+    expect(lookOf(repo, new Set()).repo).toBe('example-corp-private/monorepo')
+    expect(lookOf(repo, new Set(['github.com/example-corp-private/monorepo']))).toMatchObject({ repo: null, tools: [], left: 1 })
+  })
+  it('a text with no public address finds nothing', () => {
+    expect(foundInPaste(`${ENVNAME}=${KEY}`)).toMatchObject({ nothing: true })
+  })
+  it('the box sends nothing itself: it has no request in it, and reading calls nobody', () => {
+    const box = readFileSync('src/components/map/MapPaste.tsx', 'utf8')
+    expect(box).not.toMatch(/fetch\(|map-client|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|console\./)
+    // "Read it here" runs `read`, which only sets state; the one way out is `onLook`, on the second button.
+    const read = box.slice(box.indexOf('const read = (given: string) => {'), box.indexOf('const seen = useRef(0)'))
+    expect(read).not.toMatch(/onLook|await|then\(/)
+    expect(box.match(/onLook\(/g)).toHaveLength(1)
+    expect(box).toMatch(/const picked = lookOf\(found, unticked\)[\s\S]{0,200}await onLook\(picked\)/)
+  })
+  it('the page hands a pasted text to the box and sends only what the box hands back', () => {
+    const page = readFileSync('src/components/map/MapPage.tsx', 'utf8')
+    expect(page).toMatch(/const paste = \(text: string\) => setHanded\(/)
+    expect(page).toMatch(/fetchToolsMap\(look\.tools\)/)
+    expect(page.match(/fetchToolsMap\(/g)!.length).toBe(2) // the lookup, and the same addresses again after a statement
+    expect(page).not.toMatch(/readPasted\(/)
+  })
+  it('the promise is reworded to what is true', async () => {
+    const { MAP_PASTE } = await import('../people-copy')
+    expect(MAP_PASTE.privacy).toContain('Only the addresses you see ticked here leave the page.')
+    expect(MAP_PASTE.look).toBe('Look these up')
+    expect(JSON.stringify(MAP_PASTE)).not.toContain('Only the tools’ public addresses leave the page')
   })
 })

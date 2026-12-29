@@ -19,11 +19,12 @@ import { PERSON_NAME_WORDS } from '@/components/check/PersonNameMessage'
 import { MapPicture } from '@/components/map/MapPicture'
 import { MapPanel } from '@/components/map/MapPanel'
 import { MapIcon } from '@/components/map/MapIcon'
-import { MapPaste, type PasteAnswer } from '@/components/map/MapPaste'
+import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { fetchAddressMap, fetchToolsMap, fetchWholeMap, type AddressMap } from '@/lib/map-client'
 import { DRAWN_MAX, FOLDERS_MAX, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
-import { MAP_HREF, askedOf, mapHref } from '@/lib/map-links'
-import { readPasted, type ReadTools } from '@/lib/map-read'
+import { MAP_HREF, askedOf, folderLinkOf, mapHref } from '@/lib/map-links'
+import { PackageReadings } from '@/components/shared/PackageReadings'
+import type { ReadTools } from '@/lib/map-read'
 import { decodeCategory } from '@/lib/item-category'
 import { groupName, litOf, sceneOf } from '@/lib/map-scene-data'
 import type { SceneData } from '@/lib/map-scene'
@@ -32,9 +33,9 @@ import type { ItemUnusableReason } from '@/lib/item-address'
 import {
   ITEM_NOT_AFFILIATED, ITEM_UNUSABLE, ITEMS_NOT_AFFILIATED, checkPickMore, searchPeopleLine,
   MAP_ALONE, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_UNREAD,
-  MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK,
+  MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_NOT_ASKED, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK,
   MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_TITLE, MAP_TRY, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
-  MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapFromPaste, mapFromRegistry, mapHeading, mapListHeading,
+  MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapDeeper, mapFromPaste, mapFromRegistry, mapHeading, mapReadLine, mapWholeRepo, mapListHeading,
   mapAllInFolders, mapFromFolders, mapHeadingApart, mapHeadingEnd, mapListedAs, mapMissing, mapMoreFiles, mapMoreFolders, mapNoFiles, mapNoTools, mapOwnCode, mapOwnPackages, mapPackagesAreTools, mapReadIn, mapPastedHeading, mapReading, mapReadingHeading, mapShowAll, mapUnnamed,
   mapUnread, mapWholeHeading,
 } from '@/lib/people-copy'
@@ -55,8 +56,11 @@ export function MapPage() {
   const [typed, setTyped] = useState(q ?? '')
   /** Said here about what was typed; nothing was sent. */
   const [refused, setRefused] = useState<ItemUnusableReason | null>(asked.status === 'refused' ? asked.reason : null)
+  /** A link to a folder inside a repo was asked: the map is of the whole repo, and the page says so. On the screen only. */
+  const [folder, setFolder] = useState(() => folderLinkOf(raw))
   const [answer, setAnswer] = useState<{ q: string; map: AddressMap } | null>(null)
-  const [pasted, setPasted] = useState<{ tools: MapTool[]; read: ReadTools } | null>(null)
+  const [pasted, setPasted] = useState<{ tools: MapTool[]; read: ReadTools; left: number } | null>(null)
+  const [handed, setHanded] = useState<{ n: number; text: string } | null>(null)
   const [whole, setWhole] = useState<MapTool[] | 'unread' | null>(null)
   const [view, setView] = useState<View>(raw ? 'yours' : 'whole')
   const [picked, setPicked] = useState<string | null>(null)
@@ -98,26 +102,29 @@ export function MapPage() {
   const go = useCallback((address: string) => { window.history.pushState(null, '', mapHref(address)) }, [])
   const submit = (text: string) => {
     const next = askedOf(text)
-    if (next.status === 'config') { setTyped(''); setRefused(null); void paste(text); return }
+    setFolder(folderLinkOf(text))
+    if (next.status === 'config') { setTyped(''); setRefused(null); paste(text); return }
     if (next.status === 'refused') { setRefused(next.reason); return }
     setRefused(null)
     if (next.status === 'empty') return
     if (next.q === q) { setAnswer(null); setView('yours'); setAgain((n) => n + 1) } else go(next.q)
   }
 
-  const paste = async (text: string): Promise<PasteAnswer> => {
-    const found = readPasted(text)
-    if (found.kind === 'repo') { go(`github.com/${found.repo}`); return { status: 'repo' } }
-    if (found.kind === 'nothing') return { status: 'nothing', own: found.read.own }
-    const tools = await fetchToolsMap(found.read.tools)
-    if (!tools) return { status: 'unread' }
+  /** A config typed into the one-line field is handed to the paste box, which reads it in the browser and shows its ticks. */
+  const paste = (text: string) => setHanded((had) => ({ n: (had?.n ?? 0) + 1, text }))
+
+  /** Step 2 of a paste (Etap 17): the addresses the person left ticked are looked up, and only those. */
+  const lookUp = async (look: PasteLook): Promise<boolean> => {
+    if (look.repo) { go(`github.com/${look.repo}`); window.scrollTo({ top: 0 }); return true }
+    const tools = await fetchToolsMap(look.tools)
+    if (!tools) return false
     if (q) window.history.pushState(null, '', MAP_HREF)
     setAnswer(null)
     setTyped('')
-    setPasted({ tools, read: { ...found.read, tools: [] } })
+    setPasted({ tools, read: look.read, left: look.left })
     setView('yours')
     window.scrollTo({ top: 0 })
-    return { status: 'shown' }
+    return true
   }
 
   /** A statement went through: whoever spoke about these is read again. */
@@ -229,9 +236,9 @@ export function MapPage() {
       <div className="mt-3 text-sm text-[#B5BDC6]" aria-live="polite" data-testid="map-said">
         {view === 'whole'
           ? whole === 'unread' ? <Said text={MAP_WHOLE_UNREAD} onRetry={retry} /> : whole === null && <p>{mapReading(MAP_THE_LIST)}</p>
-          : pasted ? <PastedNotes tools={around.length} drawn={drawn.length} read={pasted.read} />
+          : pasted ? <PastedNotes tools={around.length} drawn={drawn.length} read={pasted.read} left={pasted.left} />
           : reading ? <p>{mapReading(shortName(q!))}</p>
-          : map ? <AddressNotes map={map} around={around} drawn={drawn.length} onRetry={retry} onAsk={submit} />
+          : map ? <AddressNotes map={map} asked={q ?? ''} around={around} drawn={drawn.length} folder={folder && q && `github.com/${folder.repo}`.toLowerCase() === q.toLowerCase() ? folder.folder : null} onRetry={retry} onAsk={submit} />
           : !q && !refused && <p>{MAP_YOURS_EMPTY.line}</p>}
       </div>
 
@@ -249,6 +256,7 @@ export function MapPage() {
                 key={chosen.id} tool={chosen} mark={mark} onMark={setMark} onDone={spokeNow}
                 next={next && next.id !== chosen.id ? next : null} onNext={() => next && pick(next.id, 'picture')}
                 onExplore={chosen.id === center?.id ? null : () => { submit(chosen.address); window.scrollTo({ top: 0 }) }}
+                pasted={!!pasted && view === 'yours'}
               />
             </div>
           )}
@@ -268,7 +276,7 @@ export function MapPage() {
                     <span className="min-w-0 text-sm">
                       <span className="block font-semibold text-white break-words">{nameOf(t)}</span>
                       <span className="block text-[#7A838D] break-all">{t.address}</span>
-                      <span className="block text-[#B5BDC6]">{t.people ? searchPeopleLine(t.people.for, t.people.against, t.sides?.bothSides.length) : MAP_PEOPLE_UNREAD} · {groupName(groupOf(view))}</span>
+                      <span className="block text-[#B5BDC6]">{t.people ? searchPeopleLine(t.people.for, t.people.against, t.sides?.bothSides.length) : MAP_PEOPLE_UNREAD} · {t.asked === false ? MAP_NOT_ASKED : groupName(groupOf(view))}</span>
                       {t.from && t.from.length > 0 && <span className="block text-xs text-[#7A838D] [overflow-wrap:anywhere]" data-testid="map-row-from">{mapReadIn(t.from)}</span>}
                     </span>
                   </button>
@@ -281,7 +289,7 @@ export function MapPage() {
         </section>
       )}
 
-      <MapPaste onPaste={paste} />
+      <MapPaste onLook={lookUp} handed={handed} />
     </main>
   )
 }
@@ -297,7 +305,7 @@ function Said({ text, note, onRetry }: { text: string; note?: string; onRetry?: 
 }
 
 /** What was read, from where, and what was not: one short line each, only when true. */
-function AddressNotes({ map, around: tools, drawn, onRetry, onAsk }: { map: AddressMap; around: readonly MapTool[]; drawn: number; onRetry: () => void; onAsk: (address: string) => void }) {
+function AddressNotes({ map, asked, around: tools, drawn, folder, onRetry, onAsk }: { map: AddressMap; asked: string; around: readonly MapTool[]; drawn: number; folder: string | null; onRetry: () => void; onAsk: (address: string) => void }) {
   const around = tools.length
   switch (map.status) {
     case 'repo': {
@@ -305,6 +313,9 @@ function AddressNotes({ map, around: tools, drawn, onRetry, onAsk }: { map: Addr
       const c = countedOf(tools)
       return (
         <>
+          {folder && <p data-testid="map-whole-repo" className="text-white">{mapWholeRepo(folder, f.repo)}</p>}
+          <p data-testid="map-read-line">{mapReadLine(f)}</p>
+          {f.deeper > 0 && <p data-testid="map-deeper">{mapDeeper(f.deeper)}</p>}
           {c.more > 0 && <p data-testid="map-spoken">{mapHeadingEnd(around, litOf(tools))}</p>}
           <p data-testid="map-source">{c.more > 0 ? mapFromFolders(c.main, c.more, c.folders) : around ? mapFromFiles(around, f.files) : mapNoTools(f.files)}{around > drawn && ` ${mapDrawnOf(drawn)}`}</p>
           {f.mainOnly && <p data-testid="map-main-only">{MAP_MAIN_ONLY}</p>}
@@ -363,17 +374,24 @@ function AddressNotes({ map, around: tools, drawn, onRetry, onAsk }: { map: Addr
       )
     case 'missing': return <Said text={mapMissing(map.host, map.address)} />
     case 'unusable': return <Said text={ITEM_UNUSABLE[map.reason]} />
-    case 'nothing': return <Said text={MAP_NOTHING} note={MAP_NOTHING_HINT} />
+    case 'nothing':
+      return (
+        <>
+          <Said text={MAP_NOTHING} note={MAP_NOTHING_HINT} />
+          <PackageReadings asked={asked} hrefOf={(address) => mapHref(address)} className="max-w-2xl rounded-2xl border border-white/10 bg-[#111318]/85 p-4" />
+        </>
+      )
     case 'slow': return <Said text={MAP_SLOW} onRetry={onRetry} />
     case 'busy': return <Said text={MAP_BUSY} onRetry={onRetry} />
     case 'unread': return <Said text={mapUnread(map.host)} onRetry={onRetry} />
   }
 }
 
-function PastedNotes({ tools, drawn, read }: { tools: number; drawn: number; read: ReadTools }) {
+function PastedNotes({ tools, drawn, read, left }: { tools: number; drawn: number; read: ReadTools; left: number }) {
   return (
     <>
       <p data-testid="map-source">{mapFromPaste(tools)}{tools > drawn && ` ${mapDrawnOf(drawn)}`}</p>
+      {left > 0 && <p data-testid="map-paste-left">{MAP_PASTE.left(left)}</p>}
       {read.own > 0 && <p>{mapOwnCode(read.own)}</p>}
       {read.unnamed > 0 && <p>{mapUnnamed(read.unnamed)}</p>}
     </>

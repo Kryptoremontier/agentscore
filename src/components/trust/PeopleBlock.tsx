@@ -33,6 +33,7 @@ import { PersonName } from '@/components/shared/PersonName'
 import { ContextIcon } from '@/components/trust/ContextIcon'
 import { Explainer } from '@/components/shared/Explainer'
 import { FirstMark } from '@/components/people/FirstMark'
+import { BuilderMark } from '@/components/people/BuilderMark'
 import { useFirstHundred, type FirstHundredState } from '@/lib/use-first-100'
 
 
@@ -163,6 +164,7 @@ function Person({ person: p, first }: { person: PeopleGroupPerson; first: FirstH
         <PersonName wallet={p.wallet} />
       </Link>
       <FirstMark wallet={p.wallet} first={first} className="ml-1.5" />
+      <BuilderMark wallet={p.wallet} className="ml-1.5" />
       {' · '}
       <span className="font-medium" style={{ color: SIDE_COLOR[p.side] }} data-testid="side-label" data-side-word>{SIDE_LABEL[p.side]}</span>
       {' · '}

@@ -100,12 +100,12 @@ describe('areaLabels: every context an answer names, with its atom', () => {
     expect(keys.slice(0, Object.keys(answer).length)).toEqual(Object.keys(answer))
     expect(keys[keys.length - 1]).toBe('areaLabels')
     // Etap 14h: an entry of `people` gains `first100` after its older keys; every other key is the same value.
-    const withoutMark = (list: unknown) => (list as Array<Record<string, unknown>>).map(({ first100: _mark, ...older }) => older)
+    const withoutMark = (list: unknown) => (list as Array<Record<string, unknown>>).map(({ first100: _mark, buildsAgentScore: _builder, ...older }) => older)
     for (const k of Object.keys(answer) as Array<keyof typeof answer>) {
       if (k === 'people') expect(withoutMark(labelled.people)).toEqual(answer.people)
       else expect(labelled[k]).toBe(answer[k])
     }
-    for (const p of labelled.people as unknown as Array<Record<string, unknown>>) expect(Object.keys(p)[Object.keys(p).length - 1]).toBe('first100')
+    for (const p of labelled.people as unknown as Array<Record<string, unknown>>) expect(Object.keys(p).slice(-2)).toEqual(['first100', 'buildsAgentScore'])
     expect(labelled.areaLabels).toEqual([{ area: 'Payments / Commerce', onChainLabel: 'Payments / Commerce', termId: PAYMENT }])
     // An item of `areas` keeps its three keys.
     expect(Object.keys(labelled.areas![0])).toEqual(['area', 'people', 'tTrust'])

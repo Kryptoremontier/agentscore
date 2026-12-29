@@ -14,6 +14,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { DataAge } from '@/components/shared/DataAge'
 import { BlockBoundary } from '@/components/shared/BlockBoundary'
@@ -84,6 +85,15 @@ export function HomeMap({ maps }: { maps: readonly HomeMapData[] }) {
         ))}
         {map.readAt && <DataAge readAt={map.readAt} className="text-xs text-[#7A838D]" />}
       </div>
+      {/* Always there, so that another agent's map moves nothing; empty when there is no number. */}
+      <p className="mt-1 min-h-[24px] text-xs text-[#7A838D]" data-testid="home-map-counted">
+        {map.count !== null && (
+          <>
+            {HOME_MAP.counted(map.allInFolders)}{' '}
+            <Link href={mapHref(map.address)} className="inline-flex min-h-[24px] items-center text-[#B5BDC6] underline underline-offset-2 hover:text-white">{HOME_MAP.whatWasRead}</Link>
+          </>
+        )}
+      </p>
     </div>
   )
 }

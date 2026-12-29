@@ -498,7 +498,7 @@ npm run dev:fresh    # kill ports 3000-3002 + clear .next + start (nuclear optio
 
 - `NEXT_PUBLIC_NETWORK` — `testnet` or `mainnet`
 - `NEXT_PUBLIC_INTUITION_GRAPHQL_URL` — Hasura endpoint
-- `NEXT_PUBLIC_WC_PROJECT_ID` — WalletConnect project ID
+- `NEXT_PUBLIC_WC_PROJECT_ID` — WalletConnect project ID (set: WalletConnect is offered in the wallet dialog and loaded only when picked)
 - Server only, optional: `ITEM_PIN_SPONSOR_URL` / `INTUITION_PIN_API_KEY` / `PINATA_JWT` — where a new item's
   record is pinned (`src/lib/item-pin.ts`, tried in that order; none → new items cannot be created, existing
   atoms still work). Pinata (Etap 12d) is sent the plain file with
@@ -694,6 +694,25 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   tools · not read. **The whole tree is never asked for** (run 1b; openclaw's is 73,000 entries, about 19 MB):
   the main folder is listed, then `apps`, `packages`, `services` one level each, and in at most `FOLDERS_MAX` (40)
   folders there the known files are asked for by name (a 404 = not there, any other failure = not read, and said).
+  **What the repo itself declares goes first (Etap 17, `src/lib/map-workspaces.ts`, pure)**: package.json `workspaces`,
+  `pnpm-workspace.yaml` `packages:`, uv's `[tool.uv.workspace] members` and Poetry's dependencies with a `path`. One
+  level of each pattern (`src/*` = the folders in `src`; a named folder needs no listing; a nested parent is found
+  through its parent's list; `**` and a second star are followed one level and counted in `deeper`), at most
+  `PATTERNS_MAX`, the same `FOLDERS_MAX` and `FILES_MAX`; an exclusion and a pattern that leaves the repo are not
+  patterns. The answer says what was looked into (`looked`), which folders of the main folder were not (`skipped`) and
+  which languages' project files are there and unread (`languages`).
+- **A repo's number is never bare (Etap 17)**: `mapReadLine` (`people-copy.ts`), the first line under the headline
+  (`map-read-line`): "Read: its main folder and 7 packages under src/. Not read: its 2 other folders (docs and
+  scripts). Dev dependencies and optional extras are not counted." A package's line ends with `MAP_NOT_COUNTED` too.
+  The home page's maps say which part the number counts and link to that line (`home-map-counted`). A link to a folder
+  inside a repo (`folderLinkOf`, `map-links.ts`) is the map of the whole repo, and the page says so (`map-whole-repo`);
+  the folder is in no link and in no request.
+- **A bare package name** ("react") is no address: `packageReadingsOf` (`src/lib/package-readings.ts`, pure) offers
+  `npmjs.com/package/react` and `pypi.org/project/react` as plain links (`components/shared/PackageReadings.tsx`, never
+  a `<Link>`: it would prefetch) on the map's and `/check`'s "nothing by that name" answers. Nothing is asked of a
+  registry until one is chosen.
+- **The harness's GitHub lists** are written by `CLONES_DIR=… npm run record:trees` (`scripts/sim/record-trees.sim.ts`)
+  from clones: every folder of each main folder and the folders each repo declares.
   `src/lib/package-seeds.ts` maps a package, a server host or an image to the listed tool it
   installs, each line with its source: one tool, one atom, however a config names it.
 - **The headline is the main folder's number** (run 1b, `countedOf` in `map-tools.ts`): what only the apps, packages
@@ -701,7 +720,7 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   read (`from`). Nothing in the main folder: all count, and the page says so. An npm scope equal to the repo's owner
   (letter case folded) and packages linked from inside are its makers' own: left out, with how many. Several
   packages of one listed tool: "20 packages, 17 tools". A change of the kept answer's shape renames its cache key
-  (`map-repo-3`).
+  (`map-repo-5`).
 - **`lib` and `libs`** (run 1c) are looked into only when the main folder names no tools (crewAI, langgraph). A project
   that one of the repo's own `pyproject.toml` files declares is its makers' own, like an npm package linked from inside.
 - **GitHub refuses** (run 1c; without a token 60 requests an hour for an address the server shares): the main folder's
@@ -710,11 +729,22 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   minutes."), never "no such repo": only GitHub's API says that. The log line has GitHub's numbers, never the repo.
   `/admin/setup` says whether `GITHUB_TOKEN` is set and how many requests are left (`admin-setup-github.ts`), never its value:
   the headers of one counted request, because `GET /rate_limit` answers a count that is behind.
-- **A pasted config never leaves the browser (hard rule).** `readPasted` (`src/lib/map-read.ts`) returns public
-  addresses only; `src/lib/map-client.ts` is the only file that sends anything; the box is cleared; the page's address
-  stays `/map`. `map-paste-privacy.test.ts` and the shot `map-pasted-config` look for planted secrets in everything
-  returned, sent, logged and stored. What is typed in the one-line field is reduced to its address (`askedOf`,
-  `src/lib/map-links.ts`) before it is in a link; a config typed there is treated as pasted.
+- **A pasted config never leaves the browser (hard rule), and since Etap 17 nothing leaves on paste.** `readPasted`
+  (`src/lib/map-read.ts`) returns public addresses only; `src/lib/map-client.ts` is the only file that sends anything;
+  the box is cleared; the page's address stays `/map`. A private package's name is an address too, so the box
+  (`components/map/MapPaste.tsx`) has two steps: "Read it here" reads in the browser and lists what it found, each with
+  a tick (`foundInPaste`, no request); "Look these up" sends only what is still ticked (`lookOf`). The promise on the
+  box is `MAP_PASTE`: "Only the addresses you see ticked here leave the page." `map-paste-privacy.test.ts` and the shots
+  `map-paste-box`, `map-paste-ticks`, `map-pasted-config` look for planted secrets and for an unticked address in
+  everything returned, sent, logged and stored, and for any request before the second button. What is typed in the
+  one-line field is reduced to its address (`askedOf`, `src/lib/map-links.ts`) before it is in a link; a config typed
+  there is handed to the box.
+- **An address from a paste is never passed on to a registry unless it is on our own list** (Etap 17,
+  `mayAskRegistry` in `src/lib/map-data.ts`): `POST /api/map/tools` reads a category only for a seed address; any other
+  gets `asked: false` and reads "Not looked up in a registry" (`MAP_NOT_ASKED`). The people on it come from the list's
+  own read (one request for the whole list, no pasted address in it). Before a statement about such a tool the panel
+  stops at "Look it up" (`MAP_ASK_FIRST`); only then does `POST /api/map/tool` (`allowed`) ask the indexer for its atom
+  and its registry whether it exists. The lookup's address is in the body, never in a URL.
 - **Nothing is counted here.** People are the list's own read (`loadItems`, one request for all addresses) through
   `itemTilesOf` and `statementSides`; a failed read is `people: null`, a dashed edge, never dark. `map-never-counts.test.ts`
   walks the imports of the tier, the gate, the readers, the order, the stats and the API: none reaches a map module.
@@ -743,6 +773,28 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   opens the one Trust / Against dialog (`AttestButton`, `startSide`). No context is chosen for the person.
 - **Counted**: how many times a public repo was put on the map, per UTC day (`src/lib/map-asks.ts`, `/admin/setup`):
   a number and a day, never which repo or whose.
+
+## Keeping the promises the pages make (Etap 17, run A)
+
+- **No third party is told about a visit.** `src/lib/wagmi.ts` configures only `injected()`. Coinbase Wallet and
+  WalletConnect are made by `laterConnector(id)` after a dynamic import, when the person picks one in the wallet
+  dialog (`ConnectModal`, `LATER_WALLETS`) or comes back still connected with one (`laterWalletToRestore`: wagmi's
+  `recentConnectorId` and a live `state.current` in `wagmi.store`). `<WagmiProvider reconnectOnMount={false}>` and
+  `ReconnectOnce` (`app/providers.tsx`): wagmi's own reconnect asks every configured connector for its provider, which
+  started both SDKs on every page (cca-lite.coinbase.com; pulse.walletconnect.org and api.web3modal.org with a
+  project id). Coinbase's SDK gets `preference.telemetry: false` (the option of the installed
+  `@coinbase/wallet-sdk` 4.3, read in its types). Never put a connector that talks to its maker back into `config`.
+  The harness's `tests/e2e/outside-hosts.ts` keeps every host a page asks: `landing-first-screen`, `check` and
+  `map-whole` fail on a host outside `OUR_HOSTS` (ours, the indexer, the chain's RPC).
+- **Who is speaking**: the wallet that owns AgentScore (`ADMIN_WALLET`) carries a small grey label,
+  "builds AgentScore" (`src/lib/builder-wallet.ts`, `components/people/BuilderMark.tsx`), in the People block, on the
+  gate page's people and on the public record. The gate's answer has `people[].buildsAgentScore` (true or false) after
+  `first100`, added in `withGateLabels` after the decision. A label, never a weight: the builder is one person like any
+  other, and `builder-wallet.test.ts` walks the imports of the tier, the gate's decision, the readers, the order and
+  the stats: none reaches the label or names the wallet.
+- **`signal: "none"` says nothing about safety**: one sentence, `SIGNAL_NONE_LINE` / `SIGNAL_NONE_MEANS`
+  (`gate-docs.ts`), in llms.txt, SKILL.md, /docs, the MCP description and the standing rule. No document for agents
+  calls such an address "fine".
 
 ## Two MCP servers; descriptions describe (Etap 14f)
 

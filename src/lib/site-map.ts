@@ -248,7 +248,7 @@ export const SITE_MAP: readonly MapEntry[] = [
   },
   {
     route: '/api/map/tool', question: 'Which atom does a statement about this tool go on?', who: 'The app', group: 'app', kind: 'route',
-    linkedFrom: [{ where: 'the map, before the dialog opens', file: 'src/lib/map-client.ts', needle: '/api/map/tool?' }],
+    linkedFrom: [{ where: 'the map, before the dialog opens', file: 'src/lib/map-client.ts', needle: "'/api/map/tool'," }],
   },
   {
     route: '/api/map/tools', question: 'Who spoke about the tools of a pasted config? (public addresses only)', who: 'The app', group: 'app', kind: 'route',
