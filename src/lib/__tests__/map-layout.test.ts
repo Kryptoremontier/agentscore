@@ -1,6 +1,6 @@
 /** Etap 16: the picture's promises on any width: nothing covers a name, nothing is cut, nothing leaves the picture. */
 import { describe, expect, it } from 'vitest'
-import { LABEL_LINE, placeAround, placeWhole, roughMeasure, wrapName } from '../map-layout'
+import { LABEL_LINE, OWN_DOTS_MAX, SHARED_DRAWN_MAX, placeAround, placeShare, placeWhole, roughMeasure, wrapName } from '../map-layout'
 import { MAP_COLORS, MAP_ICONS } from '../map-icons'
 import type { MapGroupId } from '../map-tools'
 
@@ -30,6 +30,69 @@ describe('one thing in the middle', () => {
   })
   it('the same names give the same picture', () => {
     expect(placeAround('a', NAMES, 358, roughMeasure)).toEqual(placeAround('a', NAMES, 358, roughMeasure))
+  })
+})
+
+type Thing = { x: number; y: number; r: number; lines: string[] }
+/** The name under a node, as a rectangle; null = it has none. */
+const nameOf = (o: Thing, of: number): Rect | null => {
+  if (!o.lines.length) return null
+  const half = Math.max(...o.lines.map(roughMeasure)) / 2
+  return { x0: o.x - half, x1: o.x + half, y0: o.y + o.r + 4, y1: o.y + o.r + 4 + o.lines.length * LABEL_LINE, of }
+}
+/** Nothing leaves the picture; no two nodes touch; no name covers another name or another thing's node. */
+function holds(things: readonly Thing[], width: number, height: number, what: string) {
+  const names = things.map(nameOf)
+  things.forEach((o, i) => {
+    for (const r of [{ x0: o.x - o.r, x1: o.x + o.r, y0: o.y - o.r, y1: o.y + o.r, of: i }, ...(names[i] ? [names[i]!] : [])]) {
+      expect(r.x0, what).toBeGreaterThanOrEqual(-0.5)
+      expect(r.x1, what).toBeLessThanOrEqual(width + 0.5)
+      expect(r.y0, what).toBeGreaterThanOrEqual(-0.5)
+      expect(r.y1, what).toBeLessThanOrEqual(height + 0.5)
+    }
+    for (let j = i + 1; j < things.length; j++) {
+      const b = things[j]
+      expect(Math.hypot(o.x - b.x, o.y - b.y), `${what}: nodes ${i} and ${j}`).toBeGreaterThanOrEqual(o.r + b.r - 0.5)
+      if (names[i] && names[j]) expect(crosses(names[i]!, names[j]!), `${what}: names ${i} and ${j}`).toBe(false)
+    }
+    things.forEach((b, j) => {
+      if (j !== i && names[i]) expect(crosses(names[i]!, { x0: b.x - b.r, x1: b.x + b.r, y0: b.y - b.r, y1: b.y + b.r, of: j }), `${what}: the name of ${i} and node ${j}`).toBe(false)
+    })
+  })
+}
+
+describe('a list of tools: a ring with nothing in the middle (run 2)', () => {
+  it('no name covers a name or a node for 1 to 12 tools, and nothing stands in the middle of more than one', () => {
+    for (const w of WIDTHS) for (let n = 1; n <= 12; n++) {
+      const p = placeAround('', NAMES.slice(0, n), w, roughMeasure, { ring: true })
+      expect(p.center.shown).toBe(false)
+      expect(p.center.lines).toEqual([])
+      expect(p.nodes).toHaveLength(n)
+      holds(p.nodes, w, p.height, `${w} px, ${n} tools`)
+      expect(p.height, `${w}/${n}`).toBeLessThanOrEqual(w < 520 ? 1000 : 900)
+    }
+  })
+  it('one tool stands in the middle of its picture', () => {
+    const p = placeAround('', ['viem'], 390, roughMeasure, { ring: true })
+    expect(Math.abs(p.nodes[0].x - 195)).toBeLessThan(1)
+  })
+})
+
+describe('two repos and what they share (run 2)', () => {
+  it('no name covers a name, a node or a dot, on any width, for 0 to 18 shared tools', () => {
+    const many = [...NAMES, 'langchain-community', '@anthropic-ai/sdk']
+    for (const w of WIDTHS) for (const n of [0, 1, 2, 5, 6, 9, 12, 13, 18]) for (const [ownA, ownB] of [[0, 0], [3, 12], [40, 7]]) {
+      const p = placeShare('agentscore', 'a-rather-long-repository-name', many.slice(0, n), ownA, ownB, w, roughMeasure)
+      expect(p.nodes).toHaveLength(n + Math.min(ownA, OWN_DOTS_MAX) + Math.min(ownB, OWN_DOTS_MAX))
+      holds([...p.centers, ...p.nodes], w, p.height, `${w} px, ${n} shared, ${ownA}/${ownB} own`)
+      expect(p.height, `${w}/${n}`).toBeLessThanOrEqual(1300)
+    }
+  })
+  it('draws at most 18 shared tools and 12 dots a side; the same input gives the same picture', () => {
+    const names = Array.from({ length: 30 }, (_, i) => `tool-${i}`)
+    const p = placeShare('a', 'b', names, 50, 50, 390, roughMeasure)
+    expect(p.nodes).toHaveLength(SHARED_DRAWN_MAX + 2 * OWN_DOTS_MAX)
+    expect(placeShare('a', 'b', names, 50, 50, 390, roughMeasure)).toEqual(p)
   })
 })
 

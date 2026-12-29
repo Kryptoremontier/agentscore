@@ -12,6 +12,16 @@ export const mapHref = (address: string, tool?: string) => `${MAP_HREF}?q=${read
 export const checkHref = (t: { id: string; address: string; name: string | null }) => (t.name ? `/check/${t.id}` : `/check?q=${encodeURIComponent(t.address)}`)
 /** The link preview of one address's map. */
 export const mapImageHref = (address: string) => `/map/og?q=${readable(address)}`
+/** What two addresses share (run 2): the link a person sends, and its preview. */
+export const mapShareHref = (a: string, b: string) => `${MAP_HREF}?q=${readable(a)}&with=${readable(b)}`
+export const mapShareImageHref = (a: string, b: string) => `/map/og?q=${readable(a)}&with=${readable(b)}`
+
+/** Where the site is served: a README on GitHub needs the whole address. */
+export const MAP_SITE = 'https://agentscore-gilt.vercel.app'
+/** A repo's map as a picture (run 2). `repo` is `owner/name` as GitHub spells it. */
+export const mapSvgHref = (repo: string) => `/map/${repo}.svg`
+/** The line for a README: the picture, linked to the repo's map. `[` and `]` cannot be in a repo's name, so the alt text needs no escaping. */
+export const readmeLine = (repo: string, alt: string) => `[![${alt}](${MAP_SITE}${mapSvgHref(repo)})](${MAP_SITE}${mapHref(`github.com/${repo}`)})`
 
 /**
  * What a person typed, as the link will hold it: the one address its thing has, so a query, a user

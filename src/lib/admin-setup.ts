@@ -289,10 +289,14 @@ export function githubLine(answer: SetupAnswer | null): SetupLine {
 
 /** How many times a public repo was put on the map (Etap 16, GET /api/admin/setup/map-asks). Only our own shape is read. */
 export function mapAsksLine(body: unknown): SetupLine {
-  const d = (body as { data?: { status?: unknown; repos?: unknown; days?: unknown } } | null)?.data
+  const d = (body as { data?: { status?: unknown; repos?: unknown; lists?: unknown; says?: unknown; days?: unknown } } | null)?.data
   if (d?.status === 'not-connected') return { tone: 'warn', state: 'not counted', detail: 'Upstash is not connected, so nothing is counted.' }
   if (d?.status !== 'read' || typeof d.repos !== 'number' || typeof d.days !== 'number') return unknown()
-  return { tone: 'ok', state: `${d.repos} in the last ${d.days} days`, detail: 'Times a public repo was put on the map. Which repo, and who asked, is kept nowhere.' }
+  // Run 2: list links opened, and Trust or Against started from a list. Numbers only, as the first one.
+  const lists = typeof d.lists === 'number' && typeof d.says === 'number' ? ` List links opened: ${d.lists}. Trust or Against started from a list: ${d.says}.` : ''
+  const r = (d as { readmes?: unknown }).readmes
+  const readmes = typeof r === 'number' ? ` READMEs on GitHub that show a map, so far: ${r}.` : r === null && lists ? ' READMEs on GitHub that show a map: couldn’t check.' : ''
+  return { tone: 'ok', state: `${d.repos} in the last ${d.days} days`, detail: `Times a public repo was put on the map. Which repo, and who asked, is kept nowhere.${lists}${readmes}` }
 }
 
 /** The config check's three numbers (Etap 17, run B, GET /api/admin/setup/config-checks). Only our own shape is read. */

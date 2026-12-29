@@ -100,6 +100,12 @@ export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 
       {!found ? (
         <>
           <p className="mt-1 text-sm text-[#B5BDC6]">{w.what}</p>
+          {!words && (
+            <p className="mt-1 text-sm text-[#B5BDC6]" data-testid="map-paste-list">
+              {MAP_PASTE.list}{' '}
+              {MAP_PASTE.examples.map((e) => <code key={e} className="mr-2 inline-block break-all font-mono text-xs text-[#D7DBE0]">{e}</code>)}
+            </p>
+          )}
           <label htmlFor={`${id}-text`} className="sr-only">{MAP_PASTE.label}</label>
           <textarea
             id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} placeholder={MAP_PASTE.placeholder} rows={5}

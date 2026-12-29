@@ -23,6 +23,8 @@ import { mapToolOf, mapToolsOf } from './map-data'
 import { seedOfPackage } from './package-seeds'
 import { seedOfAddress } from './seed-items'
 import type { MapTool } from './map-tools'
+import { pictureOf } from './map-svg'
+import { keepGone, keepPicture } from './map-svg-store'
 
 /** What a repo's read says, without the bare names (they are in `tools`). */
 export type RepoFound = Omit<Extract<RepoAnswer, { status: 'read' }>, 'tools' | 'status'>
@@ -95,13 +97,22 @@ async function repoAnswer(ref: { owner: string; name: string }): Promise<MapAnsw
   const answer = await loadRepo(`${ref.owner}/${ref.name}`.toLowerCase()).catch(() => ({ status: 'unread' as const }))
   if (answer.status === 'unread') return { status: 'unread', host: 'github' }
   if (answer.status === 'slow') return { status: 'slow' }
-  if (answer.status === 'missing') return { status: 'missing', host: 'github', address: `github.com/${ref.owner}/${ref.name}` }
+  if (answer.status === 'missing') {
+    await keepGone(`${ref.owner}/${ref.name}`).catch(() => {})
+    return { status: 'missing', host: 'github', address: `github.com/${ref.owner}/${ref.name}` }
+  }
   // GitHub gives a repo's spelling; when it would not answer, what was typed is kept (the read's key is lowercased).
   const spelled = answer.status === 'read' && answer.mainOnly && answer.repo === `${ref.owner}/${ref.name}`.toLowerCase() ? `${ref.owner}/${ref.name}` : answer.repo
   const center = mapToolOf(`github.com/${spelled}`)
-  if (answer.status === 'no-files') return { status: 'no-files', repo: answer.repo, center: await center }
+  // The README picture of this repo is made from this read and from no other (lib/map-svg-store.ts).
+  const keep = (tools: readonly MapTool[]) => keepPicture(spelled, pictureOf(spelled.split('/')[1], tools)).catch(() => {})
+  if (answer.status === 'no-files') {
+    await keep([])
+    return { status: 'no-files', repo: answer.repo, center: await center }
+  }
   const { tools, status: _read, ...found } = answer
   const [middle, around] = await Promise.all([center, mapToolsOf(tools)])
+  await keep(around)
   return { status: 'repo', found: { ...found, repo: spelled }, center: middle, tools: around }
 }
 

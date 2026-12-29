@@ -98,9 +98,10 @@ export const mayAskRegistry = (address: string, pasted: boolean, asks: boolean =
 /**
  * The named tools with what is known about each, in the map's order. `pasted`: the addresses came
  * from a person's own text, so what each says it does is read only for the ones on our list; the
- * others are marked `asked: false` and keep no category at all.
+ * others are marked `asked: false` and keep no category at all. `asGiven`: in the order they were
+ * given (a list is its maker's order, never ours).
  */
-export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] })[], now: number = Date.now(), pasted = false): Promise<MapTool[]> {
+export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] })[], now: number = Date.now(), pasted = false, asGiven = false): Promise<MapTool[]> {
   const tools = named.slice(0, MAP_TOOLS_MAX)
   const askable = tools.filter((t) => mayAskRegistry(t.address, pasted))
   const [items, views] = await Promise.all([readItemsOrNull(), categories(askable.map((t) => t.address))])
@@ -110,7 +111,8 @@ export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] 
     ? withWarnings(toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from), warned.get(t.address), t.via)
     : { ...toolOf(t.address, t.in, items, { status: 'none' }, now, t.from), asked: false as const }))
   // Two spellings of one repository are one tool once the list knows its atom.
-  return inMapOrder(all.filter((t, i) => all.findIndex((x) => x.id === t.id) === i))
+  const once = all.filter((t, i) => all.findIndex((x) => x.id === t.id) === i)
+  return asGiven ? once : inMapOrder(once)
 }
 
 const withWarnings = (tool: MapTool, warnings: string[] | undefined, via?: string[]): MapTool => (warnings || via?.length ? { ...tool, ...(warnings ? { warnings } : {}), ...(via?.length ? { via } : {}) } : tool)

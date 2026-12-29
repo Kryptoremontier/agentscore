@@ -7,13 +7,16 @@
  *   screen has just chosen: Trust or Against.
  * - A gold line between two tools = the same person said both worked. A thin line runs from the thing
  *   in the middle to what it runs on, or from a tool to the middle of its category.
+ * - "What we share" (run 2) has two things: the tools both run on stand between them with a line to
+ *   each, and each side's own tools are small dots round it. A list of tools is a ring with nothing in
+ *   the middle.
  * - It draws only while it is on screen in a visible tab. With reduced motion it draws the settled
  *   picture once and then only when something changes.
  * - A finger scrolls the page: only a mouse drags a node. A tap picks.
  */
 
 import { SIDE_COLOR } from './people-block'
-import { LABEL_LINE, SMALL, placeAround, placeWhole, type Center, type PlacedGroup, type Places } from './map-layout'
+import { LABEL_LINE, SMALL, placeAround, placeShare, placeWhole, type Center, type PlacedGroup, type Places } from './map-layout'
 import { MAP_COLORS, MAP_ICONS, WARNED, type MapIconId } from './map-icons'
 import type { MapGroupId, SharedLine } from './map-tools'
 
@@ -26,11 +29,18 @@ export interface SceneTool {
   mine: boolean
   /** Its registry warns about it (Etap 17, run B): a small amber mark, never a side's colour. */
   warned?: true
+  /** "What we share": only this side runs on it, so it is a small dot round that side. Absent = both do (or it is another view). */
+  only?: 'a' | 'b'
 }
 
+export interface SceneCenter { id: string; name: string; icon: MapIconId; people: SceneTool['people'] }
+
 export interface SceneData {
-  view: 'yours' | 'whole'
-  center: { id: string; name: string; icon: MapIconId; people: SceneTool['people'] } | null
+  view: 'yours' | 'whole' | 'share'
+  /** The thing in the middle. null in "Yours" = a list of tools: a ring with nothing in the middle. */
+  center: SceneCenter | null
+  /** "What we share": the other side. The tools both run on come first in `tools`, then `only: 'a'`, then `only: 'b'`. */
+  other?: SceneCenter | null
   tools: readonly SceneTool[]
   lines: readonly SharedLine[]
   selected: string | null
@@ -75,6 +85,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   let data: SceneData | null = null
   let nodes: Node[] = []
   let center: (Center & { glow: number }) | null = null
+  let other: (Center & { glow: number }) | null = null
   let groups: PlacedGroup[] = []
   let W = 0
   let H = 0
@@ -99,12 +110,16 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     g.font = labelFont(true)
     const old = new Map(nodes.map((n) => [n.id, n]))
     const settledAt = given && nodes.length === 0 && frames === 0
-    const placed = given ? { ...given, groups: [] as PlacedGroup[] } : data.view === 'yours'
-      ? { ...placeAround(data.center?.name ?? '', data.tools.map((t) => t.name), W, measure), groups: [] as PlacedGroup[] }
+    const both = data.view === 'share' && data.center && data.other
+      ? placeShare(data.center.name, data.other.name, data.tools.filter((t) => !t.only).map((t) => t.name), data.tools.filter((t) => t.only === 'a').length, data.tools.filter((t) => t.only === 'b').length, W, measure)
+      : null
+    const placed = given ? { ...given, groups: [] as PlacedGroup[] } : both ? { ...both, center: both.centers[0], groups: [] as PlacedGroup[] } : data.view !== 'whole'
+      ? { ...placeAround(data.center?.name ?? '', data.tools.map((t) => t.name), W, measure, { ring: data.center === null }), groups: [] as PlacedGroup[] }
       : placeWhole(data.tools, data.nameOfGroup, data.center !== null, W, measure)
     H = placed.height
     groups = placed.groups
     center = data.center ? { ...placed.center, glow: center?.glow ?? 0 } : null
+    other = both && data.other ? { ...both.centers[1], glow: other?.glow ?? 0 } : null
     const kept = data.tools.map((t, i): Node => {
       const p = placed.nodes[i]
       const was = old.get(t.id)
@@ -147,6 +162,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       moving += Math.abs(n.vx) + Math.abs(n.vy) + Math.abs(n.ta - n.alpha) + Math.abs(n.tr - n.r) * 0.1
     }
     if (center) center.glow += ((data?.center?.people === 'lit' ? 1 : 0) - center.glow) * ease
+    if (other) other.glow += ((data?.other?.people === 'lit' ? 1 : 0) - other.glow) * ease
     if (nodes.some((n) => n.ta === 0 && n.alpha < 0.02)) nodes = nodes.filter((n) => n.ta > 0 || n.alpha >= 0.02)
     return moving
   }
@@ -224,7 +240,18 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     if (whole) for (const grp of groups) {
       for (const n of nodes) if (n.group === grp.id && n.alpha > 0.05) wire(grp.x, grp.y, n.x, n.y + lift(n), 0.12, THREAD, 1, 0.3 * n.alpha, null, t)
     }
-    if (center) {
+    if (center && other) {
+      // Two things: a line from each to what both run on, a thread from each to its own.
+      for (const c of [center, other]) glow(c.x, c.y, c.r * 2 + Math.min(spoken, 9) * 6, 0.32 + c.glow * 0.4)
+      for (const n of nodes) {
+        if (n.alpha < 0.05) continue
+        const y = n.y + lift(n)
+        if (n.only) { const c = n.only === 'a' ? center : other; wire(c.x, c.y, n.x, y, 0.08, THREAD, 1, 0.4 * n.alpha, null, t); continue }
+        const on = n.glow > 0.5
+        wire(center.x, center.y, n.x, y, 0.1, on ? AMBER : '#B8AE98', on ? 1.6 : 1.1, (on ? 0.7 : 0.36) * n.alpha, on ? (n.at * 0.37) % 1 : null, t)
+        wire(other.x, other.y, n.x, y, -0.1, on ? AMBER : '#B8AE98', on ? 1.6 : 1.1, (on ? 0.7 : 0.36) * n.alpha, on ? (n.at * 0.61) % 1 : null, t)
+      }
+    } else if (center) {
       // Alone in the middle, it is lit or dark like any other; with tools round it, it is where the light comes from.
       glow(center.x, center.y, center.r * 2 + Math.min(spoken, 9) * (whole ? 6 : 12), (nodes.length ? 0.32 : 0) + center.glow * 0.4)
       for (const n of nodes) {
@@ -274,8 +301,8 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
         g.arc(x, y, r + 4, 0, 7)
         g.stroke()
       }
-      if (r > 6) { g.globalAlpha = n.alpha * (0.66 + 0.34 * n.glow); icon(n.group, x, y, r * 1.05, '#FFFFFF') }
-      if (n.warned && r > 6) {
+      if (r > 7) { g.globalAlpha = n.alpha * (0.66 + 0.34 * n.glow); icon(n.group, x, y, r * 1.05, '#FFFFFF') }
+      if (n.warned && r > 7) {
         // A small amber dot on the circle's upper right, with a dark rim so it reads on any group's colour.
         const m = Math.max(3.5, r * 0.26)
         g.globalAlpha = n.alpha
@@ -290,19 +317,20 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       }
     }
 
-    if (center && data.center) {
+    for (const [c, said] of [[center, data.center], [other, data.other ?? null]] as const) {
+      if (!c || !said) continue
       g.globalAlpha = 1
       g.fillStyle = '#14110A'
       g.beginPath()
-      g.arc(center.x, center.y, center.r, 0, 7)
+      g.arc(c.x, c.y, c.r, 0, 7)
       g.fill()
-      g.lineWidth = data.selected === data.center.id ? 3 : 2
-      g.strokeStyle = data.mark?.id === data.center.id ? SIDE_COLOR[data.mark.side] : data.selected === data.center.id ? '#FFFFFF' : AMBER
-      if (data.center.people === 'unread') g.setLineDash([4, 4])
+      g.lineWidth = data.selected === said.id ? 3 : 2
+      g.strokeStyle = data.mark?.id === said.id ? SIDE_COLOR[data.mark.side] : data.selected === said.id ? '#FFFFFF' : AMBER
+      if (said.people === 'unread') g.setLineDash([4, 4])
       g.stroke()
       g.setLineDash([])
-      icon(data.center.icon, center.x, center.y, center.r * 1.05, PALE)
-      if (!whole) label(center.lines, center.x, center.y + center.r + 17, PALE, true, W)
+      icon(said.icon, c.x, c.y, c.r * 1.05, PALE)
+      if (!whole) label(c.lines, c.x, c.y + c.r + 17, PALE, true, W)
     }
     for (const n of nodes) {
       if (n.alpha < 0.4 || !n.lines.length) continue
@@ -311,9 +339,9 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     }
     g.globalAlpha = 1
     for (const grp of groups) label(grp.lines, grp.x, grp.labelY, '#D8C79A', true, W)
-    // On the whole map a name is drawn for the one that is picked; the list under the picture has them all.
-    const picked = whole && data.selected ? byId.get(data.selected) : null
-    if (picked) label([picked.name], picked.x, picked.y + picked.r + 17, '#FFFFFF', true, W)
+    // A node without a name (the whole map, a side's own dot) gets it while it is picked; the list under the picture has them all.
+    const picked = data.selected ? byId.get(data.selected) : null
+    if (picked && (whole || !picked.lines.length)) label([picked.name], picked.x, picked.y + picked.r + 17, '#FFFFFF', true, W)
     if (frames++ === 0) onFirstFrame?.()
   }
 
@@ -347,7 +375,9 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     let node: Node | null = null
     let near = 16
     for (const n of nodes) if (n.ta) { const d = Math.hypot(n.x - x, n.y - y) - n.r; if (d < near) { near = d; node = n } }
-    if (center && data?.center) { const d = Math.hypot(center.x - x, center.y - y) - center.r; if (d < near) return { x, y, node: null, id: data.center.id } }
+    for (const [c, said] of [[center, data?.center], [other, data?.other]] as const) {
+      if (c && said) { const d = Math.hypot(c.x - x, c.y - y) - c.r; if (d < near) return { x, y, node: null, id: said.id } }
+    }
     return { x, y, node, id: (node as Node | null)?.id ?? null }
   }
   let pressed: { id: string; sx: number; sy: number } | null = null
@@ -393,7 +423,8 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       const before = data
       data = next
       const same = before && before.view === next.view && before.placed === next.placed && before.center?.id === next.center?.id && before.center?.name === next.center?.name
-        && before.tools.length === next.tools.length && before.tools.every((t, i) => t.id === next.tools[i].id && t.name === next.tools[i].name && t.group === next.tools[i].group && t.mine === next.tools[i].mine)
+        && before.other?.id === next.other?.id && before.other?.name === next.other?.name
+        && before.tools.length === next.tools.length && before.tools.every((t, i) => t.id === next.tools[i].id && t.name === next.tools[i].name && t.group === next.tools[i].group && t.mine === next.tools[i].mine && t.only === next.tools[i].only)
       if (!same) return place()
       const news = new Map(next.tools.map((t) => [t.id, t]))
       for (const n of nodes) { const t = news.get(n.id); if (t) { n.people = t.people; n.warned = t.warned } }

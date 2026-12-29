@@ -7,6 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { readPasted } from '../map-read'
 import { foundInPaste, lookOf, type PasteFound } from '../../components/map/MapPaste'
+import { LIST_KINDS, listHref, listOfRead, parseList } from '../map-list'
 import { parseItemAddress } from '../item-address'
 
 const SECRETS = [
@@ -122,5 +123,65 @@ describe('Etap 17: nothing leaves on paste, and only ticked addresses leave afte
     expect(MAP_PASTE.privacy).toContain('Only the addresses you see ticked here leave the page.')
     expect(MAP_PASTE.look).toBe('Look these up')
     expect(JSON.stringify(MAP_PASTE)).not.toContain('Only the tools’ public addresses leave the page')
+  })
+})
+
+/**
+ * Run 2: a pasted list can get a link. The link exists only after the person's click (the page:
+ * components/map/MapListLink.tsx; the harness presses it), and what `listOfRead` offers is all it can
+ * hold: public repos, packages and skills written as addresses, and never anything else of the text.
+ */
+describe('a link to a pasted list holds only what was shown', () => {
+  const CAPTION = `5 tools I checked this week\n1. https://github.com/intuition-box/ARP?token=${QUERY} solid\n2. https://www.npmjs.com/package/viem (great)\n${ENVNAME}=${KEY}\n3. pypi.org/project/httpx\n4) github.com/anthropics/skills?skill=pdf\n5. https://github.com/modelcontextprotocol/servers#${KEY}\n${JWT}\nVerdict: all fine.`
+
+  it('a caption with five links: exactly the five addresses, in the order given, and no other word of the text', () => {
+    const p = readPasted(CAPTION)
+    const offer = p.kind === 'tools' ? listOfRead(p.read) : null
+    expect(offer).toEqual({ status: 'ok', addresses: ['github.com/intuition-box/ARP', 'npmjs.com/package/viem', 'pypi.org/project/httpx', 'github.com/anthropics/skills?skill=pdf', 'github.com/modelcontextprotocol/servers'] })
+    const href = listHref(offer!.status === 'ok' ? offer!.addresses : [])
+    for (const s of SECRETS) expect(decodeURIComponent(href).toLowerCase(), s).not.toContain(s.toLowerCase())
+    for (const word of ['checked', 'solid', 'great', 'Verdict', 'fine']) expect(href).not.toContain(word)
+    // What the link gives back is what was shown, and nothing else.
+    expect(parseList(new URL(href, 'https://x.test').searchParams.get('list'))).toEqual({ status: 'list', addresses: offer!.status === 'ok' ? offer!.addresses : [], left: 0 })
+  })
+
+  it('a config never gets a link: not for its servers, its hosts, or what a command names', () => {
+    for (const [name, text] of Object.entries(TEXTS)) {
+      const p = readPasted(text)
+      if (p.kind !== 'tools') continue
+      const offer = listOfRead(p.read)
+      if (name === 'a repository link with a token') continue // one repo's address: read as a repo, never as a list
+      expect(offer?.status, name).toBe('no')
+    }
+    const config = readPasted(TEXTS['a Claude config'])
+    expect(config.kind === 'tools' && listOfRead(config.read)).toEqual({ status: 'no', why: 'config', count: 5 })
+    // A plain list that names a server's host or a website gets none either.
+    const hosts = readPasted('github.com/vercel/ai\nhttps://mcp.example.dev/mcp')
+    expect(hosts.kind === 'tools' && listOfRead(hosts.read)).toEqual({ status: 'no', why: 'other', count: 2 })
+  })
+
+  it('whatever a list offers is an address of a kind a list may hold', () => {
+    for (const text of [...Object.values(TEXTS), CAPTION]) {
+      const p = readPasted(text)
+      const offer = p.kind === 'tools' ? listOfRead(p.read) : null
+      if (offer?.status !== 'ok') continue
+      for (const a of offer.addresses) { const parsed = parseItemAddress(a); expect(parsed.status === 'item' && LIST_KINDS.includes(parsed.item.kind) && parsed.item.address).toBe(a) }
+    }
+  })
+
+  it('after the ticks (Etap 17): a link is offered only for what was left ticked, and an unticked address is in no link', () => {
+    const found = foundInPaste('github.com/intuition-box/ARP\nnpmjs.com/package/@example-corp-private/secret-tool\npypi.org/project/httpx') as PasteFound
+    const look = lookOf(found, new Set(['npmjs.com/package/@example-corp-private/secret-tool']))
+    // What the page hands to `listOfRead`: the box's counts and the ticked tools, nothing of what was found before.
+    const offer = listOfRead({ ...look.read, tools: look.tools })
+    expect(offer).toEqual({ status: 'ok', addresses: ['github.com/intuition-box/ARP', 'pypi.org/project/httpx'] })
+    expect(listHref(offer!.status === 'ok' ? offer!.addresses : [])).not.toContain('example-corp')
+    const page = readFileSync('src/components/map/MapPage.tsx', 'utf8')
+    expect(page).toContain('offer: listOfRead({ ...look.read, tools: look.tools })')
+    expect(page.match(/listOfRead\(/g)).toHaveLength(1)
+    // A config left with one ticked server still gets none.
+    const config = foundInPaste(TEXTS['a Claude config']) as PasteFound
+    const one = lookOf(config, new Set(config.tools.slice(1).map((x) => x.address)))
+    expect(listOfRead({ ...one.read, tools: one.tools })).toMatchObject({ status: 'no', why: 'config' })
   })
 })

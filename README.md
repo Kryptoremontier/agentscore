@@ -25,6 +25,12 @@
   <img src="https://img.shields.io/badge/network-Intuition%20Testnet-blue?style=flat-square" alt="Network" />
 </p>
 
+<p align="center">
+  <a href="https://agentscore-gilt.vercel.app/map?q=github.com/Kryptoremontier/agentscore">
+    <img src="https://agentscore-gilt.vercel.app/map/Kryptoremontier/agentscore.svg" alt="What agentscore runs on" width="760" />
+  </a>
+</p>
+
 ---
 
 ## What it is
