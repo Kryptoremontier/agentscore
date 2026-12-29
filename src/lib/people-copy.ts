@@ -1141,7 +1141,7 @@ export const CONTEXT_WHEN: Readonly<Record<string, string>> = {
   'Entertainment': 'Choose this when it worked for you on music, games, films, shows or other things made for fun.',
   'Agriculture': 'Choose this when it worked for you on farming, food, crops or land.',
   'Energy': 'Choose this when it worked for you on power, grids, fuel or energy data.',
-  'Safety / Identity': 'Choose this when it worked for you on security, identity, privacy or keeping people safe.',
+  'Safety / Identity': 'Choose this when it worked for you on security, identity, privacy or protecting people.',
   // Etap 14e (docs/TRUST_CONTEXTS_V2.md, proposal A): the four existing atoms design, payment, infrastructure, automation.
   'Design / Creative': 'Choose this when it worked for you on design: interfaces, images, video, a brand or a site’s look.',
   'Payments / Commerce': 'Choose this when it worked for you on taking or sending payments, invoices or checkout.',
@@ -1397,6 +1397,8 @@ export interface HowNumbers {
   /** /map: tools drawn, files read at most, hours a reading is kept. */
   map: { drawn: number; files: number; hours: number }
   firstHundred: number
+  /** Etap 17, run B — what its registry says (lib/registry-facts.ts): days a first release is "new", advisory ids listed, addresses in one config check. */
+  registry: { newDays: number; advisoryIds: number; configMax: number }
 }
 
 export type HowGroupId = 'basics' | 'trust-and-against' | 'who-counts' | 'money' | 'adding' | 'for-agents'
@@ -1440,6 +1442,11 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
     id: 'where-ttrust', group: 'basics', q: 'Where do I get tTRUST?',
     a: () => 'From Intuition’s own testnet faucet, on the Intuition Hub: connect your wallet there and follow what it says. Testnet tTRUST has no value: it cannot be sold or exchanged for anything, it is only for trying things out. When a wallet has less than a statement needs, the dialog says so and offers the faucet in place of the signature.',
     link: { href: TESTNET_FAUCET_URL, text: GET_FREE_TTRUST, external: true },
+  },
+  {
+    id: 'warnings', group: 'basics', q: 'What do the warnings mean?',
+    a: (n) => `They are what a registry says about a package or a repository, in its own words: npm or PyPI marks it deprecated, npm keeps the name with a security placeholder, a release was withdrawn, GitHub marks the repository archived, OSV lists a known advisory for the latest version (up to ${n.registry.advisoryIds} are named), the package was first published under ${n.registry.newDays} days ago, or the repository it points to names another package. Each line names its source. A warning is a registry’s fact and never a person: it changes no count, no tier and no order. One of them decides by itself: a security placeholder is always a deny at the gate. No warning is not safety: it only means these sources flagged nothing, and a registry that could not be read is said, never drawn as no warning. Paste your agent’s config on Check to see them for every server in it, up to ${n.registry.configMax} at a time.`,
+    link: { href: '/check#config', text: 'Check your agent’s config' },
   },
   {
     id: 'agent-tool-skill', group: 'basics', q: 'What is the difference between an agent, a tool and a skill?',

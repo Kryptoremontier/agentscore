@@ -47,8 +47,8 @@ export interface RegistryFacts {
   advisories: { count: number; ids: string[] } | null
   /**
    * The repository a package names, and whether that repository's own files name the package back.
-   * `confirmed: null` = not known: it could not be read (then `unread` names GitHub), or the repository is
-   * a large workspace and the package was not among the folders looked into.
+   * `confirmed: null` = not known: it could not be read (then `unread` names GitHub), or the repository's
+   * file is a workspace's root and the package names no folder of it.
    */
   repository: { address: string; confirmed: boolean | null } | null
   firstReleaseAt: string | null
@@ -70,7 +70,7 @@ export interface FactsParts {
   /** OSV's ids for the latest version; `more`: OSV has further pages. */
   advisories?: { ids: string[]; more: boolean } | null
   /** The repository the package names, and what that repository's own file says. */
-  /** `looked: true`: the repository was read, in part, and the name was not found there: not known, and not a failed read. */
+  /** `looked: true`: the repository's file was read and it is a workspace's root: not known, and not a failed read. */
   repository?: { address: string; confirmed: boolean | null; names: string | null; looked?: boolean } | null
   /** The GitHub document of the repository that confirms the package. */
   repositoryDoc?: GithubDoc | null

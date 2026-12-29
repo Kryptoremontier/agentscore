@@ -140,7 +140,7 @@ Real response (Captain Dackie):
 ```
 
 - `data.decision` is `allow`, `deny` or `unknown`. **`unknown` = the data couldn't be read right now: treat it as no — do not pay or delegate**, do not proceed on this answer.
-- `data.signal` says what people have said, apart from your policy: `trusted` = somebody who trusts it counts, and nobody is against it; `none` = nobody has spoken about it yet, which says nothing about whether it is safe (not a warning either: most tools are simply new here); `unknown` = it could not be read; `pending` = people have spoken and none of them counts yet; `mixed` = people on both sides, not Disputed; `against` = only people against it, not Disputed; `disputed` = Disputed by the tier rule (at least 2 people against, 0.05 tTRUST behind them, and at least one in three of everyone who counts).
+- `data.signal` says what people have said, apart from your policy: `trusted` = somebody who trusts it counts, and nobody is against it; `none` = nobody has spoken about it yet, which says nothing about its safety (not a warning either: most tools are simply new here); `unknown` = it could not be read; `pending` = people have spoken and none of them counts yet; `mixed` = people on both sides, not Disputed; `against` = only people against it, not Disputed; `disputed` = Disputed by the tier rule (at least 2 people against, 0.05 tTRUST behind them, and at least one in three of everyone who counts).
 - `data.summary` is one plain sentence about the people; `data.people` names up to 10 of them (`name` — ENS when there is one, `wallet`, `side` — `trust`: it worked for them, `against`: it did not —, `context`, `since`, `counts`, `countsFrom`, `first100` — their number among the first 100 wallets whose first statement came to count, `false` for none, `null` when not read; a mark, never part of the decision; `buildsAgentScore` — `true` for the wallet that owns AgentScore, `false` for any other: it says who is speaking, and that wallet counts as one person like any other), `data.peopleMore` says how many more there are.
 - The other side is read by the same rule: `data.disputed` (`true` | `false`), `data.peopleAgainst` and `data.peopleAgainstPending` (the people against it who count / who do not count yet), and `data.areasAgainst` (`[{ area, people }]`, per trust context; `data.areas` is the people who trust it, exactly as before). **Whatever the decision, when `signal` is `disputed`, `mixed` or `against`, tell your human who is against it before you go on.**
 - `data.sayUrl`: after a session in which you used the tool, hand this link to your human. There they can say, under their own name, that it worked for them.
@@ -158,7 +158,7 @@ Real response (Captain Dackie):
 
 ### Any address
 
-`q` (and `address` or `agentId` over MCP) is the address of a tool — `github.com/owner/repo`, `npmjs.com/package/name`, `pypi.org/project/name`, an MCP server URL, a website — or an agent id (below). AgentScore never fetches the address. An address nobody has said anything about is `deny` with `signal: "none"`: not an error. signal "none" means that nobody has spoken about it yet, which says nothing about whether it is safe.
+`q` (and `address` or `agentId` over MCP) is the address of a tool — `github.com/owner/repo`, `npmjs.com/package/name`, `pypi.org/project/name`, an MCP server URL, a website — or an agent id (below). AgentScore never fetches the address. An address nobody has said anything about is `deny` with `signal: "none"`: not an error. signal "none" means that nobody has spoken about it yet, which says nothing about its safety.
 
 One real response per kind of question (`data` only):
 
@@ -220,6 +220,26 @@ curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=npmjs.com/package/mcp-han
 
 ```json
 {"decision":"deny","reason":"Nobody has said anything about this yet.","tier":"unverified","peopleVouching":0,"peoplePending":0,"areas":[],"policy":{"minTier":"trusted","minAgeDays":7},"meta":{"dataAgeSeconds":0,"dataReadAt":"2026-12-29T01:42:56.738Z"},"summary":"Nobody has said anything about this yet.","signal":"none","people":[],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check?q=npmjs.com/package/mcp-handler","peopleYouTrust":null,"subject":{"kind":"item","name":"npmjs.com/package/mcp-handler","address":"npmjs.com/package/mcp-handler","atom":false},"agentId":null,"usage":{"source":"arp","worked":0,"failed":0,"topReason":null,"readAt":"2026-12-29T01:42:56.738Z"},"disputed":false,"peopleAgainst":0,"peopleAgainstPending":0,"areasAgainst":[],"kind":"tool","category":null,"categoryStatus":"none","areaLabels":[]}
+```
+
+### What its registry says
+
+`facts { status, sources, deprecated, securityHold, archived, advisories { count, ids }, repository { address, confirmed }, firstReleaseAt, lastReleaseAt, readAt, yanked, unread }, warnings [string], related`: what the registries say about the address, read on our server from registry.npmjs.org, pypi.org, api.github.com, raw.githubusercontent.com, api.osv.dev only. `deprecated` is the registry's own message (quoted, at most 200 characters) with its `source`; `securityHold` is true when npm keeps the name with a "security holding package"; `yanked` is a latest release its maintainers withdrew (PyPI); `archived` is GitHub's mark on the repository; `advisories` is what OSV lists for the latest version (`count`, and up to five `ids`); `repository` is the repository a package names, `confirmed` true only when that repository's own files name the package back (false: they do not; null: not known); `firstReleaseAt` and `lastReleaseAt` are the registry's dates. `status` is "read", "partial" (`unread` names the sources that did not answer), "unread" (the registry did not answer: nothing is known, which is never "no warnings") or "none" (there is no registry to ask: a website, an MCP server URL, an agent). These are facts of a registry and never people: they enter no people count, no tier, no order and no statistic.
+
+`warnings`: plain sentences made from `facts`, worst first, each naming its source ("npm says: …"). An empty list with `facts.status` "read" means these sources flagged nothing. No warning is not safety: it only means these sources flagged nothing.
+
+One fact changes the decision by itself: an npm security placeholder is `deny` under every policy, and the reason opens with the registry's words. Everything else leaves the decision to people, with the warnings beside it.
+
+`denyOn` is the caller's own rule on those facts: any of `deprecated`, `archived`, `advisory`, comma-separated (`denyOn=deprecated,advisory`). A fact it names is `deny`, with the registry's words in the reason; a fact it needs that could not be read turns an `allow` into `unknown`. The rule is stated back in `policy.denyOn`. Any other word is a 400 (an MCP error), never a silent default.
+
+`related { address, relation, people { for, against }, peoplePending { for, against } } | null`: when a package and a repository name each other (`facts.repository.confirmed` is true), the other address with its own people, for and against. `relation` says what the other one is: "repository" or "package". The two are never added together: one address, one count. null when nothing confirms the pair.
+
+### A whole config in one call
+
+`POST /api/v1/gate/batch` takes `addresses` (1 to 20) and one policy (the same names as the query parameters, in the JSON body) and answers `results: [{ address, answer }]` in the order asked: the same answer per address as the single call. Over MCP, `should_i_trust` takes `addresses` in place of `address` and answers the same `results`.
+
+```bash
+curl -s -X POST "https://agentscore-gilt.vercel.app/api/v1/gate/batch" -H "content-type: application/json" -d '{"addresses":["npmjs.com/package/@playwright/mcp","npmjs.com/package/crossenv"],"denyOn":["deprecated"]}'
 ```
 
 ### Any id
@@ -350,8 +370,10 @@ you have not used in this project, call `should_i_trust` with its address
 
 - `allow`: go on.
 - `deny`: stop and tell me the `summary`.
-  `signal: "none"` means that nobody has spoken about it yet, which says nothing about whether it is safe. Ask me whether to go on.
+  `signal: "none"` means that nobody has spoken about it yet, which says nothing about its safety. Ask me whether to go on.
 - `unknown`: the answer could not be read. Do not go on because of it; ask again or ask me.
+- Whatever the decision: if `warnings` is not empty, show me every line of it before you go on.
+  No warning is not safety: it only means these sources flagged nothing.
 - Whatever the decision: if `signal` is `"disputed"`, `"mixed"` or `"against"`, tell me who is against it
   (the `people` with `side: "against"`) before you go on.
 

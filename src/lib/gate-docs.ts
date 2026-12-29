@@ -93,6 +93,45 @@ export const GATE_AREA_LABELS_MEANING =
   'The two names are the same for every context. ' +
   'In a request `area` takes the name in any letter case, and for four contexts also the plain word their atom was until December 2026 (`area=payment` and `area=Payments / Commerce` are one policy); every answer uses the name. ' +
   'An answer that names no context has an empty list. It changes no count and no decision.'
+/**
+ * Etap 17, run B — what its registry says: facts of a registry, in their own block, as ARP's reports
+ * are. One source for /llms.txt, SKILL.md, /docs and the README. They are never people.
+ */
+export const GATE_FACTS_FIELDS =
+  'facts { status, sources, deprecated, securityHold, archived, advisories { count, ids }, repository { address, confirmed }, firstReleaseAt, lastReleaseAt, readAt, yanked, unread }, warnings [string], related'
+/** The hosts the facts are read from, and nothing else: paths are built from parsed names, and the address a caller gives is never fetched. */
+export const GATE_FACTS_HOSTS = ['registry.npmjs.org', 'pypi.org', 'api.github.com', 'raw.githubusercontent.com', 'api.osv.dev'] as const
+export const GATE_FACTS_MEANING =
+  'what the registries say about the address, read on our server from ' + GATE_FACTS_HOSTS.join(', ') + ' only. ' +
+  '`deprecated` is the registry\'s own message (quoted, at most 200 characters) with its `source`; `securityHold` is true when npm keeps the name with a "security holding package"; ' +
+  '`yanked` is a latest release its maintainers withdrew (PyPI); `archived` is GitHub\'s mark on the repository; `advisories` is what OSV lists for the latest version (`count`, and up to five `ids`); ' +
+  '`repository` is the repository a package names, `confirmed` true only when that repository\'s own files name the package back (false: they do not; null: not known); ' +
+  '`firstReleaseAt` and `lastReleaseAt` are the registry\'s dates. ' +
+  '`status` is "read", "partial" (`unread` names the sources that did not answer), "unread" (the registry did not answer: nothing is known, which is never "no warnings") or "none" (there is no registry to ask: a website, an MCP server URL, an agent). ' +
+  'These are facts of a registry and never people: they enter no people count, no tier, no order and no statistic.'
+export const GATE_WARNINGS_MEANING =
+  'plain sentences made from `facts`, worst first, each naming its source ("npm says: …"). An empty list with `facts.status` "read" means these sources flagged nothing. '
+/** The one sentence on what no warning means. A test holds it to lib/registry-facts.ts NO_WARNING_LINE. */
+export const GATE_NO_WARNING_LINE = 'No warning is not safety: it only means these sources flagged nothing.'
+export const GATE_HOLD_MEANING =
+  'One fact changes the decision by itself: an npm security placeholder is `deny` under every policy, and the reason opens with the registry\'s words. Everything else leaves the decision to people, with the warnings beside it.'
+export const GATE_DENY_ON_MEANING =
+  '`denyOn` is the caller\'s own rule on those facts: any of `deprecated`, `archived`, `advisory`, comma-separated (`denyOn=deprecated,advisory`). ' +
+  'A fact it names is `deny`, with the registry\'s words in the reason; a fact it needs that could not be read turns an `allow` into `unknown`. ' +
+  'The rule is stated back in `policy.denyOn`. Any other word is a 400 (an MCP error), never a silent default.'
+export const GATE_RELATED_FIELDS = 'related { address, relation, people { for, against }, peoplePending { for, against } } | null'
+export const GATE_RELATED_MEANING =
+  'when a package and a repository name each other (`facts.repository.confirmed` is true), the other address with its own people, for and against. ' +
+  '`relation` says what the other one is: "repository" or "package". The two are never added together: one address, one count. null when nothing confirms the pair.'
+/** One call for a whole config. */
+export const GATE_BATCH_PATH = '/api/v1/gate/batch'
+export const GATE_BATCH_MAX = 20
+export const GATE_BATCH_CURL =
+  `curl -s -X POST "${SITE}${GATE_BATCH_PATH}" -H "content-type: application/json" -d '{"addresses":["npmjs.com/package/@playwright/mcp","npmjs.com/package/crossenv"],"denyOn":["deprecated"]}'`
+export const GATE_BATCH_MEANING =
+  `\`POST ${GATE_BATCH_PATH}\` takes \`addresses\` (1 to ${GATE_BATCH_MAX}) and one policy (the same names as the query parameters, in the JSON body) and answers \`results: [{ address, answer }]\` in the order asked: the same answer per address as the single call. ` +
+  `Over MCP, \`should_i_trust\` takes \`addresses\` in place of \`address\` and answers the same \`results\`.`
+
 /** The page that shows a decision live: the same answer, read again every few seconds. */
 export const GATE_LIVE_PAGE = `${SITE}/gate`
 export const GATE_LIVE_PAGE_EXAMPLE = `${SITE}/gate?q=github.com/intuition-box/ARP&minPeople=1`
@@ -138,6 +177,7 @@ export const GATE_ANSWER_DOCS_URL = `${SITE}/docs#${GATE_ANSWER_ANCHOR}`
 export const GATE_ANSWER_SCHEMA_URL = `${SITE}/api/mcp-gate/schema`
 
 type JsonSchema = Record<string, unknown>
+const FACTS_SOURCE: JsonSchema = { enum: ['npm', 'PyPI', 'GitHub', 'OSV'] }
 const NULLABLE_COUNT: JsonSchema = { type: ['integer', 'null'], minimum: 0 }
 const PERSON: JsonSchema = {
   type: 'object',
@@ -152,7 +192,7 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
   { name: 'decision', type: '"allow" | "deny" | "unknown"', schema: { enum: ['allow', 'deny', 'unknown'] },
     meaning: 'the decision under the caller\'s policy. `unknown` means the data could not be read right now: it is not an allow, and it is never cached.' },
   { name: 'reason', type: 'string', schema: { type: 'string' },
-    meaning: 'one or two plain sentences: why, under which policy, and the age rule applied. `deny` with "Nobody has said anything about this yet." means the address is fine and nobody has spoken; `deny` with "Not found in AgentScore or the ERC-8004 registry" means the id is not a known agent.' },
+    meaning: 'one or two plain sentences: why, under which policy, and the age rule applied. `deny` with "Nobody has said anything about this yet." means the address was understood and nobody has spoken; `deny` with "Not found in AgentScore or the ERC-8004 registry" means the id is not a known agent.' },
   { name: 'tier', type: '"unverified" | "trusted" | "verified" | null', schema: { enum: ['unverified', 'trusted', 'verified', null] },
     meaning: 'the tier, from distinct people on both sides (`trusted` reads Established on screen). null = not read.' },
   { name: 'peopleVouching', type: 'number | null', schema: NULLABLE_COUNT,
@@ -162,7 +202,7 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
   { name: 'areas', type: '[{ area, people, tTrust }] | null', schema: { type: ['array', 'null'], items: { type: 'object', properties: { area: { type: 'string' }, people: { type: 'integer' }, tTrust: { type: 'string' } } } },
     meaning: 'per trust context, the distinct people who trust it and count.' },
   { name: 'policy', type: 'object', schema: { type: 'object' },
-    meaning: 'the policy the answer applied, as stated by the caller or the default (`minTier: "trusted"`), with `minAgeDays`.' },
+    meaning: 'the policy the answer applied, as stated by the caller or the default (`minTier: "trusted"`), with `minAgeDays`, and `denyOn` when the caller gave one.' },
   { name: 'meta', type: '{ dataAgeSeconds, dataReadAt }', schema: { type: 'object', properties: { dataAgeSeconds: { type: 'number' }, dataReadAt: { type: 'string' } } },
     meaning: 'how old the data behind the answer is.' },
   { name: 'summary', type: 'string', schema: { type: 'string' },
@@ -199,6 +239,23 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
     meaning: 'whether a category was declared, nothing maps to one, or the read failed.' },
   { name: 'areaLabels', type: '[{ area, onChainLabel, termId }]', schema: { type: 'array', items: { type: 'object', properties: { area: { type: 'string' }, onChainLabel: { type: 'string' }, termId: { type: 'string' } } } },
     meaning: GATE_AREA_LABELS_MEANING },
+  { name: 'facts', type: '{ status, sources, deprecated, securityHold, archived, advisories, repository, firstReleaseAt, lastReleaseAt, readAt, yanked, unread }',
+    schema: { type: 'object', properties: {
+      status: { enum: ['read', 'partial', 'unread', 'none'] }, sources: { type: 'array', items: FACTS_SOURCE },
+      deprecated: { type: ['object', 'null'], properties: { source: FACTS_SOURCE, message: { type: 'string' } } },
+      securityHold: { type: ['boolean', 'null'] }, archived: { type: ['boolean', 'null'] },
+      advisories: { type: ['object', 'null'], properties: { count: { type: 'integer', minimum: 0 }, ids: { type: 'array', items: { type: 'string' } } } },
+      repository: { type: ['object', 'null'], properties: { address: { type: 'string' }, confirmed: { type: ['boolean', 'null'] } } },
+      firstReleaseAt: { type: ['string', 'null'] }, lastReleaseAt: { type: ['string', 'null'] }, readAt: { type: ['string', 'null'] },
+      yanked: { type: ['object', 'null'], properties: { source: FACTS_SOURCE, version: { type: ['string', 'null'] }, reason: { type: ['string', 'null'] } } },
+      unread: { type: 'array', items: FACTS_SOURCE },
+    } },
+    meaning: GATE_FACTS_MEANING + ' ' + GATE_HOLD_MEANING },
+  { name: 'warnings', type: '[string]', schema: { type: 'array', items: { type: 'string' } },
+    meaning: GATE_WARNINGS_MEANING + GATE_NO_WARNING_LINE },
+  { name: 'related', type: '{ address, relation, people, peoplePending } | null',
+    schema: { type: ['object', 'null'], properties: { address: { type: 'string' }, relation: { enum: ['repository', 'package'] }, people: { type: ['object', 'null'] }, peoplePending: { type: ['object', 'null'] } } },
+    meaning: GATE_RELATED_MEANING },
   { name: 'candidates', type: '[{ id, name, origin, peopleVouching }], only when the id fits more than one agent', schema: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, origin: { enum: ['agentscore', 'erc8004'] }, peopleVouching: { type: ['integer', 'null'] } } } },
     meaning: 'the agents an ambiguous id fits; the decision is then `unknown`, never a guess between them.' },
 ]
@@ -220,7 +277,7 @@ export function gateAnswerSchema(): JsonSchema {
  * SKILL.md, /docs, the MCP description, the standing rule). Nobody has spoken: that is all it says.
  * It is no warning, and it is no word about safety either: an agent must not read it as "clean".
  */
-export const SIGNAL_NONE_MEANS = 'nobody has spoken about it yet, which says nothing about whether it is safe'
+export const SIGNAL_NONE_MEANS = 'nobody has spoken about it yet, which says nothing about its safety'
 export const SIGNAL_NONE_LINE = `signal "none" means that ${SIGNAL_NONE_MEANS}.`
 
 /**
@@ -239,6 +296,8 @@ export const ASK_FIRST_RULE = [
   '- `deny`: stop and tell me the `summary`.',
   `  \`signal: "none"\` means that ${SIGNAL_NONE_MEANS}. Ask me whether to go on.`,
   '- `unknown`: the answer could not be read. Do not go on because of it; ask again or ask me.',
+  '- Whatever the decision: if `warnings` is not empty, show me every line of it before you go on.',
+  `  ${GATE_NO_WARNING_LINE}`,
   '- Whatever the decision: if `signal` is `"disputed"`, `"mixed"` or `"against"`, tell me who is against it',
   '  (the `people` with `side: "against"`) before you go on.',
   '',

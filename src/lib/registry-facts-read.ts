@@ -19,12 +19,11 @@
  * to a caller it is `null` in the parts, which lib/registry-facts.ts prints as "unread".
  */
 
-import { completeReadCache, SERVER_CACHE_CEILING, SERVER_CACHE_TTL } from './server-cache'
+import { completeReadCache, SERVER_CACHE_CEILING, SERVER_CACHE_TTL, SNAPSHOT_VERSION } from './server-cache'
 import { parseItemAddress, type ItemExistenceRef } from './item-address'
 import {
   askable, GITHUB_PART, loadRegistryDoc, NPM_PART, PYPI_PART, refKey, type FetchLike, type GithubDoc, type RegistryDoc,
 } from './registry-docs'
-import { loadRepo, type RepoAnswer } from './repo-read'
 import { factsOf, githubRepoOf, isSecurityHold, NO_FACTS, pypiName, pypiRepoOf, type FactsParts, type FactsView } from './registry-facts'
 
 /** The only hosts a fact is read from. Checked on every request. */
@@ -205,7 +204,7 @@ export async function readNpmTimes(name: string, fetchImpl: FetchLike = fetch): 
 export const loadNpmTimes = completeReadCache(
   'npm-times',
   async (name: string) => ({ value: await readNpmTimes(name), complete: true }),
-  { revalidate: SERVER_CACHE_TTL.itemDeclared, hardCeilingSeconds: SERVER_CACHE_CEILING.itemDeclared, tags: () => [] },
+  { revalidate: SERVER_CACHE_TTL.npmTimes, hardCeilingSeconds: SERVER_CACHE_CEILING.npmTimes, snapshot: SNAPSHOT_VERSION.npmTimes, tags: () => [] },
 )
 
 // ─── Advisories (OSV) ─────────────────────────────────────────────────────────
@@ -244,7 +243,7 @@ export async function readAdvisories(queries: readonly OsvQuery[], fetchImpl: Fe
 }
 
 const osvKey = (q: OsvQuery) => `${q.ecosystem}|${q.name.toLowerCase()}|${q.version}`
-const queryOfKey = (key: string): OsvQuery => {
+export const queryOfKey = (key: string): OsvQuery => {
   const [ecosystem, name, version] = key.split('|')
   return { ecosystem: ecosystem as OsvQuery['ecosystem'], name, version }
 }
@@ -287,7 +286,7 @@ function askOsvTogether(key: string): Promise<OsvAnswer> {
 export const loadAdvisories = completeReadCache(
   'osv-advisories',
   async (key: string) => ({ value: await askOsvTogether(key), complete: true }),
-  { revalidate: SERVER_CACHE_TTL.itemDeclared, hardCeilingSeconds: SERVER_CACHE_CEILING.itemDeclared, tags: () => [] },
+  { revalidate: SERVER_CACHE_TTL.advisories, hardCeilingSeconds: SERVER_CACHE_CEILING.advisories, snapshot: SNAPSHOT_VERSION.advisories, tags: () => [] },
 )
 
 // ─── Does the repository name the package back? ───────────────────────────────
@@ -329,8 +328,12 @@ export function nameInTable(text: string, table: string): string | null {
   return null
 }
 
-/** What a repository's own file says its package is. `root`: the file is a workspace's root, not a package to publish. */
-export interface RepoNames { name: string | null; root: boolean }
+/**
+ * What a repository's own file says its package is. `workspace`: the file is a workspace's root (it
+ * declares `workspaces`, or it is private and the repository has a `pnpm-workspace.yaml` or a
+ * `lerna.json`): its packages live in folders, so its own name says nothing against another package.
+ */
+export interface RepoNames { name: string | null; workspace: boolean }
 
 /** `kind|owner/repo|folder` → the package that repository's own file names; `name: null` = it names none there. */
 export async function readRepoNames(key: string, fetchImpl: FetchLike = fetch): Promise<RepoNames> {
@@ -340,30 +343,36 @@ export async function readRepoNames(key: string, fetchImpl: FetchLike = fetch): 
     const dir = folder ? safeFolder(folder) : null
     if (folder && !dir) throw new FactsReadError('not a folder')
     const text = await readRepoFile(owner, repo, `${dir ? `${dir}/` : ''}package.json`, fetchImpl)
-    if (text === null) return { name: null, root: false }
+    if (text === null) return { name: null, workspace: false }
     try {
       const json = JSON.parse(text) as { name?: unknown; private?: unknown; workspaces?: unknown }
-      return { name: typeof json.name === 'string' && json.name.trim() ? json.name.trim().slice(0, 214) : null, root: json.private === true || json.workspaces != null }
+      const name = typeof json.name === 'string' && json.name.trim() ? json.name.trim().slice(0, 214) : null
+      if (json.workspaces != null) return { name, workspace: true }
+      // A private root that declares no workspaces: pnpm and Lerna say it in a file of their own.
+      if (!dir && json.private === true) {
+        for (const file of ['pnpm-workspace.yaml', 'lerna.json']) if ((await readRepoFile(owner, repo, file, fetchImpl)) !== null) return { name, workspace: true }
+      }
+      return { name, workspace: false }
     } catch {
-      return { name: null, root: false }
+      return { name: null, workspace: false }
     }
   }
   if (kind === 'pypi') {
     const toml = await readRepoFile(owner, repo, 'pyproject.toml', fetchImpl)
     const fromToml = toml ? nameInTable(toml, 'project') ?? nameInTable(toml, 'tool.poetry') : null
-    if (fromToml) return { name: fromToml.slice(0, 214), root: false }
+    if (fromToml) return { name: fromToml.slice(0, 214), workspace: false }
     const cfg = await readRepoFile(owner, repo, 'setup.cfg', fetchImpl)
     const fromCfg = cfg ? nameInTable(cfg, 'metadata') : null
     // A pyproject.toml with no project name is a workspace's root, or a build file: it names no package of its own.
-    return { name: fromCfg ? fromCfg.slice(0, 214) : null, root: toml !== null && !fromCfg }
+    return { name: fromCfg ? fromCfg.slice(0, 214) : null, workspace: toml !== null && !fromCfg }
   }
   throw new FactsReadError(`unknown kind: ${kind}`)
 }
 
 export const loadRepoNames = completeReadCache(
-  'repo-names-package',
+  'repo-names',
   async (key: string) => ({ value: await readRepoNames(key), complete: true }),
-  { revalidate: SERVER_CACHE_TTL.itemDeclared, hardCeilingSeconds: SERVER_CACHE_CEILING.itemDeclared, tags: () => [] },
+  { revalidate: SERVER_CACHE_TTL.repoNames, hardCeilingSeconds: SERVER_CACHE_CEILING.repoNames, snapshot: SNAPSHOT_VERSION.repoNames, tags: () => [] },
 )
 
 const sameName = (kind: 'npm' | 'pypi', a: string, b: string): boolean => (kind === 'pypi' ? pypiName(a) === pypiName(b) : a.toLowerCase() === b.toLowerCase())
@@ -373,50 +382,34 @@ export interface FactsDeps {
   times?: (name: string) => Promise<{ firstReleaseAt: string | null; lastReleaseAt: string | null }>
   advisories?: (key: string) => Promise<OsvAnswer>
   repoNames?: (key: string) => Promise<RepoNames>
-  /** The map's own read of a repository (lib/repo-read.ts): the names its package files declare. */
-  repo?: (key: string) => Promise<RepoAnswer>
 }
 
 /**
- * Does the repository a package names name the package back? One file first: the `package.json` in
- * the folder the package names (`pyproject.toml`, then `setup.cfg`, for PyPI). When that file is a
- * workspace's root or is not there, the map's own read of the repository says which packages its
- * files declare (lib/repo-read.ts, the same kept answer the map uses).
+ * Does the repository a package names name the package back? One file of that repository, read on
+ * the raw host: the `package.json` in the folder the package names (`pyproject.toml`, then
+ * `setup.cfg`, for PyPI). Nothing else of the repository is read, and nothing is listed.
  *
- * `confirmed: null` = it could not be read. `names`: the other package the file names, only when
- * that file is a package of its own: a workspace's root says nothing against this one.
+ *   true   that file names this package
+ *   false  that file names another package (`names` says which), or the folder the package names
+ *          holds no such file
+ *   null   not known: the read failed, or the file is a workspace's root and the package names no
+ *          folder (`looked`: the file was read; a workspace's root says nothing against a package
+ *          that may live in one of its folders)
  */
 async function repositoryOf(kind: 'npm' | 'pypi', name: string, address: string, folder: string | null, deps: FactsDeps): Promise<NonNullable<FactsParts['repository']>> {
   const repoPath = address.slice('github.com/'.length)
+  const dir = kind === 'npm' ? safeFolder(folder) : null
   let said: RepoNames
   try {
-    said = await (deps.repoNames ?? loadRepoNames)(`${kind}|${repoPath}|${kind === 'npm' ? safeFolder(folder) ?? '' : ''}`)
+    said = await (deps.repoNames ?? loadRepoNames)(`${kind}|${repoPath}|${dir ?? ''}`)
   } catch {
     return { address, confirmed: null, names: null }
   }
   if (said.name && sameName(kind, said.name, name)) return { address, confirmed: true, names: null }
-  if (said.name && !said.root) return { address, confirmed: false, names: said.name }
-  try {
-    const repo = await (deps.repo ?? loadRepo)(repoPath.toLowerCase())
-    if (repo.status === 'read') {
-      const declared = repo.declares[kind].some((n) => sameName(kind, n, name))
-      if (declared) return { address, confirmed: true, names: null }
-      // GitHub did not answer for part of it: not read. Read, but not every folder looked into: not known, and said so.
-      if (repo.mainOnly || repo.unreadFiles.length > 0) return { address, confirmed: null, names: null }
-      const whole = repo.moreFiles === 0 && repo.moreFolders === 0 && repo.deeper === 0
-      return whole ? { address, confirmed: false, names: null } : { address, confirmed: null, names: null, looked: true }
-    }
-    if (repo.status === 'no-files' || repo.status === 'missing') return { address, confirmed: false, names: null }
-    return { address, confirmed: null, names: null }
-  } catch {
-    return { address, confirmed: null, names: null }
-  }
+  if (said.workspace || (!said.name && !dir)) return { address, confirmed: null, names: null, looked: true }
+  return { address, confirmed: false, names: said.name }
 }
 
-/**
- * What the reads bring back for one registry name. `full: false` asks only the registry's own
- * document and OSV (one request each at most, both shared): what the map's marks need. Never throws.
- */
 export async function factsPartsOf(ref: ItemExistenceRef, full: boolean, deps: FactsDeps = {}): Promise<FactsParts> {
   if (!askable(ref)) return { ref, doc: null }
   const doc = await (deps.doc ?? loadRegistryDoc)(refKey(ref)).catch(() => null)
@@ -479,7 +472,7 @@ export async function packageOfRepo(owner: string, repo: string, deps: FactsDeps
   for (const kind of ['npm', 'pypi'] as const) {
     try {
       const said = await (deps.repoNames ?? loadRepoNames)(`${kind}|${owner}/${repo}|`)
-      if (!said.name || said.root || !(kind === 'npm' ? NPM_PART : PYPI_PART).test(said.name)) continue
+      if (!said.name || said.workspace || !(kind === 'npm' ? NPM_PART : PYPI_PART).test(said.name)) continue
       const doc = await (deps.doc ?? loadRegistryDoc)(refKey({ host: kind, name: said.name }))
       if (!doc.found) continue
       const names = doc.source === 'npm' ? (doc.repository?.directory ? null : githubRepoOf(doc.repository?.url)) : doc.source === 'pypi' ? pypiRepoOf(doc.urls) : null

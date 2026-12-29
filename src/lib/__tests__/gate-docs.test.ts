@@ -154,7 +154,7 @@ describe('every surface carries the same words', () => {
 
 describe('Etap 17: signal "none" says nothing about safety, in one sentence from one constant', () => {
   it('the sentence', () => {
-    expect(SIGNAL_NONE_LINE).toBe('signal "none" means that nobody has spoken about it yet, which says nothing about whether it is safe.')
+    expect(SIGNAL_NONE_LINE).toBe('signal "none" means that nobody has spoken about it yet, which says nothing about its safety.')
     expect(SIGNAL_NONE_LINE).toBe(`signal "none" means that ${SIGNAL_NONE_MEANS}.`)
     // One sentence.
     expect(SIGNAL_NONE_LINE.match(/[.!?](?:\s|$)/g)).toHaveLength(1)

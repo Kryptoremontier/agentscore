@@ -1,0 +1,477 @@
+{
+ "_note": "Written by `npm run record:registry` (scripts/sim/record-registry.sim.ts). Each answer is kept under the request that got it. Cut, never changed: npm's /latest and GitHub's repository to the keys shown; npm's whole document to `name` and `time`, and `time` to created, modified and the two earliest and two latest versions; PyPI's releases to the first and the last, one file each; a package.json to name, private, workspaces, repository; a pyproject.toml or setup.cfg to its table headers and their `name` lines; any other file to nothing (only that it is there). `from` says where an answer came from when it was not this recording.",
+ "recordedAt": "2026-12-29T08:01:56.009Z",
+ "answers": {
+  "GET https://registry.npmjs.org/crossenv/latest": {
+   "status": 200,
+   "body": {
+    "name": "crossenv",
+    "version": "0.0.2-security",
+    "description": "security holding package",
+    "repository": {
+     "url": "git+https://github.com/npm/security-holder.git",
+     "type": "git"
+    },
+    "homepage": "https://github.com/npm/security-holder#readme"
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/crossenv": {
+   "status": 200,
+   "body": {
+    "name": "crossenv",
+    "time": {
+     "created": "2017-07-19T04:21:00.066Z",
+     "modified": "2023-03-07T23:22:15.505Z",
+     "5.0.0-beta.0": "2017-07-19T04:21:00.066Z",
+     "5.0.1": "2017-07-19T04:29:03.954Z",
+     "1.0.1": "2017-08-01T23:04:34.345Z",
+     "0.0.2-security": "2017-08-02T17:51:51.323Z"
+    }
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/loadsh/latest": {
+   "status": 200,
+   "body": {
+    "name": "loadsh",
+    "version": "0.0.4",
+    "description": "Lodash modular utilities.",
+    "keywords": [
+     "modules",
+     "stdlib",
+     "util"
+    ],
+    "deprecated": "This is a typosquat on the popular Lodash package. This is not maintained nor is the original Lodash package.",
+    "repository": {
+     "url": "git+https://github.com/lodash/lodash.git",
+     "type": "git"
+    },
+    "license": "MIT",
+    "homepage": "https://lodash.com/"
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/loadsh": {
+   "status": 200,
+   "body": {
+    "name": "loadsh",
+    "time": {
+     "created": "2018-09-13T06:41:39.649Z",
+     "modified": "2022-12-13T02:39:28.282Z",
+     "1.0.0": "2018-06-05T22:49:37.774Z",
+     "1.0.1": "2018-06-05T22:49:37.774Z",
+     "0.0.3": "2018-09-20T11:21:31.388Z",
+     "0.0.4": "2019-03-12T07:00:06.691Z"
+    }
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/lodash/latest": {
+   "status": 200,
+   "body": {
+    "name": "lodash",
+    "version": "4.18.1",
+    "description": "Lodash modular utilities.",
+    "keywords": [
+     "modules",
+     "stdlib",
+     "util"
+    ],
+    "repository": {
+     "url": "git+https://github.com/lodash/lodash.git",
+     "type": "git"
+    },
+    "license": "MIT",
+    "homepage": "https://lodash.com/"
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/lodash": {
+   "status": 200,
+   "body": {
+    "name": "lodash",
+    "time": {
+     "created": "2012-04-23T16:37:11.912Z",
+     "modified": "2026-12-29T00:39:41.956Z",
+     "0.1.0": "2012-04-23T16:37:12.603Z",
+     "0.2.0": "2012-05-22T04:06:24.044Z",
+     "4.18.0": "2026-03-31T18:18:42.717Z",
+     "4.18.1": "2026-04-01T21:01:20.458Z"
+    }
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/@modelcontextprotocol%2fserver-github/latest": {
+   "status": 200,
+   "body": {
+    "name": "@modelcontextprotocol/server-github",
+    "version": "2025.4.8",
+    "description": "MCP server for using the GitHub API",
+    "deprecated": "Archived and unmaintained; no security guarantees. See https://github.com/modelcontextprotocol/servers-archived",
+    "license": "MIT",
+    "homepage": "https://modelcontextprotocol.io"
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/@modelcontextprotocol%2fserver-github": {
+   "status": 200,
+   "body": {
+    "name": "@modelcontextprotocol/server-github",
+    "time": {
+     "created": "2024-11-21T19:15:10.035Z",
+     "modified": "2026-11-05T04:13:31.223Z",
+     "0.2.0": "2024-11-21T19:15:10.348Z",
+     "0.3.0": "2024-11-21T22:37:31.655Z",
+     "2025.4.7": "2025-04-07T09:10:53.701Z",
+     "2025.4.8": "2025-04-08T10:08:59.978Z"
+    }
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/request/latest": {
+   "status": 200,
+   "body": {
+    "name": "request",
+    "version": "2.88.2",
+    "description": "Simplified HTTP request client.",
+    "keywords": [
+     "http",
+     "simple",
+     "util",
+     "utility"
+    ],
+    "deprecated": "request has been deprecated, see https://github.com/request/request/issues/3142",
+    "repository": {
+     "url": "git+https://github.com/request/request.git",
+     "type": "git"
+    },
+    "license": "Apache-2.0",
+    "homepage": "https://github.com/request/request#readme"
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/request": {
+   "status": 200,
+   "body": {
+    "name": "request",
+    "time": {
+     "created": "2011-01-22T00:36:12.640Z",
+     "modified": "2026-11-16T13:52:33.894Z",
+     "0.8.3": "2011-01-22T00:36:12.640Z",
+     "0.10.0": "2011-01-22T00:36:12.640Z",
+     "2.88.0": "2018-08-10T16:26:50.936Z",
+     "2.88.2": "2020-02-11T16:35:36.122Z"
+    }
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/@playwright%2fmcp/latest": {
+   "status": 200,
+   "body": {
+    "name": "@playwright/mcp",
+    "version": "0.0.88",
+    "description": "Playwright Tools for MCP",
+    "repository": {
+     "url": "git+https://github.com/microsoft/playwright-mcp.git",
+     "type": "git"
+    },
+    "license": "Apache-2.0",
+    "homepage": "https://playwright.dev"
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://registry.npmjs.org/@playwright%2fmcp": {
+   "status": 200,
+   "body": {
+    "name": "@playwright/mcp",
+    "time": {
+     "created": "2025-03-13T00:36:23.518Z",
+     "modified": "2026-12-17T23:32:35.535Z",
+     "1.52.0-alpha-2025-03-13": "2025-03-13T00:36:23.824Z",
+     "1.52.0-alpha-2025-03-14": "2025-03-14T00:35:24.077Z",
+     "0.0.87": "2026-12-10T23:05:19.156Z",
+     "0.0.88": "2026-12-17T23:32:35.159Z"
+    }
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://pypi.org/pypi/requests/json": {
+   "status": 200,
+   "body": {
+    "info": {
+     "name": "requests",
+     "version": "2.34.2",
+     "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "Environment :: Web Environment",
+      "Intended Audience :: Developers",
+      "License :: OSI Approved :: Apache Software License",
+      "Natural Language :: English",
+      "Operating System :: OS Independent",
+      "Programming Language :: Python",
+      "Programming Language :: Python :: 3",
+      "Programming Language :: Python :: 3 :: Only",
+      "Programming Language :: Python :: 3.10",
+      "Programming Language :: Python :: 3.11",
+      "Programming Language :: Python :: 3.12",
+      "Programming Language :: Python :: 3.13",
+      "Programming Language :: Python :: 3.14",
+      "Programming Language :: Python :: 3.15",
+      "Programming Language :: Python :: Free Threading :: 2 - Beta",
+      "Programming Language :: Python :: Implementation :: CPython",
+      "Programming Language :: Python :: Implementation :: PyPy",
+      "Topic :: Internet :: WWW/HTTP",
+      "Topic :: Software Development :: Libraries"
+     ],
+     "keywords": null,
+     "project_urls": {
+      "Documentation": "https://requests.readthedocs.io",
+      "Source": "https://github.com/psf/requests"
+     },
+     "home_page": null,
+     "yanked": false,
+     "yanked_reason": null,
+     "summary": "Python HTTP for Humans."
+    },
+    "releases": {
+     "0.2.0": [
+      {
+       "upload_time_iso_8601": "2011-02-14T08:49:42.641660Z",
+       "yanked": false,
+       "yanked_reason": null
+      }
+     ],
+     "2.34.2": [
+      {
+       "upload_time_iso_8601": "2026-05-14T19:25:26.443000Z",
+       "yanked": false,
+       "yanked_reason": null
+      }
+     ]
+    }
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"crossenv\",\"ecosystem\":\"npm\"},\"version\":\"0.0.2-security\"}]}": {
+   "status": 200,
+   "body": {
+    "results": [
+     {
+      "vulns": [
+       {
+        "id": "GHSA-c2m4-w5hm-vqjw",
+        "modified": "2023-11-08T03:59:03.271112Z"
+       }
+      ]
+     }
+    ]
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"loadsh\",\"ecosystem\":\"npm\"},\"version\":\"0.0.4\"}]}": {
+   "status": 200,
+   "body": {
+    "results": [
+     {}
+    ]
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"lodash\",\"ecosystem\":\"npm\"},\"version\":\"4.18.1\"}]}": {
+   "status": 200,
+   "body": {
+    "results": [
+     {}
+    ]
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"@modelcontextprotocol/server-github\",\"ecosystem\":\"npm\"},\"version\":\"2025.4.8\"}]}": {
+   "status": 200,
+   "body": {
+    "results": [
+     {}
+    ]
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"request\",\"ecosystem\":\"npm\"},\"version\":\"2.88.2\"}]}": {
+   "status": 200,
+   "body": {
+    "results": [
+     {
+      "vulns": [
+       {
+        "id": "GHSA-p8p7-x288-28g6",
+        "modified": "2026-09-10T03:49:52.915755Z"
+       }
+      ]
+     }
+    ]
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"@playwright/mcp\",\"ecosystem\":\"npm\"},\"version\":\"0.0.88\"}]}": {
+   "status": 200,
+   "body": {
+    "results": [
+     {}
+    ]
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"requests\",\"ecosystem\":\"PyPI\"},\"version\":\"2.34.2\"}]}": {
+   "status": 200,
+   "body": {
+    "results": [
+     {}
+    ]
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"crossenv\",\"ecosystem\":\"npm\"},\"version\":\"0.0.2-security\"},{\"package\":{\"name\":\"loadsh\",\"ecosystem\":\"npm\"},\"version\":\"0.0.4\"},{\"package\":{\"name\":\"lodash\",\"ecosystem\":\"npm\"},\"version\":\"4.18.1\"},{\"package\":{\"name\":\"@modelcontextprotocol/server-github\",\"ecosystem\":\"npm\"},\"version\":\"2025.4.8\"},{\"package\":{\"name\":\"request\",\"ecosystem\":\"npm\"},\"version\":\"2.88.2\"},{\"package\":{\"name\":\"@playwright/mcp\",\"ecosystem\":\"npm\"},\"version\":\"0.0.88\"},{\"package\":{\"name\":\"requests\",\"ecosystem\":\"PyPI\"},\"version\":\"2.34.2\"}]}": {
+   "status": 200,
+   "body": {
+    "results": [
+     {
+      "vulns": [
+       {
+        "id": "GHSA-c2m4-w5hm-vqjw",
+        "modified": "2023-11-08T03:59:03.271112Z"
+       }
+      ]
+     },
+     {},
+     {},
+     {},
+     {
+      "vulns": [
+       {
+        "id": "GHSA-p8p7-x288-28g6",
+        "modified": "2026-09-10T03:49:52.915755Z"
+       }
+      ]
+     },
+     {},
+     {}
+    ]
+   },
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/lodash/lodash/HEAD/package.json": {
+   "status": 200,
+   "text": "{\"name\":\"lodash\",\"private\":true}",
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/lodash/lodash/HEAD/pnpm-workspace.yaml": {
+   "status": 404,
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/lodash/lodash/HEAD/lerna.json": {
+   "status": 404,
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/request/request/HEAD/package.json": {
+   "status": 200,
+   "text": "{\"name\":\"request\",\"repository\":{\"type\":\"git\",\"url\":\"https://github.com/request/request.git\"}}",
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/microsoft/playwright-mcp/HEAD/package.json": {
+   "status": 200,
+   "text": "{\"name\":\"@playwright/mcp\",\"repository\":{\"type\":\"git\",\"url\":\"git+https://github.com/microsoft/playwright-mcp.git\"}}",
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/microsoft/playwright-mcp/HEAD/pnpm-workspace.yaml": {
+   "status": 404,
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/microsoft/playwright-mcp/HEAD/lerna.json": {
+   "status": 404,
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/modelcontextprotocol/servers/HEAD/package.json": {
+   "status": 200,
+   "text": "{\"name\":\"@modelcontextprotocol/servers\",\"private\":true,\"workspaces\":[\"src/*\"]}",
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/modelcontextprotocol/servers/HEAD/src/github/package.json": {
+   "status": 404,
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/psf/requests/HEAD/pyproject.toml": {
+   "status": 200,
+   "text": "[build-system]\n[project]\nname = \"requests\"\n[project.urls]\n[project.optional-dependencies]\n[dependency-groups]\n[tool.setuptools]\n[tool.setuptools.dynamic]\n[tool.setuptools.packages.find]\n[tool.ruff]\n[tool.ruff.lint]\n[tool.ruff.lint.isort]\n[tool.ruff.format]\n[tool.pytest.ini_options]\n[tool.pyright]",
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/psf/requests/HEAD/setup.cfg": {
+   "status": 404,
+   "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://api.github.com/repos/lodash/lodash": {
+   "status": 200,
+   "body": {
+    "full_name": "lodash/lodash",
+    "private": false,
+    "archived": false,
+    "created_at": null,
+    "pushed_at": null,
+    "topics": [],
+    "language": null
+   },
+   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+  },
+  "GET https://api.github.com/repos/request/request": {
+   "status": 200,
+   "body": {
+    "full_name": "request/request",
+    "private": false,
+    "archived": true,
+    "created_at": null,
+    "pushed_at": null,
+    "topics": [],
+    "language": null
+   },
+   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+  },
+  "GET https://api.github.com/repos/microsoft/playwright-mcp": {
+   "status": 200,
+   "body": {
+    "full_name": "microsoft/playwright-mcp",
+    "private": false,
+    "archived": false,
+    "created_at": null,
+    "pushed_at": null,
+    "topics": [],
+    "language": null
+   },
+   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+  },
+  "GET https://api.github.com/repos/modelcontextprotocol/servers": {
+   "status": 200,
+   "body": {
+    "full_name": "modelcontextprotocol/servers",
+    "private": false,
+    "archived": false,
+    "created_at": null,
+    "pushed_at": null,
+    "topics": [],
+    "language": null
+   },
+   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+  },
+  "GET https://api.github.com/repos/psf/requests": {
+   "status": 200,
+   "body": {
+    "full_name": "psf/requests",
+    "private": false,
+    "archived": false,
+    "created_at": null,
+    "pushed_at": null,
+    "topics": [],
+    "language": null
+   },
+   "from": "PROVISIONAL: to be replaced by what the gate answered on the preview"
+  }
+ }
+}

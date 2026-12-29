@@ -105,7 +105,10 @@ describe('Etap 17: nothing leaves on paste, and only ticked addresses leave afte
     const read = box.slice(box.indexOf('const read = (given: string) => {'), box.indexOf('const seen = useRef(0)'))
     expect(read).not.toMatch(/onLook|await|then\(/)
     expect(box.match(/onLook\(/g)).toHaveLength(1)
-    expect(box).toMatch(/const picked = lookOf\(found, unticked\)[\s\S]{0,200}await onLook\(picked\)/)
+    // Between the pick and the send there are only refusals (nothing ticked, too many ticked): nothing is added to what goes out.
+    expect(box).toMatch(/const picked = lookOf\(found, unticked\)[\s\S]{0,400}await onLook\(picked\)/)
+    const between = box.slice(box.indexOf('const picked = lookOf(found, unticked)'), box.indexOf('await onLook(picked)'))
+    expect(between.slice('const picked = lookOf(found, unticked)'.length)).not.toMatch(/found\.tools|\.push\(|picked = /)
   })
   it('the page hands a pasted text to the box and sends only what the box hands back', () => {
     const page = readFileSync('src/components/map/MapPage.tsx', 'utf8')

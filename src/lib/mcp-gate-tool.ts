@@ -28,7 +28,7 @@ export function registerShouldITrust(server: ToolServer, words: Words): void {
     'should_i_trust',
     { title: text.title, description: text.description, inputSchema: words === 'full' ? INPUTS_FULL : INPUTS_SHORT, annotations: READ_ONLY },
     async (
-      { agentId, address, addresses, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst, denyOn }: {
+      { agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst, addresses, denyOn }: {
         agentId?: string; address?: string; minTier?: 'trusted' | 'verified'; minPeople?: number; minPeopleITrust?: number
         trustedWallets?: string[]; area?: string; minAgeDays?: number; maxPeopleAgainst?: number
         addresses?: string[]; denyOn?: string[]

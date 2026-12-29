@@ -19,8 +19,10 @@ import { parseGatePolicy, statedPolicy, type GateAnswer } from '../trust-gate'
 const SRC = path.join(__dirname, '..', '..')
 const read = (f: string) => readFileSync(path.join(SRC, f), 'utf8')
 
+// The page's read is the one function REST and MCP answer with (lib/gate-answer.ts, Etap 17 run B):
+// the gate's decision, then its labels and what its registry says.
 const trustGateFor = vi.fn()
-vi.mock('../gate-any-id', () => ({ trustGateFor: (...a: unknown[]) => trustGateFor(...a) }))
+vi.mock('../gate-answer', () => ({ gateAnswerFor: (...a: unknown[]) => trustGateFor(...a) }))
 
 const answerOf = (decision: GateAnswer['decision']): GateAnswer => ({
   decision,
@@ -42,7 +44,7 @@ beforeEach(() => { trustGateFor.mockReset() })
 
 describe('what the page was asked', () => {
   it('the policy parameters are exactly the endpoint\'s', () => {
-    expect([...GATE_POLICY_PARAMS]).toEqual(['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst'])
+    expect([...GATE_POLICY_PARAMS]).toEqual(['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst', 'denyOn'])
     const route = read('lib/gate-route.ts')
     for (const name of GATE_POLICY_PARAMS) expect(route, name).toContain(`'${name}'`)
     expect(GATE_Q_MAX).toBe(2048)
@@ -52,7 +54,7 @@ describe('what the page was asked', () => {
     const asked = gatePageQuery({ q: '  github.com/owner/repo ', minPeople: '2', area: 'AI / Coding', minAgeDays: '0', utm_source: 'x', policy: 'y' })
     expect(asked.q).toBe('github.com/owner/repo')
     expect(asked.policyQuery).toBe('minPeople=2&area=AI+%2F+Coding&minAgeDays=0')
-    expect(asked.input).toEqual({ minTier: null, minPeople: '2', area: 'AI / Coding', minPeopleITrust: null, trustedWallets: [], minAgeDays: '0', maxPeopleAgainst: null })
+    expect(asked.input).toEqual({ minTier: null, minPeople: '2', area: 'AI / Coding', minPeopleITrust: null, trustedWallets: [], minAgeDays: '0', maxPeopleAgainst: null, denyOn: null })
   })
 
   it('every trustedWallets value is kept, repeated or not', () => {
@@ -157,12 +159,24 @@ describe('the page\'s first read, on the server', () => {
     const got = await readGateForPage({ q: 'github.com/owner/repo', minPeopleITrust: '1', trustedWallets: wallet, minAgeDays: '0' })
     const parsed = parseGatePolicy({ minPeopleITrust: '1', trustedWallets: [wallet], minAgeDays: '0' })
     if (!parsed.ok) throw new Error('the policy parses')
-    expect(trustGateFor).toHaveBeenCalledWith('github.com/owner/repo', parsed.policy, { trustedWallets: parsed.trustedWallets })
+    expect(trustGateFor).toHaveBeenCalledWith('github.com/owner/repo', parsed.policy, { trustedWallets: parsed.trustedWallets, denyOn: null })
     expect(got).toEqual({
       status: 'asked', q: 'github.com/owner/repo', policyQuery: `minPeopleITrust=1&trustedWallets=${wallet}&minAgeDays=0`,
       policy: statedPolicy(parsed.policy, parsed.trustedWallets), view: { status: 'answer', answer: answerOf('allow') },
     })
     if (got.status === 'asked') expect(got.policy).toMatchObject({ minPeopleITrust: 1, minAgeDays: 0, trustedWallets: 1 })
+  })
+
+  it('denyOn (Etap 17, run B): the caller\'s own rule, handed to the gate and stated back; a bad value is refused', async () => {
+    trustGateFor.mockResolvedValue(answerOf('deny'))
+    const got = await readGateForPage({ q: 'npmjs.com/package/request', minPeople: '1', denyOn: 'deprecated,archived' })
+    expect(trustGateFor.mock.calls[0][2]).toMatchObject({ denyOn: ['deprecated', 'archived'] })
+    expect(got).toMatchObject({ status: 'asked', policyQuery: 'minPeople=1&denyOn=deprecated%2Carchived', policy: { minPeople: 1, denyOn: ['deprecated', 'archived'] } })
+    trustGateFor.mockClear()
+    const bad = await readGateForPage({ q: 'npmjs.com/package/request', denyOn: 'unloved' })
+    expect(bad.status).toBe('refused')
+    expect(trustGateFor).not.toHaveBeenCalled()
+    expect(copy.gatePolicyWords({ minPeople: 1, minAgeDays: 7, denyOn: ['deprecated', 'archived'] })).toMatch(/Denied when its registry says it is deprecated or archived\.$/)
   })
 
   it('no policy in the address: the default one, stated', async () => {

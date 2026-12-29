@@ -19,6 +19,8 @@ import { ARP_TERMS, type ArpBecauseRow, type ArpOutcomeRow } from '../arp-usage'
  */
 
 vi.mock('../on-chain-pricing', () => ({ getOnChainSharePrice: vi.fn(async () => null) }))
+// What a registry says (Etap 17, run B) is read after the decision; here every registry answers and warns about nothing.
+vi.mock('../registry-facts-read', async (orig) => (await import('./registry-facts-quiet')).quietRegistry(await orig()))
 // Etap 14h: the "First 100" marks are their own read; here one wallet (Ada, the tests' first person) holds number 1.
 vi.mock('../first-100-data', () => ({
   getFirstHundred: vi.fn(async () => ({ holders: [{ wallet: '0x00000000000000000000000000000000000000Ad', number: 1, countedAt: 0 }], pending: [] })),
@@ -314,7 +316,9 @@ describe('MCP should_i_trust — same inputs, same answer', () => {
       expect(text).toMatch(/unknown means the data could not be read; it is not an allow\./)
       expect(text).not.toMatch(/before you|call this|BEFORE|YOUR|treat it as/i)
     }
-    expect(MCP_TOOL_TEXT.should_i_trust.description).toContain('"none" means nobody has spoken about it yet, which says nothing about whether it is safe.')
+    expect(MCP_TOOL_TEXT.should_i_trust.description).toContain('"none" means nobody has spoken about it yet, which says nothing about its safety.')
+    // Etap 17, run B: the word "safe" is in no answer and no description; no warning is not safety.
+    for (const text of [MCP_TOOL_TEXT.should_i_trust.description, MCP_GATE_TOOL_TEXT.description]) expect(text).not.toMatch(/\bsafe\b/i)
   })
 })
 
@@ -377,7 +381,10 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
       'kind', 'category', 'categoryStatus',
       // Etap 14e: every context the answer names, with its atom's own label and id, after everything before.
       'areaLabels',
+      // Etap 17, run B: what its registry says, after everything before. An agent has no registry: `none`.
+      'facts', 'warnings', 'related',
     ])
+    expect(r.body.data).toMatchObject({ facts: { status: 'none', sources: [], unread: [] }, warnings: [], related: null })
     expect(r.body.data.areaLabels).toEqual([{ area: 'Crypto / Onchain', onChainLabel: 'Crypto / Onchain', termId: '0xecc2b1dce5f8269777d9001faa532642691d7038eed3c639f04895ac5b312d42' }])
     // Captain Dackie is an ERC-8004 agent: its category is read from its OASF data.
     expect(r.body.data.kind).toBe('agent')

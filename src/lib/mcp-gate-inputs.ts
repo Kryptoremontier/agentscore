@@ -30,9 +30,9 @@ export const INPUTS_FULL = {
   maxPeopleAgainst: z.number().int().min(0).optional()
     .describe('The most people against it (who count) the policy accepts; 0 = nobody. Left out, there is no limit on the number, but a Disputed item is denied. With minPeople or minPeopleITrust only.'),
   addresses: z.array(z.string()).optional()
-    .describe('Several addresses at once, 20 at most (the servers of a config): the answer is then `results`, one answer per address in the order given. In place of address.'),
+    .describe('Several addresses, 20 at most, in place of address: the answer is then `results`, one per address in the order given.'),
   denyOn: z.array(z.string()).optional()
-    .describe('The caller’s own rule on what its registry says: any of "deprecated", "archived", "advisory". A fact it names denies; a fact it needs that could not be read gives "unknown". Any other word is refused.'),
+    .describe('A rule on registry facts: any of "deprecated", "archived", "advisory". A fact it names denies; one that could not be read gives "unknown".'),
 }
 
 /**
@@ -42,7 +42,7 @@ export const INPUTS_FULL = {
  */
 export const INPUTS_SHORT: { [K in keyof typeof INPUTS_FULL]: (typeof INPUTS_FULL)[K] } = {
   agentId: z.string().optional().describe('Another name for address.'),
-  address: z.string().optional().describe('github.com/owner/repo, an npm or PyPI package page, an MCP server URL, a website, or an agent id.'),
+  address: z.string().optional().describe('github.com/owner/repo, an npm or PyPI page, an MCP server URL, a website, an agent id.'),
   minTier: z.enum(['trusted', 'verified']).optional(),
   minPeople: z.number().int().min(1).optional(),
   minPeopleITrust: z.number().int().min(1).optional(),

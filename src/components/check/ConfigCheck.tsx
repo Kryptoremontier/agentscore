@@ -9,7 +9,7 @@
  * address is in no request. What comes back is one list, worst first (lib/config-check.ts): for each
  * server what its registry warns about (amber, never a side's colour), then who has spoken about it,
  * then "Nobody has said anything about this yet." A registry that did not answer is said, never
- * drawn as "no warning", and no line here calls anything safe.
+ * drawn as "no warning", and no line here vouches for anything.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -19,29 +19,13 @@ import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { AMBER } from '@/components/trust/RegistrySays'
 import { CONFIG_CHECK, CONFIG_CHECK_MAX, hasWarning, isUnread, worstFirst, type ConfigRow } from '@/lib/config-check'
 import { markConfigChecked } from '@/lib/config-said'
-import { decodeFromCache } from '@/lib/json-codec'
-import { sentOf } from '@/lib/map-client'
+import { fetchConfigRows } from '@/lib/config-check-client'
 import { checkHref, MAP_HREF } from '@/lib/map-links'
 import { nameOf, shortName } from '@/lib/map-tools'
 import { partLine } from '@/lib/registry-facts'
 import { ITEM_NOBODY, ITEMS_NOT_AFFILIATED, SHOWN_KIND_LABEL, searchPeopleLine } from '@/lib/people-copy'
 
 const WORDS = { heading: CONFIG_CHECK.heading, what: CONFIG_CHECK.what, look: CONFIG_CHECK.look, unread: CONFIG_CHECK.unread }
-
-/** The ticked addresses, and only those: the address and where it was named. null = the answer did not come. */
-async function fetchRows(look: PasteLook): Promise<ConfigRow[] | null> {
-  try {
-    const res = await fetch('/api/check/config', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ tools: look.tools.map(sentOf) }),
-    })
-    const body = await res.json().catch(() => null) as { success?: boolean; data?: unknown } | null
-    if (!res.ok || !body?.success) return null
-    return decodeFromCache<{ rows: ConfigRow[] }>(body.data)?.rows ?? null
-  } catch {
-    return null
-  }
-}
 
 export function ConfigCheck({ id = 'config', className = '', level = 'h2' }: { id?: string; className?: string; level?: 'h2' | 'h3' }) {
   const [answer, setAnswer] = useState<{ rows: ConfigRow[]; left: number } | null>(null)
@@ -51,7 +35,8 @@ export function ConfigCheck({ id = 'config', className = '', level = 'h2' }: { i
   useEffect(() => { if (answer) list.current?.scrollIntoView({ block: 'start' }) }, [answer])
 
   const onLook = async (look: PasteLook) => {
-    const rows = await fetchRows(look)
+    // The ticked addresses, and only those (lib/config-check-client.ts): this file sends nothing itself.
+    const rows = await fetchConfigRows(look.tools)
     if (!rows) return false
     setAnswer({ rows: worstFirst(rows), left: look.left })
     markConfigChecked()

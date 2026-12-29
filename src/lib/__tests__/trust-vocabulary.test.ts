@@ -152,7 +152,10 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     expect(gate).toMatch(/area: z\.string\(\)\.optional\(\)/)
     expect(gate).toMatch(/const parsed = parseGatePolicy\(\{ minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst \}\)\s*if \(!parsed\.ok\) return refuse\(parsed\.error\)/)
     // Etap 13 — additions only: the four inputs keep their names and types; the new ones stand beside them.
-    expect(gate).toMatch(/async \(\s*\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst \}: [^)]*?extra\?/) // `extra` is the request (Etap 9: is the call ours?)
+    // Etap 17, run B: `addresses` and `denyOn` are additions, after every input the tool had.
+    expect(gate).toMatch(/async \(\s*\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst, addresses, denyOn \}: [^)]*?extra\?/) // `extra` is the request (Etap 9: is the call ours?)
+    expect(gate).toMatch(/addresses: z\.array\(z\.string\(\)\)[^,\n]*\.optional\(\)/)
+    expect(gate).toMatch(/denyOn: z\.array\(z\.string\(\)\)[^,\n]*\.optional\(\)/)
     expect(gate).toMatch(/address: z\.string\(\)\.optional\(\)/)
     expect(gate).toMatch(/minPeopleITrust: z\.number\(\)\.int\(\)\.min\(1\)\.optional\(\)/)
     expect(gate).toMatch(/trustedWallets: z\.array\(z\.string\(\)\)\.optional\(\)/)

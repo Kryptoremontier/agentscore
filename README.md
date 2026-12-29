@@ -69,7 +69,23 @@ To watch a decision live, read again every 12 seconds:
 A badge for your own README: `GET /badge/github.com%2Fowner%2Frepo.svg`.
 
 The address you type is never fetched. If nobody has said anything about it yet, the answer is
-`deny` with `signal: "none"`. That says nothing about whether it is safe: most tools are simply new here.
+`deny` with `signal: "none"`. That says nothing about its safety: most tools are simply new here.
+
+The answer also carries what the registries say (`facts`, `warnings`): npm or PyPI marks it deprecated, npm keeps
+the name with a security placeholder, GitHub marks the repository archived, OSV lists a known advisory for the
+latest version, or the repository a package points to does not name it back. They are a registry's facts and
+never people. A security placeholder is `deny` under every policy; `denyOn=deprecated,archived,advisory` makes
+any of the others your own rule. No warning is not safety: it only means these sources flagged nothing.
+
+## Check your agent's config before you turn it on
+
+Paste `.mcp.json` on [/check](https://agentscore-gilt.vercel.app/check#config). It is read in your browser; you
+see the addresses found, each with a tick, and only the ticked ones leave the page. The answer is one list, worst
+first: what each server's registry warns about, then who has used it. An agent asks the same in one call:
+
+```bash
+curl -s -X POST "https://agentscore-gilt.vercel.app/api/v1/gate/batch" -H "content-type: application/json" -d '{"addresses":["npmjs.com/package/@playwright/mcp","npmjs.com/package/crossenv"],"denyOn":["deprecated"]}'
+```
 
 ## See what a repo runs on
 
@@ -149,8 +165,10 @@ you have not used in this project, call `should_i_trust` with its address
 
 - `allow`: go on.
 - `deny`: stop and tell me the `summary`.
-  `signal: "none"` means that nobody has spoken about it yet, which says nothing about whether it is safe. Ask me whether to go on.
+  `signal: "none"` means that nobody has spoken about it yet, which says nothing about its safety. Ask me whether to go on.
 - `unknown`: the answer could not be read. Do not go on because of it; ask again or ask me.
+- Whatever the decision: if `warnings` is not empty, show me every line of it before you go on.
+  No warning is not safety: it only means these sources flagged nothing.
 - Whatever the decision: if `signal` is `"disputed"`, `"mixed"` or `"against"`, tell me who is against it
   (the `people` with `side: "against"`) before you go on.
 
@@ -228,7 +246,7 @@ npm run type-check     # TypeScript, no build
 npm test               # unit tests (vitest)
 npm run build          # production build
 npm run demo:gate      # the gate decides between two real testnet agents; nothing is paid or sent
-npm run demo:install   # asks the live gate about three seed MCP servers
+npm run demo:install   # asks the live gate about three npm packages: a security placeholder, an archived server, one with no warning
 ```
 
 Stack: Next.js 14.2.35 (App Router), React 18, TypeScript, Tailwind CSS, wagmi v2 + viem,

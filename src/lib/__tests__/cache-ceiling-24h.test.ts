@@ -105,10 +105,12 @@ describe('24 h ceiling for the shared, slow-changing reads', () => {
       platformStats: 86_400, domains: 86_400, evaluatorLeaderboard: 86_400,
       // Etap 14c: what a tool says about itself (lib/item-category-read.ts), per source.
       itemDeclared: 86_400,
+      // Etap 17 B: a registry's facts (lib/registry-facts-read.ts).
+      npmTimes: 86_400, advisories: 86_400, repoNames: 86_400,
     })
     const src = (f: string) => readFileSync(path.join(__dirname, '..', f), 'utf8')
     const ceilings = Object.keys(SERVER_CACHE_CEILING).map((k) => `hardCeilingSeconds: SERVER_CACHE_CEILING.${k}`)
-    const all = ['api-data.ts', 'agents-page-data.ts', 'evaluator-data.ts', 'item-category-read.ts'].map(src).join('\n')
+    const all = ['api-data.ts', 'agents-page-data.ts', 'evaluator-data.ts', 'registry-docs.ts', 'registry-facts-read.ts'].map(src).join('\n')
     for (const c of ceilings) expect(all).toContain(c)
     // Nothing else sets a ceiling: per-agent and per-wallet reads keep the default hour.
     expect(all.match(/hardCeilingSeconds:/g)).toHaveLength(ceilings.length)

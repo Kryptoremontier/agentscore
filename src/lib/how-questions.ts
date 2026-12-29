@@ -5,6 +5,8 @@
  * the answer changes with it (a test reads both). Pure, apart from `readHowFee`.
  */
 
+import { ADVISORY_IDS_MAX, NEW_RELEASE_DAYS } from './registry-facts'
+import { CONFIG_CHECK_MAX } from './config-check'
 import { formatEther, type PublicClient } from 'viem'
 import { AGENT_TIER_LADDER, DISPUTED_RULE, DUST_FLOOR_DEPOSIT_WEI, DEFAULT_TRUST_AMOUNT, VAULT_DEPOSIT_FEES_MAX_BPS } from './agent-tier'
 import { COUNTS_AFTER_DAYS } from './trust-age'
@@ -63,6 +65,7 @@ export function howNumbers(fee: FeeNow | null, minimums: ContractMinimums | null
     categoryCount: CATEGORY_IDS.length,
     firstHundred: FIRST_HUNDRED,
     map: { drawn: DRAWN_MAX, files: FILES_MAX, hours: SERVER_CACHE_TTL.mapRepo / 3600 },
+    registry: { newDays: NEW_RELEASE_DAYS, advisoryIds: ADVISORY_IDS_MAX, configMax: CONFIG_CHECK_MAX },
   }
 }
 

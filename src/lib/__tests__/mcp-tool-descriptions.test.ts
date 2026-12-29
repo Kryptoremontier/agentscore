@@ -93,7 +93,7 @@ const COMMAND_OPENERS = new Set([
   'try', 'read', 'see', 'consider', 'avoid', 'wait', 'retry', 'compare', 'combine', 'supply', 'specify', 'include', 'send', 'do',
 ])
 /** Words that are written in capitals because that is their name. Anything else in capitals is emphasis. */
-const NAMES_IN_CAPITALS = new Set(['AI', 'MCP', 'ERC', 'URL', 'JSON', 'A2A', 'CAIP', 'ID', 'API', 'REST', 'MIT', 'ENS', 'ARP', 'OASF'])
+const NAMES_IN_CAPITALS = new Set(['AI', 'MCP', 'ERC', 'URL', 'JSON', 'A2A', 'CAIP', 'ID', 'API', 'REST', 'MIT', 'ENS', 'ARP', 'OASF', 'OSV'])
 
 export function instructionsIn(text: string): string[] {
   const found: string[] = []
@@ -166,10 +166,10 @@ describe('the one-tool server', () => {
     expect(tool.description).toContain(GATE_ANSWER_DOCS_URL)
     expect(tool.description).toContain(GATE_ANSWER_SCHEMA_URL)
   })
-  it('it takes the same nine inputs, with the same types, as the tool on the twelve-tool server', () => {
+  it('it takes the same eleven inputs, with the same types, as the tool on the twelve-tool server', () => {
     const shape = (t: Tool) => Object.fromEntries(Object.entries(t.inputSchema.properties ?? {}).map(([k, v]) => { const { description: _d, ...rest } = v; return [k, rest] }))
     const full = LISTS.all.tools.find((t) => t.name === 'should_i_trust')!
-    expect(Object.keys(shape(full))).toEqual(['agentId', 'address', 'minTier', 'minPeople', 'minPeopleITrust', 'trustedWallets', 'area', 'minAgeDays', 'maxPeopleAgainst'])
+    expect(Object.keys(shape(full))).toEqual(['agentId', 'address', 'minTier', 'minPeople', 'minPeopleITrust', 'trustedWallets', 'area', 'minAgeDays', 'maxPeopleAgainst', 'addresses', 'denyOn'])
     expect(shape(LISTS.gate.tools[0])).toEqual(shape(full))
   })
   it('its address is next to the old one, which has not moved', () => {
@@ -193,7 +193,11 @@ describe('the same logic and the same answer on both servers', () => {
     trustGateFor.mockReset().mockResolvedValue(ANSWER)
     const args = { address: 'github.com/owner/repo', minPeople: 2, area: 'payment', minAgeDays: 0, maxPeopleAgainst: 1 }
     const [all, gate] = [await call('all', args), await call('gate', args)]
-    expect(withoutMeta(gate.text)).toEqual(ANSWER)
+    // Etap 17, run B: what its registry says stands after every older key. This answer names no address, so there is no registry to ask.
+    const { facts, warnings, related, ...older } = withoutMeta(gate.text)
+    expect(older).toEqual(ANSWER)
+    expect(Object.keys(withoutMeta(gate.text)).slice(-3)).toEqual(['facts', 'warnings', 'related'])
+    expect({ status: facts.status, warnings, related }).toEqual({ status: 'none', warnings: [], related: null })
     expect(withoutMeta(gate.text)).toEqual(withoutMeta(all.text))
     expect(JSON.parse(gate.text).meta).toMatchObject({ dataAgeSeconds: expect.any(Number) }) // the freshness wrapper is on both
     expect(trustGateFor).toHaveBeenCalledTimes(2)
@@ -237,7 +241,9 @@ describe('the twelve-tool server: no tool or parameter removed or renamed', () =
   }
   it('the same twelve names, each with the parameters it had', () => {
     expect(LISTS.all.tools.map((t) => t.name).sort()).toEqual(Object.keys(BEFORE).sort())
-    for (const tool of LISTS.all.tools) expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).toEqual(BEFORE[tool.name])
+    // Additions only: a parameter added since stands after every parameter the tool had, and is named here.
+    const ADDED: Record<string, string[]> = { should_i_trust: ['addresses', 'denyOn'] } // Etap 17, run B
+    for (const tool of LISTS.all.tools) expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).toEqual([...BEFORE[tool.name], ...(ADDED[tool.name] ?? [])])
   })
   it('register_agent says, in its title and its first sentence, that it prepares data and signs nothing', () => {
     const tool = LISTS.all.tools.find((t) => t.name === 'register_agent')!

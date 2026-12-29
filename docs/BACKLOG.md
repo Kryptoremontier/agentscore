@@ -127,5 +127,23 @@ When an item is built, delete its line in the same pull request.
   siblings. Rust and Go project files are named as not read; reading them is not built. (Etap 17, run A)
 - The home page's headline keeps "X runs on N tools" for the main folder's number, with a small line under the picture
   that says which part it counts. Whether the headline itself should change is the owner's to decide. (Etap 17, run A)
-- An address that came from a pasted text and is not a seed is never passed on to a registry, even when it already
-  has an atom here: its row reads "Not looked up in a registry" until the person asks. (Etap 17, run A)
+- A ticked address from a pasted config is passed on to npm, PyPI, GitHub and OSV since run B (the config check needs
+  the registry's answer, and the sentence beside the ticks says so). Run A's rule (only an address on our list is passed
+  on) is one switch away, `PASTED_ASKS_REGISTRIES`; with it off the config check would show warnings for listed tools
+  only. The owner's to decide. (Etap 17, run B)
+- A repository is confirmed by ONE file of it (the folder npm names, else the root). A package published from a folder
+  its registry entry does not name, in a repo whose root is private and declares no workspaces (typescript), reads
+  "whether that repository names it back is not known": no warning, no `related`. Reading more of the repo to settle
+  it is not built. (Etap 17, run B)
+- `related` on a repository's answer (its package) needs GitHub's API to have answered; when it has not, `related`
+  is null and GitHub is in `facts.unread`. (Etap 17, run B)
+- Registry facts cover npm, PyPI and GitHub. A Docker image, a crates.io or Go module address has `facts.status:
+  "none"`; so has an MCP server URL and a website. (Etap 17, run B)
+- Advisories are OSV's for the LATEST version only: a config that pins an older version is not checked against that
+  version (the paste reader keeps no version). (Etap 17, run B)
+- PyPI gives no deprecation message; a project marked "Development Status :: 7 - Inactive" is not read as deprecated.
+  Only a yanked latest release is. (Etap 17, run B)
+- The config check's three counters (`/admin/setup`) need Upstash; "said something after a check" is counted per
+  browser session, so one person in two browsers is two. (Etap 17, run B)
+- The landing's gate example (`landing-data.ts`) still reads people only (`trustGateFor`): no registry block on the
+  home page's section 03. (Etap 17, run B)

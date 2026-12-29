@@ -292,8 +292,11 @@ describe('gateCalls7d — outside calls to the gate', () => {
     expect(landing).not.toMatch(/gate-calls|recordGateCall|gate-route|\/api\/v1|fetch\(/)
     // Both REST routes answer through one handler (Etap 13): the call is counted beside the read, once.
     const route = lib('gate-route.ts')
-    expect(route).toMatch(/Promise\.all\(\[\s*(?:\/\/.*\n\s*)?trustGateFor\(id, parsed\.policy, \{ trustedWallets: parsed\.trustedWallets \}\)\.then\(withGateLabels\),\s*recordGateCall\(request\.headers\),\s*\]\)/)
-    expect(route.match(/recordGateCall\(/g)).toHaveLength(1)
+    // Etap 17, run B: the read is the one function REST, MCP and the page share (lib/gate-answer.ts).
+    expect(route).toMatch(/Promise\.all\(\[\s*(?:\/\/.*\n\s*)?gateAnswerFor\(id, parsed\.policy, \{ trustedWallets: parsed\.trustedWallets, denyOn: deny\.denyOn \}\),\s*recordGateCall\(request\.headers\),\s*\]\)/)
+    // The batch is one outside call, however many addresses it carries: counted once, beside its read.
+    expect(route).toMatch(/Promise\.all\(\[\s*gateAnswersFor\(asked\.addresses, parsed\.policy, \{ trustedWallets: parsed\.trustedWallets, denyOn: deny\.denyOn \}\),\s*recordGateCall\(request\.headers\),\s*\]\)/)
+    expect(route.match(/recordGateCall\(/g)).toHaveLength(2)
   })
 })
 

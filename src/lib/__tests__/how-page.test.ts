@@ -62,6 +62,7 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     pollSeconds: 'POLL' as unknown as number, fee, categoryCount: 'CATS' as unknown as number,
     contract: fee ? { minDeposit: 'MIN', atomCost: 'ATOM', tripleCost: 'TRIPLE' } : null, firstHundred: 'FIRST' as unknown as number,
     map: { drawn: 'DRAWN' as unknown as number, files: 'FILES' as unknown as number, hours: 'HOURS' as unknown as number },
+    registry: { newDays: 'NEWDAYS' as unknown as number, advisoryIds: 'ADVISORIES' as unknown as number, configMax: 'CONFIGMAX' as unknown as number },
   })
   it.each([['fee read', { fixed: 'FIXED', pct: 'PCT' }], ['fee not read', null]] as const)('%s', (_, fee) => {
     // Names that hold digits are names, not numbers: the ERC-8004 registry and the API's path.
@@ -79,6 +80,19 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     // Etap 14l: every context is named by its atom's label, so the list is the names, nothing more.
     expect(answer('trust-contexts')).toContain(`There are ${TRUST_CONTEXTS.length}: ${TRUST_CONTEXTS.map((c) => c.label).join(', ')}.`)
     expect(answer('trust-contexts')).not.toMatch(/on Intuition: /)
+  })
+  it('Etap 17, run B: "What do the warnings mean?", with the rule\'s own numbers and the one sentence about no warning', async () => {
+    const { NEW_RELEASE_DAYS, ADVISORY_IDS_MAX, NO_WARNING_LINE } = await import('../registry-facts')
+    const { CONFIG_CHECK_MAX } = await import('../config-check')
+    const q = HOW_QUESTIONS.find((x) => x.id === 'warnings')!
+    expect(q).toMatchObject({ group: 'basics', q: 'What do the warnings mean?', link: { href: '/check#config' } })
+    const a = answer('warnings')
+    expect(a).toContain(`first published under ${NEW_RELEASE_DAYS} days ago`)
+    expect(a).toContain(`up to ${ADVISORY_IDS_MAX} are named`)
+    expect(a).toContain(`up to ${CONFIG_CHECK_MAX} at a time`)
+    expect(a).toContain(NO_WARNING_LINE.replace(/\.$/, ''))
+    expect(a).toContain('never a person')
+    expect(a).not.toMatch(/\bsafe\b/i)
   })
   it('Etap 14c: the labels, with the category count from the fixed list', async () => {
     const { CATEGORY_IDS } = await import('../item-category')

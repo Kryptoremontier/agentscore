@@ -195,6 +195,7 @@ export const SITE_MAP: readonly MapEntry[] = [
     ['/api/v1/agents/[id]/timeline', 'One agent\'s trust events over time', 'agent_timeline'],
     ['/api/v1/agents/[id]/gate', 'Should my agent use this agent? (the older gate route)', 'agent_gate'],
     ['/api/v1/gate', 'Should my agent use this? (any address or id)', 'gate'],
+    ['/api/v1/gate/batch', 'Should my agent use these? (a whole config, up to 20 addresses in one call)', 'gate_batch'],
     ['/api/v1/skills', 'Skills (deprecated)', 'skills'],
     ['/api/v1/skills/[id]', 'One skill (deprecated)', 'skill_detail'],
     ['/api/v1/domains', 'Which trust contexts are there?', 'domains'],
@@ -267,6 +268,18 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'the first Trust on a new address', file: 'src/lib/attest-service.ts', needle: '/api/items/pin' }],
   },
   {
+    route: '/api/items/facts', question: 'What does its registry say about one address? (deprecated, a placeholder, archived, advisories)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the card on /check and the map\'s panel', file: 'src/components/trust/RegistrySays.tsx', needle: "fetch('/api/items/facts'" }],
+  },
+  {
+    route: '/api/check/config', question: 'What do the registries and people say about the servers of a pasted config? (ticked addresses only)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the config check on /check and on the home page', file: 'src/lib/config-check-client.ts', needle: "CONFIG_CHECK_ROUTE = '/api/check/config'" }],
+  },
+  {
+    route: '/api/check/said', question: 'Count one person who said something after checking a config (a number, nothing else)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the trust dialog, after a statement', file: 'src/lib/config-said.ts', needle: "fetch('/api/check/said'" }],
+  },
+  {
     route: '/api/items/warnings', question: 'The two honest warnings for one statement', who: 'The app', group: 'app', kind: 'route',
     linkedFrom: [{ where: 'the card and the trust dialog', file: 'src/components/attest/AttestButton.tsx', needle: '/api/items/warnings' }],
   },
@@ -308,6 +321,10 @@ export const SITE_MAP: readonly MapEntry[] = [
   {
     route: '/api/admin/setup/test-pin', question: 'Does pinning work? (Test pinning)', who: OWNER, group: 'admin', kind: 'route',
     linkedFrom: [{ where: '/admin/setup, Test pinning', file: 'src/components/admin/SetupAdminClient.tsx', needle: "fetch('/api/admin/setup/test-pin'" }],
+  },
+  {
+    route: '/api/admin/setup/config-checks', question: 'How many configs were checked, how many had a warning, how many people then said something?', who: OWNER, group: 'admin', kind: 'route',
+    linkedFrom: [{ where: '/admin/setup, The config check', file: 'src/components/admin/SetupAdminClient.tsx', needle: "fetch('/api/admin/setup/config-checks'" }],
   },
   {
     route: '/api/admin/setup/pin-seed', question: 'Pin one seed tool\'s record before its atom is created (Create the missing seed atoms)', who: OWNER, group: 'admin', kind: 'route',

@@ -70,6 +70,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/v1/agents/[id]/timeline` | One agent's trust events over time | Builders and their agents | the API index (`agent_timeline`) (`src/lib/api-endpoints.ts`) |
 | `/api/v1/agents/[id]/gate` | Should my agent use this agent? (the older gate route) | Builders and their agents | the API index (`agent_gate`) (`src/lib/api-endpoints.ts`) |
 | `/api/v1/gate` | Should my agent use this? (any address or id) | Builders and their agents | the API index (`gate`) (`src/lib/api-endpoints.ts`) |
+| `/api/v1/gate/batch` | Should my agent use these? (a whole config, up to 20 addresses in one call) | Builders and their agents | the API index (`gate_batch`) (`src/lib/api-endpoints.ts`) |
 | `/api/v1/skills` | Skills (deprecated) | Builders and their agents | the API index (`skills`) (`src/lib/api-endpoints.ts`) |
 | `/api/v1/skills/[id]` | One skill (deprecated) | Builders and their agents | the API index (`skill_detail`) (`src/lib/api-endpoints.ts`) |
 | `/api/v1/domains` | Which trust contexts are there? | Builders and their agents | the API index (`domains`) (`src/lib/api-endpoints.ts`) |
@@ -94,6 +95,9 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/map/whole` | Every tool on the list, for the whole map | The app | the map: The whole map (`src/lib/map-client.ts`) |
 | `/api/people/first-100` | Which wallets hold the "First 100" mark, and who is on the way? | The app | the People block, You, a public record (`src/lib/use-first-100.ts`) |
 | `/api/items/pin` | Pin a new tool's record before its atom is made | The app | the first Trust on a new address (`src/lib/attest-service.ts`) |
+| `/api/items/facts` | What does its registry say about one address? (deprecated, a placeholder, archived, advisories) | The app | the card on /check and the map's panel (`src/components/trust/RegistrySays.tsx`) |
+| `/api/check/config` | What do the registries and people say about the servers of a pasted config? (ticked addresses only) | The app | the config check on /check and on the home page (`src/lib/config-check-client.ts`) |
+| `/api/check/said` | Count one person who said something after checking a config (a number, nothing else) | The app | the trust dialog, after a statement (`src/lib/config-said.ts`) |
 | `/api/items/warnings` | The two honest warnings for one statement | The app | the card and the trust dialog (`src/components/attest/AttestButton.tsx`) |
 | `/api/names` | The names (ENS) of the wallets on a page | The app | every People block (`src/lib/person-names-client.ts`) |
 | `/api/feedback` | Send a bug report | The app | Report a bug, in the footer (`src/components/shared/BugReportModal.tsx`) |
@@ -135,5 +139,6 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/admin/setup` | What is configured on this deployment? (the setup page's read) | The owner (admin wallet) | /admin/setup (`src/components/admin/SetupAdminClient.tsx`) |
 | `/api/admin/setup/map-asks` | How many times was a public repo put on the map? (a number, never which one) | The owner (admin wallet) | /admin/setup, The map (`src/components/admin/SetupAdminClient.tsx`) |
 | `/api/admin/setup/test-pin` | Does pinning work? (Test pinning) | The owner (admin wallet) | /admin/setup, Test pinning (`src/components/admin/SetupAdminClient.tsx`) |
+| `/api/admin/setup/config-checks` | How many configs were checked, how many had a warning, how many people then said something? | The owner (admin wallet) | /admin/setup, The config check (`src/components/admin/SetupAdminClient.tsx`) |
 | `/api/admin/setup/pin-seed` | Pin one seed tool's record before its atom is created (Create the missing seed atoms) | The owner (admin wallet) | /admin/setup, Create the missing seed atoms (`src/components/admin/SeedAtomsCard.tsx`) |
 | `/api/admin/setup/contract-seen` | Mark the contract's minimums as seen (the admin wallet's signature) | The owner (admin wallet) | /admin/setup, Mark these as seen (`src/components/admin/SetupAdminClient.tsx`) |

@@ -8,7 +8,7 @@
  * drawn as "no warnings". No warning is not safety, and the block says so each time it has none.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
 import { factLines, REGISTRY_SAYS, sourcesLine, type FactWarning, type RegistryFacts } from '@/lib/registry-facts'
@@ -42,6 +42,8 @@ export function RegistrySays({ address, block, about, className = '' }: {
   className?: string
 }) {
   const [read, setRead] = useState<Read>(block ? { status: 'read', block } : { status: 'reading' })
+  // A panel can hold several of these (one per package page): each heading has its own id.
+  const headingId = useId()
 
   useEffect(() => {
     if (block) { setRead({ status: 'read', block }); return }
@@ -66,8 +68,8 @@ export function RegistrySays({ address, block, about, className = '' }: {
   const sources = facts ? sourcesLine(facts) : null
 
   return (
-    <section className={`rounded-xl border border-white/10 bg-white/[0.03] p-4 ${className}`} data-testid="registry-says" data-state={state} aria-labelledby="registry-says-heading">
-      <h3 id="registry-says-heading" className="text-sm font-semibold text-white">{REGISTRY_SAYS.heading}</h3>
+    <section className={`rounded-xl border border-white/10 bg-white/[0.03] p-4 ${className}`} data-testid="registry-says" data-state={state} aria-labelledby={headingId}>
+      <h3 id={headingId} className="text-sm font-semibold text-white">{REGISTRY_SAYS.heading}</h3>
       {about && <p className="mt-0.5 text-xs text-[#7A838D] break-all" data-testid="registry-about">{REGISTRY_SAYS.about(about)}</p>}
       {read.status === 'reading' && <p className="mt-2 text-sm text-[#7A838D]">{REGISTRY_SAYS.reading}</p>}
       {(read.status === 'failed' || facts?.status === 'unread') && <p className="mt-2 text-sm text-[#B5BDC6]" data-testid="registry-unread">{REGISTRY_SAYS.unread}</p>}

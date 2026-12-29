@@ -1,13 +1,14 @@
 /**
- * Demo: an agent decides what to install (Etap 13). `npm run demo:install`
+ * Demo: an agent decides what to install (Etap 13; Etap 17 run B). `npm run demo:install`
  *
- * An agent is about to add three MCP servers. Before each one it asks AgentScore's MCP tool
- * `should_i_trust` with the server's address, under one stated policy, and prints the decision,
- * what people have said, who they are and how old the data is. Today's live data, whatever it
- * says: when nobody has said anything about any of the three, the demo says exactly that.
+ * An agent is about to add three MCP servers, each an npm package its config names. Before each one
+ * it asks AgentScore's MCP tool `should_i_trust` with the package's address, under one stated policy,
+ * and prints the decision, what its registry warns about, what people have said, who they are and how
+ * old the data is. Today's live data, whatever it says.
  * Nothing is installed, no address is fetched and nothing is sent anywhere but AgentScore.
  *
- * The three addresses are on AgentScore's seed list (src/lib/seed-items.ts, group `mcp`).
+ * The three (Etap 17, run B): a name npm keeps with a security placeholder, a server its makers
+ * archived, and one with no warning today.
  * `npm run demo:install -- --first-minute` asks under `minAgeDays: 0` (everyone counts from their
  * first minute) instead of the default 7 days.
  *
@@ -23,9 +24,9 @@ const POLICY_WORDS = FIRST_MINUTE
   : 'at least 1 person has trusted it for 7 days or more'
 
 export const SERVERS = [
-  'github.com/github/github-mcp-server',
-  'github.com/microsoft/playwright-mcp',
-  'github.com/0xIntuition/intuition-mcp-server',
+  'npmjs.com/package/crossenv',
+  'npmjs.com/package/@modelcontextprotocol/server-github',
+  'npmjs.com/package/@playwright/mcp',
 ]
 
 type Person = { name: string | null; wallet: string; context: string; since: string | null; counts: boolean; countsFrom: string | null }
@@ -38,6 +39,9 @@ type Gate = {
   peopleMore: number
   sayUrl: string | null
   meta: { dataAgeSeconds: number; dataReadAt: string }
+  /** Etap 17, run B: what its registry says. Absent on an AgentScore older than that. */
+  warnings?: string[]
+  facts?: { status: 'read' | 'partial' | 'unread' | 'none'; sources: string[]; unread: string[] }
 }
 
 /** One MCP tools/call over HTTP — what any agent framework sends. */
@@ -77,10 +81,22 @@ function personLine(p: Person): string {
   return `${who} · ${p.context} · ${since} · ${counts}`
 }
 
+/** What its registry says: every warning, or that these sources flagged nothing, or that they could not be read. Never "clean". */
+function registryLines(gate: Gate): string[] {
+  const facts = gate.facts
+  if (!facts) return ['not in this answer']
+  if (facts.status === 'none') return ['there is no registry to ask about this address']
+  if (facts.status === 'unread') return ['could not be read, which is not "no warnings"']
+  const from = facts.sources.length ? ` (${facts.sources.join(', ')})` : ''
+  const missing = facts.unread.length ? [`could not read: ${facts.unread.join(', ')}`] : []
+  const warnings = gate.warnings ?? []
+  return warnings.length ? [...warnings, ...missing] : [`no warning${from}. That is not safety: these sources flagged nothing.`, ...missing]
+}
+
 async function main() {
   say('AgentScore: an agent decides what to install')
   say()
-  say('An agent is about to add three MCP servers. Before each one it asks AgentScore: should I trust this?')
+  say('An agent is about to add three MCP servers from npm. Before each one it asks AgentScore: should I trust this?')
   say(`Its policy: ${POLICY_WORDS}.  ${JSON.stringify(POLICY)}`)
   say(`Asking ${BASE}/api/mcp/mcp → should_i_trust`)
   say()
@@ -92,6 +108,7 @@ async function main() {
     say(`${i + 1}. ${address}`)
     say(`   decision  ${gate.decision.toUpperCase()}`)
     say(`   signal    ${gate.signal}`)
+    registryLines(gate).forEach((line, n) => say(`   ${n === 0 ? 'registry ' : '         '} ${line}`))
     say(`   summary   ${gate.summary}`)
     if (gate.people.length === 0) say(`   people    ${gate.signal === 'unknown' ? 'could not be read' : 'nobody yet'}`)
     gate.people.forEach((p, n) => say(`   ${n === 0 ? 'people   ' : '         '} ${personLine(p)}`))
@@ -105,14 +122,15 @@ async function main() {
   for (const { address, gate } of answers) {
     if (gate.decision === 'allow') say(`  ${address}: adds it.`)
     else if (gate.decision === 'unknown') say(`  ${address}: does not add it. The answer could not be read, and that is not a yes.`)
+    else if ((gate.warnings ?? []).length > 0) say(`  ${address}: does not add it, and shows its human what the registry says.`)
     else if (gate.signal === 'none') say(`  ${address}: does not add it on its own. Nobody has spoken yet, so it asks its human.`)
     else say(`  ${address}: does not add it. ${gate.summary}`)
   }
 
   if (answers.every((a) => a.gate.signal === 'none')) {
     say()
-    say('All three answered "none": nobody has said anything about these servers yet.')
-    say('That is not a warning. It is where every tool starts.')
+    say('All three answered signal "none": nobody has said anything about these packages yet.')
+    say('That is not a warning, and it says nothing about safety. It is where every tool starts.')
   }
   const sayUrls = answers.filter((a) => a.gate.sayUrl)
   if (sayUrls.length) {

@@ -22,4 +22,6 @@ export const API_V1_ENDPOINTS = {
   trust_query: '/api/v1/trust/query',
   leaderboard: '/api/v1/leaderboard',
   stats: '/api/v1/stats',
+  // Etap 17, run B: the gate for up to 20 addresses in one POST. Added after every older key.
+  gate_batch: '/api/v1/gate/batch',
 } as const
