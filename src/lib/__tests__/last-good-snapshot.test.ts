@@ -73,6 +73,15 @@ const withAge = <T>(get: () => Promise<T>) => runWithReadLedger(async () => ({ v
 describe('completeReadCache with a snapshot', () => {
   const opts = (version = 1) => ({ revalidate: 60, hardCeilingSeconds: 86_400, snapshot: version, tags: () => [], cache: cache.impl, now })
 
+  it('a new version never answers from the Data Cache entry of the build before it (same callback source, 2026-12-30)', async () => {
+    const before = completeReadCache('k', async () => ({ value: { name: 'a' } as { name: string; needs?: string[] }, complete: true }), opts(3))
+    await before()
+    await settleBackgroundForTests()
+    const read = vi.fn(async () => ({ value: { name: 'a', needs: ['b'] } as { name: string; needs?: string[] }, complete: true }))
+    expect(await completeReadCache('k', read, opts(4))()).toEqual({ name: 'a', needs: ['b'] })
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
   it('no Data Cache entry + a snapshot 3 h old → served at once with age 3 h, then exactly one refill (Data Cache and snapshot)', async () => {
     putSnapshot('k', 1, clock.t - 3 * H, { n: 'from before the deploy' })
     const indexer = gatedRead(() => ({ n: 'fresh' }))

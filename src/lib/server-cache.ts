@@ -244,9 +244,10 @@ const isIncomplete = (e: unknown): e is IncompleteRead =>
 
 /**
  * The last complete read of a read, as the snapshot store keeps it (lib/snapshot-store.ts). The
- * Data Cache keys change with almost every build (they include the minified callback's source), so
- * after a deploy there is no entry; this copy outlives the build. `version` is the read's
- * SNAPSHOT_VERSION: a build whose stored shape differs bumps it and never reads the old shape.
+ * Data Cache keys change with most builds (they include the minified callback's source), so after
+ * a deploy there is often no entry; this copy outlives the build. `version` is the read's
+ * SNAPSHOT_VERSION, in the key of both: a build whose stored shape differs bumps it and never reads
+ * the old shape, from either.
  */
 interface Snapshot { key: string; version: number; readAt: number; v: unknown }
 
@@ -525,7 +526,9 @@ export function completeReadCache<A extends unknown[], T>(
         keepAlive(run)
         return run
       },
-      [`agentscore:${key}`],
+      // The version is part of the key (2026-12-30): a build whose callback compiles to the same source
+      // keeps the Data Cache of the build before it, and would be served values of the older shape.
+      [version != null ? `agentscore:${key}:${version}` : `agentscore:${key}`],
       { revalidate: options.ownRefill ? NEVER_STALE_SECONDS : ttlSeen.get(k) ?? options.revalidate, tags: [key, ...options.tags(...args)], ...(force ? { force: true } : {}) },
     )
   }
