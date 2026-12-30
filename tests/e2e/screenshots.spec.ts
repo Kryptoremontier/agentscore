@@ -232,9 +232,9 @@ const SHOTS: Shot[] = [
   { name: 'browse-category-coding', url: `${ROUTES.agents}?category=coding`, prepare: (page) => browseReady(page, { category: 'coding' }), check: (page, project) => browseChecks(page, project, { category: 'coding' }) },
   { name: 'browse-context-ai-coding', url: `${ROUTES.agents}?context=ai-coding`, prepare: (page) => browseReady(page, { context: 'ai-coding' }), check: (page, project) => browseChecks(page, project, { context: 'ai-coding' }) },
   { name: 'browse-tool-and-coding', url: `${ROUTES.agents}?kind=tool&category=coding`, prepare: (page) => browseReady(page, { kind: 'tool', category: 'coding' }), check: (page, project) => browseChecks(page, project, { kind: 'tool', category: 'coding' }) },
-  { name: 'browse-sheet', url: `${ROUTES.agents}?kind=tool&category=coding`, prepare: openBrowseSheet, target: async (page) => page.locator('[data-testid="browse-sheet"]:visible, [data-testid="browse-rows"]:visible').first(), check: browseSheetChecks },
-  ...(['spoken', 'new', 'disputed', 'first'] as const).map((list): Shot => ({ name: `list-${list}`, url: `${ROUTES.agents}?list=${list}&sort=${LIST_SORT[list]}`, prepare: (page) => browseReady(page, { list }), check: (page, project) => readyListChecks(page, project, list) })),
-  { name: 'list-most-trusted-ai-coding', url: `${ROUTES.agents}?context=ai-coding&sort=vouched`, prepare: (page) => browseReady(page, { context: 'ai-coding' }), check: (page, project) => readyListChecks(page, project, 'context:ai-coding') },
+  { name: 'browse-sheet', url: `${ROUTES.agents}?kind=tool&category=coding`, prepare: openBrowseSheet, target: async (page) => page.getByTestId('browse-sheet'), check: browseSheetChecks },
+  ...(['spoken', 'new', 'disputed', 'first'] as const).map((list): Shot => ({ name: `list-${list}`, url: `${ROUTES.agents}?list=${list}&sort=${LIST_SORT[list]}`, prepare: (page) => browseReady(page, { list }), check: (page) => readyListChecks(page, list) })),
+  { name: 'list-most-trusted-ai-coding', url: `${ROUTES.agents}?context=ai-coding&sort=vouched`, prepare: (page) => browseReady(page, { context: 'ai-coding' }), check: (page) => readyListChecks(page, 'context:ai-coding') },
   { name: 'check-read-atom', url: ROUTES.checkAddress(ITEMS.withAtom), prepare: async (page) => { await itemCardReady(page); await openRow(page, 'row-registry') }, target: async (page) => page.getByTestId('check-read'), check: (page) => checkReadChecks(page, true) },
   { name: 'check-read-no-atom', url: ROUTES.checkAddress(ITEMS.noAtom), prepare: async (page) => { await itemCardReady(page); await openRow(page, 'row-registry') }, target: async (page) => page.getByTestId('check-read'), check: (page) => checkReadChecks(page, false) },
   // Etap 9c: the nav — Start (the three jobs) and a closed "More"; the phone's bottom nav (first screen).
@@ -248,13 +248,13 @@ const SHOTS: Shot[] = [
   // Etap 9: the second section opened — every agent is still one click away.
   { name: 'agents-list-untrusted-open', url: ROUTES.agents, prepare: async (page) => { await agentsListReady(page); await openUntrusted(page) }, check: untrustedOpened },
   // The first screen, as a visitor sees it: at 390×844 the first card must be on it.
-  { name: 'agents-list-fold', url: ROUTES.agents, prepare: agentsListReady, firstScreen: true, check: async (page, project) => { await firstCardAboveFold(page, project); await phoneListOrder(page, project) } },
+  { name: 'agents-list-fold', url: ROUTES.agents, prepare: agentsListReady, firstScreen: true, check: async (page, project) => { await firstCardAboveFold(page, project); await listOrder(page) } },
   {
     name: 'agents-list-erc8004',
     url: ROUTES.agents,
     prepare: async (page) => {
       await agentsListReady(page)
-      await phoneChoices(page)
+      await listChoices(page)
       const erc = page.getByRole('tab', { name: /^ERC-8004/ })
       await clickUntil(erc, () => expect(erc).toHaveAttribute('aria-selected', 'true', { timeout: 2_000 }))
       // The "All" results line already matches agentsListReady — wait for the filter itself:
@@ -262,7 +262,7 @@ const SHOTS: Shot[] = [
       await expect(erc).toHaveAttribute('aria-selected', 'true', { timeout: WAIT_CAP })
       await expect(page).toHaveURL(/[?&]origin=erc8004\b/, { timeout: WAIT_CAP })
       await expect(page.getByText('via AgentScore', { exact: true })).toHaveCount(0, { timeout: WAIT_CAP })
-      await phoneChoices(page, false)
+      await listChoices(page, false)
     },
     check: originTabsMatchHeader,
   },
@@ -272,10 +272,10 @@ const SHOTS: Shot[] = [
     url: `${ROUTES.agents}?origin=erc8004&quality=unrated`,
     prepare: async (page) => {
       await agentsListReady(page)
-      await phoneChoices(page)
+      await listChoices(page)
       await expect(page.getByRole('tab', { name: /^ERC-8004/ })).toHaveAttribute('aria-selected', 'true', { timeout: WAIT_CAP })
       await expect(page.getByRole('combobox', { name: 'Backing level' })).toHaveValue('unrated', { timeout: WAIT_CAP })
-      await phoneChoices(page, false)
+      await listChoices(page, false)
       await expect(page.getByTestId('results-line')).toContainText('Unrated', { timeout: WAIT_CAP })
     },
     check: qualityDropdownListsEveryBucket,
@@ -286,9 +286,9 @@ const SHOTS: Shot[] = [
     prepare: async (page) => {
       await agentsListReady(page)
       await openUntrusted(page) // OPEN CLAW: nobody trusts it yet, so its row is in the second section
-      await phoneChoices(page)
-      await clickUntil(page.getByRole('button', { name: 'List', exact: true }), () => expect(page.locator('[data-card]')).toHaveCount(0, { timeout: 2_000 }))
-      await phoneChoices(page, false)
+      await listChoices(page)
+      await clickUntil(page.getByRole('button', { name: 'List', exact: true }), () => expect(page.locator('[data-row="grid"]')).toHaveCount(0, { timeout: 2_000 }))
+      await listChoices(page, false)
     },
     check: gridListParity,
   },
@@ -866,11 +866,10 @@ async function settle(page: Page) {
  * then the cards' attester lines leave their loading skeleton once the bulk attestation read answers
  * (data-state "some" / "none", or "unread" when it failed — lib/agent-list.ts cardAttesterLine).
  */
-/** On a phone every choice of the list is in one sheet (Etap 17): opened, or closed again. On a wide screen there is no sheet. */
-async function phoneChoices(page: Page, open = true) {
+/** Every choice of the list is in one sheet (Etap 17 on a phone, Etap 18 at every width): opened, or closed again. */
+async function listChoices(page: Page, open = true) {
   const sheet = page.getByTestId('browse-sheet')
   const button = page.getByTestId('browse-open')
-  if (!(await button.isVisible()) && !(await sheet.isVisible())) return
   if (open === await sheet.isVisible()) return
   if (open) { await button.click(); await sheet.waitFor({ timeout: WAIT_CAP }) } else { await page.keyboard.press('Escape'); await expect(sheet).toHaveCount(0) }
 }
@@ -880,11 +879,11 @@ async function agentsListReady(page: Page) {
     .getByText(/^\d+( of \d+)? agents?/)
     .or(page.getByText('No agents registered yet'))
     .or(page.getByTestId('feed-unreachable'))
-    .or(page.getByTestId('agents-trusted')) // a phone: the counts stand at the registry's own section
+    .or(page.getByTestId('agents-trusted')) // the counts stand after the list
     .filter({ visible: true })
     .first()
     .waitFor({ timeout: WAIT_CAP })
-  await expect(page.locator('[data-testid="card-attester-line"][data-state="loading"]')).toHaveCount(0, { timeout: WAIT_CAP })
+  await expect(page.locator('[data-testid="row-people"][data-state="loading"]')).toHaveCount(0, { timeout: WAIT_CAP })
   // The list is a streamed block of its own: React listens in it up to half a second after the page says it
   // is interactive (measured on a slowed CPU), and what is typed in between is lost.
   await page.waitForFunction(() => {
@@ -1789,6 +1788,13 @@ async function toolsSectionChecks(page: Page) {
   expect(n, 'seeds nobody has spoken about').toBeGreaterThan(0)
   await expect(section.locator('h2')).toHaveText(`Tools people use (${n})`)
   const tiles = section.getByTestId('item-tile')
+  // The first ones, then all of them on a tap (Etap 18).
+  const all = section.getByTestId('show-all-tools')
+  if (await all.isVisible()) {
+    expect(await tiles.count()).toBeLessThan(n)
+    await expect(all).toHaveText(`Show all ${n}`)
+    await all.click()
+  }
   await expect(tiles).toHaveCount(n)
   await expect(section.getByTestId('item-tile-invite')).toHaveCount(n)
   expect(await section.locator('img').count(), 'no logo on the list').toBe(0)
@@ -2826,8 +2832,8 @@ async function twoSections(page: Page) {
   const order = await page.locator('[data-testid="agents-trusted"], [data-testid="items-quiet"], [data-testid="agents-untrusted"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.testid))
   expect(order, 'people → tools → registry').toEqual(['agents-trusted', 'items-quiet', 'agents-untrusted'])
   await expect(trusted.locator('[data-term-id]')).toHaveCount(n)
-  const lines = await trusted.locator('[data-testid="card-attester-line"]').allInnerTexts()
-  for (const l of lines) expect(l, 'a trusted card says who trusts it').toMatch(/trusts? it/)
+  const lines = await trusted.getByTestId('row-people').allInnerTexts()
+  for (const l of lines) expect(l, 'a row says what people say of it').toMatch(/^(Disputed\b.*)?\d+ (person says|people say) it (works|didn’t work)/)
   const untrusted = page.getByTestId('agents-untrusted')
   const m = (await untrusted.count()) ? Number(await untrusted.getAttribute('data-count')) : 0
   if (m > 0) {
@@ -2835,16 +2841,12 @@ async function twoSections(page: Page) {
     await expect(page.getByTestId('agents-untrusted-toggle')).toHaveAttribute('aria-expanded', 'false')
     await expect(untrusted.locator('[data-term-id]'), 'collapsed').toHaveCount(0)
   }
-  const shown = Number((await page.getByTestId('results-line').innerText()).match(/^(\d+)/)?.[1])
-  expect(n + m, 'the two sections are the whole list').toBe(shown)
   const total = Number(await page.getByTestId('agents-status').getAttribute('data-total'))
-  expect(shown, 'the header keeps the full total').toBe(total)
-  // The card's headline is the people: Backing sits in its Details row, not beside the name.
-  const stray = await page.locator('[data-card="full"]').evaluateAll((cards) => cards.filter((c) => {
-    const b = c.querySelector('[data-testid="backing-score"]')
-    return !!b && !b.closest('[data-testid="card-details"]')
-  }).length)
-  expect(stray, 'a backing score outside a card\'s Details row').toBe(0)
+  expect(n + m, 'the two sections are the whole list, and the status line counts all of it').toBe(total)
+  // No money on a row: no backing number, no shares, no wallets (Etap 18).
+  const rows = await page.locator('[data-testid="agent-row"], [data-testid="item-tile"]').allInnerTexts()
+  for (const r of rows) expect(r).not.toMatch(/tTRUST|backing|shares|wallets?\b/i)
+  await expect(page.getByTestId('list-column').getByTestId('backing-score')).toHaveCount(0)
 }
 
 /** The second section, opened: its rows are there, none of them trusted. */
@@ -2853,7 +2855,7 @@ async function untrustedOpened(page: Page) {
   if ((await untrusted.count()) === 0) return
   const m = Number(await untrusted.getAttribute('data-count'))
   await expect(untrusted.locator('[data-term-id]')).toHaveCount(Math.min(m, 48))
-  const lines = await untrusted.locator('[data-testid="card-attester-line"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.state))
+  const lines = await untrusted.getByTestId('row-people').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.state))
   expect(lines.every((s) => s === 'none'), 'every row there: nobody trusts it yet').toBe(true)
 }
 
@@ -2915,16 +2917,16 @@ async function statRowMatchesModal(page: Page, key: keyof typeof AGENTS) {
  * agents people trust, most people first; the top five are logged for the report.
  */
 async function mostVouchedFirst(page: Page) {
-  await phoneChoices(page)
+  await listChoices(page)
   await expect(page.getByRole('combobox', { name: 'Sort' })).toHaveValue('vouched')
-  await phoneChoices(page, false)
+  await listChoices(page, false)
   const top = await page.locator('[data-term-id]').evaluateAll((cards) => cards.slice(0, 5).map((c) => ({
-    name: (c.querySelector('h3, p.font-semibold') as HTMLElement | null)?.innerText.trim() ?? '',
-    line: (c.querySelector('[data-testid="card-attester-line"]') as HTMLElement | null)?.innerText.trim() ?? '',
+    name: (c.querySelector('[data-testid="row-name"]') as HTMLElement | null)?.innerText.trim() ?? '',
+    line: (c.querySelector('[data-testid="row-people"]') as HTMLElement | null)?.innerText.trim() ?? '',
   })))
   console.log(`most trusted, top 5: ${JSON.stringify(top)}`)
   // Whoever people trust comes before anyone nobody trusts.
-  const trusted = top.map((t) => /trusts? it for /.test(t.line))
+  const trusted = top.map((t) => / says? it /.test(t.line))
   expect(trusted.indexOf(false) === -1 || !trusted.slice(trusted.indexOf(false)).includes(true), 'a trusted agent after an untrusted one').toBe(true)
 }
 
@@ -3166,24 +3168,24 @@ async function gridListParity(page: Page, _project: string) {
   const ids = Object.values(AGENTS)
   const lines = (sel: string) => page.evaluate(({ ids, sel }) => ids.map((id) => {
     const row = document.querySelector(`${sel}[data-term-id="${id}"]`)
-    const line = row?.querySelector('[data-testid="card-attester-line"]') as HTMLElement | null
-    return line ? `${line.dataset.state}: ${line.innerText.trim()}` : 'no row / no attester line'
+    const line = row?.querySelector('[data-testid="row-people"]') as HTMLElement | null
+    return line ? `${line.dataset.state}: ${line.innerText.trim()}` : 'no row'
   }), { ids, sel })
 
   const inList = await lines('[data-row="list"]')
   const names = await page.evaluate((ids) => ids.map((id) => {
-    const p = document.querySelector(`[data-row="list"][data-term-id="${id}"] p`) as HTMLElement | null
+    const p = document.querySelector(`[data-row="list"][data-term-id="${id}"] [data-testid="row-name"]`) as HTMLElement | null
     if (!p) return 'no row'
     const r = p.getBoundingClientRect()
     return p.scrollWidth <= p.clientWidth + 1 && r.left >= 0 && r.right <= window.innerWidth ? 'whole' : `cut: ${Math.round(r.width)} px wide, text ${p.scrollWidth} px`
   }), ids)
   expect(names, 'list rows show the whole name').toEqual(ids.map(() => 'whole'))
 
-  await phoneChoices(page)
+  await listChoices(page)
   await page.getByRole('button', { name: 'Grid', exact: true }).click()
   await expect(page.locator('[data-row="list"]')).toHaveCount(0)
-  const inGrid = await lines('[data-card]')
-  expect(inList, 'list row line = grid card line').toEqual(inGrid)
+  const inGrid = await lines('[data-row="grid"]')
+  expect(inList, 'the same line in one column and in two').toEqual(inGrid)
   for (const l of inList) expect(l, 'a read answer, not the loading state').not.toMatch(/^(loading|no row)/)
 }
 
@@ -3195,8 +3197,8 @@ async function gridListParity(page: Page, _project: string) {
 async function firstCardAboveFold(page: Page, _project: string) {
   const r = await page.evaluate(() => {
     window.scrollTo(0, 0)
-    const card = document.querySelector('[data-card], [data-row="list"]')
-    const name = card?.querySelector('h3, p')
+    const card = document.querySelector('[data-testid="agent-row"], [data-testid="item-tile"]')
+    const name = card?.querySelector('[data-testid="row-name"]')
     if (!card || !name) return null
     const bars = [...document.querySelectorAll('body *')].filter((el) => {
       const cs = getComputedStyle(el)
@@ -3212,20 +3214,20 @@ async function firstCardAboveFold(page: Page, _project: string) {
 }
 
 /**
- * A phone's list (Etap 17): the title says what people trust, what they have spoken about is first, then the search and
- * one Filters button, then the rest; the registry's total only at its own section. A search comes to the top with its results.
+ * The list (Etap 17 on a phone, Etap 18 at every width): the title says what people trust, what they have spoken about is first, then the search and
+ * one Filters button, then the rest; the registry's total last. A search comes to the top with its results.
  */
-async function phoneListOrder(page: Page, project: string) {
+async function listOrder(page: Page) {
   await expect(page.locator('h1')).toHaveText('What people trust')
   await expect(page.locator('[data-page-purpose]').first()).toBeVisible()
-  if (project === 'desktop') return
+  await readable(page, 'the list')
+  // The first screen answers "What do people trust?": the first row says who says what, whole.
+  await expect(page.getByTestId('row-people').first()).toBeInViewport({ ratio: 1 })
   const y = async (l: Locator) => (await l.boundingBox())!.y
-  const places = [page.getByTestId('agents-trusted'), page.getByTestId('list-search'), page.getByTestId('items-quiet'), page.getByTestId('agents-untrusted')]
+  const places = [page.getByTestId('agents-trusted'), page.getByTestId('list-search'), page.getByTestId('items-quiet'), page.getByTestId('agents-untrusted'), page.getByTestId('agents-status')]
   const tops = await Promise.all(places.map(y))
-  expect(tops, 'spoken → search → tools → registry').toEqual([...tops].sort((a, b) => a - b))
-  await expect(page.getByTestId('agents-status')).toBeHidden()
-  await expect(page.getByTestId('agents-status-phone')).toBeVisible()
-  await expect(page.locator('[data-testid="ready-lists"]:visible, [data-testid="browse-rows-tablet"]:visible, select:visible, [role="tablist"]:visible')).toHaveCount(0)
+  expect(tops, 'spoken → search → tools → registry → its total').toEqual([...tops].sort((a, b) => a - b))
+  await expect(page.locator('[data-testid="ready-lists"]:visible, [data-testid="browse-kind"]:visible, select:visible, [role="tablist"]:visible')).toHaveCount(0)
   await expect(page.getByTestId('browse-open')).toHaveText('Filters')
   // Typing in it: the field stays where the person is looking, and its results are right under it.
   const box = page.getByPlaceholder('Search a name or an address')
@@ -3235,8 +3237,8 @@ async function phoneListOrder(page: Page, project: string) {
   await page.waitForTimeout(400)
   await expect(box).toBeInViewport({ ratio: 1 })
   expect(await y(box)).toBeGreaterThan(56) // under the header, not behind it
-  await expect(page.locator('[data-card]').first()).toBeInViewport()
-  expect(await y(box)).toBeLessThan(await y(page.locator('[data-card]').first()))
+  await expect(page.getByTestId('agent-row').first()).toBeInViewport()
+  expect(await y(box)).toBeLessThan(await y(page.getByTestId('agent-row').first()))
   await box.fill('')
   await expect(page.getByTestId('list-column')).toHaveAttribute('data-filtered', 'no')
   await page.waitForTimeout(400)
@@ -3248,7 +3250,7 @@ async function phoneListOrder(page: Page, project: string) {
  * Etap 6: the line prints the total ("272 agents, live"); its per-origin counts ride on data-*.
  */
 async function originTabsMatchHeader(page: Page, _project: string) {
-  await phoneChoices(page)
+  await listChoices(page)
   const status = page.getByTestId('agents-status')
   const a = await status.getAttribute('data-agentscore')
   const e = await status.getAttribute('data-erc8004')
@@ -3265,7 +3267,7 @@ async function originTabsMatchHeader(page: Page, _project: string) {
  * disabled and shows its 0 — never hidden.
  */
 async function qualityDropdownListsEveryBucket(page: Page, _project: string) {
-  await phoneChoices(page)
+  await listChoices(page)
   const options = await page.getByRole('combobox', { name: 'Backing level' }).locator('option').evaluateAll((els) =>
     els.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent ?? '', disabled: (o as HTMLOptionElement).disabled })))
   expect(options.map((o) => o.value)).toEqual(['all', 'excellent', 'good', 'moderate', 'low', 'critical', 'unrated'])
@@ -3850,8 +3852,7 @@ type BrowseWant = { kind?: 'agent' | 'tool' | 'skill'; category?: string; contex
 
 /** The list is drawn, the ready-made lists are there, and every card's category has arrived (or the read said it failed). */
 async function browseReady(page: Page, want: BrowseWant) {
-  // Desktop: the side column's lists; phone: the one Filters button.
-  await page.locator('[data-testid="ready-lists"]:visible, [data-testid="browse-open"]:visible').first().waitFor({ timeout: WAIT_CAP * 2 })
+  await page.getByTestId('browse-open').waitFor({ timeout: WAIT_CAP * 2 })
   await page.getByTestId('results-line').or(page.getByTestId('list-filter-none')).or(page.getByTestId('agents-trusted')).filter({ visible: true }).first().waitFor({ timeout: WAIT_CAP * 2 })
   await expect(page.locator('[data-testid="category-label"][data-status="loading"]')).toHaveCount(0, { timeout: WAIT_CAP * 2 })
   for (const [k, v] of Object.entries(want)) if (v) await expect(page).toHaveURL(new RegExp(`[?&]${k}=${v}\\b`))
@@ -3859,21 +3860,18 @@ async function browseReady(page: Page, want: BrowseWant) {
 
 /** What the filters show: every card under a category says that category; a kind, that kind; the line says the filters show N. */
 async function browseChecks(page: Page, project: string, want: BrowseWant) {
-  const rows = page.getByTestId('browse-rows')
-  if (project === 'desktop') {
-    await expect(rows).toBeVisible()
-    for (const id of ['browse-kind', 'browse-category', 'browse-context']) await expect(rows.getByTestId(id)).toBeVisible()
-    await expect(rows.getByTestId('browse-kind').locator('p').first()).toHaveText('What it is')
-    await expect(rows.getByTestId('browse-category').locator('p').first()).toHaveText('What it does')
-    await expect(rows.getByTestId('browse-context').locator('p').first()).toHaveText('Trusted for')
-    if (want.category) await expect(rows.locator(`[data-category="${want.category}"]`)).toHaveAttribute('aria-pressed', 'true')
-    if (want.context) await expect(rows.locator(`[data-context="${want.context}"]`)).toHaveAttribute('aria-pressed', 'true')
-    const cats = await rows.locator('[data-testid="browse-category"] [data-count]').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-category')}=${e.getAttribute('data-count')}`))
-    console.log(`browse ${JSON.stringify(want)}: categories ${cats.join(' ')}`)
-  } else {
-    await expect(rows).toBeHidden()
-    await expect(page.getByTestId('browse-open')).toBeVisible()
-  }
+  // The three rows are in the one sheet, with what is chosen pressed.
+  await listChoices(page)
+  const rows = page.getByTestId('browse-sheet')
+  for (const id of ['browse-kind', 'browse-category', 'browse-context']) await expect(rows.getByTestId(id)).toBeVisible()
+  await expect(rows.getByTestId('browse-kind').locator('p').first()).toHaveText('What it is')
+  await expect(rows.getByTestId('browse-category').locator('p').first()).toHaveText('What it does')
+  await expect(rows.getByTestId('browse-context').locator('p').first()).toHaveText('Trusted for')
+  if (want.category) await expect(rows.locator(`[data-category="${want.category}"]`)).toHaveAttribute('aria-pressed', 'true')
+  if (want.context) await expect(rows.locator(`[data-context="${want.context}"]`)).toHaveAttribute('aria-pressed', 'true')
+  const cats = await rows.locator('[data-testid="browse-category"] [data-count]').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-category')}=${e.getAttribute('data-count')}`))
+  console.log(`browse ${JSON.stringify(want)} (${project}): categories ${cats.join(' ')}`)
+  await listChoices(page, false)
   const labels = page.locator('[data-testid="category-label"]')
   const shown = await labels.evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => `${e.getAttribute('data-status')}:${e.getAttribute('data-category') ?? ''}`))
   expect(shown.length, 'every card says what it does (or that nothing is declared, or that the read failed)').toBeGreaterThan(0)
@@ -3881,22 +3879,20 @@ async function browseChecks(page: Page, project: string, want: BrowseWant) {
   if (want.category) for (const l of shown) expect(l, 'a card under a category declares it').toBe(`declared:${want.category}`)
   if (want.kind) for (const k of await page.getByTestId('kind-label').evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))) expect(k).toBe(want.kind)
   if (want.category || want.context) await expect(page.getByTestId('browse-results')).toHaveText(/^\d+ shown with these filters$/)
-  // The header keeps the full totals; a phone has them at the registry agents' own section, not over what people trust.
-  if (project === 'desktop') await expect(page.getByTestId('agents-status')).toBeVisible()
-  else await expect(page.getByTestId('agents-status')).toBeHidden()
+  // The status line keeps the full totals, after the list.
+  await expect(page.getByTestId('agents-status')).toBeVisible()
   console.log(`browse ${JSON.stringify(want)}: ${shown.length} cards, ${[...new Set(shown)].join(' ')}`)
   await pageFitsViewport(page)
   await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'the list with its filters')
 }
 
 /** A ready-made list: its chip is on, with its rule in one line; "Be the first" is grouped by category. */
-async function readyListChecks(page: Page, project: string, list: string) {
-  // On a phone the lists are in the sheet, and the chosen one says its rule under the Filters button.
-  if (project !== 'desktop' && list !== 'disputed') await expect(page.locator(`[data-testid="ready-list-on"][data-list="${list}"]`)).toHaveText(/\.$/)
-  await phoneChoices(page)
+async function readyListChecks(page: Page, list: string) {
+  // The lists are in the sheet, and the chosen one says its rule under the Filters button.
+  if (list !== 'disputed') await expect(page.locator(`[data-testid="ready-list-on"][data-list="${list}"]`)).toHaveText(/\.$/)
+  await listChoices(page)
   const lists = page.locator('[data-testid="ready-lists"]:visible')
   await expect(lists).toHaveCount(1)
-  await expect(lists).toHaveAttribute('data-layout', 'column')
   const chip = lists.locator(`[data-testid="ready-list"][data-list="${list}"]`)
   if (list === 'disputed' && (await chip.count()) === 0) {
     // Offered only when something is Disputed: the address still works and says what it shows.
@@ -3907,7 +3903,7 @@ async function readyListChecks(page: Page, project: string, list: string) {
     await expect(chip.getByTestId('ready-list-rule')).toHaveText(/\.$/) // every list with its rule under its name
   }
   for (const rule of await lists.getByTestId('ready-list-rule').allInnerTexts()) expect(rule.trim().length).toBeGreaterThan(10)
-  await phoneChoices(page, false)
+  await listChoices(page, false)
   if (list === 'first') {
     const groups = await page.getByTestId('be-first-group').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-category')}=${e.getAttribute('data-count')}`))
     expect(groups.length, 'Be the first is grouped by category').toBeGreaterThan(0)
@@ -3918,17 +3914,12 @@ async function readyListChecks(page: Page, project: string, list: string) {
   await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), `ready-made list ${list}`)
 }
 
-/** The phone opens one sheet with the three rows; desktop shows the rows themselves. */
+/** The one sheet with the three rows. */
 async function openBrowseSheet(page: Page) {
   await browseReady(page, { kind: 'tool', category: 'coding' })
-  const open = page.getByTestId('browse-open')
-  if (await open.isVisible()) {
-    await open.click()
-    await page.getByTestId('browse-sheet').waitFor({ timeout: WAIT_CAP })
-  }
+  await listChoices(page)
 }
-async function browseSheetChecks(page: Page, project: string) {
-  if (project === 'desktop') return
+async function browseSheetChecks(page: Page) {
   const sheet = page.getByTestId('browse-sheet')
   for (const id of ['browse-kind', 'browse-category', 'browse-context']) await expect(sheet.getByTestId(id)).toBeVisible()
   await expect(sheet.getByTestId('browse-show')).toHaveText(/^Show \d+$/)
@@ -3974,11 +3965,8 @@ async function checkReadChecks(page: Page, atom: boolean) {
 
 /** The list under a kind filter: its tab selected, and the results line says how many of that kind. */
 async function kindListReady(page: Page, kind: 'agent' | 'tool' | 'skill') {
-  // Etap 14c: the kind is the first of the three rows (desktop), or one of the phone sheet's choices.
   await expect(page).toHaveURL(new RegExp(`[?&]kind=${kind}\\b`), { timeout: WAIT_CAP })
-  const rows = page.getByTestId('browse-rows')
-  if (await rows.isVisible()) await expect(rows.locator(`[data-testid="browse-kind"] [data-kind="${kind}"]`)).toHaveAttribute('aria-pressed', 'true', { timeout: WAIT_CAP })
-  else await expect(page.getByTestId('browse-open')).toContainText('· 1', { timeout: WAIT_CAP })
+  await expect(page.getByTestId('browse-open')).toContainText('· 1', { timeout: WAIT_CAP })
   if (kind === 'agent') await agentsListReady(page)
   else await expect(page.getByTestId('results-line')).toHaveText(new RegExp(`^\\d+ ${kind}s?$`), { timeout: WAIT_CAP })
 }
@@ -3988,9 +3976,9 @@ async function kindListChecks(page: Page, kind: 'agent' | 'tool' | 'skill') {
   expect(await labels.count(), `something is listed under ${kind}`).toBeGreaterThan(0)
   for (const k of await labels.evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))) expect(k).toBe(kind)
   if (kind !== 'agent') await expect(page.locator('[data-term-id]')).toHaveCount(0)
-  await phoneChoices(page)
+  await listChoices(page)
   await expect(page.getByRole('tab', { name: /^All \d+/ })).toBeVisible() // the origin tab keeps the full total
-  await phoneChoices(page, false)
+  await listChoices(page, false)
   await expect(page).toHaveURL(new RegExp(`[?&]kind=${kind}\\b`))
   await pageFitsViewport(page)
 }

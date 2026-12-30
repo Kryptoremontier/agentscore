@@ -157,11 +157,8 @@ describe('3 — Backing under "Details"', () => {
     expect(card).not.toMatch(/startOpen/)
   })
 
-  it('the /agents card: the header is name, tier and origin; Backing is in the Details row under the people line', () => {
-    const client = code('app/agents/agents-client.tsx')
-    const full = client.slice(client.indexOf('data-card="full"'), client.indexOf('── LIST VIEW') > 0 ? client.indexOf('── LIST VIEW') : undefined)
-    const header = full.slice(0, full.indexOf('<CardAttesterLine'))
-    expect(header).not.toMatch(/\{backing\}/)
-    expect(full).toMatch(/data-testid="card-details">\s*<span[^>]*>\{DETAILS_HEADING\}<\/span>\s*\{backing\}/)
+  it('a row of the list has no backing at all (Etap 18)', () => {
+    expect(code('app/agents/agents-client.tsx')).not.toMatch(/card-details/)
+    expect(code('components/agents/ListRow.tsx')).not.toMatch(/backing/i)
   })
 })

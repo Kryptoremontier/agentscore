@@ -85,8 +85,8 @@ describe('each card says its kind', () => {
     expect(html).toContain('>Agent<')
     expect(html).toContain('>Tool<')
   })
-  it('a registry agent\'s card: Agent', () => {
-    expect(code('app/agents/agents-client.tsx')).toContain('data-testid="kind-label" data-kind="agent">{SHOWN_KIND_LABEL.agent}')
+  it('a registry agent\'s row: Agent', () => {
+    expect(code('app/agents/agents-client.tsx')).toMatch(/<ListRow\s+name=\{name\} kind="agent"/)
   })
   it('the screen says agent, tool or skill, never item', () => {
     for (const k of ['KIND_FILTER_LABEL', 'SHOWN_KIND_LABEL'] as const) for (const v of Object.values(copy[k])) expect(v).not.toMatch(/item/i)

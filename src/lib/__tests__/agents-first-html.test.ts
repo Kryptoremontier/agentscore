@@ -54,7 +54,7 @@ describe('the client component', () => {
   it('the list in the HTML is visible before the JS runs: no entrance animation from opacity 0 while hydrating', () => {
     expect(client).toMatch(/const enter = <T,>\(from: T\): T \| false => \(init && !hydrated \? false : from\)/)
     expect(client).not.toMatch(/initial=\{\{ opacity: 0/)
-    expect(client.match(/initial=\{enter\(\{ opacity: 0/g)?.length).toBeGreaterThanOrEqual(7)
+    expect(client.match(/initial=\{enter\(\{ opacity: 0/g)?.length).toBeGreaterThanOrEqual(4)
   })
 
   it('a failed part still says so: the list state keeps FEED_UNREACHABLE and the cohort\'s error', () => {

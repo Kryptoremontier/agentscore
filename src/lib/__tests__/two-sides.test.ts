@@ -25,6 +25,7 @@ import { contextSummaries } from '../landing-story'
 import {
   peopleAgainst, twoSidesLine, twoSidesShort, badgeSides, sinceLine, SIDE_LABEL, SIDE_HEADING, bothSidesFor, BOTH_SIDES_RULE,
   trustNowLine, TRUST_MEANS, AGAINST_MEANS, NOBODY_VOUCHES, WORDS_NOT_ON_AGENT_SCREENS, BELOW_FLOOR, BADGE_NOTE,
+  rowSays,
 } from '../people-copy'
 import { CANONICAL_DOMAINS_REGISTRY } from '../canonical-domains'
 
@@ -247,9 +248,11 @@ describe('an item: the card, the tile', () => {
     const { spoken, quiet } = itemSections(tiles)
     expect(spoken.map((t) => t.id)).toEqual(['a', 'b'])
     expect(quiet.map((t) => t.id)).toEqual(['c'])
+    // The row says it (Etap 18): the card's own words, Disputed in the same sentence.
+    expect(rowSays(tiles[0].people, tiles[0].against, tiles[0].disputed)).toBe('Disputed. 3 people say it works. 2 say it didn’t')
+    expect(rowSays(tiles[1].people, tiles[1].against, tiles[1].disputed)).toBe('1 person says it didn’t work')
     const src = readFileSync(join(SRC, 'components/items/ItemTiles.tsx'), 'utf8')
-    expect(src).toContain('twoSidesLine(tile.people, tile.contexts, tile.against)')
-    expect(src).toContain('item-tile-disputed')
+    expect(src).toContain('people={{ for: tile.people, against: tile.against, contexts: tile.contexts, disputed: tile.disputed }}')
   })
 })
 

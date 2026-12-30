@@ -305,6 +305,13 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   the scene clears what is left under a name (`rub`, `map-scene.ts`). A family's short line that would run across another tool or a name is not
   drawn (`keepsClear`; the panel still says "Goes with"). Names on the map are 14 px. `mapLook().names` is
   what the harness's `linesKeepClear` measures.
+- **The list** (`/agents`) answers "What do people trust?", at every width: the title, one line, "People have spoken", then the
+  search and one Filters button (`BrowseControls`: everything else is in its sheet, from the bottom on a phone, at the right on a
+  wider screen), "Add what you use" as a row, "Tools people use" (`TOOLS_FIRST`, then "Show all N"), the registry's agents
+  (closed) and the registry's totals last (`agents-status`). With a search or a filter on (`filterOn`) the search and its
+  results come first and are brought under the header; every tool is drawn. The order is CSS (`order-*`). An agent, a tool and a skill are one kind of row (`components/agents/ListRow.tsx`): the name, what it
+  is, "1 person says it works" (`rowSays`, the card's own words; Disputed is said in them) and for what. No backing
+  number, shares, wallets, seals or tier chip on a row: they are on its card. A failed read is a row with no sentence.
 - **After a signature** the card is read again until the person's own line is on it, and brings it into sight
   (`lib/said-here.ts`: nothing kept past the tab, nothing sent).
 
@@ -358,14 +365,14 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   the agent or tool, the context, Trust or Against, since, "counts from" while pending, "redeemed on". "This is
   a record, not a rank.": no amount, no gain, no score, no place, and no tier, gate or weight reads it (a test).
   Every name in a People block links here. "How it held up" and `Known:` are in `docs/BACKLOG.md`.
-- **"Add what you use"** (`components/check/AddWhatYouUse.tsx`): one door on `/check` and at the top of the list,
-  (on a phone under its search) the `/check` GET box with one sentence and three lines (agent, tool, skill). The skill form printed is ARP's
+- **"Add what you use"** (`components/check/AddWhatYouUse.tsx`): one door on `/check` and on the list
+  (a row under its search), the `/check` GET box with one sentence and three lines (agent, tool, skill). The skill form printed is ARP's
   `github.com/<owner>/<repo>?skill=<name>`, read on a real atom (`github.com/anthropics/skills?skill=pdf`). A card
   nobody has spoken about that is not a seed says "It appears in the list once someone says something about it."
 - **Agents, tools and skills in one list**: the three sections stay; `?kind=agent|tool|skill` (All · Agents · Tools ·
   Skills, `src/lib/shown-kind.ts`) narrows them. Kind = the existing detection: registry agents and the
   `coding-agents` seeds are agents, the `skills` seeds and ARP's skill form are skills, anything else is a tool.
-  Every card has a small kind label (`kind-label`); the header's counts stay the full totals. `/skills` →
+  Every row says its kind (`kind-label`); the status line's counts stay the full totals. `/skills` →
   `/agents?kind=skill`. On screen: agent, tool or skill; "item" stays an internal word.
 - **The trust contexts, explained (Etap 14 Run B)**: `/domains` is every trust context of the registry (`ContextsOverview`): icon, name,
   one line on when to choose it (`CONTEXT_WHEN`, the same line in the trust dialog's picker and on the context's
@@ -411,7 +418,7 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   (`itemDeclared`: 6 h, 24 h ceiling, snapshot), `GITHUB_TOKEN` when set, GitHub paused at its rate limit.
 - **The list never waits on them**: `GET /api/items/labels` (app route, `item-labels-data.ts`; `?words=1` adds what each
   item says) and `useLabels()`. The list's own answer is unchanged.
-- **Browse** (`src/lib/browse.ts`, `components/agents/BrowseControls.tsx`): three rows on desktop, one sheet on a phone (with every other choice of the list),
+- **Browse** (`src/lib/browse.ts`, `components/agents/BrowseControls.tsx`): three rows, in the one Filters sheet with every other choice of the list (Etap 18: at every width),
   `?kind=&category=&context=&list=` in the address, AND, each chip counted under the other choices. Sorts added:
   `statement` (newest statement), `name`; people stays the default. Ready-made lists, each with its rule:
   `spoken`, Most trusted for <context>, `new` (`NEW_HERE_DAYS` 14), `disputed` (only when something is), `first`
@@ -1047,11 +1054,7 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   archived, the unconfirmed repository, new. The block opens with a fact, "No warnings from npm, GitHub and OSV."
   (`noWarningsLine`: only sources that answered in full; `partLine` names the others), then the caveat, small. On the map
   the dates, the repository and the sources are under "Details" (`folded`).
-- **The list on a phone** (`agents-client.tsx`): "What people trust", one line, "People have spoken", then the search and one
-  Filters button (`BrowseControls`: the ready-made lists, the three rows, origin, sort, backing level, grid or list, all in
-  its sheet), then the rest; the registry's total only at its own section (`agents-status-phone`). With a search or a filter
-  on (`filterOn`) the search and its results come first and are brought under the header. The order is CSS (`order-*` under
-  `sm`); from `sm` up nothing moved. No address, filter or API number changed.
+- **The list** puts what people trust first and brings a search under the header when it starts: Etap 18, "Readability".
 
 ## Two MCP servers; descriptions describe (Etap 14f)
 

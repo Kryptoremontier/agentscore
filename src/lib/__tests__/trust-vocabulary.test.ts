@@ -46,7 +46,7 @@ describe('the old words don\'t come back', () => {
   it('the guards read strings, not code: the word in a string trips them, an identifier never does', () => {
     const probe = path.join(SRC, 'lib/__tests__/user-facing-strings.ts')
     expect(uiStrings(probe).some((s) => /typescript parser/.test(s.text))).toBe(false) // a comment is not a string
-    expect(uiStrings(path.join(SRC, 'components/agents/CardAttesterLine.tsx')).some((s) => /VOUCH_SHORT/.test(s.text))).toBe(false)
+    expect(uiStrings(path.join(SRC, 'components/agents/ListRow.tsx')).some((s) => /ROW_NOBODY/.test(s.text))).toBe(false)
   })
 })
 

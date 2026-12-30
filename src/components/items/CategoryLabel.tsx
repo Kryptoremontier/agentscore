@@ -28,7 +28,9 @@ export function categoryNote(view: CategoryView): string {
   return categoryExplainer(view.source, theirs, view.theirs?.category === view.category)
 }
 
-export function CategoryLabel({ view, explain = false, className = '' }: {
+export function CategoryLabel({ view, explain = false, inRow = false, className = '' }: {
+  /** On a row (Etap 18): after other words, in the same line of text. The dot stays with the words before it. */
+  inRow?: boolean
   /** undefined = the labels are still on their way: nothing is drawn yet. */
   view: CategoryView | undefined
   explain?: boolean
@@ -37,9 +39,10 @@ export function CategoryLabel({ view, explain = false, className = '' }: {
   if (!view) return <span className={`inline-block h-[1em] ${className}`} data-testid="category-label" data-status="loading" aria-hidden />
   const declared = view.status === 'declared'
   return (
-    <span className={`inline-flex items-center gap-1 ${className}`}>
+    <span className={`${inRow ? '' : 'inline-flex items-center gap-1'} ${className}`}>
+      {inRow && '\u00a0· '}
       <span
-        className={declared ? 'text-[#B5BDC6]' : 'text-[#7A838D] italic'}
+        className={declared ? 'text-[#B5BDC6]' : `text-[#7A838D] ${inRow ? '' : 'italic'}`}
         data-testid="category-label"
         data-status={view.status}
         data-category={declared ? view.category : undefined}

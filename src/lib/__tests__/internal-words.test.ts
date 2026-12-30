@@ -66,18 +66,16 @@ describe('/agents status line: "272 agents, updated N min ago" (or "live" when f
   it('the page renders it from the tabs\' own corpus counts', () => {
     const page = code('app/agents/agents-client.tsx')
     expect(page).toContain('const listFreshness = pageView ? feedFreshnessLabel(pageView.parts, AGENTS_LIVE, nowTick) : null')
-    // Under the title from a tablet up; on a phone at the registry agents' own section, which it counts.
-    expect(page.match(/<AgentsStatusLine \{\.\.\.corpusCounts\} freshness=\{listFreshness\}/g)).toHaveLength(2)
+    // Once, after the list (Etap 18): it counts the registry's listings, not what people trust.
+    expect(page.match(/<AgentsStatusLine \{\.\.\.corpusCounts\} freshness=\{listFreshness\}/g)).toHaveLength(1)
     expect(page).not.toMatch(/GraphQL live feed|agentListHeaderSegments\(/)
   })
 })
 
 describe('"via AgentScore" — only where it tells something', () => {
-  it('not inside the AgentScore tab; the ERC-8004 chip stays; every card and row passes the tab', () => {
+  it('a row names the ERC-8004 registry; an agent of ours says nothing about where it is from', () => {
     const page = code('app/agents/agents-client.tsx')
-    expect(page).toMatch(/if \(origin !== 'erc8004' && tab === 'agentscore'\) return null/)
-    expect(page.match(/<OriginChip origin=\{agent\.origin\} tab=\{originFilter\} \/>/g)).toHaveLength(2)
-    expect(page).not.toMatch(/<OriginChip origin=\{agent\.origin\} \/>/)
+    expect(page).toContain("where={agent.origin === 'erc8004' ? ORIGIN_LABEL.erc8004 : null}")
   })
 })
 

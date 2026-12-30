@@ -64,10 +64,10 @@ describe('the box', () => {
     expect(html).toContain(esc(copy.ADD_SENTENCE))
     expect(html.match(/data-testid="add-line"/g)).toHaveLength(3)
   })
-  it('is on /check and on the list: at its top, and on a phone under the search', () => {
+  it('is on /check, and on the list behind one row, after what people trust (Etap 18)', () => {
     expect(code('app/check/page.tsx')).toContain('<AddWhatYouUse')
-    expect(code('app/agents/agents-client.tsx')).toMatch(/<AddWhatYouUse id="list-add" className="[^"]*hidden sm:block/)
-    expect(code('app/agents/agents-client.tsx')).toMatch(/<AddWhatYouUsePhone className=\{`[^`]*sm:hidden/)
+    expect(code('app/agents/agents-client.tsx')).toMatch(/<AddWhatYouUseRow className=/)
+    expect(code('components/check/AddWhatYouUse.tsx')).toMatch(/<CardRow title=\{ADD_TITLE\}[^>]*><AddWhatYouUse id="list-add" bare \/>/)
   })
   it('a card nobody has spoken about, not one of the listed tools, says when it is listed', () => {
     const card = code('components/check/CheckResultCard.tsx')

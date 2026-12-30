@@ -302,6 +302,10 @@ export const worksLine = (nFor: number, nAgainst: number) =>
       : `${says(nFor)} it works. ${nAgainst} ${plural(nAgainst, 'says', 'say')} it didn’t.`
 /** Only wallets on both sides of a statement: counted on neither, so nobody is quoted. */
 export const bothSidesOnlyLine = (n: number) => `${people(n)} ${plural(n, 'is', 'are')} on both sides.`
+/** A row of the list (Etap 18): the card's main line without its full stop, and for what. */
+export const rowSays = (nFor: number, nAgainst: number, disputed: boolean) => (disputed ? disputedMain(worksLine(nFor, nAgainst)) : worksLine(nFor, nAgainst)).replace(/\.$/, '')
+export const rowFor = (contexts: readonly string[]) => (contexts.length > 2 ? `for ${contexts[0]} and ${contexts.length - 1} more` : `for ${contexts.join(' and ')}`)
+export const ROW_NOBODY = 'Nobody has said yet'
 export const PEOPLE_UNREAD_MAIN = 'Couldn’t read who has spoken.'
 export const PEOPLE_UNREAD_NOTE = 'That is not “nobody”. Try again in a moment.'
 export const disputedMain = (line: string) => `${DISPUTED_LABEL}. ${line}`
@@ -1045,6 +1049,8 @@ export const agentsTrustedHeading = (n: number) => `People have spoken (${n})`
 export const toolsHeading = (n: number) => `Tools people use (${n})`
 /** The same section under the kind filter (Etap 14): "Skills people use (12)", "Agents people use (3)". */
 export const kindUseHeading = (n: number, kind: 'agent' | 'tool' | 'skill') => kind === 'tool' ? toolsHeading(n) : `${kind === 'agent' ? 'Agents' : 'Skills'} people use (${n})`
+/** The first ones of "Tools people use" are drawn; the rest are one tap away (Etap 18). */
+export const showAllTools = (n: number) => `Show all ${n}`
 export const TOOLS_NOTE = 'Nobody has said anything about these yet. Used one? Open it and say so.'
 export const agentsUntrustedHeading = (n: number) => `Registry agents: nobody has spoken yet (${n})`
 export const AGENTS_TRUSTED_NONE = 'Nobody has spoken in this view yet. Open one below and be the first.'

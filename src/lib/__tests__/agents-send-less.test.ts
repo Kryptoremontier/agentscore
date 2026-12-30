@@ -21,7 +21,7 @@ describe('the first 48 rows, then "Show N more"', () => {
     expect(showMoreAgents(48)).toBe('Show 48 more')
     expect(client).toMatch(/const visible = sorted\.slice\(0, shownCount\)/)
     // Etap 9: one renderer draws every group of rows — the page of the one list, or each of the two sections.
-    expect(client.match(/\{rows\.map\(\(\{ agent, trust: cardTrust, measured, noScoreTip \}/g)).toHaveLength(2) // grid and list
+    expect(client.match(/\{rows\.map\(\(\{ agent, name \}/g)).toHaveLength(1) // one kind of row (Etap 18)
     expect(client).toMatch(/\) : \(\s*<>\s*\{renderRows\(visible\)\}/)
     expect(client).toMatch(/renderRows\(sections\.untrusted\.slice\(0, shownCount\)\)/)
     expect(client).not.toMatch(/\{sorted\.map\(\(\{ agent/)
@@ -48,7 +48,7 @@ describe('the modal\'s heavy parts load with a modal, not with the list', () => 
   })
 
   it('loaded on intent: a card pointed at or focused, and any modal that opens (a deep link too)', () => {
-    expect(client.match(/onPointerEnter=\{preloadModal\}\s*onFocus=\{preloadModal\}/g)).toHaveLength(3) // compact, full, list row
+    expect(client.match(/onPointerEnter=\{preloadModal\}\s*onFocus=\{preloadModal\}/g)).toHaveLength(1)
     expect(client).toMatch(/if \(!selectedAgent\) return\s*preloadModal\(\)/)
   })
 })
