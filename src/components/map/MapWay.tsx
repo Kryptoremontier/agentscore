@@ -7,7 +7,7 @@ import { MAP_OPEN } from '@/lib/people-copy'
 
 export function MapWay({ steps, open, onStep }: { steps: readonly string[]; open: string; onStep: (at: number) => void }) {
   return (
-    <nav aria-label={MAP_OPEN.way} data-testid="map-way" className="mt-3">
+    <nav aria-label={MAP_OPEN.way} data-testid="map-way" className="mb-1 mt-3">
       <ol className="flex flex-wrap items-center gap-x-1 text-sm">
         {steps.map((name, i) => (
           <li key={`${i} ${name}`} className="inline-flex max-w-full items-center gap-x-1">

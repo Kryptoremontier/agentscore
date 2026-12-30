@@ -17,7 +17,7 @@
  * - The picture is for looking; the list under it has every tool and works with a keyboard.
  */
 
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { PagePurpose } from '@/components/shared/PagePurpose'
@@ -142,9 +142,9 @@ export function MapPage() {
   const [listSaid, setListSaid] = useState<{ refused: 'many' | 'none' } | { left: number; key: string } | null>(null)
   const [whole, setWhole] = useState<MapTool[] | 'unread' | null>(null)
   const [viewKept, setViewKept] = useState<View>(listParam !== null ? 'yours' : q && w ? 'share' : raw ? 'yours' : 'whole')
-  /** The view a step goes to, until both the step and its address are drawn: React may draw one before the other, and the picture must not leave in between. */
-  const goingTo = useRef<View | null>(null)
-  const view = goingTo.current ?? viewKept
+  /** Where a step goes, until both the step and its address are drawn: React may draw one before the other, and the picture must not leave in between. */
+  const goingTo = useRef<Way | null>(null)
+  const view = goingTo.current?.view ?? viewKept
   const setView = useCallback((to: View | ((had: View) => View)) => { goingTo.current = null; setViewKept(to) }, [])
   const toldSaid = useRef(new Set<string>())
   const [picked, setPicked] = useState<string | null>(null)
@@ -249,7 +249,7 @@ export function MapPage() {
   const [stepCount, setStepCount] = useState(0)
   const stepsTaken = useRef(0)
   // One step along the way keeps the ring on the one just left, where it is in the picture; any other change starts anew.
-  useEffect(() => { setPicked(stepped.current); if (stepCount === stepsTaken.current && arrived(drawnFor.current)) { stepped.current = null; if (goingTo.current === viewKept) goingTo.current = null } setMark(NO_MARK); setAll(false); setOpening(null); turn.current++ }, [q, w, listKey, view, viewKept, pasted?.read, stepCount])
+  useEffect(() => { setPicked(stepped.current); if (stepCount === stepsTaken.current && arrived(drawnFor.current)) { stepped.current = null; if (!goingTo.current?.view || goingTo.current.view === viewKept) goingTo.current = null } setMark(NO_MARK); setAll(false); setOpening(null); turn.current++ }, [q, w, listKey, view, viewKept, pasted?.read, stepCount])
 
   const needsWhole = view === 'whole'
   useEffect(() => {
@@ -261,7 +261,8 @@ export function MapPage() {
 
   // ── The way: from one open map to the next, and back ────────────────────
   /** What the browser's entry for this map says of how it was reached (lib/map-way.ts). */
-  const [here, setHere] = useState<Way>(NO_NOTE)
+  const [hereKept, setHere] = useState<Way>(NO_NOTE)
+  const here = goingTo.current ?? hereKept
   useEffect(() => { setHere(historyOf()) }, [])
   const [opening, setOpening] = useState<Opening | null>(null)
   /** Another tool was chosen, or the map changed: an opening that comes later opens nothing. */
@@ -288,7 +289,7 @@ export function MapPage() {
     setFolder(null)
     setListSaid(null)
   }
-  const step = (to: Way) => { measure(); take(to); goingTo.current = to.view }
+  const step = (to: Way) => { measure(); take(to); goingTo.current = to }
   /** On the way the page itself puts the picture in sight: the browser's own memory of the scroll comes later and would cut its top off. */
   const ownScroll = () => { window.history.scrollRestoration = 'manual' }
   useEffect(() => () => { window.history.scrollRestoration = 'auto' }, [])
@@ -438,7 +439,8 @@ export function MapPage() {
   const root = onWay && here.root && (here.root.kind !== 'pasted' || pastedBefore.current) ? here.root : null
   const steps = onWay ? [...(root ? [rootWords(root)] : []), ...from.map(shortName)] : []
   /** Ids and addresses of what is on the way: such a tool is marked, and not opened a second time inside itself. */
-  const passed = useMemo(() => new Set(onWay ? from.flatMap((address) => { const m = keptMap(address); return [address.toLowerCase(), ...(m && 'center' in m ? [m.center.id.toLowerCase(), m.center.address.toLowerCase()] : [])] }) : []), // eslint-disable-line react-hooks/exhaustive-deps -- what is kept of them does not change while this map is open
+  const passed = useMemo(() => new Set(onWay ? from.flatMap((address) => { const m = keptMap(address); return [address.toLowerCase(), ...(m && 'center' in m ? [m.center.id.toLowerCase(), m.center.address.toLowerCase()] : [])] }) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what is kept of them does not change while this map is open
     [onWay, from, map])
   const isPassed = (t: MapTool) => passed.has(t.id.toLowerCase()) || passed.has(t.address.toLowerCase())
   /**
@@ -582,7 +584,7 @@ export function MapPage() {
   const back = useRef<(() => void) | null>(null)
   back.current = steps.length > 0 ? () => stepTo(steps.length - 1) : null
   useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || !back.current) return
       if (e.target instanceof Element && e.target.closest('input,textarea,select,[role="dialog"]')) return
       if (document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2)?.closest('.fixed')) return
@@ -592,11 +594,19 @@ export function MapPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   /** Enter opens the chosen tool, from anywhere on the page that has no use of its own for it. */
-  const onEnter = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'Enter' || e.defaultPrevented || !chosen || (e.target as Element).closest('a,button,input,textarea,select,summary,[role="dialog"]')) return
-    e.preventDefault()
-    openTool(chosen)
-  }
+  const enter = useRef<(() => void) | null>(null)
+  enter.current = chosen ? () => openTool(chosen) : null
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || !enter.current) return
+      const on = e.target instanceof Element ? e.target : null
+      if (on?.closest('a,button,input,textarea,select,summary,[role="dialog"]') || (on !== document.body && !on?.closest('main'))) return
+      e.preventDefault()
+      enter.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const pick = (id: string, from: 'picture' | 'list') => {
     // What stood in the middle before: a tap goes back to it.
@@ -666,7 +676,7 @@ export function MapPage() {
     : mapReadingHeading(shortName(q))
 
   return (
-    <main onKeyDown={onEnter} className="mx-auto max-w-6xl px-4 pb-28 pt-20 sm:px-6 lg:pb-16 lg:pt-24" data-testid="map-page" data-view={view} data-state={state}>
+    <main className="mx-auto max-w-6xl px-4 pb-28 pt-20 sm:px-6 lg:pb-16 lg:pt-24" data-testid="map-page" data-view={view} data-state={state}>
       <p className="eyebrow eyebrow-slash text-accent">{MAP_TITLE}</p>
       <h1 ref={headingRef} tabIndex={-1} className="mt-1.5 max-w-4xl focus:outline-none text-2xl font-extrabold leading-display tracking-display text-white [overflow-wrap:anywhere] sm:text-4xl" data-testid="map-heading">{heading}</h1>
       <PagePurpose className="mt-1 text-sm text-[#B5BDC6]">{MAP_PURPOSE}</PagePurpose>

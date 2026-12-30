@@ -565,9 +565,9 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   function under(e: PointerEvent): { x: number; y: number; node: Node | null; id: string | null } {
     const box = canvas.getBoundingClientRect()
     const [x, y] = [(e.clientX - box.left) / scale, (e.clientY - box.top) / scale]
-    // The "+" is over its node's edge, where another one may be nearer.
+    // The "+" is over its node's edge, where another one may be nearer. A finger on another one means that one.
     const plus = plusAt()
-    if (plus && Math.hypot(plus.x - x, plus.y - y) <= PLUS_R + 4) return { x, y, node: null, id: plus.id }
+    if (plus && Math.hypot(plus.x - x, plus.y - y) <= PLUS_R + 4 && !nodes.some((n) => n.ta && n.id !== plus.id && Math.hypot(n.x - x, n.y - y) <= n.r)) return { x, y, node: null, id: plus.id }
     let node: Node | null = null
     let near = 16
     for (const n of nodes) if (n.ta) { const d = Math.hypot(n.x - x, n.y - y) - n.r; if (d < near) { near = d; node = n } }

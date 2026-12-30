@@ -54,6 +54,8 @@ async function tapIn(page: Page, id: string) {
 }
 const idOf = (page: Page, address: string) => page.locator(`[data-testid="map-row"][data-address="${address}"]`).first().getAttribute('data-id').then((id) => id!)
 
+/** What a choice changes where the person looks: on a phone the question under the picture, on a wide screen the panel beside it. */
+const askedInSight = (page: Page, what: string) => inSight(page.getByTestId(page.viewportSize()!.width < 1024 ? 'map-ask-question' : 'map-panel-name'), what)
 /** First tap: the ring, the question and the panel, as before; the small "+" says it can be opened. */
 async function choose(page: Page, address: string, name: string) {
   const id = await idOf(page, address)
@@ -63,16 +65,16 @@ async function choose(page: Page, address: string, name: string) {
   await expect(page.getByTestId('map-ask-question')).toHaveText(`Used ${name}? Did it work?`)
   await expect(page.getByTestId('map-panel')).toHaveAttribute('data-id', id)
   expect(page.url(), 'choosing opens nothing').toBe(before)
-  await inSight(page.getByTestId('map-ask-question'), `the question about ${name}`)
+  await askedInSight(page, `the question about ${name}`)
   return id
 }
 /** What is open, in every place that says it; and the picture whole on the screen. */
 async function opened(page: Page, id: string, way: readonly string[], query: string) {
   await expect(page).toHaveURL((u) => decodeURIComponent(u.search) === query, { timeout: CAP })
   await expect(page.getByTestId('map-heading')).toContainText(new RegExp(`^${way[way.length - 1].replace(/[/.]/g, '\\$&')} (runs on|and) `))
-  const steps = way.length > 1 ? [...await page.getByTestId('map-way-step').allInnerTexts(), await page.getByTestId('map-way-open').innerText()] : []
-  expect(steps).toEqual(way.length > 1 ? way : [])
-  if (way.length === 1) await expect(page.getByTestId('map-way')).toHaveCount(0)
+  await expect(page.getByTestId('map-way-step')).toHaveText(way.slice(0, -1))
+  if (way.length > 1) await expect(page.getByTestId('map-way-open')).toHaveText(way[way.length - 1])
+  else await expect(page.getByTestId('map-way')).toHaveCount(0)
   await settled(page)
   expect((await look(page)).middles[0].id, 'it stands in the middle').toBe(id)
   await inSight(page.locator(CANVAS), 'the picture')
@@ -154,7 +156,7 @@ async function fromAPair(page: Page, picture: Picture) {
   await tapIn(page, ours)
   await expect(page.getByTestId('map-ask-question')).toHaveText('Used agentscore? Did it work?')
   await expect(page.getByTestId('map-heading')).toContainText('share')
-  await inSight(page.getByTestId('map-ask-question'), 'the question about agentscore')
+  await askedInSight(page, 'the question about agentscore')
   await picture('agentscore-chosen')
   await tapIn(page, ours)
   await opened(page, ours, ['agentscore and viewpoint', 'agentscore'], `?q=${OURS}`)
