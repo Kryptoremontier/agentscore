@@ -24,7 +24,7 @@ import { pickerOrder } from '@/lib/trust-contexts'
 import { SIDE_COLOR } from '@/lib/people-block'
 import {
   CATEGORY_NAMES, CATEGORY_NONE, CATEGORY_UNREAD, SHOWN_KIND_LABEL, contextWhen,
-  MAP_USED_IT, MAP_SAY, MAP_FOR_WHAT, MAP_CHOOSE_CONTEXT, MAP_STATEMENT, MAP_STATEMENT_WORD, MAP_STATEMENT_SIDE, MAP_SAY_IT,
+  MAP_USED_IT, MAP_SAY, MAP_SAY_CHANGE, MAP_FOR_WHAT, MAP_CHOOSE_CONTEXT, MAP_STATEMENT, MAP_STATEMENT_WORD, MAP_STATEMENT_SIDE, MAP_SAY_IT,
   MAP_LOOKING_UP, MAP_NOT_ASKED, MAP_ASK_FIRST, MAP_TOOL_MISSING, MAP_TOOL_UNREAD, MAP_RETRY, MAP_OPEN_CARD, MAP_RUNS_ON, mapNext,
 } from '@/lib/people-copy'
 
@@ -33,9 +33,11 @@ const CONTEXTS = pickerOrder(null)
 
 export interface MapMark { side: Side; context: string }
 
-export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, pasted = false, note = null, say }: {
-  /** The part where the person says it: the button under the picture brings it into sight. */
-  say?: Ref<HTMLDivElement>
+export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, pasted = false, note = null, say, statement }: {
+  /** "For what?": the two buttons under the picture bring it into sight. */
+  say?: Ref<HTMLLabelElement>
+  /** The whole statement with its button: choosing a context brings it into sight. */
+  statement?: Ref<HTMLDivElement>
   /** One short line under the address ("Both run on it."); null = none. */
   note?: string | null
   tool: MapTool
@@ -79,27 +81,36 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
       {/* Etap 17, run B: what its registry says, above the people. A pasted address that was not looked up is asked nothing. */}
       {tool.name === null && tool.asked !== false && (tool.via?.length
         // Named by a package that belongs to this tool: its registry is asked about the package, and the block says which.
-        ? tool.via.map((page) => <RegistrySays key={page} address={page} about={page} className="mt-3" />)
-        : <RegistrySays key={tool.address} address={tool.address} className="mt-3" />)}
+        ? tool.via.map((page) => <RegistrySays key={page} address={page} about={page} folded className="mt-3" />)
+        : <RegistrySays key={tool.address} address={tool.address} folded className="mt-3" />)}
 
       <PeopleBlock framed={false} className="mt-2" sides={tool.people === null ? null : tool.sides ?? NOBODY} count={tool.people} />
 
-      <div ref={say} tabIndex={-1} className="mt-4 scroll-mt-24 border-t border-white/[0.08] pt-4 focus:outline-none" data-testid="map-used-it">
-        <p className="text-sm font-medium text-white">{MAP_USED_IT}</p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+      {/* On a phone the question is asked once, under the picture: here only the side chosen there, and a way to change it. */}
+      <div className={`mt-4 border-t border-white/[0.08] pt-4 ${mark.side ? '' : 'hidden lg:block'}`} data-testid="map-used-it">
+        <p className="mb-2 hidden text-sm font-medium text-white lg:block">{MAP_USED_IT}</p>
+        <div className="grid grid-cols-2 gap-2">
           {(['trust', 'against'] as const).map((side) => (
             <button
               key={side} type="button" aria-pressed={mark.side === side} data-testid={`map-say-${side}`} data-side-word
               onClick={() => onMark({ ...mark, side: mark.side === side ? null : side })}
-              className="min-h-[44px] rounded-sm border border-white/20 px-2 text-sm font-semibold text-white"
+              className={`min-h-[44px] rounded-sm border border-white/20 px-2 text-sm font-semibold text-white ${mark.side === side ? '' : 'hidden lg:block'}`}
               style={mark.side === side ? { borderColor: SIDE_COLOR[side], color: SIDE_COLOR[side], background: `${SIDE_COLOR[side]}1c` } : undefined}
             >
               {MAP_SAY[side]}
             </button>
           ))}
+          {mark.side && (
+            <button
+              type="button" onClick={() => onMark({ ...mark, side: mark.side === 'trust' ? 'against' : 'trust' })} data-testid="map-say-change"
+              className="min-h-[44px] px-2 text-sm font-medium text-[#C8963C] hover:underline lg:hidden"
+            >
+              {MAP_SAY_CHANGE[mark.side]}
+            </button>
+          )}
         </div>
         {mark.side && (
-          <label className="mt-3 block text-sm font-medium text-white">
+          <label ref={say} tabIndex={-1} className="mt-3 block scroll-mt-24 focus:outline-none text-sm font-medium text-white">
             {MAP_FOR_WHAT}
             <select
               value={mark.context} onChange={(e) => onMark({ ...mark, context: e.target.value })} data-testid="map-context"
@@ -112,7 +123,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
           </label>
         )}
         {mark.side && context && (
-          <div className="mt-3 rounded-xl border border-white/10 p-3" data-testid="map-statement" data-side={mark.side}>
+          <div ref={statement} className="mt-3 rounded-xl border border-white/10 p-3" data-testid="map-statement" data-side={mark.side}>
             <p className="text-sm text-[#B5BDC6]">{MAP_STATEMENT}</p>
             <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-white">
               <span className="rounded-full border border-[#C8963C] px-3 py-1 break-all">{name}</span>

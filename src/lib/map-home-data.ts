@@ -1,7 +1,8 @@
 /**
  * What the home page's map reads (Etap 16, run 1d), on the server: the three examples through the very
  * function /map answers with (`mapAnswerOf`), so the numbers cannot differ. It runs when the page is
- * regenerated, never for a visitor: GitHub is asked at most once per repo per kept reading (6 h).
+ * regenerated, never for a visitor: GitHub is asked at most once per repo per kept reading (6 h), and a
+ * registry only about the tools that are drawn (`drawnOnly`).
  */
 
 import { mapAnswerOf } from './map-address'
@@ -16,7 +17,7 @@ export async function readHomeMaps(read: typeof mapAnswerOf = mapAnswerOf, timeo
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const { value, freshness } = await Promise.race([
-        runWithReadLedger(() => readWithFreshness(() => read(address))),
+        runWithReadLedger(() => readWithFreshness(() => read(address, true))),
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${timeoutMs} ms`)), timeoutMs) }),
       ])
       if (value.status !== 'repo') console.warn(`[home-map] ${address}: ${value.status}`)

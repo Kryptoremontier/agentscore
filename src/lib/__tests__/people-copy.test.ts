@@ -86,10 +86,10 @@ describe('one copy module — the old words are gone from the agent surfaces, th
 })
 
 describe('the /agents header: plain words, no staking pitch', () => {
-  it('"Agents" and "Find an AI agent and see who trusts it, and for what."', async () => {
+  it('"What people trust": the list holds agents, tools and skills, and its one line says so', async () => {
     const { AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB } = await import('../people-copy')
-    expect(AGENTS_PAGE_TITLE).toBe('Agents')
-    expect(AGENTS_PAGE_SUB).toBe('Find an AI agent and see who trusts it, and for what.')
+    expect(AGENTS_PAGE_TITLE).toBe('What people trust')
+    expect(AGENTS_PAGE_SUB).toBe('Agents, tools and skills: who used each one, and whether it worked.')
     const page = code(path.join(SRC, 'app/agents/agents-client.tsx'))
     expect(page).toMatch(/<h1[^>]*>\s*\{AGENTS_PAGE_TITLE\}\s*<\/h1>/)
     expect(page).toMatch(/\{AGENTS_PAGE_SUB\}/)

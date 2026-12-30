@@ -31,7 +31,7 @@ describe('the count', () => {
     for (const k of store.data.keys()) expect(k).toMatch(/^agentscore:\w+:map-(?:repos|lists|list-says):v1:\d{4}-\d\d-\d\d$/)
     expect(mapAsksLine({ data: { status: 'read', repos: 1, lists: 2, says: 1, days: 14 } }).detail).toContain('List links opened: 2. Trust or Against started from a list: 1.')
   })
-  it('the button under the picture, and statements started from any map: the route takes one word and counts a day', async () => {
+  it('the two buttons under the picture, and statements started from any map: the route takes one word and counts a day', async () => {
     const store = memoryGateCallStore()
     setGateCallStoreForTests(store)
     const { POST } = await import('../../app/api/map/said/route')
@@ -43,7 +43,7 @@ describe('the count', () => {
     expect(await readMapRepos()).toEqual({ status: 'read', repos: 0, lists: 0, says: 1, readmes: null, days: MAP_ASKS_DAYS, presses: 2, started: 2 })
     // A number and a day: no tool, no address, no wallet.
     for (const k of store.data.keys()) expect(k).toMatch(/^agentscore:\w+:map-(?:list-says|button|started):v1:\d{4}-\d\d-\d\d$/)
-    expect(mapAsksLine({ data: await readMapRepos() }).detail).toContain('The button under the picture pressed: 2. Trust or Against started from any map: 2.')
+    expect(mapAsksLine({ data: await readMapRepos() }).detail).toContain('Trust or Against pressed under the picture: 2. Trust or Against started from any map: 2.')
     expect(mapAsksLine({ data: { status: 'read', repos: 1, lists: 2, says: 1, days: 14 } }).detail).not.toContain('button')
   })
   it('run 2: READMEs that show a map = the repos GitHub\'s image proxy asked a kept picture for; 1,000 views are one write', async () => {

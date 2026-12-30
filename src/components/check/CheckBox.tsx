@@ -13,7 +13,7 @@ export function CheckBox({ q = '', builder = false }: {
   return (
     <>
       <p className="eyebrow eyebrow-slash text-accent">{CHECK_EYEBROW}</p>
-      <h1 className="text-4xl sm:text-5xl font-extrabold tracking-display leading-display text-white mt-2">{CHECK_TITLE}</h1>
+      <h1 className="text-3xl sm:text-5xl font-extrabold tracking-display leading-display text-white mt-2">{CHECK_TITLE}</h1>
       <p className="text-[#B5BDC6] mt-2" data-page-purpose>{CHECK_SUB}</p>
 
       <form action="/check" method="get" className="mt-6 flex flex-col sm:flex-row gap-2" role="search" data-testid="check-form">

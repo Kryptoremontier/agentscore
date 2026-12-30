@@ -32,7 +32,7 @@ async function neverSaysSafe(page: Page) {
   expect(/\bsafe\b/i.test(text), 'the word "safe" is on the screen').toBe(false)
 }
 async function fits(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0)
+  expect(await page.evaluate((w) => document.documentElement.scrollWidth - w, page.viewportSize()!.width), 'the page is wider than the screen').toBeLessThanOrEqual(0)
 }
 const says = (page: Page, state: string) => page.locator(`[data-testid="registry-says"][data-state="${state}"]`)
 
@@ -136,7 +136,7 @@ async function list(page: Page) {
   await expect(page.getByTestId('config-list')).toHaveAttribute('data-warned', '3')
   await expect(page.getByTestId('config-summary')).toHaveText('5 addresses checked. 3 of them have a warning.')
   await expect(page.getByTestId('config-left')).toHaveText('1 address you unticked was not sent, and is not in the list.')
-  // Worst first: the placeholder, the package whose repository does not name it back, the deprecated one; then the ones no registry warns about.
+  // Worst first: the placeholder, then the two npm itself calls deprecated (in the config's order); then the ones no registry warns about.
   const order = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-address')))
   expect(order.slice(0, 3)).toEqual([npm('crossenv'), npm('loadsh'), npm('request')])
   expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-state')))).toEqual(['warnings', 'warnings', 'warnings', expect.stringMatching(/^(no-warnings|none|unread)$/), expect.stringMatching(/^(no-warnings|none|unread)$/)])

@@ -9,6 +9,8 @@
  * (raw.githubusercontent.com), and GitHub's API answer for that repository. Each answer is kept under
  * the request that got it. What is cut is said in `_note`; no value is changed.
  *
+ * `ADD=1` keeps every answer the file already has and writes only the ones it lacks.
+ *
  * GitHub's API is not reachable from every machine (the build sandbox reaches it only for our own
  * repository): an answer that could not be read is kept as it was in the file, with its own `from`.
  */
@@ -19,6 +21,10 @@ import path from 'node:path'
 const FILE = path.resolve(__dirname, '..', '..', 'src', 'lib', '__tests__', 'fixtures', 'registry-recorded.json')
 
 const NPM = ['crossenv', 'loadsh', 'lodash', '@modelcontextprotocol/server-github', 'request', '@playwright/mcp']
+/** A package whose project moved on to a new name in the same repository (2026-12-30): not in the one request for all. */
+const NPM_MOVED = ['graphql-request']
+/** Who maintains these today: npm's own list. */
+const MAINTAINERS = ['graphql-request', 'graffle', 'loadsh', 'lodash']
 const PYPI = ['requests']
 /** The file that says what a repository's package is: `owner/repo` → the paths asked for. */
 const FILES: Record<string, string[]> = {
@@ -27,6 +33,7 @@ const FILES: Record<string, string[]> = {
   'microsoft/playwright-mcp': ['package.json', 'pnpm-workspace.yaml', 'lerna.json'],
   'modelcontextprotocol/servers': ['package.json', 'src/github/package.json'],
   'psf/requests': ['pyproject.toml', 'setup.cfg'],
+  'graffle-js/graffle': ['package.json', 'pnpm-workspace.yaml', 'lerna.json'],
 }
 const REPOS = ['lodash/lodash', 'request/request', 'microsoft/playwright-mcp', 'modelcontextprotocol/servers', 'psf/requests']
 
@@ -48,13 +55,20 @@ async function get(url: string, headers: Record<string, string> = {}): Promise<R
 }
 
 it('records the registries', async () => {
-  const had: { answers: Answers } = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : { answers: {} }
+  const had: { recordedAt?: string; answers: Answers } = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : { answers: {} }
   const answers: Answers = {}
   const at = new Date().toISOString()
   const from = `recorded ${at}`
   const versions: Array<{ ecosystem: 'npm' | 'PyPI'; name: string; version: string }> = []
 
-  for (const name of NPM) {
+  for (const name of MAINTAINERS) {
+    const url = `https://registry.npmjs.org/-/package/${name.replace('/', '%2f')}/collaborators`
+    const res = await get(url, { accept: 'application/json' })
+    answers[`GET ${url}`] = { status: res.status, ...(res.status === 200 ? { body: await res.json() } : {}), from }
+    console.log(`npm       ${name} maintainers  ${res.status}`)
+  }
+
+  for (const name of [...NPM, ...NPM_MOVED]) {
     const url = `https://registry.npmjs.org/${name.replace('/', '%2f')}`
     const latest = await get(`${url}/latest`, { accept: 'application/json' })
     const body = latest.status === 200 ? pick(await latest.json() as Record<string, unknown>, KEEP_LATEST) : undefined
@@ -70,11 +84,11 @@ it('records the registries', async () => {
     const url = `https://pypi.org/pypi/${name}/json`
     const res = await get(url, { accept: 'application/json' })
     if (res.status === 200) {
-      const doc = await res.json() as { info: Record<string, unknown>; releases: Record<string, Array<Record<string, unknown>>> }
+      const doc = await res.json() as { info: Record<string, unknown>; ownership?: unknown; releases: Record<string, Array<Record<string, unknown>>> }
       const dated = Object.entries(doc.releases).filter(([, files]) => files.length > 0).sort((a, b) => Date.parse(String(a[1][0].upload_time_iso_8601)) - Date.parse(String(b[1][0].upload_time_iso_8601)))
       const releases = Object.fromEntries([dated[0], dated[dated.length - 1]].map(([v, files]) => [v, files.slice(0, 1).map((f) => pick(f, ['upload_time_iso_8601', 'yanked', 'yanked_reason']))]))
       const info = pick(doc.info, ['name', 'version', 'classifiers', 'keywords', 'project_urls', 'home_page', 'yanked', 'yanked_reason', 'summary'])
-      answers[`GET ${url}`] = { status: 200, body: { info, releases }, from }
+      answers[`GET ${url}`] = { status: 200, body: { info, releases, ownership: doc.ownership }, from }
       if (typeof info.version === 'string') versions.push({ ecosystem: 'PyPI', name, version: info.version })
     } else answers[`GET ${url}`] = { status: res.status, from }
     console.log(`pypi      ${name}  ${res.status}`)
@@ -88,7 +102,7 @@ it('records the registries', async () => {
     console.log(`osv       ${queries.map((q) => q.name).join(', ')}  ${res.status}`)
   }
   for (const q of versions) await osv([q])
-  await osv(versions)
+  await osv(versions.filter((v) => !NPM_MOVED.includes(v.name)))
 
   for (const [repo, files] of Object.entries(FILES)) {
     for (const file of files) {
@@ -120,9 +134,11 @@ it('records the registries', async () => {
     console.log(`github    ${repo}  ${kept ? kept.status : had.answers[key] ? 'kept as it was' : 'not read, and none kept'}`)
   }
 
+  const add = process.env.ADD === '1'
+  if (add) Object.assign(answers, had.answers)
   writeFileSync(FILE, `${JSON.stringify({
-    _note: 'Written by `npm run record:registry` (scripts/sim/record-registry.sim.ts). Each answer is kept under the request that got it. Cut, never changed: npm\'s /latest and GitHub\'s repository to the keys shown; npm\'s whole document to `name` and `time`, and `time` to created, modified and the two earliest and two latest versions; PyPI\'s releases to the first and the last, one file each; a package.json to name, private, workspaces, repository; a pyproject.toml or setup.cfg to its table headers and their `name` lines; any other file to nothing (only that it is there). `from` says where an answer came from when it was not this recording.',
-    recordedAt: at,
+    _note: 'Written by `npm run record:registry` (scripts/sim/record-registry.sim.ts). Each answer is kept under the request that got it. Cut, never changed: npm\'s /latest and GitHub\'s repository to the keys shown; npm\'s whole document to `name` and `time`, and `time` to created, modified and the two earliest and two latest versions; npm\'s list of maintainers whole (account names only); PyPI\'s releases to the first and the last, one file each; a package.json to name, private, workspaces, repository; a pyproject.toml or setup.cfg to its table headers and their `name` lines; any other file to nothing (only that it is there). `from` says where an answer came from when it was not this recording.',
+    recordedAt: add ? had.recordedAt ?? at : at,
     answers,
   }, null, 1)}\n`)
 })

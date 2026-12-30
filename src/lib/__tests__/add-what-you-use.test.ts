@@ -64,9 +64,10 @@ describe('the box', () => {
     expect(html).toContain(esc(copy.ADD_SENTENCE))
     expect(html.match(/data-testid="add-line"/g)).toHaveLength(3)
   })
-  it('is on /check and at the top of the list', () => {
+  it('is on /check and on the list: at its top, and on a phone under the search', () => {
     expect(code('app/check/page.tsx')).toContain('<AddWhatYouUse')
-    expect(code('app/agents/agents-client.tsx')).toContain('<AddWhatYouUseOnList')
+    expect(code('app/agents/agents-client.tsx')).toMatch(/<AddWhatYouUse id="list-add" className="[^"]*hidden sm:block/)
+    expect(code('app/agents/agents-client.tsx')).toMatch(/<AddWhatYouUsePhone className=\{`[^`]*sm:hidden/)
   })
   it('a card nobody has spoken about, not one of the listed tools, says when it is listed', () => {
     const card = code('components/check/CheckResultCard.tsx')

@@ -9,12 +9,13 @@
  * Only what is used is kept (a PyPI answer can be megabytes of release files): the declared words,
  * and what the registry itself marks: deprecated, a placeholder, yanked, archived, and dates.
  *
- * Reads go through the complete-reads cache (lib/server-cache.ts): 24 h at most, kept in the snapshot
+ * Reads wait their turn in one queue (lib/registry-queue.ts), and go through the complete-reads cache (lib/server-cache.ts): 24 h at most, kept in the snapshot
  * store, and a failed read is never stored. GitHub's limit is respected: GITHUB_TOKEN when it is set,
  * and after GitHub says the limit is reached, no request is sent to it until the reset time it named.
  */
 
 import { completeReadCache, SERVER_CACHE_CEILING, SERVER_CACHE_TTL, SNAPSHOT_VERSION } from './server-cache'
+import { inRegistryQueue, isTimeout } from './registry-queue'
 import type { ItemExistenceRef } from './item-address'
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>
@@ -75,6 +76,8 @@ export type PypiDoc =
       lastReleaseAt: string | null
       /** PyPI's own "Development Status :: 7 - Inactive" classifier. */
       inactive: boolean
+      /** The accounts PyPI lists as its owners and maintainers today, lowercased (an organization as `org:<name>`); null = it lists none. */
+      maintainers: string[] | null
     }
 
 export type RegistryDoc = GithubDoc | NpmDoc | PypiDoc
@@ -101,11 +104,17 @@ export function resetGithubPauseForTests(): void {
 
 export class RegistryReadError extends Error {}
 
+const WHO: Record<string, string> = { 'api.github.com': 'GitHub', 'registry.npmjs.org': 'npm', 'pypi.org': 'PyPI' }
+/** Why a body could not be read. Our own time limit is named as what it is: the registry's answer was not at fault. */
+const unreadable = (who: string, err: unknown): RegistryReadError =>
+  (err instanceof RegistryReadError ? err : new RegistryReadError(isTimeout(err) ? `${who} not read in ${TIMEOUT_MS / 1000} s` : `${who} answer unreadable`))
+
 async function ask(fetchImpl: FetchLike, url: string, headers: Record<string, string>): Promise<Response> {
   if (!allowed(url)) throw new RegistryReadError(`not a registry host: ${url}`)
   try {
     return await fetchImpl(url, { method: 'GET', headers: { 'user-agent': USER_AGENT, ...headers }, redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) })
   } catch (err) {
+    if (isTimeout(err)) throw unreadable(WHO[new URL(url).hostname], err)
     throw new RegistryReadError(`request failed: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
@@ -153,7 +162,7 @@ async function github(fetchImpl: FetchLike, owner: string, repo: string, now: ()
     res.body?.cancel().catch(() => {})
     throw new RegistryReadError(`GitHub answered ${res.status}`)
   }
-  const body = (await res.json().catch(() => null)) as { topics?: unknown; language?: unknown; private?: unknown; archived?: unknown; created_at?: unknown; pushed_at?: unknown; full_name?: unknown } | null
+  const body = (await res.json().catch((err) => { throw unreadable('GitHub', err) })) as { topics?: unknown; language?: unknown; private?: unknown; archived?: unknown; created_at?: unknown; pushed_at?: unknown; full_name?: unknown } | null
   if (!body) throw new RegistryReadError('GitHub answer unreadable')
   // A private repository says nothing here: nothing of it is kept.
   if (body.private === true) return { source: 'github', found: true, fullName: null, words: [], archived: null, createdAt: null, pushedAt: null }
@@ -172,7 +181,7 @@ async function npm(fetchImpl: FetchLike, name: string): Promise<NpmDoc> {
   const res = await ask(fetchImpl, `https://registry.npmjs.org/${name.replace('/', '%2f')}/latest`, { accept: 'application/json' })
   if (res.status === 404) return { source: 'npm', found: false }
   if (res.status !== 200) throw new RegistryReadError(`npm answered ${res.status}`)
-  const body = (await res.json().catch(() => null)) as { keywords?: unknown; version?: unknown; deprecated?: unknown; description?: unknown; repository?: unknown } | null
+  const body = (await res.json().catch((err) => { throw unreadable('npm', err) })) as { keywords?: unknown; version?: unknown; deprecated?: unknown; description?: unknown; repository?: unknown } | null
   if (!body) throw new RegistryReadError('npm answer unreadable')
   const repo = body.repository
   const url = typeof repo === 'string' ? text(repo, 300) : text((repo as { url?: unknown } | null)?.url, 300)
@@ -212,11 +221,11 @@ async function pypi(fetchImpl: FetchLike, name: string): Promise<PypiDoc> {
   const res = await ask(fetchImpl, `https://pypi.org/pypi/${name}/json`, { accept: 'application/json' })
   if (res.status === 404) return { source: 'pypi', found: false }
   if (res.status !== 200) throw new RegistryReadError(`PyPI answered ${res.status}`)
-  let body: { info?: Record<string, unknown>; releases?: unknown } | null
+  let body: { info?: Record<string, unknown>; releases?: unknown; ownership?: unknown } | null
   try {
     body = JSON.parse(await textUpTo(res, PYPI_BYTES)) as typeof body
   } catch (err) {
-    throw err instanceof RegistryReadError ? err : new RegistryReadError('PyPI answer unreadable')
+    throw unreadable('PyPI', err)
   }
   const info = body?.info
   if (!info) throw new RegistryReadError('PyPI answer unreadable')
@@ -251,7 +260,17 @@ async function pypi(fetchImpl: FetchLike, name: string): Promise<PypiDoc> {
     firstReleaseAt: first === null ? null : new Date(first).toISOString(),
     lastReleaseAt: last === null ? null : new Date(last).toISOString(),
     inactive: classifiers.some((c) => /^Development Status :: 7 - Inactive$/i.test(c)),
+    maintainers: pypiOwners(body?.ownership),
   }
+}
+
+/** PyPI's `ownership`: who holds a role on the project, and the organization it belongs to. */
+function pypiOwners(raw: unknown): string[] | null {
+  const o = raw as { organization?: unknown; roles?: unknown } | null | undefined
+  const names = (Array.isArray(o?.roles) ? o.roles : []).map((r) => text((r as { user?: unknown } | null)?.user, 100)).filter((u): u is string => u !== null)
+  const org = text(o?.organization, 100)
+  const all = [...names.slice(0, 200), ...(org ? [`org:${org}`] : [])].map((n) => n.toLowerCase())
+  return all.length > 0 ? all : null
 }
 
 // The only characters a name part may put in a path here (the parser's own patterns, checked again at the door).
@@ -290,6 +309,6 @@ export function refOfKey(key: string): ItemExistenceRef {
 /** One registry's document, cached: 24 h at most, kept in the snapshot store. A failed read throws and is never stored. */
 export const loadRegistryDoc = completeReadCache(
   'registry-doc',
-  async (key: string) => ({ value: await readRegistryDoc(refOfKey(key)), complete: true }),
-  { revalidate: SERVER_CACHE_TTL.itemDeclared, hardCeilingSeconds: SERVER_CACHE_CEILING.itemDeclared, snapshot: SNAPSHOT_VERSION.itemDeclared, tags: () => [] },
+  async (key: string) => ({ value: await inRegistryQueue(() => readRegistryDoc(refOfKey(key))), complete: true }),
+  { ownRefill: true, revalidate: SERVER_CACHE_TTL.itemDeclared, hardCeilingSeconds: SERVER_CACHE_CEILING.itemDeclared, snapshot: SNAPSHOT_VERSION.itemDeclared, tags: () => [] },
 )

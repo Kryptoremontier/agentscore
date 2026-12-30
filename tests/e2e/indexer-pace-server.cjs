@@ -1,4 +1,4 @@
-// Server preload for the harness (playwright.config.ts). Two things, both only in the harness:
+// Server preload for the harness (playwright.config.ts). Only in the harness:
 //
 // 1. A harness page asks like a visitor's page. Playwright turns the browser's HTTP cache off as
 //    soon as a page has a route (page.route), and Chromium then sends `Cache-Control: no-cache`
@@ -39,14 +39,32 @@
 //    ten minutes, so one unrecorded repository made every later GitHub read of the run "unread".
 //    It is answered 502 here: that one read failed, and the page says so. Our own repository is
 //    still asked for real (the sandbox reaches it).
+//
+// 6. A run is hundreds of visitors, and to the server all of them had one address: the app's own
+//    per-visitor limits (60 a minute on /api/items/facts) can then refuse a page that asked once,
+//    because the shots before it tapped every tool of a map (the likely reason check-registry-hold
+//    once read "Couldn't read what its registry says", 2026-12-30; not proven). Here the address changes every five seconds, so a
+//    limit still stops one page that asks too much. How many of those a minute really had is logged.
 const http = require('http')
 const { createHash } = require('crypto')
+
+const factsAsked = []
+let toldFacts = 0
+/** Said once a minute at most: under one address the app would have refused these. */
+function countFacts(now) {
+  factsAsked.push(now)
+  while (factsAsked[0] < now - 60_000) factsAsked.shift()
+  if (factsAsked.length > 60 && now - toldFacts > 60_000) { toldFacts = now; console.warn(`[harness] ${factsAsked.length} reads of /api/items/facts in a minute, from all visitors together`) }
+}
 
 const emit = http.Server.prototype.emit
 http.Server.prototype.emit = function emitAsAVisitorAsks(event, req, ...rest) {
   if (event === 'request' && req && req.headers) {
     if (req.headers['cache-control'] === 'no-cache') delete req.headers['cache-control']
     if (req.headers.pragma === 'no-cache') delete req.headers.pragma
+    const now = Date.now()
+    if (!req.headers['x-forwarded-for']) req.headers['x-forwarded-for'] = `10.0.${Math.floor(now / 5_000 / 250) % 250}.${Math.floor(now / 5_000) % 250}`
+    if (req.method === 'POST' && req.url === '/api/items/facts') countFacts(now)
   }
   return emit.call(this, event, req, ...rest)
 }

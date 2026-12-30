@@ -65,6 +65,28 @@ export const VOUCH_SHORT = WORDS.trust
 export const vouchFor = (agentName: string) => `Trust ${agentName}`
 /** Why the wallet-connect modal opened, and the dialog's disconnected step. */
 export const connectToVouch = (agentName: string) => `Connect a wallet to trust ${agentName}.`
+/** A wallet's own name stands as it is written ("imToken"); ours opens a sentence. */
+const opened = (name: string) => (name === 'your wallet' ? 'Your wallet' : name)
+/** The wallet dialog (components/wallet/ConnectModal.tsx): it answers every tap, and stays open until the wallet does. */
+export const WALLET_DIALOG = {
+  title: 'Connect a wallet',
+  /** A wallet in this browser that gives no name of its own. */
+  here: 'Wallet in this browser',
+  hereNote: 'In this browser',
+  /** How a sentence names that one. */
+  yours: 'your wallet',
+  later: { coinbaseWalletSDK: 'Its app or browser extension', walletConnect: 'Any wallet app on your phone' } as Record<string, string>,
+  /** WalletConnect is named only when it is offered under the line. */
+  none: (walletConnect: boolean) => `No wallet in this browser. On a phone, open this page inside your wallet’s own browser${walletConnect ? ', or use WalletConnect' : ''}.`,
+  copy: 'Copy this page’s address', copied: 'Address copied', copyRefused: 'Couldn’t copy. The address is at the top of your browser.',
+  waiting: (name: string) => `Waiting for ${name}. Say yes there, or pick another way.`,
+  opening: (name: string) => `Opening ${name}…`,
+  refused: (name: string) => `${opened(name)} was told no, so nothing is connected. Try again, or pick another way.`,
+  busy: (name: string) => `${opened(name)} is already asking you. Open it and answer there.`,
+  gone: (name: string) => `${opened(name)} didn’t answer in this browser. Pick another way.`,
+  failed: (name: string) => `${opened(name)} didn’t connect. Try again, or pick another way.`,
+  notLoaded: (name: string) => `Couldn’t open ${name}. Check your connection and try again.`,
+}
 export const VOUCH_WRONG_NETWORK = 'Your wallet is on another network. Trust lives on Intuition Testnet.'
 export const VOUCH_AREA_LABEL = 'Trust context' // WORDS.trustContext, as a label
 export const VOUCH_PICK_AREA = 'Choose a trust context'
@@ -520,7 +542,7 @@ export function peopleVouchHereParts(n: number | null): { count: string; rest: s
 export const PEOPLE_HERE_UNREAD = 'Couldn’t read who trusts agents right now'
 export const LANDING_CTA_VOUCH = 'Trust an agent'
 /** The landing's primary action (Etap 7 Run B: the Beta shape) — the /check page. */
-export const LANDING_CTA_CHECK = 'Check an agent'
+export const LANDING_CTA_CHECK = 'Check before you use it'
 /** The landing's second door (Etap 9): for someone who built an agent — to /check in builder mode. */
 export const LANDING_DOOR_BUILDER = 'Built an agent? Get your trust link'
 export const CHECK_BUILDER_NOTE = 'Find your agent. Its card has the trust link and a badge for your README.'
@@ -528,7 +550,7 @@ export const CHECK_BUILDER_NOTE = 'Find your agent. Its card has the trust link 
 export const CHECK_BUILDER_REGISTER = 'Not listed yet? Type its address above: a GitHub repository, an npm or PyPI package.'
 
 // ── Check an agent (Etap 7 Run B, app/check) ──
-export const CHECK_TITLE = 'Check an agent'
+export const CHECK_TITLE = 'Check before you use it'
 export const CHECK_EYEBROW = 'Before you pay or delegate'
 export const CHECK_SUB = 'Who trusts it, for what — and how old that is.'
 export const CHECK_LABEL = 'A GitHub repo, an MCP server URL, an npm or PyPI package, a website, an ERC-8004 id, a wallet, or a name.'
@@ -814,8 +836,11 @@ export const EVALUATOR_LEGEND = {
 
 // ─── /agents header ───────────────────────────────────────────────────────────
 
-export const AGENTS_PAGE_TITLE = 'Agents'
-export const AGENTS_PAGE_SUB = 'Find an AI agent and see who trusts it, and for what.'
+export const AGENTS_PAGE_TITLE = 'What people trust'
+export const AGENTS_PAGE_SUB = 'Agents, tools and skills: who used each one, and whether it worked.'
+/** The list's own search. */
+export const AGENTS_SEARCH_PLACEHOLDER = 'Search a name or an address'
+export const AGENTS_SEARCH_CLEAR = 'Clear the search'
 
 // ─── Footer, /register, profile positions ─────────────────────────────────────
 // The footer's tagline is LANDING_SUB itself (imported, not copied).
@@ -1446,7 +1471,7 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'warnings', group: 'basics', q: 'What do the warnings mean?',
-    a: (n) => `They are what a registry says about a package or a repository, in its own words: npm or PyPI marks it deprecated, npm keeps the name with a security placeholder, a release was withdrawn, GitHub marks the repository archived, OSV lists a known advisory for the latest version (up to ${n.registry.advisoryIds} are named), the package was first published under ${n.registry.newDays} days ago, or the repository it points to names another package. Each line names its source. A warning is a registry’s fact and never a person: it changes no count, no tier and no order. One of them decides by itself: a security placeholder is always a deny at the gate. No warning is not safety: it only means these sources flagged nothing, and a registry that could not be read is said, never drawn as no warning. Paste your agent’s config on Check to see them for every server in it, up to ${n.registry.configMax} at a time.`,
+    a: (n) => `They are what a registry says about a package or a repository, in its own words: npm or PyPI marks it deprecated, npm keeps the name with a security placeholder, a release was withdrawn, GitHub marks the repository archived, OSV lists a known advisory for the latest version (up to ${n.registry.advisoryIds} are named), the package was first published under ${n.registry.newDays} days ago, or the repository it points to names another package and the two have no maintainer in common. Each line names its source. A warning is a registry’s fact and never a person: it changes no count, no tier and no order. One of them decides by itself: a security placeholder is always a deny at the gate. No warning is not safety: it only means these sources flagged nothing, and a registry that could not be read is said, never drawn as no warning. Paste your agent’s config on Check to see them for every server in it, up to ${n.registry.configMax} at a time.`,
     link: { href: '/check#config', text: 'Check your agent’s config' },
   },
   {
@@ -1845,11 +1870,15 @@ export const mapListHeading = (n: number) => (n === 1 ? 'The tool' : `All ${n} t
 export const MAP_PEOPLE_UNREAD = 'Couldn’t read who has spoken'
 
 // The panel.
-/** Under the picture, over its legend: that a tool can be tapped, and one dark tool of this map by name (nothing is chosen but the tool). */
-export const MAP_ASK = 'Used one of these? Tap it and say if it worked.'
-export const mapAskFor = (name: string) => `Say it for ${name}`
+/** Under the picture, over its legend: the question about the tool that has the ring, whichever it is (2026-12-30). */
+export const mapAsk = (name: string) => `Used ${name}? Did it work?`
+export const MAP_ASK_OTHER = 'Or tap another tool.'
+/** The whole map, before a tap: it is nobody's repo, so no tool is put forward. */
+export const MAP_ASK_WHOLE = 'Tap a tool you’ve used.'
 export const MAP_USED_IT = 'Used it? Say if it worked.'
 export const MAP_SAY = { trust: 'Trust: it worked', against: 'Against: it didn’t' } as const
+/** On a phone the panel shows the side chosen under the picture, and this changes it to the other one. */
+export const MAP_SAY_CHANGE = { trust: 'Change to Against', against: 'Change to Trust' } as const
 export const MAP_FOR_WHAT = 'For what?'
 export const MAP_CHOOSE_CONTEXT = 'Choose a trust context'
 export const MAP_STATEMENT = 'What goes on Intuition, under your name:'
@@ -1924,7 +1953,7 @@ export const MAP_ASK_FIRST = {
 export const NAV_MAP = 'The map'
 /** The home page's first screen (run 1d). The sentences over the map come from the read: the second is `mapHeadingEnd`. */
 export const HOME_MAP = {
-  field: 'Type any public repo', button: 'Show the map', buttonShort: 'Show', chips: 'Another agent’s map',
+  field: 'Type any address: a repo, a package, a server', button: 'Show the map', buttonShort: 'Show', chips: 'Another agent’s map',
   picture: (name: string) => `What ${name} runs on. Each tool opens on the map.`,
   /** Etap 17: the number is never bare. Which part of the repo it counts, and the way to the line that says what was read. */
   counted: (all: boolean) => (all ? 'The number counts its packages.' : 'The number counts its main folder.'), whatWasRead: 'What was read',

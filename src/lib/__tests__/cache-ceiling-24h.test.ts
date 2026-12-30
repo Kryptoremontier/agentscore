@@ -106,7 +106,7 @@ describe('24 h ceiling for the shared, slow-changing reads', () => {
       // Etap 14c: what a tool says about itself (lib/item-category-read.ts), per source.
       itemDeclared: 86_400,
       // Etap 17 B: a registry's facts (lib/registry-facts-read.ts).
-      npmTimes: 86_400, advisories: 86_400, repoNames: 86_400,
+      npmTimes: 86_400, advisories: 86_400, repoNames: 86_400, npmMaintainers: 86_400,
     })
     const src = (f: string) => readFileSync(path.join(__dirname, '..', f), 'utf8')
     const ceilings = Object.keys(SERVER_CACHE_CEILING).map((k) => `hardCeilingSeconds: SERVER_CACHE_CEILING.${k}`)

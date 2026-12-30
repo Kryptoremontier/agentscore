@@ -41,17 +41,14 @@ export function AddWhatYouUse({ id = 'add', className = '', bare = false }: { id
  * At the top of the list: the same box. On a phone it is one line that opens (the first card stays on
  * the first screen, 390 × 844); from `sm` up it is open.
  */
-export function AddWhatYouUseOnList({ className = '' }: { className?: string }) {
+export function AddWhatYouUsePhone({ className = '' }: { className?: string }) {
   return (
-    <div className={className}>
-      <AddWhatYouUse id="list-add" className="hidden sm:block" />
-      <details className="sm:hidden group rounded-2xl border border-[#C8963C]/20 bg-[#111318]/85" data-testid="add-what-you-use-phone">
-        <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-4 text-sm font-semibold text-white [&::-webkit-details-marker]:hidden">
-          {ADD_TITLE}
-          <ChevronDown aria-hidden className="h-4 w-4 text-[#7A838D] transition-transform group-open:rotate-180" />
-        </summary>
-        <AddWhatYouUse id="list-add-phone" className="!border-0 !bg-transparent !pt-0" bare />
-      </details>
-    </div>
+    <details className={`group rounded-2xl border border-[#C8963C]/20 bg-[#111318]/85 ${className}`} data-testid="add-what-you-use-phone">
+      <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-4 text-sm font-semibold text-white [&::-webkit-details-marker]:hidden">
+        {ADD_TITLE}
+        <ChevronDown aria-hidden className="h-4 w-4 text-[#7A838D] transition-transform group-open:rotate-180" />
+      </summary>
+      <AddWhatYouUse id="list-add-phone" className="!border-0 !bg-transparent !pt-0" bare />
+    </details>
   )
 }

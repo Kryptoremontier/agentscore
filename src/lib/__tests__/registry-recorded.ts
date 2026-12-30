@@ -5,7 +5,7 @@
  */
 import recordedFile from './fixtures/registry-recorded.json'
 import { readRegistryDoc, refOfKey, type FetchLike } from '../registry-docs'
-import { packageOfRepo, queryOfKey, readAdvisories, readNpmTimes, readRepoNames, type FactsDeps } from '../registry-facts-read'
+import { packageOfRepo, queryOfKey, readAdvisories, readNpmMaintainers, readNpmTimes, readRepoNames, type FactsDeps } from '../registry-facts-read'
 import type { GateFactsDeps } from '../gate-facts'
 
 export type Kept = { status: number; body?: unknown; text?: string; from: string }
@@ -42,6 +42,7 @@ export function recordedDeps(fetchImpl: FetchLike = network(), now = RECORDED_NO
     times: (name) => readNpmTimes(name, fetchImpl),
     advisories: async (key) => (await readAdvisories([queryOfKey(key)], fetchImpl))[0],
     repoNames: (key) => readRepoNames(key, fetchImpl),
+    maintainers: (name) => readNpmMaintainers(name, fetchImpl),
   }
   return { ...reads, now, asked, people: async (address) => { asked.push(address); return NOBODY }, packageOf: (owner, repo) => packageOfRepo(owner, repo, reads) }
 }

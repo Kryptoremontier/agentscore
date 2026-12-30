@@ -6,7 +6,7 @@
  * Run 2 counts two more things the same way: list links opened (`lists`), and Trust or Against started
  * from a list (`says`). A number and a day: not which list, not which tool, nothing about the visitor.
  *
- * Two more since 2026-12-29: how many times the button under the picture ("Say it for viem") was pressed
+ * Two more since 2026-12-29: how many times Trust or Against was pressed under the picture (until 2026-12-30: "Say it for viem")
  * (`presses`), and Trust or Against started from any map (`started`). Which tool, and who, is kept nowhere.
  *
  * And how many READMEs carry a map (`readmes`): the repos whose picture GitHub's image proxy has asked
@@ -23,7 +23,7 @@ import { upstashCommandFromEnv } from './snapshot-store'
 export const MAP_ASKS_DAYS = 14
 const DAY = 86_400_000
 const KEEP_SECONDS = 45 * 86_400
-/** What is counted: repos put on the map, list links opened, Trust or Against started from a list; the button under a picture pressed, Trust or Against started from any map (a list too). */
+/** What is counted: repos put on the map, list links opened, Trust or Against started from a list; Trust or Against under a picture pressed, Trust or Against started from any map (a list too). */
 export type MapCount = 'repos' | 'lists' | 'says' | 'presses' | 'started'
 const NAME: Record<MapCount, string> = { repos: 'map-repos', lists: 'map-lists', says: 'map-list-says', presses: 'map-button', started: 'map-started' }
 const prefix = (what: MapCount) => `agentscore:${process.env.NEXT_PUBLIC_NETWORK || 'testnet'}:${NAME[what]}:v1`

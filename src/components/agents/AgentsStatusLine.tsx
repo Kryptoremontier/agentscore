@@ -44,13 +44,13 @@ export function agentsStatusDetails(i: AgentsStatusInput): string[] {
   return [segs.join(' · '), ...(junk > 0 ? [hiddenNote(junk)] : [])]
 }
 
-export function AgentsStatusLine(i: AgentsStatusInput) {
+export function AgentsStatusLine({ className = 'flex', testId = 'agents-status', ...i }: AgentsStatusInput & { className?: string; testId?: string }) {
   const t = corpusTotals(i)
   const fresh = i.freshness == null ? undefined : i.freshness === AGENTS_LIVE ? 'live' : 'stale'
   return (
     <div
-      className="flex items-center gap-2 mt-4"
-      data-testid="agents-status"
+      className={`items-center gap-2 mt-4 ${className}`}
+      data-testid={testId}
       data-total={t.all ?? undefined}
       data-agentscore={t.agentscore ?? undefined}
       data-erc8004={t.erc8004 ?? undefined}
@@ -62,7 +62,7 @@ export function AgentsStatusLine(i: AgentsStatusInput) {
         label={AGENTS_STATUS_DETAILS}
         nameFromContent
         button={agentsStatusText(i)}
-        testId="agents-status-button"
+        testId={`${testId}-button`}
         buttonClassName="text-xs text-[#7A838D] underline decoration-dotted decoration-[#7A838D]/60 underline-offset-4 hover:text-[#B5BDC6] cursor-help focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 rounded"
       >
         {agentsStatusDetails(i).map((line) => <p key={line} className="[&+p]:mt-1.5">{line}</p>)}

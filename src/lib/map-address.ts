@@ -19,7 +19,7 @@ import { ensNameOf, parseItemAddress, type ItemUnusableReason } from './item-add
 import { walletOfName } from './person-by-name'
 import { resolvePersonNames } from './person-names-server'
 import { loadPackage, loadRepo, repoOf, type PackageCount, type PackageHost, type RepoAnswer } from './repo-read'
-import { mapToolOf, mapToolsOf } from './map-data'
+import { drawnToolsOf, mapToolOf, mapToolsOf } from './map-data'
 import { seedOfPackage } from './package-seeds'
 import { seedOfAddress } from './seed-items'
 import type { MapTool } from './map-tools'
@@ -54,7 +54,11 @@ export type MapAnswer =
   /** `host`: who did not answer; null = our own read failed. */
   | { status: 'unread'; host: 'github' | PackageHost | null }
 
-export async function mapAnswerOf(raw: string): Promise<MapAnswer> {
+/**
+ * `drawnOnly`: the caller shows a repo's picture and its number and nothing else (the home page), so a
+ * registry is asked only about the tools that are drawn (`drawnToolsOf`). Everything else is the same.
+ */
+export async function mapAnswerOf(raw: string, drawnOnly = false): Promise<MapAnswer> {
   const text = raw.trim()
   if (!text) return { status: 'nothing' }
 
@@ -70,7 +74,7 @@ export async function mapAnswerOf(raw: string): Promise<MapAnswer> {
   }
 
   const repo = repoOf(text)
-  if (repo) return repoAnswer(repo)
+  if (repo) return repoAnswer(repo, drawnOnly)
   const parsed = parseItemAddress(text)
   if (parsed.status === 'item' && (parsed.item.kind === 'npm' || parsed.item.kind === 'pypi')) {
     const ref = parsed.item.existence as { host: PackageHost; name: string }
@@ -93,7 +97,7 @@ export async function mapAnswerOf(raw: string): Promise<MapAnswer> {
   return resolution.status === 'unread' || address ? { status: 'unread', host: null } : { status: 'nothing' }
 }
 
-async function repoAnswer(ref: { owner: string; name: string }): Promise<MapAnswer> {
+async function repoAnswer(ref: { owner: string; name: string }, drawnOnly: boolean): Promise<MapAnswer> {
   const answer = await loadRepo(`${ref.owner}/${ref.name}`.toLowerCase()).catch(() => ({ status: 'unread' as const }))
   if (answer.status === 'unread') return { status: 'unread', host: 'github' }
   if (answer.status === 'slow') return { status: 'slow' }
@@ -111,8 +115,9 @@ async function repoAnswer(ref: { owner: string; name: string }): Promise<MapAnsw
     return { status: 'no-files', repo: answer.repo, center: await center }
   }
   const { tools, status: _read, ...found } = answer
-  const [middle, around] = await Promise.all([center, mapToolsOf(tools)])
-  await keep(around)
+  const [middle, around] = await Promise.all([center, drawnOnly ? drawnToolsOf(tools) : mapToolsOf(tools)])
+  // A README's dots are coloured by category: they are made from a read of every tool.
+  if (!drawnOnly) await keep(around)
   return { status: 'repo', found: { ...found, repo: spelled }, center: middle, tools: around }
 }
 

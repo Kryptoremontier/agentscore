@@ -49,7 +49,7 @@ import { BlockBoundary, BlockUnread, DrawInside } from '@/components/shared/Bloc
 import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, summarizeAgainst, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
-import { AddWhatYouUseOnList } from '@/components/check/AddWhatYouUse'
+import { AddWhatYouUse, AddWhatYouUsePhone } from '@/components/check/AddWhatYouUse'
 import { kindOfItem, type KindFilter } from '@/lib/shown-kind'
 import { parseBrowse, browseSearch, matchesBrowse, isFiltered, compareCards, groupByCategory, NO_FILTERS, type BrowseCard, type BrowseFilters, type CardSort } from '@/lib/browse'
 import { categoryIn, type CategoryView } from '@/lib/item-category'
@@ -58,7 +58,7 @@ import { BrowseControls, BrowseAside } from '@/components/agents/BrowseControls'
 import { CategoryLabel } from '@/components/items/CategoryLabel'
 import { KIND_FILTER_LABEL, KIND_FILTER_ARIA, kindResultsLine, kindUseHeading, SHOWN_KIND_LABEL, EMPTY_AGENTS_NONE, emptyListSearch, emptyListFilter } from '@/lib/people-copy'
 import { EmptyNext } from '@/components/shared/EmptyNext'
-import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_LIVE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
+import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_SEARCH_PLACEHOLDER, AGENTS_SEARCH_CLEAR, AGENTS_LIVE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { fetchVaultBackers, sortPositions, sumSharesByVault, type VaultPositionWithMeta } from '@/lib/vault-positions'
@@ -1673,6 +1673,116 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
   const browseShown = browseCards.filter(c => matchesBrowse(c, browse)).length
   const labelsState = labels === undefined ? 'loading' as const : labels === null ? 'unread' as const : 'ok' as const
 
+  // ── Its choices, drawn above the list from a tablet up and in the phone's one sheet ─────────────
+  // Origin tabs — counts are the corpus totals the header line prints (one source, lib/agent-list.ts
+  // corpusTotals): "—" while a corpus loads or when its read failed.
+  const originTabs = (
+    <div
+      role="tablist"
+      aria-label="Origin"
+      className="grid grid-cols-3 sm:inline-grid sm:grid-flow-col sm:auto-cols-max gap-1 p-1 rounded-xl mb-3"
+      style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
+    >
+      {ORIGIN_TABS.map(o => {
+        const Icon = o.id === 'agentscore' ? Layers : o.id === 'erc8004' ? ExternalLink : Globe
+        const active = originFilter === o.id
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            title={o.title}
+            onClick={() => setListFilters({ origin: o.id })}
+            className={`flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2 sm:px-4 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
+              active
+                ? 'bg-[#1E2229] text-[#C8963C] border border-[#C8963C]/50'
+                : 'text-[#B5BDC6] border border-transparent hover:text-white hover:bg-[#1E2229]'
+            }`}
+          >
+            <Icon className="hidden sm:block w-3 h-3 flex-shrink-0" />
+            {o.label}
+            <span className={`tabular-nums ${active ? 'text-[#C8963C]/75' : 'text-[#7A838D]'}`}>{originTotals[o.id] ?? '—'}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+  // Sort · backing level — one row at 390 px. The backing level (the backing score's buckets) is
+  // secondary: after the sort, muted (Etap 5b).
+  const sortAndLevel = (
+    <div className="flex items-center gap-2">
+      {/* Sort dropdown */}
+      <select
+        aria-label="Sort"
+        value={sortBy}
+        onChange={(e) => setListFilters({ sort: parseSort(e.target.value) })}
+        className="flex-none bg-[#191C21] border border-white/12 rounded-lg px-2 sm:px-3 py-1.5 text-xs text-[#B5BDC6] focus:border-[#C8963C]/50 outline-none cursor-pointer"
+      >
+        {SORT_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
+
+      {/* Backing level: every bucket listed; an empty one is disabled with its 0, never hidden. */}
+      <select
+        aria-label={BACKING_LEVEL}
+        value={qualityFilter}
+        onChange={(e) => setListFilters({ quality: e.target.value as QualityFilter })}
+        className="min-w-0 flex-1 sm:flex-none bg-transparent border border-white/[0.08] rounded-lg px-2 sm:px-3 py-1.5 text-xs text-[#7A838D] focus:border-[#C8963C]/50 outline-none cursor-pointer"
+      >
+        {qualityOpts.map(o => (
+          <option key={o.id} value={o.id} disabled={o.disabled}>{qualityOptionText(o)}</option>
+        ))}
+      </select>
+    </div>
+  )
+  // Grid or list — icons only on phones.
+  const viewToggle = (
+    <div
+      className="flex items-center gap-0.5 p-1 rounded-xl flex-shrink-0"
+      style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
+    >
+      {([
+        { id: 'grid' as const, label: 'Grid', icon: LayoutGrid },
+        { id: 'list' as const, label: 'List', icon: List },
+      ]).map(v => {
+        const Icon = v.icon
+        return (
+          <button
+            key={v.id}
+            type="button"
+            onClick={() => setViewMode(v.id)}
+            aria-label={v.label}
+            aria-pressed={viewMode === v.id}
+            className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200"
+            style={viewMode === v.id ? {
+              background: 'linear-gradient(135deg, rgba(200,150,60,0.18), rgba(200,150,60,0.08))',
+              border: '1px solid rgba(200,150,60,0.35)',
+              color: '#C8963C',
+            } : {
+              border: '1px solid transparent',
+              color: '#7A838D',
+            }}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{v.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+  const listFreshness = pageView ? feedFreshnessLabel(pageView.parts, AGENTS_LIVE, nowTick) : null
+  /** Somebody is looking for something: on a phone the search and its results then come first. */
+  const filterOn = searchTerm.trim() !== '' || originFilter !== 'all' || qualityFilter !== 'all' || isFiltered(browse)
+  const searchBar = useRef<HTMLDivElement>(null)
+  const wasFiltered = useRef(filterOn)
+  // On a phone the search changes places when a search or a filter starts or ends: it is brought back under the
+  // header, so what the tap changed is where the person is looking.
+  useEffect(() => {
+    if (wasFiltered.current === filterOn) return
+    wasFiltered.current = filterOn
+    if (window.matchMedia('(max-width: 639px)').matches) searchBar.current?.scrollIntoView({ block: 'start', behavior: 'instant' }) // not smooth: the next letter typed would stop it halfway
+  }, [filterOn])
+
   return (
     <PageBackground image="hero" opacity={0.4}>
       {/* Dev error overlay — shows JS errors that would otherwise require DevTools */}
@@ -1708,24 +1818,29 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
 
             {/* Status line — corpus totals only, no search/filter input: "272 agents, live" (or
                 "updated N min ago"); the breakdown and the hidden count in its popover (Etap 6). */}
-            <AgentsStatusLine {...corpusCounts} freshness={pageView ? feedFreshnessLabel(pageView.parts, AGENTS_LIVE, nowTick) : null} />
+            {/* On a phone it stands at the registry agents' own section: it counts them, not what people trust. */}
+            <AgentsStatusLine {...corpusCounts} freshness={listFreshness} className="hidden sm:flex" />
           </motion.div>
 
           {/* Etap 14 — one door: an agent, a tool or a skill, by its address (the /check box). */}
-          <AddWhatYouUseOnList className="mb-6" />
+          <AddWhatYouUse id="list-add" className="mb-6 hidden sm:block" />
 
           {/* Etap 14c — on a wide screen the ready-made lists and the three rows stand in a column beside
               the list (BrowseAside), so the first card stays on the first screen; below it, above the list. */}
           <div className="xl:flex xl:items-start xl:gap-6">
           <BrowseAside cards={browseCards} filters={browse} labelsState={labelsState} ready={listLoaded} onChoose={chooseBrowse} />
-          <div className="min-w-0 xl:flex-1">
+          {/* On a phone (Etap 17, the first visitor's path): what people have spoken about, then the search and one
+              Filters button, then the rest. With a search or a filter on, the search and its results are the page. */}
+          <div className="flex min-w-0 flex-col sm:block xl:flex-1 [&>*]:min-w-0" data-testid="list-column" data-filtered={filterOn ? 'yes' : 'no'}>
 
           {/* Search + Filter Bar */}
           <motion.div
+            ref={searchBar}
             initial={enter({ opacity: 0, y: 20 })}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="mb-4"
+            className={`mb-4 scroll-mt-20 sm:order-none sm:mt-0 ${filterOn ? '' : 'order-2 mt-8'}`}
+            data-testid="list-search"
           >
             {/* Search Input */}
             <div className="relative mb-3">
@@ -1739,12 +1854,14 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search agents, platforms, addresses..."
+                placeholder={AGENTS_SEARCH_PLACEHOLDER}
+                aria-label={AGENTS_SEARCH_PLACEHOLDER}
                 className="w-full pl-11 pr-10 py-3 bg-[#191C21] border border-white/12 rounded-xl text-white text-sm placeholder:text-[#7A838D] focus:border-[#C8963C]/60 focus:ring-1 focus:ring-[#C8963C]/20 outline-none transition-all"
               />
               {searchTerm && (
                 <button
                   onClick={() => setSearchTerm('')}
+                  aria-label={AGENTS_SEARCH_CLEAR}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7A838D] hover:text-white transition-colors"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
@@ -1756,67 +1873,18 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
 
             {/* Etap 14c — browse three ways: What it is · What it does · Trusted for (one sheet on a phone).
                 Counts are what a chip would show; the header's counts stay the full totals. */}
-            <BrowseControls cards={browseCards} filters={browse} labelsState={labelsState} shown={browseShown} ready={listLoaded} onChoose={chooseBrowse} />
-
-            {/* Origin tabs — counts are the corpus totals the header line prints (one source,
-                lib/agent-list.ts corpusTotals): "—" while a corpus loads or when its read failed. */}
-            <div
-              role="tablist"
-              aria-label="Origin"
-              className="grid grid-cols-3 sm:inline-grid sm:grid-flow-col sm:auto-cols-max gap-1 p-1 rounded-xl mb-3"
-              style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
-            >
-              {ORIGIN_TABS.map(o => {
-                const Icon = o.id === 'agentscore' ? Layers : o.id === 'erc8004' ? ExternalLink : Globe
-                const active = originFilter === o.id
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    title={o.title}
-                    onClick={() => setListFilters({ origin: o.id })}
-                    className={`flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2 sm:px-4 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
-                      active
-                        ? 'bg-[#1E2229] text-[#C8963C] border border-[#C8963C]/50'
-                        : 'text-[#B5BDC6] border border-transparent hover:text-white hover:bg-[#1E2229]'
-                    }`}
-                  >
-                    <Icon className="hidden sm:block w-3 h-3 flex-shrink-0" />
-                    {o.label}
-                    <span className={`tabular-nums ${active ? 'text-[#C8963C]/75' : 'text-[#7A838D]'}`}>{originTotals[o.id] ?? '—'}</span>
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Sort · backing level — one row at 390 px. The backing level (the backing score's
-                buckets) is secondary: after the sort, muted (Etap 5b). */}
-            <div className="flex items-center gap-2">
-              {/* Sort dropdown */}
-              <select
-                aria-label="Sort"
-                value={sortBy}
-                onChange={(e) => setListFilters({ sort: parseSort(e.target.value) })}
-                className="flex-none bg-[#191C21] border border-white/12 rounded-lg px-2 sm:px-3 py-1.5 text-xs text-[#B5BDC6] focus:border-[#C8963C]/50 outline-none cursor-pointer"
-              >
-                {SORT_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-              </select>
-
-              {/* Backing level: every bucket listed; an empty one is disabled with its 0, never hidden. */}
-              <select
-                aria-label={BACKING_LEVEL}
-                value={qualityFilter}
-                onChange={(e) => setListFilters({ quality: e.target.value as QualityFilter })}
-                className="min-w-0 flex-1 sm:flex-none bg-transparent border border-white/[0.08] rounded-lg px-2 sm:px-3 py-1.5 text-xs text-[#7A838D] focus:border-[#C8963C]/50 outline-none cursor-pointer"
-              >
-                {qualityOpts.map(o => (
-                  <option key={o.id} value={o.id} disabled={o.disabled}>{qualityOptionText(o)}</option>
-                ))}
-              </select>
+            <BrowseControls
+              cards={browseCards} filters={browse} labelsState={labelsState} shown={browseShown} ready={listLoaded} onChoose={chooseBrowse}
+              more={<>{originTabs}{sortAndLevel}{viewToggle}</>}
+              moreChosen={[originFilter !== 'all', qualityFilter !== 'all'].filter(Boolean).length}
+              onClearMore={() => setListFilters({ origin: 'all', quality: 'all' })}
+            />
+            <div className="hidden sm:block">
+              {originTabs}
+              {sortAndLevel}
             </div>
           </motion.div>
+          <AddWhatYouUsePhone className={`mb-6 sm:hidden ${filterOn ? 'order-last mt-8' : 'order-2'}`} />
 
           {/* Loading */}
           {loading && (
@@ -2112,8 +2180,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               initial={enter({ opacity: 0 })}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.2 }}
+              className={sections && !filterOn ? 'contents sm:block' : 'order-2 sm:order-none'}
             >
-              <div className="mb-3 flex items-center justify-between gap-3">
+              <div className={`mb-3 items-center justify-between gap-3 sm:flex ${filterOn ? 'flex' : 'hidden'}`}>
                 <p className="text-sm text-[#7A838D]" data-testid="results-line">
                   {narrowed ? <span className="font-semibold text-white" data-testid="browse-results">{browseResultsLine(sorted.length + itemsShown)}</span> : kindFilter === 'tool' || kindFilter === 'skill' ? <span className="font-semibold text-white">{kindResultsLine(itemsShown, kindFilter)}</span> : (() => {
                     const line = agentResultsLine(sorted.length, listRows.sourceCount)
@@ -2129,39 +2198,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                   )}
                 </p>
 
-                {/* View mode toggle — icons only on phones */}
-                <div
-                  className="flex items-center gap-0.5 p-1 rounded-xl flex-shrink-0"
-                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
-                >
-                  {([
-                    { id: 'grid' as const, label: 'Grid', icon: LayoutGrid },
-                    { id: 'list' as const, label: 'List', icon: List },
-                  ]).map(v => {
-                    const Icon = v.icon
-                    return (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => setViewMode(v.id)}
-                        aria-label={v.label}
-                        aria-pressed={viewMode === v.id}
-                        className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200"
-                        style={viewMode === v.id ? {
-                          background: 'linear-gradient(135deg, rgba(200,150,60,0.18), rgba(200,150,60,0.08))',
-                          border: '1px solid rgba(200,150,60,0.35)',
-                          color: '#C8963C',
-                        } : {
-                          border: '1px solid transparent',
-                          color: '#7A838D',
-                        }}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">{v.label}</span>
-                      </button>
-                    )
-                  })}
-                </div>
+                {/* View mode toggle: with the other choices, in the phone's one sheet. */}
+                <div className="hidden sm:block">{viewToggle}</div>
               </div>
 
               {sorted.length === 0 && itemsShown === 0 ? (
@@ -2204,7 +2242,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               ) : sections ? (
                 <>
                   {/* Etap 9 — who people trust first; the rest one click away. The header's counts stay the full totals. */}
-                  <section data-testid="agents-trusted" data-count={sections.trusted.length} data-items={itemGroups.spoken.length} aria-labelledby="agents-trusted-heading">
+                  <section className="order-1 sm:order-none" data-testid="agents-trusted" data-count={sections.trusted.length} data-items={itemGroups.spoken.length} aria-labelledby="agents-trusted-heading">
                     <h2 id="agents-trusted-heading" className="mb-3 text-sm font-semibold text-white">{agentsTrustedHeading(sections.trusted.length + itemGroups.spoken.length)}</h2>
                     {sections.trusted.length > 0 && renderRows(sections.trusted)}
                     {itemGroups.spoken.length > 0 && (
@@ -2217,9 +2255,9 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                       <p className="text-sm text-[#7A838D]" data-testid="agents-trusted-none">{AGENTS_TRUSTED_NONE}</p>
                     )}
                   </section>
-                  {itemGroups.quiet.length > 0 && <ToolsSection tiles={itemGroups.quiet} kind={kindFilter} labels={labels} />}
+                  {itemGroups.quiet.length > 0 && <div className="order-3 sm:order-none"><ToolsSection tiles={itemGroups.quiet} kind={kindFilter} labels={labels} /></div>}
                   {sections.untrusted.length > 0 && (
-                    <section className="mt-8" data-testid="agents-untrusted" data-count={sections.untrusted.length} data-open={untrustedOpen ? 'yes' : 'no'}>
+                    <section className="order-4 mt-8 sm:order-none" data-testid="agents-untrusted" data-count={sections.untrusted.length} data-open={untrustedOpen ? 'yes' : 'no'}>
                       <h2 className="mb-3">
                         <button
                           type="button"
@@ -2233,6 +2271,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                           {agentsUntrustedHeading(sections.untrusted.length)}
                         </button>
                       </h2>
+                      {/* The registry's own totals, where its agents are (a phone); the wide screen has them under the title. */}
+                      <AgentsStatusLine {...corpusCounts} freshness={listFreshness} className="-mt-2 mb-3 sm:hidden" testId="agents-status-phone" />
                       {untrustedOpen && (
                         <div id="agents-untrusted-rows">
                           {renderRows(sections.untrusted.slice(0, shownCount))}

@@ -24,6 +24,7 @@ import { parseItemAddress, type ItemExistenceRef } from './item-address'
 import {
   askable, GITHUB_PART, loadRegistryDoc, NPM_PART, PYPI_PART, refKey, type FetchLike, type GithubDoc, type RegistryDoc,
 } from './registry-docs'
+import { inLanes, inRegistryQueue, isTimeout } from './registry-queue'
 import { factsOf, githubRepoOf, isSecurityHold, NO_FACTS, pypiName, pypiRepoOf, type FactsParts, type FactsView } from './registry-facts'
 
 /** The only hosts a fact is read from. Checked on every request. */
@@ -53,6 +54,9 @@ function allowed(url: string): boolean {
   }
 }
 
+const WHO: Record<string, string> = { 'api.github.com': 'GitHub', 'raw.githubusercontent.com': 'GitHub', 'registry.npmjs.org': 'npm', 'pypi.org': 'PyPI', 'api.osv.dev': 'OSV' }
+const late = (who: string) => new FactsReadError(`${who} not read in ${TIMEOUT_MS / 1000} s`)
+
 async function ask(fetchImpl: FetchLike, url: string, init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string } = {}): Promise<Response> {
   if (!allowed(url)) throw new FactsReadError(`not a facts host: ${url}`)
   try {
@@ -61,6 +65,7 @@ async function ask(fetchImpl: FetchLike, url: string, init: { method?: 'GET' | '
       redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS),
     })
   } catch (err) {
+    if (isTimeout(err)) throw late(WHO[new URL(url).hostname])
     throw new FactsReadError(`request failed: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
@@ -187,6 +192,7 @@ export async function readNpmTimes(name: string, fetchImpl: FetchLike = fetch): 
         if (scanner.feed(decoder.decode(value, { stream: true }))) break
       }
     } catch (err) {
+      if (isTimeout(err)) throw late('npm')
       throw err instanceof FactsReadError ? err : new FactsReadError(`npm document cut off: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       reader.cancel().catch(() => {})
@@ -203,8 +209,8 @@ export async function readNpmTimes(name: string, fetchImpl: FetchLike = fetch): 
 
 export const loadNpmTimes = completeReadCache(
   'npm-times',
-  async (name: string) => ({ value: await readNpmTimes(name), complete: true }),
-  { revalidate: SERVER_CACHE_TTL.npmTimes, hardCeilingSeconds: SERVER_CACHE_CEILING.npmTimes, snapshot: SNAPSHOT_VERSION.npmTimes, tags: () => [] },
+  async (name: string) => ({ value: await inRegistryQueue(() => readNpmTimes(name)), complete: true }),
+  { ownRefill: true, revalidate: SERVER_CACHE_TTL.npmTimes, hardCeilingSeconds: SERVER_CACHE_CEILING.npmTimes, snapshot: SNAPSHOT_VERSION.npmTimes, tags: () => [] },
 )
 
 // ─── Advisories (OSV) ─────────────────────────────────────────────────────────
@@ -231,6 +237,7 @@ export async function readAdvisories(queries: readonly OsvQuery[], fetchImpl: Fe
   try {
     parsed = JSON.parse(await textUpTo(res, OSV_BYTES)) as { results?: unknown }
   } catch (err) {
+    if (isTimeout(err)) throw late('OSV')
     throw err instanceof FactsReadError ? err : new FactsReadError('OSV answer unreadable')
   }
   const results = Array.isArray(parsed.results) ? parsed.results : null
@@ -264,7 +271,7 @@ async function flushOsv(): Promise<void> {
   for (let i = 0; i < batch.length; i += OSV_BATCH) {
     const group = batch.slice(i, i + OSV_BATCH)
     try {
-      const answers = await readAdvisories(group.map(([key]) => queryOfKey(key)))
+      const answers = await inRegistryQueue(() => readAdvisories(group.map(([key]) => queryOfKey(key))))
       group.forEach(([, waiters], n) => waiters.forEach((w) => w.resolve(answers[n])))
     } catch (err) {
       group.forEach(([, waiters]) => waiters.forEach((w) => w.reject(err)))
@@ -286,7 +293,7 @@ function askOsvTogether(key: string): Promise<OsvAnswer> {
 export const loadAdvisories = completeReadCache(
   'osv-advisories',
   async (key: string) => ({ value: await askOsvTogether(key), complete: true }),
-  { revalidate: SERVER_CACHE_TTL.advisories, hardCeilingSeconds: SERVER_CACHE_CEILING.advisories, snapshot: SNAPSHOT_VERSION.advisories, tags: () => [] },
+  { ownRefill: true, revalidate: SERVER_CACHE_TTL.advisories, hardCeilingSeconds: SERVER_CACHE_CEILING.advisories, snapshot: SNAPSHOT_VERSION.advisories, tags: () => [] },
 )
 
 // ─── Does the repository name the package back? ───────────────────────────────
@@ -297,6 +304,41 @@ export function safeFolder(raw: string | null | undefined): string | null {
   if (parts.length === 0 || parts.length > 6) return null
   return parts.every((p) => /^[A-Za-z0-9._-]{1,100}$/.test(p) && !/^\.+$/.test(p)) ? parts.join('/') : null
 }
+
+/** npm's own account: the names it took back are under it, so it is nobody two packages can have in common. */
+const NPM_ITSELF = 'npm'
+
+/**
+ * Who maintains an npm package today, by account name; null = npm has no package by this name. The
+ * registry's own current list (`/-/package/<name>/collaborators`, a few hundred bytes), not the
+ * `maintainers` of the latest version's document: that is who they were when it was published (for
+ * lodash three people, two of whom are gone; for loadsh the person npm took the name from). npm adds an account only
+ * after its owner accepts an invitation, so a name cannot be put there by a stranger.
+ */
+export async function readNpmMaintainers(name: string, fetchImpl: FetchLike = fetch): Promise<string[] | null> {
+  if (!NPM_PART.test(name)) throw new FactsReadError('not an npm name')
+  const res = await ask(fetchImpl, `https://registry.npmjs.org/-/package/${name.replace('/', '%2f')}/collaborators`, { headers: { accept: 'application/json' } })
+  if (res.status !== 200) {
+    res.body?.cancel().catch(() => {})
+    if (res.status === 404) return null
+    throw new FactsReadError(`npm answered ${res.status}`)
+  }
+  let body: unknown
+  try {
+    body = JSON.parse(await textUpTo(res, FILE_BYTES))
+  } catch (err) {
+    if (isTimeout(err)) throw late('npm')
+    throw err instanceof FactsReadError ? err : new FactsReadError('npm answer unreadable')
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new FactsReadError('npm answer unreadable')
+  return Object.keys(body).filter((a) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,213}$/.test(a)).map((a) => a.toLowerCase()).slice(0, 500)
+}
+
+export const loadNpmMaintainers = completeReadCache(
+  'npm-maintainers',
+  async (name: string) => ({ value: await inRegistryQueue(() => readNpmMaintainers(name)), complete: true }),
+  { ownRefill: true, revalidate: SERVER_CACHE_TTL.npmMaintainers, hardCeilingSeconds: SERVER_CACHE_CEILING.npmMaintainers, snapshot: SNAPSHOT_VERSION.npmMaintainers, tags: () => [] },
+)
 
 /** One file of a repository; null = it is not there. Throws when the read failed. */
 async function readRepoFile(owner: string, repo: string, path: string, fetchImpl: FetchLike): Promise<string | null> {
@@ -371,8 +413,8 @@ export async function readRepoNames(key: string, fetchImpl: FetchLike = fetch): 
 
 export const loadRepoNames = completeReadCache(
   'repo-names',
-  async (key: string) => ({ value: await readRepoNames(key), complete: true }),
-  { revalidate: SERVER_CACHE_TTL.repoNames, hardCeilingSeconds: SERVER_CACHE_CEILING.repoNames, snapshot: SNAPSHOT_VERSION.repoNames, tags: () => [] },
+  async (key: string) => ({ value: await inRegistryQueue(() => readRepoNames(key)), complete: true }),
+  { ownRefill: true, revalidate: SERVER_CACHE_TTL.repoNames, hardCeilingSeconds: SERVER_CACHE_CEILING.repoNames, snapshot: SNAPSHOT_VERSION.repoNames, tags: () => [] },
 )
 
 const sameName = (kind: 'npm' | 'pypi', a: string, b: string): boolean => (kind === 'pypi' ? pypiName(a) === pypiName(b) : a.toLowerCase() === b.toLowerCase())
@@ -382,6 +424,7 @@ export interface FactsDeps {
   times?: (name: string) => Promise<{ firstReleaseAt: string | null; lastReleaseAt: string | null }>
   advisories?: (key: string) => Promise<OsvAnswer>
   repoNames?: (key: string) => Promise<RepoNames>
+  maintainers?: (name: string) => Promise<string[] | null>
 }
 
 /**
@@ -407,7 +450,31 @@ async function repositoryOf(kind: 'npm' | 'pypi', name: string, address: string,
   }
   if (said.name && sameName(kind, said.name, name)) return { address, confirmed: true, names: null }
   if (said.workspace || (!said.name && !dir)) return { address, confirmed: null, names: null, looked: true }
-  return { address, confirmed: false, names: said.name }
+  const other = { address, confirmed: false, names: said.name }
+  return said.name ? { ...other, sameHands: await sameHandsOf(kind, name, said.name, deps) } : other
+}
+
+/**
+ * Are the package and the one its repository names kept by the same person? A project that moved on to
+ * a new name in the same repository (graphql-request, whose repository is now graffle's) is not a
+ * package that borrows somebody else's. One account on both of the registry's own current lists:
+ * npm's collaborators, or the owners in PyPI's document (read already). null = not known: there is no
+ * package by that other name, or a list has nobody on it. 'unread' = a list did not answer.
+ */
+async function sameHandsOf(kind: 'npm' | 'pypi', name: string, other: string, deps: FactsDeps): Promise<boolean | null | 'unread'> {
+  if (!(kind === 'npm' ? NPM_PART : PYPI_PART).test(other)) return null
+  const of = async (n: string): Promise<string[] | null> => {
+    if (kind === 'npm') return (deps.maintainers ?? loadNpmMaintainers)(n.toLowerCase())
+    const doc = await (deps.doc ?? loadRegistryDoc)(refKey({ host: 'pypi', name: n }))
+    return doc.source === 'pypi' && doc.found ? doc.maintainers : null
+  }
+  try {
+    const [mine, theirs] = await Promise.all([of(name), of(other)])
+    if (!mine?.length || !theirs?.length) return null
+    return mine.some((m) => !(kind === 'npm' && m === NPM_ITSELF) && theirs.includes(m))
+  } catch {
+    return 'unread'
+  }
 }
 
 export async function factsPartsOf(ref: ItemExistenceRef, full: boolean, deps: FactsDeps = {}): Promise<FactsParts> {
@@ -433,6 +500,9 @@ export async function factsPartsOf(ref: ItemExistenceRef, full: boolean, deps: F
   return { ref, doc, advisories, times, repository, repositoryDoc }
 }
 
+/** Documents a warm-up has in the queue at once. */
+const WARM_LANES = 8
+
 /**
  * Many addresses at once (a config check, a batch): every registry document first, then every
  * advisory question in the same moment, so OSV gets one request for all of them. What it reads is
@@ -440,7 +510,8 @@ export async function factsPartsOf(ref: ItemExistenceRef, full: boolean, deps: F
  */
 export async function warmFacts(addresses: readonly string[], deps: FactsDeps = {}): Promise<void> {
   const refs = addresses.map(registryRefOf).filter((r): r is ItemExistenceRef => r !== null && askable(r))
-  const docs = await Promise.all(refs.map((ref) => (deps.doc ?? loadRegistryDoc)(refKey(ref)).catch(() => null)))
+  // A few at a time, so a person's own question never waits behind a whole repo's.
+  const docs = await inLanes(refs, WARM_LANES, (ref) => (deps.doc ?? loadRegistryDoc)(refKey(ref)).catch(() => null))
   await Promise.all(docs.map((doc, i) => {
     const ref = refs[i]
     if (!doc?.found || doc.source === 'github' || ref.host === 'github' || !doc.version) return null

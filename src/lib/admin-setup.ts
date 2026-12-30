@@ -297,7 +297,7 @@ export function mapAsksLine(body: unknown): SetupLine {
   const r = (d as { readmes?: unknown }).readmes
   const readmes = typeof r === 'number' ? ` READMEs on GitHub that show a map, so far: ${r}.` : r === null && lists ? ' READMEs on GitHub that show a map: couldn’t check.' : ''
   const { presses, started } = d as { presses?: unknown; started?: unknown }
-  const asked = typeof presses === 'number' && typeof started === 'number' ? ` The button under the picture pressed: ${presses}. Trust or Against started from any map: ${started}.` : ''
+  const asked = typeof presses === 'number' && typeof started === 'number' ? ` Trust or Against pressed under the picture: ${presses}. Trust or Against started from any map: ${started}.` : ''
   return { tone: 'ok', state: `${d.repos} in the last ${d.days} days`, detail: `Times a public repo was put on the map. Which repo, and who asked, is kept nowhere.${lists}${readmes}${asked}` }
 }
 

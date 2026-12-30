@@ -2,8 +2,8 @@
  * The README picture's cache (Etap 16, run 2), on the server. A view of /map/<owner>/<repo>.svg is
  * answered from what is kept here and never starts a read of GitHub or of the indexer by itself:
  *
- * - A picture is **made** when the repo's map is read for somebody: a visit to /map?q=<repo>, the home
- *   page's three, a link preview (`keepPicture`, called by lib/map-address.ts). What is kept is the
+ * - A picture is **made** when the repo's map is read for somebody: a visit to /map?q=<repo>, a
+ *   link preview (`keepPicture`, called by lib/map-address.ts; the home page's three are read only in part and make none). What is kept is the
  *   picture's few numbers (lib/map-svg.ts `SvgPicture`): public facts about a public repo, and nothing
  *   about who asked.
  * - A view of a repo nobody has put on the map answers the neutral "Not on the map yet" picture and

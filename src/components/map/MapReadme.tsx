@@ -6,7 +6,7 @@
  * this repo's map was read a moment ago, and a view of it reads nothing (lib/map-svg-store.ts).
  */
 
-import { CopyButton } from '@/components/map/MapCopy'
+import { CopyButton } from '@/components/shared/CopyButton'
 import { mapSvgHref, readmeLine } from '@/lib/map-links'
 import { MAP_README, mapReadmeAlt } from '@/lib/people-copy'
 

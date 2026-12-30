@@ -14,7 +14,7 @@ import { categoryOfAddress } from './item-category-read'
 import { encodeCategory, type CategoryView } from './item-category'
 import { kindOfItem } from './shown-kind'
 import { seedOfAddress } from './seed-items'
-import { inMapOrder, shortName, type MapTool } from './map-tools'
+import { drawnOf, inMapOrder, shortName, type MapTool } from './map-tools'
 import { VIA_MAX, type NamedTool } from './map-read'
 import { factsOfAddress, warmFacts } from './registry-facts-read'
 import { PASTED_ASKS_REGISTRIES } from './paste-rule'
@@ -113,6 +113,24 @@ export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] 
   // Two spellings of one repository are one tool once the list knows its atom.
   const once = all.filter((t, i) => all.findIndex((x) => x.id === t.id) === i)
   return asGiven ? once : inMapOrder(once)
+}
+
+/**
+ * The same tools for a page that shows only the ones it draws (the home page, 2026-12-30): people and
+ * the count are over all of them, and a registry is asked only about the drawn ones. Which are drawn
+ * is worked out before anything is asked, from what needs no registry: who spoke, the kinds of
+ * map-first.ts, our list, and the order they were read in. What a registry then says can only move a
+ * drawn one forward, so the picture draws the ones that were asked about. The others stand as `unread`.
+ */
+export async function drawnToolsOf(named: readonly (NamedTool & { from?: string[] })[], now: number = Date.now()): Promise<MapTool[]> {
+  const items = await readItemsOrNull()
+  const all = named.slice(0, MAP_TOOLS_MAX).map((t) => ({ t, tool: toolOf(t.address, t.in, items, { status: 'unread' }, now, t.from) }))
+  const once = all.filter(({ tool }, i) => all.findIndex((x) => x.tool.id === tool.id) === i)
+  const drawn = new Set(drawnOf(inMapOrder(once.map((x) => x.tool))).map((t) => t.id))
+  const asked = once.filter((x) => drawn.has(x.tool.id)).map((x) => x.t)
+  const views = await categories(asked.map((t) => t.address))
+  const warned = await warningsOf(asked, now)
+  return inMapOrder(once.map(({ t, tool }) => (drawn.has(tool.id) ? withWarnings({ ...tool, category: encodeCategory(views.get(t.address) ?? { status: 'unread' }) }, warned.get(t.address), t.via) : tool)))
 }
 
 const withWarnings = (tool: MapTool, warnings: string[] | undefined, via?: string[]): MapTool => (warnings || via?.length ? { ...tool, ...(warnings ? { warnings } : {}), ...(via?.length ? { via } : {}) } : tool)

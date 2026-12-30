@@ -13,7 +13,7 @@ import { REGISTRY_HOSTS, resetGithubPauseForTests } from '../registry-docs'
 import { FACTS_HOSTS, OSV_QUERY_URL, factsOfAddress, readAdvisories, readRepoNames } from '../registry-facts-read'
 import {
   ADVISORY_IDS_MAX, HOLD_MEANS, HOLD_WORDS, MESSAGE_SHOWN_MAX, NEW_RELEASE_DAYS, NO_FACTS, NO_WARNING_LINE, WARNING_WEIGHT, factLines, factsOf,
-  githubRepoOf, isSecurityHold, partLine, quotedWords, worstOf,
+  githubRepoOf, isSecurityHold, noWarningsLine, partLine, quotedWords, worstOf,
 } from '../registry-facts'
 import { SECURITY_HOLD_REASON, denyOnReason, denyOnUnreadReason, factsBlockOf, withGateFacts } from '../gate-facts'
 import type { GateAnswer } from '../trust-gate'
@@ -67,8 +67,8 @@ describe('loadsh: a typosquat that names lodash\'s repository', () => {
     expect(facts.repository).toEqual({ address: 'github.com/lodash/lodash', confirmed: false })
     expect(facts).toMatchObject({ status: 'read', securityHold: false, archived: null, advisories: { count: 0, ids: [] } })
     expect(warnings).toEqual([
-      { kind: 'repository', text: 'It names github.com/lodash/lodash as its repository, but that repository’s own file names another package: "lodash".' },
       { kind: 'deprecated', text: 'Deprecated. npm says: "This is a typosquat on the popular Lodash package. This is not maintained nor is the original Lodash package."' },
+      { kind: 'repository', text: 'It names github.com/lodash/lodash as its repository, but that repository’s own file names another package: "lodash".' },
     ])
   })
   it('it shows nothing of lodash: no related address, nobody\'s people, and GitHub is not asked about a repository that is not its own', async () => {
@@ -94,6 +94,61 @@ describe('loadsh: a typosquat that names lodash\'s repository', () => {
     // One address, one count: the answer's own fields are untouched by the other address's people.
     const answer = await withGateFacts({ ...decided(npm('lodash')), peopleVouching: 1 } as never, null, d)
     expect(answer).toMatchObject({ peopleVouching: 1, related: { people: { for: 3, against: 1 } } })
+  })
+})
+
+describe('graphql-request: its project moved on to a new name in the same repository (2026-12-30)', () => {
+  const collaborators = (name: string) => `GET https://registry.npmjs.org/-/package/${name}/collaborators`
+  it('one npm account keeps both packages: no warning, the link stays unconfirmed, and nothing of graffle is shown', async () => {
+    const d = deps()
+    const { facts, warnings, parts } = await factsOfAddress(npm('graphql-request'), true, d, NOW)
+    expect(parts!.repository).toEqual({ address: 'github.com/graffle-js/graffle', confirmed: false, names: 'graffle', sameHands: true })
+    expect(warnings).toEqual([])
+    expect(facts.repository).toEqual({ address: 'github.com/graffle-js/graffle', confirmed: false })
+    expect(facts).toMatchObject({ status: 'read', unread: [], archived: null })
+    expect(factLines(facts)).toContain('It names github.com/graffle-js/graffle as its repository. That link is not confirmed: the repository’s files do not name this package.')
+    const block = await factsBlockOf(npm('graphql-request'), d)
+    expect(block.related).toBeNull()
+    expect(d.asked).toEqual([])
+    expect(calls.filter((c) => c.includes('api.github.com'))).toEqual([])
+  })
+  it('loadsh and lodash share nobody (npm / jdalton): its warning stays', async () => {
+    const { warnings, parts } = await factsOfAddress(npm('loadsh'), true, deps(), NOW)
+    expect(parts!.repository!.sameHands).toBe(false)
+    expect(warnings.map((w) => w.kind)).toEqual(['deprecated', 'repository'])
+    expect(calls.filter((c) => c.endsWith('/collaborators'))).toEqual([collaborators('loadsh'), collaborators('lodash')])
+  })
+  it('a list of maintainers that was not read: no warning, the link said to be unconfirmed, and npm named as not read', async () => {
+    const answers = network()
+    const noList = deps(async (url, init) => { if (url.endsWith('/collaborators')) throw new TypeError('fetch failed'); return answers(url, init) })
+    for (const name of ['graphql-request', 'loadsh']) {
+      const { facts, warnings } = await factsOfAddress(npm(name), true, noList, NOW)
+      expect(warnings.filter((w) => w.kind === 'repository')).toEqual([])
+      expect(facts).toMatchObject({ status: 'partial', unread: ['npm'], repository: { confirmed: false } })
+      expect(factLines(facts).some((l) => /That link is not confirmed/.test(l))).toBe(true)
+    }
+  })
+  it('npm\'s own account is nobody two packages can share, and a name npm does not have says nothing', async () => {
+    const both = (mine: string[] | null, theirs: string[] | null) => factsOfAddress(npm('loadsh'), true, { ...deps(), maintainers: async (n) => (n === 'loadsh' ? mine : theirs) }, NOW)
+      .then((r) => r.warnings.some((w) => w.kind === 'repository'))
+    expect(await both(['npm'], ['npm'])).toBe(true)
+    expect(await both(['npm', 'a'], ['a', 'npm'])).toBe(false)
+    expect(await both(['a'], ['b'])).toBe(true)
+    expect(await both(['a'], null)).toBe(false)
+  })
+  it('maintainers are asked only when a repository names another package', async () => {
+    await factsOfAddress(npm('lodash'), true, deps(), NOW)
+    await factsOfAddress(npm('@playwright/mcp'), true, deps(), NOW)
+    expect(calls.filter((c) => c.endsWith('/collaborators'))).toEqual([])
+  })
+  it('PyPI has the same rule, from the owners in the document that was read already', async () => {
+    const doc = (users: string[] | null) => ({ source: 'pypi' as const, found: true as const, words: [], version: null, yanked: false, yankedReason: null, urls: [{ label: 'Source', url: 'https://github.com/acme/new' }], firstReleaseAt: null, lastReleaseAt: null, inactive: false, maintainers: users })
+    const warned = async (mine: string[] | null, theirs: string[] | null) => (await factsOfAddress('pypi.org/project/old', true, {
+      doc: async (key) => doc(key === 'pypi:old' ? mine : theirs), repoNames: async () => ({ name: 'new', workspace: false }),
+    }, NOW)).warnings.map((w) => w.kind)
+    expect(await warned(['ann'], ['ann', 'bob'])).toEqual([])
+    expect(await warned(['eve'], ['ann', 'bob'])).toEqual(['repository'])
+    expect(await warned(null, ['ann'])).toEqual([])
   })
 })
 
@@ -341,5 +396,19 @@ describe('one request to OSV for a whole config', () => {
     await expect(readAdvisories([{ ecosystem: 'npm', name: '../x', version: '1.0.0' }], network())).rejects.toThrow()
     await expect(readAdvisories([{ ecosystem: 'npm', name: 'x', version: '1.0.0"}],"x":[{' }], network())).rejects.toThrow()
     expect(calls).toEqual([])
+  })
+})
+
+describe('the block opens with a fact (2026-12-30)', () => {
+  it('no warnings: names the sources that answered, and only those', () => {
+    expect(noWarningsLine({ sources: ['npm', 'GitHub', 'OSV'], unread: [] })).toBe('No warnings from npm, GitHub and OSV.')
+    expect(noWarningsLine({ sources: ['npm', 'GitHub', 'OSV'], unread: ['GitHub'] })).toBe('No warnings from npm and OSV.')
+    expect(noWarningsLine({ sources: ['PyPI'], unread: ['PyPI'] })).toBeNull()
+  })
+  it('worst first: the placeholder, the registry\'s own message, advisories, archived, then the unconfirmed repository', () => {
+    const w = WARNING_WEIGHT
+    const order = [w.hold, w.deprecated, w.yanked, w.advisory, w.archived, w.repository, w.new]
+    expect(order).toEqual([...order].sort((a, b) => b - a))
+    expect(new Set(order).size).toBe(order.length)
   })
 })

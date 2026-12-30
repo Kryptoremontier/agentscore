@@ -30,7 +30,7 @@ import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
 import { SEED_BY_ATOM_ID } from '@/lib/seed-items'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { SealRow } from '@/components/agents/SealRow'
-import { RegistrySays } from '@/components/trust/RegistrySays'
+import { RegistrySays, hasWarnings, useRegistry } from '@/components/trust/RegistrySays'
 import { PeopleBlock } from '@/components/trust/PeopleBlock'
 import { AgentTierChip } from '@/components/agents/AgentTierChip'
 import { BackingScore } from '@/components/agents/BackingScore'
@@ -72,6 +72,9 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
   const spoken = (card.attesters?.length ?? 0) > 0 || (card.against?.length ?? 0) > 0 || (card.sides?.bothSides.length ?? 0) > 0
   // Nobody has said anything: an item whose people were read and are none (always so before its atom exists).
   const silent = !!item && card.attesters !== null && !spoken
+  // What its registry says is read here, because its place depends on it: a warning stands right under the name.
+  const registry = useRegistry(card.item?.address)
+  const warned = hasWarnings(registry)
   return (
     <article
       className="rounded-2xl border border-[#C8963C]/25 bg-[#111318]/90 p-5 sm:p-6"
@@ -104,6 +107,7 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
         </p>
       </div>
 
+      {registry && warned && <RegistrySays read={registry} className="mt-4" />}
       {read && <CheckRead read={read} name={card.name} />}
       {card.item && runsOnReadable(card.item.address) && (
         <Link href={mapHref(card.item.address)} className="mt-3 inline-flex min-h-[44px] items-center text-sm font-medium text-[#C8963C] hover:underline" data-testid="check-map-link">{CHECK_MAP_LINK}</Link>
@@ -116,8 +120,8 @@ export function CheckResultCard({ encoded, footer, askSlug = null, lookedUp = tr
         </div>
       )}
 
-      {/* Etap 17, run B: what its registry says, above the people. Facts of a registry, never people. */}
-      {card.item && <RegistrySays key={card.item.address} address={card.item.address} className="mt-4" />}
+      {/* Etap 17, run B: what its registry says, above the people. Facts of a registry, never people. A warning stands under the name instead. */}
+      {registry && !warned && <RegistrySays read={registry} className="mt-4" />}
 
       {card.attesters && !silent && <SealRow attesters={card.attesters} size="lg" className="mt-4" />}
 

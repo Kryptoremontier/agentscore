@@ -268,13 +268,13 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'the map, for a list link', file: 'src/lib/map-client.ts', needle: "'/api/map/list'" }],
   },
   {
-    route: '/api/map/said', question: 'Count one Trust or Against started from a map, or one press of the button under its picture (a number, nothing about the visitor)', who: 'The app', group: 'app', kind: 'route',
-    linkedFrom: [{ where: 'the map, when a side is chosen or the button under the picture is pressed', file: 'src/lib/map-client.ts', needle: "'/api/map/said'" }],
+    route: '/api/map/said', question: 'Count one Trust or Against started from a map, or one press of the two buttons under its picture (a number, nothing about the visitor)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map, when a side is chosen or one of the two buttons under the picture is pressed', file: 'src/lib/map-client.ts', needle: "'/api/map/said'" }],
   },
 
   {
     route: '/api/people/first-100', question: 'Which wallets hold the "First 100" mark, and who is on the way?', who: 'The app', group: 'app', kind: 'route',
-    linkedFrom: [{ where: 'the People block, You, a public record', file: 'src/lib/use-first-100.ts', needle: "fetch('/api/people/first-100')" }],
+    linkedFrom: [{ where: 'the People block, You, a public record', file: 'src/lib/use-first-100.ts', needle: "'/api/people/first-100'" }],
   },
   {
     route: '/api/items/pin', question: 'Pin a new tool\'s record before its atom is made', who: 'The app', group: 'app', kind: 'route',

@@ -65,7 +65,9 @@ describe('/agents status line: "272 agents, updated N min ago" (or "live" when f
 
   it('the page renders it from the tabs\' own corpus counts', () => {
     const page = code('app/agents/agents-client.tsx')
-    expect(page).toMatch(/<AgentsStatusLine \{\.\.\.corpusCounts\} freshness=\{pageView \? feedFreshnessLabel\(pageView\.parts, AGENTS_LIVE, nowTick\) : null\} \/>/)
+    expect(page).toContain('const listFreshness = pageView ? feedFreshnessLabel(pageView.parts, AGENTS_LIVE, nowTick) : null')
+    // Under the title from a tablet up; on a phone at the registry agents' own section, which it counts.
+    expect(page.match(/<AgentsStatusLine \{\.\.\.corpusCounts\} freshness=\{listFreshness\}/g)).toHaveLength(2)
     expect(page).not.toMatch(/GraphQL live feed|agentListHeaderSegments\(/)
   })
 })

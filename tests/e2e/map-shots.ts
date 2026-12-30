@@ -28,7 +28,7 @@ interface MapShot {
 const CAP = 20_000
 const map = (q?: string) => (q ? `/map?q=${encodeURIComponent(q).replace(/%2F/g, '/')}` : '/map')
 
-type Look = { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }>; picked: { id: string; lines: string[]; x0: number; y0: number; x1: number; y1: number } | null; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
+type Look = { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }>; picked: { id: string; lines: string[]; x0: number; y0: number; x1: number; y1: number } | null; ring: string | null; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
 const look = (page: Page) => page.evaluate(() => (document.querySelector('[data-testid="map-picture"] canvas') as unknown as { mapLook(): Look }).mapLook())
 
 /** The answer has arrived, and nothing in the picture is still on its way. */
@@ -40,42 +40,90 @@ const on = (state: string) => (page: Page) => ready(page, state)
 
 /** True of every state: the page is no wider than the screen, one heading, no colour of a side where no side is meant. */
 async function sound(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0)
+  expect(await page.evaluate((w) => document.documentElement.scrollWidth - w, page.viewportSize()!.width), 'the page is wider than the screen').toBeLessThanOrEqual(0)
   await expect(page.locator('h1')).toHaveCount(1)
   await onlySideWordsAreGreenOrRed(page)
 }
 
-/** Under the picture, over its legend: that a tool can be tapped, and a button for one drawn tool nobody has spoken about. The panel is open on that one. */
+const phone = (page: Page) => page.viewportSize()!.width < 1024
+/** Under the picture, over its legend: one question, about the tool with the ring, which is the panel's too. Answers that tool's address. */
 async function asks(page: Page) {
   const ask = page.getByTestId('map-ask')
-  await expect(ask).toContainText('Used one of these? Tap it and say if it worked.')
   const y = async (l: Locator) => (await l.boundingBox())!.y
   expect(await y(ask), 'it is under the picture').toBeGreaterThan(await y(page.locator('[data-testid="map-picture"] canvas')))
   expect(await y(ask), 'it is over the legend').toBeLessThan(await y(page.getByText('Dark: nobody has yet.')))
-  const button = ask.getByTestId('map-ask-button')
-  if (!(await button.count())) return null
-  const address = (await button.getAttribute('data-address'))!
-  const row = page.locator(`[data-testid="map-row"][data-address="${address}"]`).first()
-  if (await row.count()) await expect(row.getByTestId('map-row-people')).toHaveText(/^Nobody has said anything /)
+  await expect(page.getByText(/^Say it for /)).toHaveCount(0)
+  if (!(await ask.getByTestId('map-ask-question').count())) {
+    await expect(ask).toHaveText('Tap a tool you’ve used.')
+    return null
+  }
+  const panel = page.getByTestId('map-panel')
+  const name = await panel.getByTestId('map-panel-name').innerText()
+  await expect(ask.getByTestId('map-ask-question')).toHaveText(`Used ${name}? Did it work?`)
+  await expect(ask).toContainText('Or tap another tool.')
+  await expect(ask.getByTestId('map-ask-trust')).toHaveText('Trust: it worked')
+  await expect(ask.getByTestId('map-ask-against')).toHaveText('Against: it didn’t')
+  const address = (await ask.getAttribute('data-address'))!
+  await expect(panel).toHaveAttribute('data-address', address)
+  expect((await look(page)).ring, 'the ring').toBe(await panel.getAttribute('data-id'))
   return address
 }
-/** The button opens that tool where the person says it, and chooses neither a side nor a trust context. */
-async function pressAsk(page: Page) {
-  const address = await page.getByTestId('map-ask-button').getAttribute('data-address')
-  // Whatever is open, the button goes to its own tool.
-  await page.getByTestId('map-row').first().click()
-  const told = page.waitForRequest((r) => r.url().endsWith('/api/map/said'))
-  await page.getByTestId('map-ask-button').click()
-  expect((await told).postData(), 'a number is counted, not which tool').toBe('{"from":"button"}')
+/** Every drawn tool in turn: after a tap the ring, the question and the panel name the same one, and no side is chosen. */
+async function everyTapAsks(page: Page) {
+  const ids = (await look(page)).nodes.map((n) => n.id)
+  const asked = new Set<string>()
+  for (const id of ids) {
+    const canvas = page.locator('[data-testid="map-picture"] canvas')
+    await canvas.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    // Where it stands now: a tap makes room for the picked name, and the page may have moved.
+    const node = (await look(page)).nodes.find((n) => n.id === id)!
+    await canvas.click({ position: { x: node.x, y: node.y } })
+    await expect(page.getByTestId('map-panel')).toHaveAttribute('data-id', id)
+    await expect.poll(async () => (await look(page)).ring).toBe(id)
+    asked.add((await asks(page))!)
+    await expect(page.getByTestId('map-ask-trust')).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByTestId('map-ask-question')).toBeInViewport({ ratio: 1 })
+  }
+  expect(asked.size, 'each tap asks about its own tool').toBe(ids.length)
+}
+const tapNamed = async (page: Page, address: string) => {
+  const id = await page.locator(`[data-testid="map-row"][data-address="${address}"]`).evaluate((el) => (el as HTMLElement).dataset.id ?? '').catch(() => '')
+  const node = (await look(page)).nodes.find((n) => n.id === id)
+  if (!node) throw new Error(`not drawn: ${address}`)
+  await page.locator('[data-testid="map-picture"] canvas').click({ position: { x: node.x, y: node.y } })
+  await expect(page.getByTestId('map-ask')).toHaveAttribute('data-address', address)
+  await page.waitForTimeout(900)
+}
+/** Trust (or Against) under the picture: that side in the panel, "For what?" in sight, no context chosen, one number counted. */
+async function answerUnderPicture(page: Page, side: 'trust' | 'against') {
+  const address = await page.getByTestId('map-ask').getAttribute('data-address')
+  const told: string[] = []
+  page.on('request', (r) => { if (r.url().endsWith('/api/map/said')) told.push(r.postData() ?? '') })
+  await page.getByTestId(`map-ask-${side}`).click()
   await expect(page.getByTestId('map-panel')).toHaveAttribute('data-address', address!)
+  await expect(page.getByTestId('map-context')).toHaveValue('')
   await expect(page.getByTestId('registry-says')).toBeVisible({ timeout: CAP })
   await page.waitForTimeout(1_200)
+  expect(told.sort(), 'numbers are counted, not which tool').toEqual(['{"from":"button"}', '{"from":"map"}'])
 }
-async function saidNothingYet(page: Page) {
-  await expect(page.getByTestId('map-used-it')).toBeInViewport({ ratio: 1 })
-  await expect(page.getByTestId('map-say-trust')).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByTestId('map-say-against')).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByTestId('map-context')).toHaveCount(0)
+async function sideIsPicked(page: Page, side: 'trust' | 'against') {
+  const other = side === 'trust' ? 'against' : 'trust'
+  await expect(page.locator('label', { has: page.getByTestId('map-context') })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('map-context')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('map-context')).toHaveValue('')
+  for (const where of ['map-ask', 'map-say']) {
+    await expect(page.getByTestId(`${where}-${side}`)).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId(`${where}-${other}`)).toHaveAttribute('aria-pressed', 'false')
+  }
+  await expect(page.getByTestId('attest-cta'), 'nothing to sign before a context is chosen').toHaveCount(0)
+  // On a phone the panel shows the side chosen and a way to change it; it does not ask again.
+  const change = page.getByTestId('map-say-change')
+  if (!phone(page)) { await expect(change).toBeHidden(); return }
+  await expect(page.getByTestId('map-say-' + other)).toBeHidden()
+  await expect(page.getByText('Used it? Say if it worked.')).toBeHidden()
+  await change.click()
+  await expect(page.getByTestId(`map-ask-${other}`)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId(`map-say-${side}`)).toBeHidden()
 }
 /** No line of "What we share" passes behind a tool it does not go to: no closer than that tool's radius. */
 async function linesGoRound(page: Page) {
@@ -307,7 +355,7 @@ async function pastedStaysHere(page: Page) {
   await expect(page.locator(`[data-testid="map-row"][data-address="${TICKED_UNLISTED}"]`)).not.toContainText('Not looked up in a registry')
   await expect(page.locator(`[data-testid="map-row"][data-address="${UNTICKED}"]`)).toHaveCount(0)
   // Say something about one, too: its lookup is a request like any other.
-  await page.getByTestId('map-say-trust').click()
+  await page.getByTestId(phone(page) ? 'map-ask-trust' : 'map-say-trust').click()
   await page.getByTestId('map-context').selectOption({ index: 1 })
   await page.getByTestId('attest-cta').waitFor({ timeout: CAP })
   const kept = await page.evaluate(() => JSON.stringify([location.href, document.cookie, { ...localStorage }, { ...sessionStorage }, document.title]))
@@ -330,7 +378,7 @@ async function pastedStaysHere(page: Page) {
 
 async function statement(page: Page, project: string) {
   await tapTool(page, project, 1)
-  await page.getByTestId('map-say-trust').click()
+  await page.getByTestId(phone(page) ? 'map-ask-trust' : 'map-say-trust').click()
   await page.getByTestId('map-context').selectOption('AI / Coding')
   await page.getByTestId('map-statement').getByTestId('attest-cta').waitFor({ timeout: CAP })
 }
@@ -339,6 +387,7 @@ async function statement(page: Page, project: string) {
 const ATLAS = 'github.com/intuition-box/Atlas'
 const OURS = 'github.com/Kryptoremontier/agentscore'
 const VIEWPOINT = 'github.com/omni6nt/viewpoint'
+const REACT = 'npmjs.com/package/react'
 const sharedRows = (page: Page) => page.locator('section[aria-labelledby="map-list-heading"]').getByTestId('map-row')
 
 /** The finding is the heading; the picture, the list and the message for the other side agree with it. */
@@ -465,7 +514,8 @@ export const MAP_SHOTS: MapShot[] = [
     await sound(page)
     await expect(page.getByTestId('map-heading')).toHaveText(/^\d+ tools people use\. People have spoken about \d+ of them\.$/)
     await expect(page.getByTestId('map-page')).toHaveAttribute('data-view', 'whole')
-    expect(await asks(page), 'the same line, no button').toBeNull()
+    // Before a tap no tool is put forward; after one, the same question as everywhere.
+    expect(await asks(page)).toBeNull()
     await restsOffScreen(page)
     // Etap 17: no wallet action, so nobody outside is asked (outside-hosts.ts).
     await onlyOurHosts(page)
@@ -567,15 +617,30 @@ export const MAP_SHOTS: MapShot[] = [
   // Two real people's phone screenshots (2026-12-29): a stranger's repo, whose map asked nothing, and that repo with ours, where a line passed behind `react`.
   { name: 'map-asks', url: map(VIEWPOINT), prepare: async (page) => {
     await ready(page, 'repo')
-    // Nobody has picked: the panel is open on the dark tool the button names, not on the first one somebody spoke about.
-    await expect(page.getByTestId('map-panel')).toHaveAttribute('data-address', (await asks(page))!)
+    // Nobody has picked: the ring, the question and the panel are on the dark tool put forward, not on the first one somebody spoke about.
+    const address = await asks(page)
+    await expect(page.locator(`[data-testid="map-row"][data-address="${address}"]`).getByTestId('map-row-people')).toHaveText(/^Nobody has said anything /)
     await page.getByTestId('map-source').evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 72, behavior: 'instant' }))
   }, firstScreen: true, check: async (page) => {
     await sound(page)
-    await expect(page.getByTestId('map-ask-button'), 'on the same screen as the picture').toBeInViewport({ ratio: 1 })
+    for (const side of ['trust', 'against']) await expect(page.getByTestId(`map-ask-${side}`), 'on the same screen as the picture').toBeInViewport({ ratio: 1 })
+    if (phone(page)) await expect(page.getByTestId('map-used-it'), 'the panel does not ask a second time').toBeHidden()
+    await everyTapAsks(page)
   } },
-  { name: 'map-asks-pressed', url: map(VIEWPOINT), prepare: async (page) => { await ready(page, 'repo'); await pressAsk(page) }, firstScreen: true, check: saidNothingYet },
-  { name: 'map-share-lines', url: mapShareHref(VIEWPOINT, OURS), prepare: on('share'), check: shares(/^viewpoint and agentscore share \d+ tools\.$/) },
+  // The owner's own case (2026-12-30): viewpoint with ours, a tap on react, then Trust.
+  { name: 'map-asks-tapped', url: mapShareHref(VIEWPOINT, OURS), prepare: async (page) => { await ready(page, 'share'); await tapNamed(page, REACT) }, firstScreen: true, check: async (page) => {
+    expect(await asks(page)).toBe(REACT)
+    await expect(page.getByTestId('map-ask-question')).toHaveText('Used react? Did it work?')
+    // On a wide screen the panel stands beside the picture; on a phone the question under it is what the tap changed.
+    if (phone(page)) await expect(page.getByTestId('map-ask-against')).toBeInViewport({ ratio: 1 })
+    await onlySideWordsAreGreenOrRed(page)
+  } },
+  { name: 'map-asks-pressed', url: mapShareHref(VIEWPOINT, OURS), prepare: async (page) => { await ready(page, 'share'); await tapNamed(page, REACT); await answerUnderPicture(page, 'trust') }, firstScreen: true, check: async (page) => {
+    await expect(page.getByTestId('map-panel')).toHaveAttribute('data-address', REACT)
+    await onlySideWordsAreGreenOrRed(page)
+    await sideIsPicked(page, 'trust')
+  } },
+  { name: 'map-share-lines', url: mapShareHref(VIEWPOINT, OURS), prepare: on('share'), check: shares(/^viewpoint and agentscore share \d+ tools\.$/, everyTapAsks) },
   { name: 'map-share-package', url: mapShareHref('npmjs.com/package/@rainbow-me/rainbowkit', OURS), prepare: on('share'), check: shares(/^.*rainbowkit and agentscore share \d+ tools?\.$/) },
   { name: 'map-share-nothing-in-common', url: mapShareHref('github.com/sindresorhus/p-limit', 'github.com/intuition-box/Ontology'), prepare: on('share'), check: shares(/^p-limit and Ontology share no tool that can be read\.$/) },
   { name: 'map-share-same-twice', url: mapShareHref(ATLAS, 'https://github.com/intuition-box/atlas'), prepare: on('share-same'), firstScreen: true, check: async (page) => {
@@ -593,8 +658,8 @@ export const MAP_SHOTS: MapShot[] = [
   { name: 'map-list-five', url: listHref(FIVE), prepare: on('list'), check: listed(FIVE, async (page, project) => {
     // A tap opens the same panel, with Trust and Against.
     await tapTool(page, project, 1)
-    await expect(page.getByTestId('map-say-trust')).toBeVisible()
-    await expect(page.getByTestId('map-say-against')).toBeVisible()
+    await asks(page)
+    for (const side of ['trust', 'against']) await expect(page.getByTestId(`map-ask-${side}`)).toBeVisible()
   }) },
   { name: 'map-list-twelve', url: listHref(TWELVE), prepare: on('list'), check: listed(TWELVE) },
   { name: 'map-list-thirteenth-refused', url: `/map?list=${[...TWELVE, 'npmjs.com/package/react'].join(',')}`, prepare: on('list-many'), firstScreen: true, check: says(new RegExp(`^A list holds at most ${LIST_MAX} tools`), async (page) => {
@@ -623,7 +688,7 @@ export const MAP_SHOTS: MapShot[] = [
     await ready(page, 'repo')
     await statement(page, page.viewportSize()!.width < 500 ? 'mobile' : 'desktop')
     await page.getByTestId('map-statement').getByTestId('attest-cta').click()
-    await page.getByTestId('connect-wallet-modal').getByRole('button', { name: /Browser Wallet/ }).first().click()
+    await page.getByTestId('connect-wallet-modal').getByTestId('connect-here').first().click()
     await expect(page.getByTestId('trust-cost').or(page.getByTestId('fee-unread')).first()).toBeVisible({ timeout: 30_000 })
   }, firstScreen: true, check: async (page) => {
     await expect(page.locator('.glass-card').filter({ has: page.getByTestId('trust-cost') }).first()).toContainText('AI / Coding')

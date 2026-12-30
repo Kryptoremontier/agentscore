@@ -3,7 +3,7 @@
 /**
  * Browse three ways (Etap 14c): the ready-made lists, then three labelled rows — What it is · What it
  * does · Trusted for — in a side column beside the list on a wide screen, above the list on a tablet,
- * and in one sheet on a phone (its Filters button first in the ready-made lists' line). Every choice lives in
+ * and in one sheet on a phone (one Filters button; the ready-made lists and the list's other choices are in it too). Every choice lives in
  * the address (lib/browse.ts browseSearch), so a view can be shared. Counts are how many cards a chip
  * would show under the other choices; the header's counts stay the full totals.
  */
@@ -41,15 +41,14 @@ function chipWords(chip: PresetChip): { label: string; rule: string } {
 /**
  * The ready-made lists: each a preset of filters and order, with its rule in one line.
  * - `column` (the wide screen's side column): one button per list, its rule under its name.
- * - `bar` (phone and tablet, above the list): one line of chips that scrolls sideways, `lead` first
- *   (the phone's Filters button); the chosen list's rule is printed under the line.
+ * - `bar` (a tablet, above the list): one line of chips that scrolls sideways; the chosen list's rule is
+ *   printed under the line.
  */
-export function ReadyLists({ cards, filters, onChoose, layout = 'column', lead }: {
+export function ReadyLists({ cards, filters, onChoose, layout = 'column' }: {
   cards: readonly BrowseCard[]
   filters: BrowseFilters
   onChoose: (patch: Patch) => void
   layout?: 'column' | 'bar'
-  lead?: React.ReactNode
 }) {
   const chips = presetChips(cards)
   const choose = (chip: PresetChip, active: boolean) => onChoose(active ? { kind: 'all', category: 'all', context: 'all', list: null, sort: null } : chip.patch)
@@ -58,13 +57,12 @@ export function ReadyLists({ cards, filters, onChoose, layout = 'column', lead }
     return (
       <nav aria-label={READY_LISTS_LABEL} className="mb-3" data-testid="ready-lists" data-layout="bar">
         <ul className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none]">
-          {lead && <li className="flex-shrink-0">{lead}</li>}
           {chips.map((chip) => {
             const active = chipActive(chip, filters)
             const { label, rule } = chipWords(chip)
             return (
               <li key={chip.id} className="flex-shrink-0">
-                <button type="button" onClick={() => choose(chip, active)} aria-pressed={active} title={rule} className={`${chipClass(active)} min-h-[44px] sm:min-h-[36px]`} data-testid="ready-list" data-list={chip.id}>
+                <button type="button" onClick={() => choose(chip, active)} aria-pressed={active} title={rule} className={`${chipClass(active)}`} data-testid="ready-list" data-list={chip.id}>
                   {label}
                 </button>
               </li>
@@ -191,12 +189,17 @@ export function BrowseAside({ cards, filters, labelsState, ready, onChoose }: {
 
 /**
  * Below the wide screen, above the list: the ready-made lists as one line of chips; on a tablet the
- * three rows under it, on a phone a Filters button (first in that line) that opens one sheet.
+ * three rows under it; on a phone one Filters button that opens one sheet with all of it.
  */
-export function BrowseControls({ cards, filters, labelsState, shown, ready, onChoose }: {
+export function BrowseControls({ cards, filters, labelsState, shown, ready, onChoose, more, moreChosen = 0, onClearMore }: {
   cards: readonly BrowseCard[]
   filters: BrowseFilters
   labelsState: 'loading' | 'unread' | 'ok'
+  /** The list's other choices (origin, order, backing level, grid or list): on a phone they are in the sheet too. */
+  more?: React.ReactNode
+  /** How many of those narrow the list now. */
+  moreChosen?: number
+  onClearMore?: () => void
   /** How many cards the list shows now (the sheet's button). */
   shown: number
   /** The list has been read: the ready-made lists can say what they hold. */
@@ -211,17 +214,20 @@ export function BrowseControls({ cards, filters, labelsState, shown, ready, onCh
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
-  const filtersButton = (
-    <button type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="browse-sheet" className={`${chipClass(chosenCount(filters) > 0)} min-h-[44px] sm:hidden`} data-testid="browse-open">
-      <SlidersHorizontal aria-hidden className="w-4 h-4" />
-      {browseFiltersButton(chosenCount(filters))}
-    </button>
-  )
+  const chosen = chosenCount(filters) + (filters.list ? 1 : 0) + moreChosen
+  const listOn = ready ? presetChips(cards).find((c) => chipActive(c, filters)) : undefined
+  const clear = () => { onChoose({ ...clearAll, list: null }); onClearMore?.() }
   return (
     <div className="xl:hidden">
-      {ready
-        ? <ReadyLists cards={cards} filters={filters} onChoose={onChoose} layout="bar" lead={filtersButton} />
-        : <div className="sm:hidden mb-3">{filtersButton}</div>}
+      {/* A phone: one button, everything else in its sheet. The chosen ready-made list says its rule under it. */}
+      <div className="sm:hidden">
+        <button type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="browse-sheet" className={`${chipClass(chosen > 0)} min-h-[44px] w-full justify-center`} data-testid="browse-open">
+          <SlidersHorizontal aria-hidden className="w-4 h-4" />
+          {browseFiltersButton(chosen)}
+        </button>
+        {listOn && <p className="mt-1.5 text-xs text-[#7A838D]" data-testid="ready-list-on" data-list={listOn.id}>{chipWords(listOn).label}: {chipWords(listOn).rule}</p>}
+      </div>
+      {ready && <div className="hidden sm:block"><ReadyLists cards={cards} filters={filters} onChoose={onChoose} layout="bar" /></div>}
       {/* Tablet: three labelled rows. */}
       <div className="hidden sm:block mb-3 rounded-xl p-3" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }} data-testid="browse-rows-tablet">
         <Rows cards={cards} filters={filters} labelsState={labelsState} onChoose={onChoose} />
@@ -238,9 +244,11 @@ export function BrowseControls({ cards, filters, labelsState, shown, ready, onCh
               <p className="text-sm font-semibold text-white">{browseFiltersButton(0)}</p>
               <button type="button" onClick={() => setOpen(false)} aria-label={AGENT_MODAL_CLOSE} className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#7A838D] hover:text-white"><X className="w-5 h-5" /></button>
             </div>
+            {ready && <ReadyLists cards={cards} filters={filters} onChoose={onChoose} layout="column" />}
             <Rows cards={cards} filters={filters} labelsState={labelsState} onChoose={onChoose} stacked />
-            <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => onChoose(clearAll)} className="btn-secondary flex-1 min-h-[44px]" data-testid="browse-clear">{BROWSE_CLEAR}</button>
+            {more && <div className="mt-4 space-y-3 border-t border-white/[0.08] pt-4" data-testid="browse-more">{more}</div>}
+            <div className="sticky -bottom-4 -mx-4 mt-4 flex gap-2 bg-[#0F1113] px-4 pb-4 pt-3">
+              <button type="button" onClick={clear} className="btn-secondary flex-1 min-h-[44px]" data-testid="browse-clear">{BROWSE_CLEAR}</button>
               <button type="button" onClick={() => setOpen(false)} className="btn-primary flex-1 min-h-[44px]" data-testid="browse-show">{browseShowButton(shown)}</button>
             </div>
           </div>

@@ -1,7 +1,39 @@
 {
- "_note": "Written by `npm run record:registry` (scripts/sim/record-registry.sim.ts). Each answer is kept under the request that got it. Cut, never changed: npm's /latest and GitHub's repository to the keys shown; npm's whole document to `name` and `time`, and `time` to created, modified and the two earliest and two latest versions; PyPI's releases to the first and the last, one file each; a package.json to name, private, workspaces, repository; a pyproject.toml or setup.cfg to its table headers and their `name` lines; any other file to nothing (only that it is there). `from` says where an answer came from when it was not this recording.",
+ "_note": "Written by `npm run record:registry` (scripts/sim/record-registry.sim.ts). Each answer is kept under the request that got it. Cut, never changed: npm's /latest and GitHub's repository to the keys shown; npm's whole document to `name` and `time`, and `time` to created, modified and the two earliest and two latest versions; npm's list of maintainers whole (account names only); PyPI's releases to the first and the last, one file each; a package.json to name, private, workspaces, repository; a pyproject.toml or setup.cfg to its table headers and their `name` lines; any other file to nothing (only that it is there). `from` says where an answer came from when it was not this recording.",
  "recordedAt": "2026-12-29T08:01:56.009Z",
  "answers": {
+  "GET https://registry.npmjs.org/-/package/graphql-request/collaborators": {
+   "status": 200,
+   "body": {
+    "schickling": "write",
+    "timsuchanek": "write",
+    "jasonkuhrt": "write",
+    "divyenduz": "write",
+    "weakky": "write"
+   },
+   "from": "recorded 2026-12-29T23:43:13.273Z"
+  },
+  "GET https://registry.npmjs.org/-/package/graffle/collaborators": {
+   "status": 200,
+   "body": {
+    "jasonkuhrt": "write"
+   },
+   "from": "recorded 2026-12-29T23:43:13.273Z"
+  },
+  "GET https://registry.npmjs.org/-/package/loadsh/collaborators": {
+   "status": 200,
+   "body": {
+    "npm": "write"
+   },
+   "from": "recorded 2026-12-29T23:43:13.273Z"
+  },
+  "GET https://registry.npmjs.org/-/package/lodash/collaborators": {
+   "status": 200,
+   "body": {
+    "jdalton": "write"
+   },
+   "from": "recorded 2026-12-29T23:43:13.273Z"
+  },
   "GET https://registry.npmjs.org/crossenv/latest": {
    "status": 200,
    "body": {
@@ -196,6 +228,42 @@
    },
    "from": "recorded 2026-12-29T08:01:56.009Z"
   },
+  "GET https://registry.npmjs.org/graphql-request/latest": {
+   "status": 200,
+   "body": {
+    "name": "graphql-request",
+    "version": "7.4.0",
+    "description": "Minimal GraphQL client supporting Node and browsers for scripts or simple apps.",
+    "keywords": [
+     "graphql",
+     "request",
+     "fetch",
+     "graphql-client"
+    ],
+    "repository": {
+     "url": "git+https://github.com/graffle-js/graffle.git",
+     "type": "git"
+    },
+    "license": "MIT",
+    "homepage": "https://github.com/graffle-js/graffle/tree/graphql-request"
+   },
+   "from": "recorded 2026-12-29T23:43:13.273Z"
+  },
+  "GET https://registry.npmjs.org/graphql-request": {
+   "status": 200,
+   "body": {
+    "name": "graphql-request",
+    "time": {
+     "created": "2017-06-01T12:59:14.894Z",
+     "modified": "2025-12-12T15:49:52.831Z",
+     "0.2.1": "2017-06-01T12:59:14.894Z",
+     "0.2.2": "2017-06-01T13:05:30.096Z",
+     "7.3.5": "2025-11-25T16:55:48.453Z",
+     "7.4.0": "2025-12-12T15:49:52.637Z"
+    }
+   },
+   "from": "recorded 2026-12-29T23:43:13.273Z"
+  },
   "GET https://pypi.org/pypi/requests/json": {
    "status": 200,
    "body": {
@@ -321,6 +389,15 @@
    },
    "from": "recorded 2026-12-29T08:01:56.009Z"
   },
+  "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"graphql-request\",\"ecosystem\":\"npm\"},\"version\":\"7.4.0\"}]}": {
+   "status": 200,
+   "body": {
+    "results": [
+     {}
+    ]
+   },
+   "from": "recorded 2026-12-29T23:43:13.273Z"
+  },
   "POST https://api.osv.dev/v1/querybatch {\"queries\":[{\"package\":{\"name\":\"requests\",\"ecosystem\":\"PyPI\"},\"version\":\"2.34.2\"}]}": {
    "status": 200,
    "body": {
@@ -407,6 +484,20 @@
   "GET https://raw.githubusercontent.com/psf/requests/HEAD/setup.cfg": {
    "status": 404,
    "from": "recorded 2026-12-29T08:01:56.009Z"
+  },
+  "GET https://raw.githubusercontent.com/graffle-js/graffle/HEAD/package.json": {
+   "status": 200,
+   "text": "{\"name\":\"graffle\",\"repository\":{\"type\":\"git\",\"url\":\"git+https://github.com/graffle-js/graffle.git\"}}",
+   "from": "recorded 2026-12-29T23:43:13.273Z"
+  },
+  "GET https://raw.githubusercontent.com/graffle-js/graffle/HEAD/pnpm-workspace.yaml": {
+   "status": 200,
+   "text": "",
+   "from": "recorded 2026-12-29T23:43:13.273Z"
+  },
+  "GET https://raw.githubusercontent.com/graffle-js/graffle/HEAD/lerna.json": {
+   "status": 404,
+   "from": "recorded 2026-12-29T23:43:13.273Z"
   },
   "GET https://api.github.com/repos/lodash/lodash": {
    "status": 200,
