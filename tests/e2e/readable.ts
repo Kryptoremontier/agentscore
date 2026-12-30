@@ -18,7 +18,7 @@ export interface Measured {
   faint: string[]
 }
 
-export async function measure(page: Page, person = '[data-testid="who-person"], [data-testid="side-person"]'): Promise<Measured> {
+export async function measure(page: Page, person = '[data-testid="who-person"], [data-testid="side-person"], [data-testid="row-people"][data-state="some"]'): Promise<Measured> {
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   return page.evaluate((person) => {
     const shown = (el: Element) => (el as HTMLElement).checkVisibility({ opacityProperty: true, visibilityProperty: true })

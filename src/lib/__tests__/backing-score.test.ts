@@ -59,30 +59,13 @@ describe('<ScoreParts> — the parts under Details', () => {
   })
 })
 
-describe('the card and the list row', () => {
-  // Sliced on the raw source (the markers are comments), then comments stripped.
-  const grid = strip(PAGE_RAW.slice(PAGE_RAW.indexOf('── GRID VIEW ──'), PAGE_RAW.indexOf('── LIST VIEW ──')))
-  const list = strip(PAGE_RAW.slice(PAGE_RAW.indexOf('── LIST VIEW ──'), PAGE_RAW.indexOf('{/* Agent Detail Modal */}')))
-  it('the backing number is the measured trust score, drawn by <BackingScore> — no level colour, no modal cache', () => {
-    expect(grid.length).toBeGreaterThan(1000)
-    for (const view of [grid, list]) {
-      expect(view).toMatch(/const displayScore = measuredScore\(cardTrust, measured\)/)
-      expect(view).toMatch(/<BackingScore value=\{displayScore\} tip=\{noScoreTip\}/)
-      expect(view).not.toMatch(/effectiveLevel|getHybridLevel|getMomentumIndicator/)
-      // The level ternary's colours (gold stays: the brand hover border and the people line).
-      expect(view).not.toMatch(/'#34d399'|'#eab308'|'#f97316'|'#ef4444'|style=\{\{ color \}\}/)
-      expect(view).not.toMatch(/AGENTSCORE|NO SCORE/)
+describe('the list', () => {
+  it('a row has no backing number, no shares and no wallets (Etap 18): they are on the card', () => {
+    expect(PAGE).toMatch(/<BackingScore variant="line"/) // the modal's Details
+    expect(PAGE).not.toMatch(/displayScore|card-details/)
+    for (const f of ['components/agents/ListRow.tsx', 'components/items/ItemTiles.tsx']) {
+      expect(readFileSync(path.join(__dirname, '../..', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), f).not.toMatch(/backing|shares|wallet/i)
     }
-  })
-  it('the people line is the grid card\'s headline (text-sm); the backing score sits in the card\'s Details row (Etap 9)', () => {
-    expect(grid.match(/onAttest=\{\(\) => openAgentAtAttested\(agent\)\} size="sm"/g)).toHaveLength(2) // compact + full
-    const compact = grid.slice(grid.indexOf('if (isCompactCard({ vaultRead }))'), grid.indexOf('data-card="full"'))
-    // A compact (ERC-8004) card never read its vault: no Details row, no "Backing —" on every card. The modal has it.
-    expect(compact).not.toMatch(/\{backing\}/)
-    const full = grid.slice(grid.indexOf('data-card="full"'))
-    // Not in the header beside the name any more: under the headline, in the muted Details row.
-    expect(full).toMatch(/<CardAttesterLine[\s\S]*data-testid="card-details"[\s\S]*\{DETAILS_HEADING\}<\/span>\s*\{backing\}/)
-    expect(full.match(/\{backing\}/g)).toHaveLength(1)
   })
   it('"Backing level" replaces "Quality": the same buckets, after the sort, muted', () => {
     expect(PAGE).toMatch(/aria-label=\{BACKING_LEVEL\}/)

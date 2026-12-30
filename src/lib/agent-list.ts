@@ -477,32 +477,6 @@ export function tierChipOf(
   return tier && (tier.disputed || tier.tier !== 'unverified') ? tier.display : null
 }
 
-/**
- * Compact card: name, origin, tier chip (Trusted/Verified only) and the attester
- * line — no score slot, caption, stake line, bar or shield. For a row whose atom
- * vault the list never read (ERC-8004 cohort rows): there the dropped elements are
- * the same on every card ("—", no stake read, an empty bar) and carry nothing about
- * the row (docs/audit/4b-list-findings.md §2).
- *
- * Decided only by what is known at first paint. It used to depend on the attestation
- * read too (a cohort row with an attester got the full card), so Captain Dackie's
- * card grew from 82 to 137 px when that read answered and moved every card below it.
- * Now only the attester line's content changes, inside its reserved height.
- */
-export function isCompactCard(input: { vaultRead: boolean }): boolean {
-  return !input.vaultRead
-}
-
-/**
- * The card's "Attest" CTA opens the modal scrolled to ATTESTED — but only once the
- * profile has loaded (the section's height depends on it). 'idle' = nothing pending
- * (or the modal closed: drop the request), 'wait' = pending, 'scroll' = do it now.
- */
-export function attestScrollStep(s: { modalOpen: boolean; requested: boolean; profileLoaded: boolean }): 'idle' | 'wait' | 'scroll' {
-  if (!s.modalOpen || !s.requested) return 'idle'
-  return s.profileLoaded ? 'scroll' : 'wait'
-}
-
 // ─── Order (Etap 5b: people first) ──────────────────────────────────────────
 
 /** Who vouches for one row, for the sort: null = not read (or nobody) — sorts as nobody. */

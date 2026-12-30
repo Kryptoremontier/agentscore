@@ -221,7 +221,8 @@ describe('the tiles on the list', () => {
   const html = renderToStaticMarkup(createElement(ItemTiles, { tiles, testId: 'items' }))
 
   it('name and address only: no image, no logo', () => {
-    expect(html).not.toMatch(/<img|<svg|background-image|favicon|logo/i)
+    expect(html).not.toMatch(/<img|background-image|favicon|logo/i)
+    expect(html.match(/<svg/g), 'the row\'s own arrow, nothing else').toHaveLength(tiles.length)
     expect(html).toContain('stripe/agent-toolkit')
     expect(itemTileName('github.com/stripe/agent-toolkit')).toBe('stripe/agent-toolkit')
     expect(itemTileName('npmjs.com/package/@scope/name')).toBe('@scope/name')
@@ -233,7 +234,7 @@ describe('the tiles on the list', () => {
   it('an item nobody has spoken about never says "0 people": it asks "Used it?"', () => {
     expect(html).not.toMatch(/\b0 (people|person)\b|Nobody trusts/)
     expect(html.match(new RegExp(ITEM_USED_IT.replace('?', '\\?'), 'g'))).toHaveLength(44)
-    expect(html).toContain(`2 people trust it for ${CODING.label}`)
+    expect(html.replace(/<[^>]+>/g, '')).toContain(`2 people say it works for ${CODING.label}`)
   })
 
   it('a tile links to the item\'s card: the permalink when the atom exists, else the card by address', () => {
@@ -245,14 +246,14 @@ describe('the tiles on the list', () => {
   const client = code('app/agents/agents-client.tsx')
   it('the page: three sections in the plan\'s order, the not-affiliated line under every group of items', () => {
     const trusted = client.indexOf('data-testid="agents-trusted"')
-    const tools = client.indexOf('<ToolsSection tiles={itemGroups.quiet} kind={kindFilter} labels={labels} />')
+    const tools = client.indexOf('<ToolsSection tiles={itemGroups.quiet} kind={kindFilter} labels={labels} whole={filterOn} columns={columns} />')
     const registry = client.indexOf('data-testid="agents-untrusted"')
     expect(trusted).toBeGreaterThan(0)
     expect(trusted).toBeLessThan(tools)
     expect(tools).toBeLessThan(registry)
     expect(client).toMatch(/const itemGroupsAll = listItemSections\(pageView\?\.items, \{ origin: originFilter, quality: qualityFilter, search: searchTerm \}\)/)
-    expect(client).toMatch(/<ItemTiles tiles=\{itemGroups\.spoken\} testId="items-spoken" labels=\{labels\} withCategory \/>\s*<p[^>]*data-testid="not-affiliated">\{ITEMS_NOT_AFFILIATED\}<\/p>/)
-    expect(client).toMatch(/function ToolsSection[\s\S]*?toolsHeading\(tiles\.length\)[\s\S]*?<ItemTiles tiles=\{tiles\}[\s\S]*?data-testid="not-affiliated">\{ITEMS_NOT_AFFILIATED\}/)
+    expect(client).toMatch(/<ItemTiles tiles=\{itemGroups\.spoken\} testId="items-spoken" labels=\{labels\} withCategory columns=\{columns\} \/>\s*<p[^>]*data-testid="not-affiliated">\{ITEMS_NOT_AFFILIATED\}<\/p>/)
+    expect(client).toMatch(/function ToolsSection[\s\S]*?toolsHeading\(tiles\.length\)[\s\S]*?<ItemTiles tiles=\{shown\}[\s\S]*?data-testid="not-affiliated">\{ITEMS_NOT_AFFILIATED\}/)
     expect(toolsHeading(44)).toBe('Tools people use (44)')
     expect(ITEMS_NOT_AFFILIATED).toBe('AgentScore is not affiliated with these tools or their makers.')
   })

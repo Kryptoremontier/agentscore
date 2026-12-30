@@ -5,13 +5,13 @@
  * first. Nothing is created here (the first Trust creates the item, `attest-service.ts`).
  */
 
-import { ChevronDown } from 'lucide-react'
+import { CardRow, CardRows } from '@/components/trust/CardRow'
 import { ADD_TITLE, ADD_SENTENCE, ADD_LABEL, ADD_PLACEHOLDER, ADD_BUTTON, ADD_LINES } from '@/lib/people-copy'
 
 export function AddWhatYouUse({ id = 'add', className = '', bare = false }: { id?: string; className?: string; bare?: boolean }) {
   const inputId = `${id}-q`
   return (
-    <section className={`rounded-2xl border border-[#C8963C]/20 bg-[#111318]/85 p-4 sm:p-5 ${className}`} data-testid="add-what-you-use" aria-labelledby={`${id}-heading`}>
+    <section className={`${bare ? '' : 'rounded-2xl border border-[#C8963C]/20 bg-[#111318]/85 p-4 sm:p-5'} ${className}`} data-testid="add-what-you-use" aria-labelledby={`${id}-heading`}>
       {bare ? <span id={`${id}-heading`} className="sr-only">{ADD_TITLE}</span> : <h2 id={`${id}-heading`} className="text-lg font-semibold text-white">{ADD_TITLE}</h2>}
       <p className="mt-1 text-sm text-[#B5BDC6]">{ADD_SENTENCE}</p>
       <form action="/check" method="get" className="mt-3 flex flex-col sm:flex-row gap-2" data-testid="add-form">
@@ -37,18 +37,11 @@ export function AddWhatYouUse({ id = 'add', className = '', bare = false }: { id
   )
 }
 
-/**
- * At the top of the list: the same box. On a phone it is one line that opens (the first card stays on
- * the first screen, 390 × 844); from `sm` up it is open.
- */
-export function AddWhatYouUsePhone({ className = '' }: { className?: string }) {
+/** On the list: the same box behind one row (Etap 18), so the page's first screen is what people trust. */
+export function AddWhatYouUseRow({ className = '' }: { className?: string }) {
   return (
-    <details className={`group rounded-2xl border border-[#C8963C]/20 bg-[#111318]/85 ${className}`} data-testid="add-what-you-use-phone">
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-4 text-sm font-semibold text-white [&::-webkit-details-marker]:hidden">
-        {ADD_TITLE}
-        <ChevronDown aria-hidden className="h-4 w-4 text-[#7A838D] transition-transform group-open:rotate-180" />
-      </summary>
-      <AddWhatYouUse id="list-add-phone" className="!border-0 !bg-transparent !pt-0" bare />
-    </details>
+    <CardRows className={className}>
+      <CardRow title={ADD_TITLE} testId="add-what-you-use-row"><AddWhatYouUse id="list-add" bare /></CardRow>
+    </CardRows>
   )
 }

@@ -560,16 +560,6 @@ describe('cardViewFor — the page\'s bulk-read state → one card', () => {
   })
 })
 
-describe('attestScrollStep — "Attest" opens the modal scrolled to ATTESTED, after the profile loads', () => {
-  it('waits while the profile loads, scrolls once it has, and drops the request when the modal closes', async () => {
-    const { attestScrollStep } = await import('../agent-list')
-    expect(attestScrollStep({ modalOpen: true, requested: true, profileLoaded: false })).toBe('wait')
-    expect(attestScrollStep({ modalOpen: true, requested: true, profileLoaded: true })).toBe('scroll')
-    expect(attestScrollStep({ modalOpen: false, requested: true, profileLoaded: true })).toBe('idle')
-    expect(attestScrollStep({ modalOpen: true, requested: false, profileLoaded: true })).toBe('idle')
-  })
-})
-
 describe('declaredDomainsView — a failed classification read is an error state', () => {
   it('null → "unread"; [] or not a cohort agent → hidden; declarations → their buckets', async () => {
     const { declaredDomainsView } = await import('../oasf-domain-map')
@@ -594,15 +584,13 @@ describe('the components use those lib decisions (source guards — no DOM in th
     expect(src('src/lib/trust-events.ts')).toContain('readCanonicalSkillTriples(agentTermId)')
     expect(src('src/lib/timeline-data.ts')).toContain('readCanonicalSkillTriples(agentTermId)')
   })
-  it('/agents reads oppose through stakeReadingOf; the card uses attesterLineOf (→ cardViewFor) / attestScrollStep; DeclaredDomains uses declaredDomainsView', () => {
+  it('/agents reads oppose through stakeReadingOf; the row uses cardViewFor; DeclaredDomains uses declaredDomainsView', () => {
     const page = src('src/app/agents/agents-client.tsx')
     // Etap 5b: the list's rows go through listEntryOf (→ stakeReadingOf), shared with the carousel.
     expect(page).toContain('listEntryOf(')
     expect(src('src/lib/agent-list.ts')).toContain('const reading = stakeReadingOf(agent)')
-    expect(page).toContain('attesterLineOf(attestationViewBySubject')
-    expect(page).toContain('attestScrollStep(')
+    expect(page).toContain('cardViewFor(attestationViewBySubject')
     expect(page).not.toMatch(/__opposeWei \?\? 0n/)
-    expect(src('src/components/agents/CardAttesterLine.tsx')).toMatch(/stopPropagation\(\)/)
     expect(src('src/components/profile/DeclaredDomains.tsx')).toContain('declaredDomainsView(')
   })
 })

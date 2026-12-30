@@ -90,7 +90,6 @@ describe('used everywhere a primary action is', () => {
   })
 
   it('chips and tags keep their shapes', () => {
-    expect(read('app/agents/agents-client.tsx')).toMatch(/function OriginChip[\s\S]*?text-xs px-2 py-0\.5 rounded inline-block/)
     expect(read('components/agents/TrustTierBadge.tsx')).not.toMatch(/btn-primary|btn-secondary/)
   })
 })

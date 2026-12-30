@@ -20,8 +20,8 @@ const OUTAGE_MS = 170_000
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } } as const
 
 async function listReady(page: Page) {
-  await page.getByText(/^\d+( of \d+)? agents?/).or(page.getByTestId('feed-unreachable')).first().waitFor({ timeout: 60_000 })
-  await expect(page.locator('[data-testid="card-attester-line"][data-state="loading"]')).toHaveCount(0, { timeout: 30_000 })
+  await page.getByTestId('agents-trusted').or(page.getByTestId('results-line')).or(page.getByTestId('feed-unreachable')).filter({ visible: true }).first().waitFor({ timeout: 60_000 })
+  await expect(page.locator('[data-testid="row-people"][data-state="loading"]')).toHaveCount(0, { timeout: 30_000 })
 }
 const modal = (page: Page) => page.locator('div.fixed.inset-0.overflow-y-auto').filter({ has: page.getByTestId('agent-details') }).first()
 
@@ -100,8 +100,8 @@ test('dead indexer, warm cache: /agents looks normal apart from its age line', a
       await expect(page.getByTestId('feed-unreachable')).toHaveCount(0)
       await expect(page.getByTestId('agents-status')).toHaveAttribute('data-fresh', 'stale')
       await expect(page.getByTestId('agents-status')).toContainText(/, updated \d+ min ago$/)
-      await expect(page.locator('[data-card]').first()).toBeVisible()
-      await expect(page.locator('[data-testid="card-attester-line"][data-state="some"]').first()).toBeVisible()
+      await expect(page.getByTestId('agent-row').first()).toBeVisible()
+      await expect(page.locator('[data-testid="row-people"][data-state="some"]').first()).toBeVisible()
       await page.screenshot({ path: path.join(OUT, name, 'agents-list.png') })
 
       await page.goto(`${ROUTES.agents}?open=${AGENTS.openclaw}`)

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
-import { ChevronRight, Layers, Globe, LayoutGrid, List, ExternalLink, ChevronDown, Bot, SearchX, ShieldAlert, Megaphone, Syringe, VenetianMask } from 'lucide-react'
+import { ChevronRight, LayoutGrid, List, ChevronDown, Bot, SearchX, ShieldAlert, Megaphone, Syringe, VenetianMask } from 'lucide-react'
 import { useAccount, useWalletClient, usePublicClient } from 'wagmi'
 import { parseEther, formatEther } from 'viem'
 import { DEFAULT_CURVE_ID } from '@/lib/curves'
@@ -13,33 +13,27 @@ import dynamic from 'next/dynamic'
 import { PageBackground } from '@/components/shared/PageBackground'
 import { AgentsPageSkeleton } from '@/components/agents/AgentsPageSkeleton'
 import { decodeFromCache } from '@/lib/json-codec'
-import { Button } from '@/components/ui/button'
 // Categories unused — filter now uses trust levels directly
 import { calculateTrustScoreFromStakes, type TrustScoreResult } from '@/lib/trust-score-engine'
 import { calculateHybridScore } from '@/lib/hybrid-trust'
 import { calculateDiversityWeightedRatio } from '@/lib/diversity-weight'
-import { AgentTierChip } from '@/components/agents/AgentTierChip'
 import type { AttestedEntry } from '@/lib/attestation-reader'
 import { calculateWeightedTrust } from '@/lib/reputation-decay'
 import {
   calculateCompositeTrust, calculateStableDays, findPeakPrice,
-  getLoyaltyMultiplier,
   COMPOSITE_WEIGHTS, type CompositeResult,
 } from '@/lib/composite-trust'
 import { BONDING_CURVE_CONFIG } from '@/lib/bonding-curve'
-import { TrustTierBadge } from '@/components/agents/TrustTierBadge'
 import { EarlySupporterBadge } from '@/components/agents/EarlySupporterBadge'
 import { parseAgentCard, calculateProfileCompleteness, AGENT_CATEGORIES } from '@/lib/agent-card'
 
 import { APP_CONFIG } from '@/lib/app-config'
-import { AGENT_WHERE_STR } from '@/lib/gql-filters'
 import { calculateSkillBreakdown, type SkillBreakdownResult } from '@/lib/skill-trust'
 import { effectiveLabel } from '@/lib/api-data'
 import { TrustSparkline } from '@/components/TrustSparkline'
 import { buildAgentTimeline } from '@/lib/trust-timeline'
 import { useNotice } from '@/components/shared/NoticeProvider'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
-import { intuitionTestnet } from '@0xintuition/protocol'
 import { txFailureNotice } from '@/lib/user-notice'
 import { DeclaredTopics } from '@/components/profile/DeclaredTopics'
 import { ReportsSection } from '@/components/profile/ReportsSection'
@@ -49,16 +43,16 @@ import { BlockBoundary, BlockUnread, DrawInside } from '@/components/shared/Bloc
 import { fetchAgentReports, fetchAgentAttestations, summarizeAttesters, summarizeAgainst, agentTierOf, statRowView, backersFromPositions, type AgentProfileVector, type AttesterSummary } from '@/lib/agent-profile'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
 import { AgentDetails } from '@/components/profile/AgentDetails'
-import { AddWhatYouUse, AddWhatYouUsePhone } from '@/components/check/AddWhatYouUse'
+import { AddWhatYouUseRow } from '@/components/check/AddWhatYouUse'
 import { kindOfItem, type KindFilter } from '@/lib/shown-kind'
 import { parseBrowse, browseSearch, matchesBrowse, isFiltered, compareCards, groupByCategory, NO_FILTERS, type BrowseCard, type BrowseFilters, type CardSort } from '@/lib/browse'
 import { categoryIn, type CategoryView } from '@/lib/item-category'
 import { useLabels, type LabelsState } from '@/lib/use-labels'
-import { BrowseControls, BrowseAside } from '@/components/agents/BrowseControls'
+import { BrowseControls } from '@/components/agents/BrowseControls'
 import { CategoryLabel } from '@/components/items/CategoryLabel'
-import { KIND_FILTER_LABEL, KIND_FILTER_ARIA, kindResultsLine, kindUseHeading, SHOWN_KIND_LABEL, EMPTY_AGENTS_NONE, emptyListSearch, emptyListFilter } from '@/lib/people-copy'
+import { KIND_FILTER_LABEL, kindResultsLine, kindUseHeading, EMPTY_AGENTS_NONE, emptyListSearch, emptyListFilter } from '@/lib/people-copy'
 import { EmptyNext } from '@/components/shared/EmptyNext'
-import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_SEARCH_PLACEHOLDER, AGENTS_SEARCH_CLEAR, AGENTS_LIVE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE, CARD_ROW, ROW_UNREAD, agentKindLine, checkReadReport } from '@/lib/people-copy'
+import { showMoreAgents, showAllTools, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_SEARCH_PLACEHOLDER, AGENTS_SEARCH_CLEAR, AGENTS_LIVE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, backersCountLine, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE, CARD_ROW, ROW_UNREAD, agentKindLine, checkReadReport } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { fetchVaultBackers, sortPositions, sumSharesByVault, type VaultPositionWithMeta } from '@/lib/vault-positions'
@@ -68,19 +62,17 @@ import { livePositions, liveStakerWallets, countLiveStakers } from '@/lib/live-p
 import { SORT_OPTIONS, parseSort, type AgentListSortBy } from '@/lib/agent-list-sort'
 import {
   matchesAgentSearch, agentResultsLine, trustSections, type FeedStatus,
-  cardAttestationView, attesterLineOf, tierChipOf, isCompactCard, attestScrollStep, orderAgents, listEntryOf, type CardAttestationView,
+  cardAttestationView, cardViewFor, orderAgents, listEntryOf, type CardAttestationView,
   listTrustTriple, listVaultSnapshot, listOpposeWei, withLiveVault,
   ORIGIN_TABS, QUALITY_LEVELS, LIST_PAGE_SIZE, corpusTotals, qualityOptions, qualityOptionText, parseListFilters, listFiltersSearch,
   type OriginFilter, type QualityFilter, type AgentScoreCorpusCounts, type CohortCorpusCounts,
 } from '@/lib/agent-list'
-import { CardAttesterLine } from '@/components/agents/CardAttesterLine'
 import { CardRow, CardRowLink, CardRowReport, CardRows, CARD_ROW_CLASS } from '@/components/trust/CardRow'
 import { noteSaid, saidLately } from '@/lib/said-here'
-import { SealRow } from '@/components/agents/SealRow'
+import { LIST_ROW, LIST_ROWS, ListRow } from '@/components/agents/ListRow'
 import { AgentsStatusLine } from '@/components/agents/AgentsStatusLine'
 import { isAgentOwner } from '@/components/agents/agent-owner'
 import { isRegisteredByUser } from '@/lib/registrant-store'
-import { Explainer } from '@/components/shared/Explainer'
 import { listItemSections, type ItemTile } from '@/lib/item-tiles'
 import { itemTileName as tileNameOf, browseResultsLine, BE_FIRST_NONE, BE_FIRST_UNREAD, CATEGORY_NAMES } from '@/lib/people-copy'
 import { ItemTiles } from '@/components/items/ItemTiles'
@@ -94,7 +86,7 @@ import { readAgentSignals } from '@/lib/agent-signals'
 import {
   readSharesWei, hasMeasuredScore, measuredScore, qualityBucket, supportPercent, noScoreTooltip,
 } from '@/lib/score-basis'
-import { formatTTrust, formatDate, formatDateShort } from '@/lib/format'
+import { formatDate, formatDateShort } from '@/lib/format'
 import { PersonName } from '@/components/shared/PersonName'
 import { BACKING_SHADE, BACKING_CHIP, BACKING_INK } from '@/lib/backing-colors'
 import { registrantOf } from '@/lib/search-list'
@@ -204,29 +196,6 @@ function getMomentumIndicator(momentum: number): { arrow: string; color: string;
   return               { arrow: '→',  color: '#7A838D', label: 'Stable' }
 }
 
-/**
- * List view columns — the header and every row share them. Phones: icon, agent, score
- * (the name column gets the width; stake and stakers move under the name). From `sm`:
- * icon, agent, stakes, stakers, score.
- */
-const LIST_ROW_GRID = 'grid grid-cols-[2rem_minmax(0,1fr)_3rem] sm:grid-cols-[2rem_minmax(0,1fr)_6rem_4rem_3.5rem] gap-x-3 sm:gap-x-4 px-3 sm:px-4'
-
-/** The row's origin, the same chip on the grid card and the list row. */
-/**
- * Where a listed agent comes from. "via AgentScore" says something only next to agents from the
- * other registry: inside the AgentScore tab every card would carry it, so it isn't drawn (Etap 6).
- */
-function OriginChip({ origin, tab }: { origin?: 'agentscore' | 'erc8004'; tab: OriginFilter }) {
-  if (origin !== 'erc8004' && tab === 'agentscore') return null
-  return (
-    <span className={`text-xs px-2 py-0.5 rounded inline-block flex-shrink-0 ${
-      origin === 'erc8004' ? 'text-[#B5BDC6] bg-white/[0.06] border border-white/10' : 'text-[#7A838D] bg-[#1e2028]'
-    }`}>
-      {ORIGIN_LABEL[origin === 'erc8004' ? 'erc8004' : 'agentscore']}
-    </span>
-  )
-}
-
 /** The list's state from one answer — the first HTML's (Etap 7a) and every reload's alike. */
 function listStateOf(view: AgentsPageView) {
   const scored = view.agentScore.status === 'ok' ? view.agentScore : null
@@ -258,15 +227,21 @@ function listStateOf(view: AgentsPageView) {
   }
 }
 
+/** How many of "Tools people use" are drawn before "Show all" (Etap 18). */
+const TOOLS_FIRST = 6
+
 /** "Tools people use": item tiles under one heading, with the fixed not-affiliated line (Etap 10b). */
-function ToolsSection({ tiles, kind = 'all', labels }: { tiles: ItemTile[]; kind?: KindFilter; labels?: LabelsState }) {
+function ToolsSection({ tiles, kind = 'all', labels, whole, columns }: { tiles: ItemTile[]; kind?: KindFilter; labels?: LabelsState; /** Somebody is looking for one: all are drawn. */ whole: boolean; columns: boolean }) {
   // Etap 14: the kind filter (?kind=tool|skill) narrows the list; nothing scrolls.
+  const [all, setAll] = useState(false)
+  const shown = whole || all || tiles.length <= TOOLS_FIRST + 2 ? tiles : tiles.slice(0, TOOLS_FIRST)
   return (
     <section id="tools" className="mt-8 scroll-mt-24" data-testid="items-quiet" data-count={tiles.length} aria-labelledby="items-quiet-heading">
-      <h2 id="items-quiet-heading" className="text-sm font-semibold text-white">{kind === 'all' ? toolsHeading(tiles.length) : kindUseHeading(tiles.length, kind)}</h2>
-      <p className="mt-1 mb-3 text-sm text-[#7A838D]">{TOOLS_NOTE}</p>
-      <ItemTiles tiles={tiles} testId="items-quiet-tiles" labels={labels} withCategory />
-      <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
+      <h2 id="items-quiet-heading" className="text-[22px] font-bold leading-7 text-white">{kind === 'all' ? toolsHeading(tiles.length) : kindUseHeading(tiles.length, kind)}</h2>
+      <p className="mt-1 mb-4 text-sm text-[#B5BDC6]">{TOOLS_NOTE}</p>
+      <ItemTiles tiles={shown} testId="items-quiet-tiles" labels={labels} withCategory columns={columns} />
+      {shown.length < tiles.length && <button type="button" onClick={() => setAll(true)} className="btn-secondary mt-4 h-11 px-5" data-testid="show-all-tools">{showAllTools(tiles.length)}</button>}
+      <p className="mt-4 text-sm text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
     </section>
   )
 }
@@ -578,28 +553,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     for (const [id, entries] of attestedBySubject) out.set(id, cardAttestationView(entries))
     return out
   }, [attestedBySubject])
-  // Per agent: the people who vouch, for the card's seals (components/agents/SealRow) — the same
-  // rows and derivation as the people line. A subject absent from a completed read makes no claim.
-  const attestersBySubject = useMemo(() => {
-    if (!attestedBySubject) return attestedBySubject
-    const out = new Map<string, AttesterSummary[]>()
-    for (const [id, entries] of attestedBySubject) out.set(id, summarizeAttesters(entries))
-    return out
-  }, [attestedBySubject])
-  const sealsOf = (termId: string) =>
-    attestersBySubject === undefined ? undefined : attestersBySubject?.get(termId) ?? null
-
-  // A card's "Attest" CTA opens the modal scrolled to its ATTESTED section, once the
-  // profile has loaded (the section's height depends on it).
-  const [focusAttested, setFocusAttested] = useState(false)
-  const attestedSectionRef = useRef<HTMLDivElement>(null)
-  const openAgentAtAttested = (agent: GraphQLAgent) => {
-    // A keyboard user can still reach cards under the open modal: never switch it silently.
-    if (selectedAgent) return
-    setFocusAttested(true)
-    setSelectedAgent(agent)
-  }
-
   // Auto-open agent modal when ?open=TERM_ID is in URL (checks both corpora)
   useEffect(() => {
     const openId = searchParams.get('open')
@@ -1266,22 +1219,6 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     })
   }, [selectedAgent, profileLoaded, profileVector.attested])
 
-  // Card "Attest" CTA: scroll the modal to ATTESTED once the profile is in (its height
-  // settles then). Cards are only clickable with the modal closed, when profileLoaded is false.
-  useEffect(() => {
-    if (!selectedAgent) { setFocusAttested(false); return }
-    if (attestScrollStep({ modalOpen: true, requested: focusAttested, profileLoaded }) !== 'scroll') return
-    let cancelled = false
-    const frame = requestAnimationFrame(() => {
-      if (cancelled) return
-      const section = attestedSectionRef.current
-      section?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-      // Focus follows: a keyboard user lands on the section the CTA promised, not behind the modal.
-      section?.focus({ preventScroll: true })
-      setFocusAttested(false)
-    })
-    return () => { cancelled = true; cancelAnimationFrame(frame) }
-  }, [selectedAgent, focusAttested, profileLoaded])
 
   // Submit a report on-chain
   const handleSubmitReport = async () => {
@@ -1689,18 +1626,17 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
   const browseShown = browseCards.filter(c => matchesBrowse(c, browse)).length
   const labelsState = labels === undefined ? 'loading' as const : labels === null ? 'unread' as const : 'ok' as const
 
-  // ── Its choices, drawn above the list from a tablet up and in the phone's one sheet ─────────────
+  // ── Its choices, in the one Filters sheet (Etap 18: at every width) ─────────────
   // Origin tabs — counts are the corpus totals the header line prints (one source, lib/agent-list.ts
   // corpusTotals): "—" while a corpus loads or when its read failed.
   const originTabs = (
     <div
       role="tablist"
       aria-label="Origin"
-      className="grid grid-cols-3 sm:inline-grid sm:grid-flow-col sm:auto-cols-max gap-1 p-1 rounded-xl mb-3"
+      className="grid grid-cols-3 gap-1 p-1 rounded-xl mb-3"
       style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
     >
       {ORIGIN_TABS.map(o => {
-        const Icon = o.id === 'agentscore' ? Layers : o.id === 'erc8004' ? ExternalLink : Globe
         const active = originFilter === o.id
         return (
           <button
@@ -1710,13 +1646,12 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             aria-selected={active}
             title={o.title}
             onClick={() => setListFilters({ origin: o.id })}
-            className={`flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2 sm:px-4 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
+            className={`flex items-center justify-center gap-1.5 min-h-[44px] px-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
               active
                 ? 'bg-[#1E2229] text-[#C8963C] border border-[#C8963C]/50'
                 : 'text-[#B5BDC6] border border-transparent hover:text-white hover:bg-[#1E2229]'
             }`}
           >
-            <Icon className="hidden sm:block w-3 h-3 flex-shrink-0" />
             {o.label}
             <span className={`tabular-nums ${active ? 'text-[#C8963C]/75' : 'text-[#7A838D]'}`}>{originTotals[o.id] ?? '—'}</span>
           </button>
@@ -1787,16 +1722,16 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     </div>
   )
   const listFreshness = pageView ? feedFreshnessLabel(pageView.parts, AGENTS_LIVE, nowTick) : null
-  /** Somebody is looking for something: on a phone the search and its results then come first. */
+  /** Somebody is looking for something: the search and its results then come first. */
   const filterOn = searchTerm.trim() !== '' || originFilter !== 'all' || qualityFilter !== 'all' || isFiltered(browse)
   const searchBar = useRef<HTMLDivElement>(null)
   const wasFiltered = useRef(filterOn)
-  // On a phone the search changes places when a search or a filter starts or ends: it is brought back under the
+  // The search changes places when a search or a filter starts or ends: it is brought back under the
   // header, so what the tap changed is where the person is looking.
   useEffect(() => {
     if (wasFiltered.current === filterOn) return
     wasFiltered.current = filterOn
-    if (window.matchMedia('(max-width: 639px)').matches) searchBar.current?.scrollIntoView({ block: 'start', behavior: 'instant' }) // not smooth: the next letter typed would stop it halfway
+    searchBar.current?.scrollIntoView({ block: 'start', behavior: 'instant' }) // not smooth: the next letter typed would stop it halfway
   }, [filterOn])
 
   return (
@@ -1809,45 +1744,22 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
           <button onClick={() => setPageError(null)} style={{ marginTop: 8, padding: '4px 10px', background: '#C8963C', color: '#0F1113', border: 'none', borderRadius: 4, cursor: 'pointer' }}>Dismiss</button>
         </div>
       )}
-      <div className="pt-24 pb-16">
-        <div className="container">
+      <div className="four-sizes pt-[4.5rem] pb-16 sm:pt-24">
+        <div className="container px-4 sm:px-8">
           {/* Page Header */}
           <motion.div
             initial={enter({ opacity: 0, y: 20 })}
             animate={{ opacity: 1, y: 0 }}
-            className="mb-6 md:mb-10"
+            className="mb-6"
           >
-            {/* Label */}
-            <div className="flex items-center gap-2 mb-4">
-              <span className="eyebrow eyebrow-slash text-accent">
-                Live on Intuition Testnet
-              </span>
-            </div>
-
-            {/* Title and subtitle — plain words, no staking pitch (lib/people-copy.ts) */}
-            <h1 className="text-4xl md:text-5xl text-white mb-3 font-extrabold tracking-display leading-display">
-              {AGENTS_PAGE_TITLE}
-            </h1>
-            <p className="text-[#7A838D] text-lg max-w-2xl leading-relaxed" data-page-purpose>
-              {AGENTS_PAGE_SUB}
-            </p>
-
-            {/* Status line — corpus totals only, no search/filter input: "272 agents, live" (or
-                "updated N min ago"); the breakdown and the hidden count in its popover (Etap 6). */}
-            {/* On a phone it stands at the registry agents' own section: it counts them, not what people trust. */}
-            <AgentsStatusLine {...corpusCounts} freshness={listFreshness} className="hidden sm:flex" />
+            {/* Etap 18: the title is the question the first screen answers; what stands under it is the answer. */}
+            <h1 className="text-3xl font-extrabold leading-display tracking-display text-white">{AGENTS_PAGE_TITLE}</h1>
+            <p className="mt-1 text-sm text-[#B5BDC6]" data-page-purpose>{AGENTS_PAGE_SUB}</p>
           </motion.div>
 
-          {/* Etap 14 — one door: an agent, a tool or a skill, by its address (the /check box). */}
-          <AddWhatYouUse id="list-add" className="mb-6 hidden sm:block" />
-
-          {/* Etap 14c — on a wide screen the ready-made lists and the three rows stand in a column beside
-              the list (BrowseAside), so the first card stays on the first screen; below it, above the list. */}
-          <div className="xl:flex xl:items-start xl:gap-6">
-          <BrowseAside cards={browseCards} filters={browse} labelsState={labelsState} ready={listLoaded} onChoose={chooseBrowse} />
-          {/* On a phone (Etap 17, the first visitor's path): what people have spoken about, then the search and one
-              Filters button, then the rest. With a search or a filter on, the search and its results are the page. */}
-          <div className="flex min-w-0 flex-col sm:block xl:flex-1 [&>*]:min-w-0" data-testid="list-column" data-filtered={filterOn ? 'yes' : 'no'}>
+          {/* What people have spoken about, then the search and one Filters button, then the rest (Etap 17 on a phone,
+              Etap 18 everywhere). With a search or a filter on, the search and its results are the page. */}
+          <div className="flex min-w-0 flex-col [&>*]:min-w-0" data-testid="list-column" data-filtered={filterOn ? 'yes' : 'no'}>
 
           {/* Search + Filter Bar */}
           <motion.div
@@ -1855,7 +1767,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             initial={enter({ opacity: 0, y: 20 })}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className={`mb-4 scroll-mt-20 sm:order-none sm:mt-0 ${filterOn ? '' : 'order-2 mt-8'}`}
+            className={`mb-4 scroll-mt-20 sm:scroll-mt-24 ${filterOn ? '' : 'order-2 mt-10'}`}
             data-testid="list-search"
           >
             {/* Search Input */}
@@ -1895,12 +1807,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               moreChosen={[originFilter !== 'all', qualityFilter !== 'all'].filter(Boolean).length}
               onClearMore={() => setListFilters({ origin: 'all', quality: 'all' })}
             />
-            <div className="hidden sm:block">
-              {originTabs}
-              {sortAndLevel}
-            </div>
           </motion.div>
-          <AddWhatYouUsePhone className={`mb-6 sm:hidden ${filterOn ? 'order-last mt-8' : 'order-2'}`} />
+          <AddWhatYouUseRow className={`${filterOn ? 'order-last mt-8' : 'order-2'}`} />
 
           {/* Loading */}
           {loading && (
@@ -1996,226 +1904,52 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             const untrustedOpen = untrustedShown ?? (searchTerm.trim() !== '' || qualityFilter !== 'all')
 
             // One renderer for every group of rows (Etap 9: the two sections draw the same cards and rows).
-            const renderRows = (rows: typeof sorted) => viewMode === 'grid' ? (
-              /* ── GRID VIEW ── */
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {rows.map(({ agent, trust: cardTrust, measured, noScoreTip }) => {
-                  // The backing score (Etap 5b): the measured trust score from the atom vault's
-                  // support vs oppose — the modal's and the profile's number too; small and neutral.
-                  // At zero stake cardTrust.score is the formula's 50 prior: "—" (lib/score-basis.ts).
-                  const displayScore = measuredScore(cardTrust, measured)
-                  // Live stakers only (lib/live-position.ts) — a 0-share row is not a staker.
-                  const stakers = agent.liveStakerCount
-                  const stakes = formatTTrust(agent.positions_aggregate?.aggregate?.sum?.shares ?? 0n)
-                  const name = getAgentNameFromAtom(agent)
-                  // Cohort rows never fetch the atom vault: their stake/stakers were never
-                  // measured, so they are not printed (thesis §6: null ≠ 0.0).
-                  const vaultRead = readSharesWei(agent.positions_aggregate) != null
-                  // Attestations — the same read and derivation as the modal, and the same helper
-                  // as the list row (lib/agent-list.ts attesterLineOf). The tier chip shows only
-                  // Trusted / Verified (thesis §6); Unverified is carried by the people line.
-                  const attesterLine = attesterLineOf(attestationViewBySubject, agent.term_id)
-                  const cardTierChip = tierChipOf(attestationViewBySubject, agent.term_id)
-                  const originChip = (
-                    <span className="inline-flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[11px] text-[#7A838D]" data-testid="kind-label" data-kind="agent">{SHOWN_KIND_LABEL.agent}</span>
-                      <OriginChip origin={agent.origin} tab={originFilter} />
-                      {/* Etap 14c — what it says it does (never counted). */}
-                      <CategoryLabel view={labels === undefined ? undefined : categoryIn(labels, agent.term_id)} className="text-[11px]" />
-                    </span>
-                  )
-                  const backing = <BackingScore value={displayScore} tip={noScoreTip} className="flex-shrink-0" />
-                  const cardClass = `bg-[#111318] border border-[#1e2028] rounded-2xl
-                                 cursor-pointer transition-all duration-300 ease-out
-                                 hover:-translate-y-1 hover:border-[#C8963C]/15
-                                 hover:bg-[#171A1D] hover:shadow-[0_8px_30px_rgba(200,150,60,0.08)]`
-
-                  // Compact: a cohort row (vault never read on the list). Its Details row would be
-                  // the same on every such card ("Backing —"), so it is not drawn; the modal has it.
-                  // Decided at first paint only — the attestation read never reshapes a card
-                  // (lib/agent-list.ts isCompactCard).
-                  if (isCompactCard({ vaultRead })) {
-                    return (
-                      <motion.div
-                        key={agent.term_id}
-                        data-term-id={agent.term_id}
-                        initial={enter({ opacity: 0, y: 20 })}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.05 }}
-                        onClick={() => setSelectedAgent(agent)}
-                        className={`${cardClass} p-4`}
-                        data-card="compact"
-                        onPointerEnter={preloadModal}
-                        onFocus={preloadModal}
+            const columns = viewMode === 'grid'
+            const renderRows = (rows: typeof sorted) => (
+              <ul className={LIST_ROWS(columns)}>
+                {rows.map(({ agent, name }) => {
+                  // The people: the same bulk read and rule as the card (lib/agent-list.ts); a failed read claims nothing.
+                  const view = cardViewFor(attestationViewBySubject, agent.term_id)
+                  return (
+                    <li key={agent.term_id}>
+                      <button
+                        type="button" onClick={() => setSelectedAgent(agent)} onPointerEnter={preloadModal} onFocus={preloadModal} aria-haspopup="dialog"
+                        className={LIST_ROW} data-testid="agent-row" data-row={viewMode} data-term-id={agent.term_id}
                       >
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                            <h3 className="font-bold text-white text-base leading-tight min-w-0 [overflow-wrap:anywhere]">{name}</h3>
-                            {cardTierChip && <TrustTierBadge tier={cardTierChip} size="sm" />}
-                            {originChip}
-                          </div>
-                        </div>
-                        <div className="flex items-start justify-between gap-3">
-                          <CardAttesterLine line={attesterLine} agentName={name} onAttest={() => openAgentAtAttested(agent)} size="sm" className="min-w-0" />
-                          <SealRow attesters={sealsOf(agent.term_id)} size="sm" className="mt-[3px]" />
-                        </div>
-                      </motion.div>
-                    )
-                  }
-
-                  return (
-                    <motion.div
-                      key={agent.term_id}
-                      initial={enter({ opacity: 0, y: 20 })}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.05 }}
-                      onClick={() => setSelectedAgent(agent)}
-                      className={`${cardClass} p-5`}
-                      data-card="full"
-                      onPointerEnter={preloadModal}
-                      onFocus={preloadModal}
-                      data-term-id={agent.term_id}
-                    >
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                            <h3 className="font-bold text-white text-base leading-tight min-w-0 [overflow-wrap:anywhere]">{name}</h3>
-                            {/* Agent tier chip — Trusted / Verified only (attestations, thesis §6). */}
-                            {cardTierChip && <TrustTierBadge tier={cardTierChip} size="sm" />}
-                          </div>
-                          {originChip}
-                        </div>
-                      </div>
-                      {/* The headline: who vouches, and for what (Etap 5b) — above the vault line. */}
-                      <div className="flex items-start justify-between gap-3 mb-3">
-                        <CardAttesterLine line={attesterLine} agentName={name} onAttest={() => openAgentAtAttested(agent)} size="sm" className="min-w-0" />
-                        <SealRow attesters={sealsOf(agent.term_id)} size="sm" className="mt-[3px]" />
-                      </div>
-                      {/* Details (Etap 9): the vault's numbers, backing score included — small, under the headline. */}
-                      {vaultRead && (
-                        <div className="pt-2.5 border-t border-white/[0.06] flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-[#7A838D]" data-testid="card-details">
-                          <span className="text-[10px] uppercase tracking-wider">{DETAILS_HEADING}</span>
-                          {backing}
-                          <span>{BACKING_SHARES}: <span className="text-[#B5BDC6] font-medium">{stakes}</span></span>
-                          <span>{BACKING_WALLETS}: <span className="text-[#B5BDC6] font-medium">{stakers ?? '—'}</span></span>
-                        </div>
-                      )}
-                    </motion.div>
+                        <ListRow
+                          name={name} kind="agent" where={agent.origin === 'erc8004' ? ORIGIN_LABEL.erc8004 : null}
+                          category={<CategoryLabel view={labels === undefined ? undefined : categoryIn(labels, agent.term_id)} inRow />}
+                          people={view && { for: view.attesters, against: view.against ?? 0, contexts: view.areas, disputed: view.tier.disputed }}
+                        />
+                      </button>
+                    </li>
                   )
                 })}
-              </div>
-              ) : (
-              /* ── LIST VIEW ──
-                 The grid card's information in one row: name (wraps — never cut to one
-                 character), tier and origin chips, the attester line (the same attesterLineOf
-                 as the card), stake, stakers, score. Phones drop the Stakes/Stakers columns
-                 and print the card's stake line under the name instead. */
-              <div className="flex flex-col gap-1.5">
-                <div className={`${LIST_ROW_GRID} py-2 text-[10px] font-bold uppercase tracking-widest text-[#4A5260]`}>
-                  <span />
-                  <span>Agent</span>
-                  <span className="hidden sm:block text-right">{BACKING_SHARES}</span>
-                  <span className="hidden sm:block text-right">{BACKING_WALLETS}</span>
-                  <span className="text-right">{BACKING_LABEL}</span>
-                </div>
-                {rows.map(({ agent, trust: cardTrust, measured, noScoreTip }, i) => {
-                  // The card's backing score, the same derivation (small, neutral — Etap 5b).
-                  const displayScore = measuredScore(cardTrust, measured)
-                  const stakers = agent.liveStakerCount
-                  const stakes = formatTTrust(agent.positions_aggregate?.aggregate?.sum?.shares ?? 0n)
-                  const name = getAgentNameFromAtom(agent)
-                  const listVaultRead = readSharesWei(agent.positions_aggregate) != null
-                  const attesterLine = attesterLineOf(attestationViewBySubject, agent.term_id)
-                  const rowTierChip = tierChipOf(attestationViewBySubject, agent.term_id)
-
-                  return (
-                    <motion.div
-                      key={agent.term_id}
-                      data-row="list"
-                      onPointerEnter={preloadModal}
-                      onFocus={preloadModal}
-                      data-term-id={agent.term_id}
-                      initial={enter({ opacity: 0, x: -10 })}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: i * 0.015 }}
-                      onClick={() => setSelectedAgent(agent)}
-                      className={`${LIST_ROW_GRID} items-center py-3 rounded-xl cursor-pointer transition-all duration-150`}
-                      style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}
-                      onMouseEnter={e => {
-                        (e.currentTarget as HTMLElement).style.background = 'rgba(200,150,60,0.05)'
-                        ;(e.currentTarget as HTMLElement).style.borderColor = 'rgba(200,150,60,0.15)'
-                      }}
-                      onMouseLeave={e => {
-                        (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.02)'
-                        ;(e.currentTarget as HTMLElement).style.borderColor = 'rgba(255,255,255,0.05)'
-                      }}
-                    >
-                      {/* Icon — neutral: it no longer carries the score's colour (Etap 5b) */}
-                      <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-white/[0.03] border border-white/[0.08]">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                          <path d="M12 2L3 7v5c0 5.25 3.75 10.15 9 11.35C17.25 22.15 21 17.25 21 12V7L12 2z"
-                            stroke="#7A838D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </div>
-                      {/* Name + chips, attester line (+ stake line on phones) */}
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="text-sm font-semibold text-white leading-snug min-w-0 [overflow-wrap:anywhere]">{name}</p>
-                          {rowTierChip && <TrustTierBadge tier={rowTierChip} size="sm" />}
-                          <OriginChip origin={agent.origin} tab={originFilter} />
-                          <CategoryLabel view={labels === undefined ? undefined : categoryIn(labels, agent.term_id)} className="text-[11px]" />
-                        </div>
-                        <div className="flex items-start gap-2 mt-0.5">
-                          <CardAttesterLine line={attesterLine} agentName={name} onAttest={() => openAgentAtAttested(agent)} className="min-w-0" />
-                          <SealRow attesters={sealsOf(agent.term_id)} size="sm" className="mt-[2px]" />
-                        </div>
-                        {listVaultRead && (
-                          <p className="sm:hidden text-xs text-[#B5BDC6] mt-0.5">
-                            <span className="whitespace-nowrap">{BACKING_SHARES}: <span className="text-white font-medium">{stakes}</span></span>
-                            {' · '}
-                            <span className="whitespace-nowrap">{BACKING_WALLETS}: <span className="text-white font-medium">{stakers ?? '—'}</span></span>
-                          </p>
-                        )}
-                      </div>
-                      {/* Stakes */}
-                      <span className="hidden sm:block text-xs text-[#B5BDC6] text-right whitespace-nowrap">{listVaultRead ? stakes : '—'}</span>
-                      {/* Stakers */}
-                      <span className="hidden sm:block text-xs text-[#B5BDC6] text-right whitespace-nowrap">{listVaultRead && stakers != null ? stakers : '—'}</span>
-                      {/* Backing score — the card's number, neutral */}
-                      <div className="flex items-center justify-end">
-                        <BackingScore value={displayScore} tip={noScoreTip} variant="value" />
-                      </div>
-                    </motion.div>
-                  )
-                })}
-              </div>
-              )
+              </ul>
+            )
 
             return (
             <motion.div
               initial={enter({ opacity: 0 })}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.2 }}
-              className={sections && !filterOn ? 'contents sm:block' : 'order-2 sm:order-none'}
+              className={sections && !filterOn ? 'contents' : 'order-2'}
             >
-              <div className={`mb-3 items-center justify-between gap-3 sm:flex ${filterOn ? 'flex' : 'hidden'}`}>
-                <p className="text-sm text-[#7A838D]" data-testid="results-line">
+              <div className={`mb-3 ${filterOn || !sections ? '' : 'hidden'}`}>
+                <p className="text-sm text-[#B5BDC6]" data-testid="results-line">
                   {narrowed ? <span className="font-semibold text-white" data-testid="browse-results">{browseResultsLine(sorted.length + itemsShown)}</span> : kindFilter === 'tool' || kindFilter === 'skill' ? <span className="font-semibold text-white">{kindResultsLine(itemsShown, kindFilter)}</span> : (() => {
                     const line = agentResultsLine(sorted.length, listRows.sourceCount)
                     return (
                       <>
                         <span className="font-semibold text-white">{line.shown}</span>
-                        {line.of != null && <span className="text-[#4A5260]"> of {line.of}</span>} {line.noun}
+                        {line.of != null && <span className="text-[#B5BDC6]"> of {line.of}</span>} {line.noun}
                       </>
                     )
                   })()}
                   {qualityLabel && (
-                    <span className="text-[#4A5260]"> · <span className="text-[#B5BDC6]">{BACKING_LEVEL}: {qualityLabel}</span></span>
+                    <span className="text-[#B5BDC6]"> · <span className="text-[#B5BDC6]">{BACKING_LEVEL}: {qualityLabel}</span></span>
                   )}
                 </p>
-
-                {/* View mode toggle: with the other choices, in the phone's one sheet. */}
-                <div className="hidden sm:block">{viewToggle}</div>
               </div>
 
               {sorted.length === 0 && itemsShown === 0 ? (
@@ -2237,12 +1971,12 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     const tiles = g.cards.flatMap(c => (c.tile ? [c.tile] : []))
                     return (
                       <section key={g.key} className="mb-8" data-testid="be-first-group" data-category={g.key} data-count={g.cards.length}>
-                        <h2 className="mb-3 text-sm font-semibold text-white">
+                        <h2 className="mb-3 text-[22px] font-bold leading-7 text-white">
                           {g.key === 'none' ? BE_FIRST_NONE : g.key === 'unread' ? BE_FIRST_UNREAD : CATEGORY_NAMES[g.key]}
                           <span className="ml-2 tabular-nums text-[#7A838D]">{g.cards.length}</span>
                         </h2>
-                        {tiles.length > 0 && <ItemTiles tiles={tiles} testId="be-first-tiles" labels={labels} withCategory />}
-                        {rows.length > 0 && <div className={tiles.length > 0 ? 'mt-4' : ''}>{renderRows(rows.slice(0, shownCount))}</div>}
+                        {tiles.length > 0 && <ItemTiles tiles={tiles} testId="be-first-tiles" labels={labels} withCategory columns={columns} />}
+                        {rows.length > 0 && <div>{renderRows(rows.slice(0, shownCount))}</div>}
                         {rows.length > shownCount && (
                           <div className="mt-4 flex justify-center">
                             <button type="button" onClick={() => setShownCount((n) => n + LIST_PAGE_SIZE)} className="btn-secondary" data-testid="show-more-agents">
@@ -2253,42 +1987,40 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                       </section>
                     )
                   })}
-                  <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
+                  <p className="mt-4 text-sm text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
                 </div>
               ) : sections ? (
                 <>
                   {/* Etap 9 — who people trust first; the rest one click away. The header's counts stay the full totals. */}
-                  <section className="order-1 sm:order-none" data-testid="agents-trusted" data-count={sections.trusted.length} data-items={itemGroups.spoken.length} aria-labelledby="agents-trusted-heading">
-                    <h2 id="agents-trusted-heading" className="mb-3 text-sm font-semibold text-white">{agentsTrustedHeading(sections.trusted.length + itemGroups.spoken.length)}</h2>
+                  <section className="order-1" data-testid="agents-trusted" data-count={sections.trusted.length} data-items={itemGroups.spoken.length} aria-labelledby="agents-trusted-heading">
+                    <h2 id="agents-trusted-heading" className="mb-3 text-[22px] font-bold leading-7 text-white">{agentsTrustedHeading(sections.trusted.length + itemGroups.spoken.length)}</h2>
                     {sections.trusted.length > 0 && renderRows(sections.trusted)}
                     {itemGroups.spoken.length > 0 && (
-                      <div className={sections.trusted.length > 0 ? 'mt-4' : ''}>
-                        <ItemTiles tiles={itemGroups.spoken} testId="items-spoken" labels={labels} withCategory />
-                        <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
+                      <div>
+                        <ItemTiles tiles={itemGroups.spoken} testId="items-spoken" labels={labels} withCategory columns={columns} />
+                        <p className="mt-4 text-sm text-[#7A838D]" data-testid="not-affiliated">{ITEMS_NOT_AFFILIATED}</p>
                       </div>
                     )}
                     {sections.trusted.length + itemGroups.spoken.length === 0 && (
                       <p className="text-sm text-[#7A838D]" data-testid="agents-trusted-none">{AGENTS_TRUSTED_NONE}</p>
                     )}
                   </section>
-                  {itemGroups.quiet.length > 0 && <div className="order-3 sm:order-none"><ToolsSection tiles={itemGroups.quiet} kind={kindFilter} labels={labels} /></div>}
+                  {itemGroups.quiet.length > 0 && <div className="order-3"><ToolsSection tiles={itemGroups.quiet} kind={kindFilter} labels={labels} whole={filterOn} columns={columns} /></div>}
                   {sections.untrusted.length > 0 && (
-                    <section className="order-4 mt-8 sm:order-none" data-testid="agents-untrusted" data-count={sections.untrusted.length} data-open={untrustedOpen ? 'yes' : 'no'}>
+                    <section className="order-4 mt-10" data-testid="agents-untrusted" data-count={sections.untrusted.length} data-open={untrustedOpen ? 'yes' : 'no'}>
                       <h2 className="mb-3">
                         <button
                           type="button"
                           onClick={() => setUntrustedShown((v) => !(v ?? untrustedOpen))}
                           aria-expanded={untrustedOpen}
                           aria-controls="agents-untrusted-rows"
-                          className="inline-flex items-center gap-2 min-h-[44px] text-sm font-semibold text-[#B5BDC6] hover:text-white"
+                          className="inline-flex items-center gap-2 min-h-[44px] text-left text-base font-semibold text-white hover:text-[#E8B84B]"
                           data-testid="agents-untrusted-toggle"
                         >
                           <ChevronDown aria-hidden className={`w-4 h-4 transition-transform ${untrustedOpen ? 'rotate-180' : ''}`} />
                           {agentsUntrustedHeading(sections.untrusted.length)}
                         </button>
                       </h2>
-                      {/* The registry's own totals, where its agents are (a phone); the wide screen has them under the title. */}
-                      <AgentsStatusLine {...corpusCounts} freshness={listFreshness} className="-mt-2 mb-3 sm:hidden" testId="agents-status-phone" />
                       {untrustedOpen && (
                         <div id="agents-untrusted-rows">
                           {renderRows(sections.untrusted.slice(0, shownCount))}
@@ -2313,7 +2045,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 <>
                   {renderRows(visible)}
                   {/* Who trusts the agents was not read: the list stays one list, and the items follow it. */}
-                  {itemsShown > 0 && <ToolsSection tiles={[...itemGroups.spoken, ...itemGroups.quiet]} kind={kindFilter} labels={labels} />}
+                  {itemsShown > 0 && <ToolsSection tiles={[...itemGroups.spoken, ...itemGroups.quiet]} kind={kindFilter} labels={labels} whole columns={columns} />}
                 </>
               )}
               {!sections && sorted.length > visible.length && (
@@ -2331,7 +2063,8 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             </motion.div>
             )
           })()}
-          </div>
+          {/* The registry's own totals stand last: they count listings, not what people trust. */}
+          <AgentsStatusLine {...corpusCounts} freshness={listFreshness} className="order-last mt-6 flex" />
           </div>
         </div>
       </div>
@@ -2392,7 +2125,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
               </div>
 
               {/* People: the one block every surface draws (Etap 12f), the same as /check. */}
-              <div ref={attestedSectionRef} tabIndex={-1} className="mt-4 scroll-mt-4 outline-none">
+              <div className="mt-4 scroll-mt-4">
                 <AgentPeople
                   entries={profileVector.attested}
                   loading={!profileLoaded}
