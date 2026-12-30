@@ -849,6 +849,12 @@ async function agentsListReady(page: Page) {
     .first()
     .waitFor({ timeout: WAIT_CAP })
   await expect(page.locator('[data-testid="card-attester-line"][data-state="loading"]')).toHaveCount(0, { timeout: WAIT_CAP })
+  // The list is a streamed block of its own: React listens in it up to half a second after the page says it
+  // is interactive (measured on a slowed CPU), and what is typed in between is lost.
+  await page.waitForFunction(() => {
+    const box = document.querySelector('input[placeholder="Search a name or an address"]')
+    return !box || Object.keys(box).some((k) => k.startsWith('__reactProps'))
+  }, undefined, { timeout: WAIT_CAP })
 }
 
 /** The landing is rendered on the server (Etap 8b): every section is in the HTML. Ready when all are there and the map has settled. */
