@@ -41,9 +41,9 @@
 //    still asked for real (the sandbox reaches it).
 //
 // 6. A run is hundreds of visitors, and to the server all of them had one address: the app's own
-//    per-visitor limits (60 a minute on /api/items/facts) then refused a page that had asked once,
-//    because the shots before it had tapped every tool of a map (2026-12-30: check-registry-hold
-//    read "Couldn't read what its registry says"). Here the address changes every five seconds, so a
+//    per-visitor limits (60 a minute on /api/items/facts) can then refuse a page that asked once,
+//    because the shots before it tapped every tool of a map (the likely reason check-registry-hold
+//    once read "Couldn't read what its registry says", 2026-12-30; not proven). Here the address changes every five seconds, so a
 //    limit still stops one page that asks too much. How many of those a minute really had is logged.
 const http = require('http')
 const { createHash } = require('crypto')
@@ -54,7 +54,7 @@ let toldFacts = 0
 function countFacts(now) {
   factsAsked.push(now)
   while (factsAsked[0] < now - 60_000) factsAsked.shift()
-  if (factsAsked.length > 60 && now - toldFacts > 60_000) { toldFacts = now; console.log(`[harness] ${factsAsked.length} reads of /api/items/facts in a minute, from all visitors together`) }
+  if (factsAsked.length > 60 && now - toldFacts > 60_000) { toldFacts = now; console.warn(`[harness] ${factsAsked.length} reads of /api/items/facts in a minute, from all visitors together`) }
 }
 
 const emit = http.Server.prototype.emit
