@@ -136,7 +136,7 @@ async function list(page: Page) {
   await expect(page.getByTestId('config-list')).toHaveAttribute('data-warned', '3')
   await expect(page.getByTestId('config-summary')).toHaveText('5 addresses checked. 3 of them have a warning.')
   await expect(page.getByTestId('config-left')).toHaveText('1 address you unticked was not sent, and is not in the list.')
-  // Worst first: the placeholder, the package whose repository does not name it back, the deprecated one; then the ones no registry warns about.
+  // Worst first: the placeholder, then the two npm itself calls deprecated (in the config's order); then the ones no registry warns about.
   const order = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-address')))
   expect(order.slice(0, 3)).toEqual([npm('crossenv'), npm('loadsh'), npm('request')])
   expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-state')))).toEqual(['warnings', 'warnings', 'warnings', expect.stringMatching(/^(no-warnings|none|unread)$/), expect.stringMatching(/^(no-warnings|none|unread)$/)])

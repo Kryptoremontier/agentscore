@@ -63,7 +63,7 @@ export interface Scene {
   resize(): void
   destroy(): void
   /** Where things stand now, in the canvas's own pixels, and whether it is drawing (the harness reads it). */
-  look(): { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }>; picked: (Rect & { id: string; lines: string[] }) | null; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
+  look(): { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }>; picked: (Rect & { id: string; lines: string[] }) | null; ring: string | null; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
 }
 
 const INK = '#08080E'
@@ -502,6 +502,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     resize() { if (Math.abs((canvas.parentElement?.clientWidth ?? W * scale) - W * scale) > 0.5) place() },
     look: () => ({ running: raf !== 0, frames, settled, nodes: nodes.filter((n) => n.ta).map((n) => ({ id: n.id, x: n.x * scale, y: n.y * scale, r: n.r * scale })),
       picked: written && { ...written, x0: written.x0 * scale, x1: written.x1 * scale, y0: written.y0 * scale, y1: written.y1 * scale },
+      ring: nodes.find((n) => n.ta && n.id === data?.selected)?.id ?? null,
       lines: nodes.filter((n) => n.ta).flatMap((n) => (['a', 'b'] as const).flatMap((side) => {
         const [c, curve] = [side === 'a' ? center : other, curves.get(`${side}${n.id}`)]
         return c && curve ? [{ id: n.id, side, points: pointsOf(c, n, curve).map((p) => ({ x: p.x * scale, y: p.y * scale })) }] : []

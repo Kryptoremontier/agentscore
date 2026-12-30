@@ -4,8 +4,8 @@ import { recordMapCount, type MapCount } from '@/lib/map-asks'
 
 /**
  * POST /api/map/said { from: "map" | "list" | "button" } — a person chose Trust or Against for a tool on
- * a map ("list": on a list's map, which is counted in both numbers), or pressed the button under the
- * picture ("button"). One number per UTC day (lib/map-asks.ts): not which tool, not which side, not who.
+ * a map ("list": on a list's map, which is counted in both numbers), or pressed one of the two buttons
+ * under the picture ("button"). One number per UTC day (lib/map-asks.ts): not which tool, not which side, not who.
  * The body carries the one word and nothing else is read from it.
  *
  *   204 counted (or no store: nothing is counted) · 400 anything else · 429 over the limit

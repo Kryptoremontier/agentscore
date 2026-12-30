@@ -14,7 +14,7 @@ vi.mock('../registry-facts-read', () => ({
 vi.mock('../paste-rule', () => ({ get PASTED_ASKS_REGISTRIES() { return state.asks } }))
 vi.mock('../item-data', () => ({ lookupItemForServer: vi.fn(async (a: string) => ({ status: 'no-atom', card: { id: `id-of-${a}`, item: { address: a } } })) }))
 
-import { mapToolsOf, mayAskRegistry, namedFromBrowser, toolLookup, wholeMap } from '../map-data'
+import { drawnToolsOf, mapToolsOf, mayAskRegistry, namedFromBrowser, toolLookup, wholeMap } from '../map-data'
 import { categoryOfAddress } from '../item-category-read'
 import { lookupItemForServer } from '../item-data'
 import { factsOfAddress } from '../registry-facts-read'
@@ -48,6 +48,34 @@ const read = (): ItemsRead => ({
 })
 
 beforeEach(() => { state.items = read(); state.categories = {}; state.warnings = {}; state.asks = true; state.warmed = []; state.order = []; vi.mocked(factsOfAddress).mockClear(); vi.mocked(loadItems).mockClear(); vi.mocked(categoryOfAddress).mockClear(); vi.mocked(lookupItemForServer).mockClear() })
+
+describe('the home page asks a registry only about what it draws (2026-12-30)', () => {
+  const named = Array.from({ length: 60 }, (_, i) => ({ address: `pypi.org/project/lib${i}`, in: 'package' as const }))
+  const many = [...named, { address: VIEM, in: 'package' as const }, { address: 'pypi.org/project/openai', in: 'package' as const }]
+  it('16 of 62 are asked about; people and the count are over all of them', async () => {
+    const tools = await drawnToolsOf(many, NOW)
+    expect(tools).toHaveLength(62)
+    const asked = vi.mocked(categoryOfAddress).mock.calls.map(([a]) => a)
+    expect(asked).toHaveLength(DRAWN_MAX)
+    expect(state.warmed.flat().sort()).toEqual([...asked].sort())
+    expect(countedOf(tools)).toEqual(countedOf(await mapToolsOf(many, NOW)))
+    expect(tools.find((t) => t.address === VIEM)!.people).toEqual({ for: 1, against: 0 })
+  })
+  it('the ones it draws are the ones it asked about, whatever the registries answer', async () => {
+    for (let round = 0; round < 40; round++) {
+      // Names of their own per round: a category this process has read is kept.
+      const pages = named.map((t) => t.address.replace('lib', `r${round}lib`))
+      pages.forEach((a, i) => { state.categories[a] = (i * 7 + round) % 3 ? { status: 'none' } : { status: 'declared', category: 'coding-agents', source: 'pypi', words: [] } })
+      state.warnings = Object.fromEntries(pages.filter((_, i) => (i + round) % 5 === 0).map((a) => [a, ['Deprecated.']]))
+      state.warmed = []
+      const drawn = drawnOf(inMapOrder(await drawnToolsOf([...pages.map((address) => ({ address, in: 'package' as const })), ...many.slice(60)], NOW))).map((t) => t.address)
+      expect(new Set(drawn)).toEqual(new Set(state.warmed.flat()))
+    }
+  })
+  it('the first ones are the map\'s own: who spoke, then the kinds of map-first.ts', async () => {
+    expect((await drawnToolsOf(many, NOW)).slice(0, 2).map((t) => t.address)).toEqual([VIEM, 'pypi.org/project/openai'])
+  })
+})
 
 describe('the people on a tool', () => {
   it('one read for all addresses, and the counts are the list\'s tiles\'', async () => {

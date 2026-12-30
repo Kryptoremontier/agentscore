@@ -49,6 +49,12 @@ export interface MockWalletOptions {
    * the wallet still has no key and signs nothing, whichever chain it says it is on.
    */
   chainHex?: string
+  /** Etap 17: the wallet announces itself under this name (EIP-6963), as an installed wallet does. Default: it only sits at `window.ethereum`. */
+  announce?: string
+  /** Etap 17: the first time it is asked to connect it says no (code 4001), after `answerAfterMs`; the next time yes. */
+  refuseFirst?: boolean
+  /** Etap 17: how long it takes to answer a request to connect. */
+  answerAfterMs?: number
 }
 
 /** The made-up hash a simulated send answers with — no transaction has it. */
@@ -58,15 +64,23 @@ const FIXED_FEE_SELECTOR = '0x02ef36c7'
 export async function installMockWallet(page: Page, opts: MockWalletOptions = {}) {
   const account = (opts.account ?? MOCK_ACCOUNT).toLowerCase()
   const state = { sent: false }
-  await page.addInitScript(({ account, chainHex, simulate, hash }) => {
+  await page.addInitScript(({ account, chainHex, simulate, hash, announce, refuseFirst, answerAfterMs }) => {
+    let refused = false
+    // An installed wallet names no account before the person said yes to it; the older mock always does.
+    let allowed = !announce
     const listeners: Record<string, Array<(v: unknown) => void>> = {}
     const provider = {
       isMetaMask: false,
       request: async ({ method }: { method: string }) => {
+        if (method === 'wallet_requestPermissions') {
+          if (answerAfterMs) await new Promise((r) => setTimeout(r, answerAfterMs))
+          if (refuseFirst && !refused) { refused = true; throw Object.assign(new Error('User rejected the request.'), { code: 4001 }) }
+          allowed = true
+        }
         if (simulate && method === 'eth_sendTransaction') return hash // nothing signed, nothing sent
         switch (method) {
-          case 'eth_requestAccounts':
-          case 'eth_accounts': return [account]
+          case 'eth_requestAccounts': return [account]
+          case 'eth_accounts': return allowed ? [account] : []
           case 'eth_chainId': return chainHex
           case 'net_version': return String(parseInt(chainHex, 16))
           case 'wallet_switchEthereumChain':
@@ -80,7 +94,13 @@ export async function installMockWallet(page: Page, opts: MockWalletOptions = {}
       removeListener: (e: string, f: (v: unknown) => void) => { listeners[e] = (listeners[e] ?? []).filter((g) => g !== f) },
     }
     Object.defineProperty(window, 'ethereum', { value: provider, configurable: true })
-  }, { account, chainHex: opts.chainHex ?? CHAIN_HEX, simulate: opts.simulateFixedFeeChange !== undefined, hash: SIMULATED_TX_HASH })
+    if (announce) {
+      const detail = Object.freeze({ info: Object.freeze({ uuid: '0a9e5700-0000-4000-8000-000000000000', name: announce, icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>', rdns: 'app.agentscore.harness' }), provider })
+      const say = () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail }))
+      window.addEventListener('eip6963:requestProvider', say)
+      say()
+    }
+  }, { account, chainHex: opts.chainHex ?? CHAIN_HEX, simulate: opts.simulateFixedFeeChange !== undefined, hash: SIMULATED_TX_HASH, announce: opts.announce, refuseFirst: opts.refuseFirst ?? false, answerAfterMs: opts.answerAfterMs ?? 0 })
 
   await page.route(RPC, async (route: Route) => {
     const body = route.request().postDataJSON() as RpcCall | RpcCall[]

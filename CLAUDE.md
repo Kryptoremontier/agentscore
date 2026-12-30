@@ -317,7 +317,7 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   a record, not a rank.": no amount, no gain, no score, no place, and no tier, gate or weight reads it (a test).
   Every name in a People block links here. "How it held up" and `Known:` are in `docs/BACKLOG.md`.
 - **"Add what you use"** (`components/check/AddWhatYouUse.tsx`): one door on `/check` and at the top of the list,
-  the `/check` GET box with one sentence and three lines (agent, tool, skill). The skill form printed is ARP's
+  (on a phone under its search) the `/check` GET box with one sentence and three lines (agent, tool, skill). The skill form printed is ARP's
   `github.com/<owner>/<repo>?skill=<name>`, read on a real atom (`github.com/anthropics/skills?skill=pdf`). A card
   nobody has spoken about that is not a seed says "It appears in the list once someone says something about it."
 - **Agents, tools and skills in one list**: the three sections stay; `?kind=agent|tool|skill` (All · Agents · Tools ·
@@ -369,7 +369,7 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   (`itemDeclared`: 6 h, 24 h ceiling, snapshot), `GITHUB_TOKEN` when set, GitHub paused at its rate limit.
 - **The list never waits on them**: `GET /api/items/labels` (app route, `item-labels-data.ts`; `?words=1` adds what each
   item says) and `useLabels()`. The list's own answer is unchanged.
-- **Browse** (`src/lib/browse.ts`, `components/agents/BrowseControls.tsx`): three rows on desktop, one sheet on a phone,
+- **Browse** (`src/lib/browse.ts`, `components/agents/BrowseControls.tsx`): three rows on desktop, one sheet on a phone (with every other choice of the list),
   `?kind=&category=&context=&list=` in the address, AND, each chip counted under the other choices. Sorts added:
   `statement` (newest statement), `name`; people stays the default. Ready-made lists, each with its rule:
   `spoken`, Most trusted for <context>, `new` (`NEW_HERE_DAYS` 14), `disputed` (only when something is), `first`
@@ -553,6 +553,9 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **Read** (`first-100-data.ts`, `completeReadCache`, 300 s; a cut-off or failed read is null, never an empty
   list), `GET /api/people/first-100` (app route) and `useFirstHundred()` (one request per page load).
   `npm run first-100` prints who holds a mark today.
+- **After a statement (2026-12-30)**: `POST /api/v1/refresh` refills `first-100-rows` with the rest, the page reads the
+  marks again a few times until they change (`rereadFirstHundred`, `use-first-100.ts`), and the edge keeps the route's
+  answer 10 s, so a new person sees "On the way to First 100" without waiting for the 300 s.
 - **Shown** by `components/people/FirstMark.tsx` ("First 100 · #7", a neutral chip, a link to `/how#first-mark`):
   beside the name in the People block, and under the wallet line on the public record and on You, where a wallet
   on its way reads "On the way to First 100 · counts from <date>" (`firstOnTheWay`). A failed read draws nothing.
@@ -776,6 +779,9 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   `minmax(0, 1fr)` column (`grid-cols-1`): a bare grid's column grows to its widest child's longest line, which on an
   iPhone left 16 px on the left and 4 px on the right. `heroMarginsEqual` measures both margins at 390, 360 and 320 px
   and with larger letters.
+- **The home page asks a registry only about the tools it draws (2026-12-30)**: `mapAnswerOf(q, true)` → `drawnToolsOf`
+  (`map-data.ts`). The 16 are worked out before anything is asked, from what needs no registry; the number and the people
+  are over all tools. So the last few drawn there can differ from /map's. It keeps no README picture (its dots need every category).
 - **Saying it**: the panel shows the statement and its side, looks the address up as `/check` does (`toolLookup`), and
   opens the one Trust / Against dialog (`AttestButton`, `startSide`). No context is chosen for the person.
 - **Counted**: how many times a public repo was put on the map, per UTC day (`src/lib/map-asks.ts`, `/admin/setup`):
@@ -820,12 +826,16 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **A line of "What we share" goes round every node that is not its end** (`src/lib/map-lines.ts`, pure; the scene and
   the link preview use the same `shareLines`): the straightest of the curves tried that keeps clear; when none does it is
   drawn fainter where it passes. Asked again while a tool is dragged. `mapLook().lines` is what the shots measure.
-- **The map asks**: under every picture, over the legend, `MAP_ASK` and one button, `mapAskFor(<tool>)`. `askedAbout`
-  (`map-tools.ts`) picks the tool: dark, drawn, in the order of `map-first.ts` (a registry's warning puts nothing
-  forward here); in "What we share" what both run on goes first. All lit = no button; the whole map has the line only.
-  The panel opens on the picked tool, then the linked one, then that same dark tool. The button opens the panel at
-  "Used it? Say if it worked."; no side and no trust context is ever chosen by it. Two more numbers per UTC day
-  (`map-asks.ts`, `POST /api/map/said`): the button pressed, and Trust or Against started from any map. No address, no wallet.
+- **One question, about the tool with the ring (2026-12-30)**: under every picture, over the legend: `mapAsk(<tool>)`
+  ("Used react? Did it work?"), the panel's two buttons (`MAP_SAY`) and `MAP_ASK_OTHER`. The ring, the question and the
+  panel are one value, `chosen` in `MapPage`: the tapped tool, then the linked one, then the one put forward,
+  `askedAbout` (`map-tools.ts`: dark, drawn, in the order of `map-first.ts`; a registry's warning puts nothing forward;
+  in "What we share" what both run on goes first), then the first drawn one. A tool people spoke about gets the same
+  question. The whole map says `MAP_ASK_WHOLE` until a tap. A press picks that side in the panel and brings "For what?"
+  into view; the trust context is always the person's to choose, and nothing is signed before the dialog. On a phone the
+  panel asks nothing: it shows the side chosen and `MAP_SAY_CHANGE`. Two numbers per UTC day (`map-asks.ts`,
+  `POST /api/map/said`): presses of the two buttons, and Trust or Against started from any map. No address, no wallet.
+  The harness taps every drawn tool (`everyTapAsks`).
 
 ## Keeping the promises the pages make (Etap 17, run A)
 
@@ -865,6 +875,12 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   `npmTimes`, `advisories`, `repoNames`; 6 h, 24 h ceiling), a failed read never kept. A registry's whole document is
   read once and serves both the category and the facts (`registry-doc`); npm's `time` is taken out of the document as
   it arrives (`topLevelValueScanner`), the rest is not kept.
+- **One queue for every registry read (2026-12-30, `src/lib/registry-queue.ts`)**: at most `REGISTRY_LANES` (8) at once
+  per server process; a read's time limit starts when the read starts. A new kind of registry read goes through
+  `inRegistryQueue`, and its cache takes `ownRefill: true` (`server-cache.ts`: we refill a stale entry after the response,
+  at most once a minute, because Next logs a stack trace for every refill that fails). A run of reads is one line in the
+  log: how many failed and why ("PyPI not read in 6 s" is our own limit), never which packages. Measured: the home
+  page asked for hermes-agent's 114 PyPI documents (64 MB) in one moment, and all timed out together.
 - **Facts** (`src/lib/registry-facts.ts`, pure; `factsOf`): `deprecated` (the registry's own message, `quotedWords`:
   escaped, at most `MESSAGE_SHOWN_MAX` characters, "npm says: …"), `securityHold` (npm's placeholder: the version npm
   gives it and what the package says it is, `isSecurityHold`), `yanked` (PyPI), `archived` (GitHub), `advisories`
@@ -874,7 +890,11 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   a website, an MCP URL, an agent). Warnings are plain sentences from this one module, worst first (`WARNING_WEIGHT`).
 - **A repository is confirmed by one file of it** (raw host): `package.json` in the folder npm gives as
   `repository.directory`, else the root; `pyproject.toml` then `setup.cfg` for PyPI. It names this package: `true`.
-  It names another: `false`, with a warning (loadsh names lodash/lodash). A workspace root with no directory given, or
+  It names another: `false`, with a warning only when the two packages share no maintainer
+  (`sameHandsOf`: npm's current list, `/-/package/<name>/collaborators`, `npm`'s own account left out; for PyPI the owners in its
+  document): loadsh names lodash/lodash and warns, graphql-request names graffle's repository and shares jasonkuhrt, so it does
+  not. The link stays unconfirmed, with no `related`. A list not read, or no package by that name: no warning, and the neutral
+  line says the link is not confirmed. `npm run check:repository-warnings` lists who warns on given maps. A workspace root with no directory given, or
   a private root that names nothing published: `null`, no warning (not known is not "wrong"). A failed read: `null`
   and GitHub in `unread`.
 - **The gate** (`src/lib/gate-facts.ts` `withGateFacts`, after the people's decision; every surface asks
@@ -917,6 +937,30 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **Measured, 10 npm servers in one config** (2026-12-29, the harness server): cold 44 requests = 20 to npm (the
   latest version and the whole document for its dates), 1 to OSV, 9 files and 8 repository records on GitHub, 6 to
   the indexer for the people; warm (6 h) none to a registry. A read that failed is asked again.
+
+## The first visitor's path (Etap 17, 2026-12-30)
+
+- **The rule: after a tap, what changed is whole in the visible part of the screen, not under a bar, and stays there.**
+  `tests/e2e/first-visitor.ts` walks it on a phone (390 x 844), a picture at every step, nothing scrolled for the person:
+  `walk-visitor` (home → a tool on the map → Trust → a context → "Say it" → no wallet), `walk-wallet` and `walk-against`
+  (a wallet that says no, then yes, up to the signing dialog), `walk-config`. A new flow on a phone gets a walk.
+- **The wallet dialog answers every tap** (`ConnectModal.tsx`; rules in `src/lib/wallet-dialog.ts`, words `WALLET_DIALOG`):
+  it stays open until the wallet answers; a refusal or an error is one plain sentence (never the error's own words) and the
+  other ways stay. A wallet of this browser is offered only when there is one, under its own name (EIP-6963, window events
+  only: nobody is asked), else "Wallet in this browser"; with none the first line says so, with a button that copies the
+  page's address. `onConnected` runs in place: the tool, the side and the context chosen on the map are what the signing dialog opens on.
+- **In the map's panel** a side brings "For what?" into sight and a context brings the whole statement with its button
+  (`holdInSight`, `MapPage.tsx`: reduced motion respected, held while the panel grows, let go when the person moves the page).
+- **A warning stands right under the name** on `/check`'s card (`useRegistry`, `hasWarnings`); with none the order is as it was.
+  Worst first everywhere (`WARNING_WEIGHT`): placeholder, the registry's own message (deprecated, yanked), advisories,
+  archived, the unconfirmed repository, new. The block opens with a fact, "No warnings from npm, GitHub and OSV."
+  (`noWarningsLine`: only sources that answered in full; `partLine` names the others), then the caveat, small. On the map
+  the dates, the repository and the sources are under "Details" (`folded`).
+- **The list on a phone** (`agents-client.tsx`): "What people trust", one line, "People have spoken", then the search and one
+  Filters button (`BrowseControls`: the ready-made lists, the three rows, origin, sort, backing level, grid or list, all in
+  its sheet), then the rest; the registry's total only at its own section (`agents-status-phone`). With a search or a filter
+  on (`filterOn`) the search and its results come first and are brought under the header. The order is CSS (`order-*` under
+  `sm`); from `sm` up nothing moved. No address, filter or API number changed.
 
 ## Two MCP servers; descriptions describe (Etap 14f)
 

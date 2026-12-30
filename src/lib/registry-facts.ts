@@ -71,7 +71,8 @@ export interface FactsParts {
   advisories?: { ids: string[]; more: boolean } | null
   /** The repository the package names, and what that repository's own file says. */
   /** `looked: true`: the repository's file was read and it is a workspace's root: not known, and not a failed read. */
-  repository?: { address: string; confirmed: boolean | null; names: string | null; looked?: boolean } | null
+  /** `sameHands`: the package and the one that repository names (`names`) share a maintainer in their registry; null = not known, 'unread' = the registry's list did not answer. */
+  repository?: { address: string; confirmed: boolean | null; names: string | null; looked?: boolean; sameHands?: boolean | null | 'unread' } | null
   /** The GitHub document of the repository that confirms the package. */
   repositoryDoc?: GithubDoc | null
 }
@@ -80,8 +81,12 @@ export type WarningKind = 'hold' | 'repository' | 'deprecated' | 'yanked' | 'adv
 
 export interface FactWarning { kind: WarningKind; text: string }
 
-/** Worst first: the order of the warnings of one thing, and of a list of things. */
-export const WARNING_WEIGHT: Record<WarningKind, number> = { hold: 100, repository: 70, deprecated: 60, yanked: 55, advisory: 50, archived: 40, new: 20 }
+/**
+ * Worst first: the order of the warnings of one thing, and of a list of things. The placeholder, then what the
+ * registry itself says of it (deprecated, yanked), then known advisories, an archived repository, and only then a
+ * repository that is not confirmed: loadsh opens with npm's own "typosquat", not with a link.
+ */
+export const WARNING_WEIGHT: Record<WarningKind, number> = { hold: 100, deprecated: 90, yanked: 85, advisory: 70, archived: 60, repository: 50, new: 20 }
 
 export interface FactsView {
   facts: RegistryFacts
@@ -223,7 +228,10 @@ export function factsOf(parts: FactsParts, now: number = Date.now()): FactsView 
     facts.repository = { address: r.address, confirmed: r.confirmed }
     if (r.confirmed === null && !r.looked) unread.push('GitHub')
     else if (!sources.includes('GitHub')) sources.push('GitHub')
-    if (r.confirmed === false && r.names) {
+    if (r.sameHands === 'unread' && !unread.includes(source)) unread.push(source)
+    // Only when it is known that nobody keeps both: a project that moved on to a new name in its own repository is
+    // no warning, and neither is a list of maintainers that was not read (`factLines` says the link is not confirmed).
+    if (r.confirmed === false && r.names && r.sameHands === false) {
       warnings.push({ kind: 'repository', text: `It names ${r.address} as its repository, but that repository’s own file names another package: "${quotedWords(r.names, 80)}".` })
     }
     if (r.confirmed === true) {
@@ -275,6 +283,8 @@ export const REGISTRY_SAYS = {
   unread: FACTS_UNREAD_LINE,
   none: FACTS_NONE_LINE,
   noWarning: NO_WARNING_LINE,
+  /** The map's panel keeps the dates and the repository here. */
+  details: 'Details',
   /** The mark on a tool with a warning (the map, a checked list). */
   mark: 'Warning',
   /** A package and a repository that name each other: two addresses, two counts. */
@@ -288,7 +298,16 @@ export const REGISTRY_SAYS = {
 const day = (iso: string) => iso.slice(0, 10)
 const listed = (names: readonly string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
-/** The plain lines under the warnings: what was read, with nothing judged. */
+/**
+ * The first line when nothing was flagged: "No warnings from npm, GitHub and OSV." Only the sources that answered
+ * everything they were asked; one that did not, or did in part, is named by `partLine` as not read. null = none did.
+ */
+export function noWarningsLine(facts: Pick<RegistryFacts, 'sources' | 'unread'>): string | null {
+  const read = facts.sources.filter((s) => !facts.unread.includes(s))
+  return read.length > 0 ? `No warnings from ${listed(read)}.` : null
+}
+
+/** The plain lines under the warnings: what was read, with nothing judged. What was not read is `partLine`'s. */
 export function factLines(facts: RegistryFacts): string[] {
   if (facts.status === 'none' || facts.status === 'unread') return []
   const lines: string[] = []
@@ -304,13 +323,11 @@ export function factLines(facts: RegistryFacts): string[] {
   if (facts.repository) {
     const r = facts.repository
     lines.push(r.confirmed === true ? `Repository: ${r.address}. Its own files name this package.`
-      : r.confirmed === false ? `It names ${r.address} as its repository. That repository’s files do not name this package.`
+      : r.confirmed === false ? `It names ${r.address} as its repository. That link is not confirmed: the repository’s files do not name this package.`
       : `It names ${r.address} as its repository. Whether that repository names it back is not known.`)
   }
   if (facts.archived === false && facts.sources.includes('GitHub')) lines.push('GitHub does not mark the repository archived.')
   if (facts.advisories && facts.advisories.count === 0) lines.push('OSV lists no known advisory for its latest version.')
-  const missing = partLine(facts)
-  if (missing) lines.push(missing)
   return lines
 }
 /**

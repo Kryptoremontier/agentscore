@@ -1,8 +1,9 @@
 /** Under the picture the map asks (2026-12-29: a stranger mapped his repo and said nothing about any tool): which tool it names, and that it chooses nothing else. */
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { askedAbout, drawnOf, inMapOrder, type MapTool } from '../map-tools'
-import { MAP_ASK, mapAskFor } from '../people-copy'
+import { MAP_ASK_OTHER, MAP_ASK_WHOLE, MAP_SAY, mapAsk } from '../people-copy'
 
 const tool = (address: string, over: Partial<MapTool> = {}): MapTool => ({
   id: address, address, name: null, kind: 'tool', in: 'package', from: ['package.json'], listed: false, category: 'none', people: { for: 0, against: 0 }, sides: null, ...over,
@@ -43,18 +44,42 @@ describe('which tool the map asks about', () => {
 
 describe('on the page', () => {
   const page = readFileSync('src/components/map/MapPage.tsx', 'utf8')
-  it('one line and one button, directly under the picture and over the legend; no button on the whole map', () => {
-    expect(MAP_ASK).toBe('Used one of these? Tap it and say if it worked.')
-    expect(mapAskFor('viem')).toBe('Say it for viem')
+  const panel = readFileSync('src/components/map/MapPanel.tsx', 'utf8')
+  it('the words: one question, the panel\'s two answers, and the way to another tool', () => {
+    expect(mapAsk('react')).toBe('Used react? Did it work?')
+    expect(MAP_SAY).toEqual({ trust: 'Trust: it worked', against: 'Against: it didn’t' })
+    expect(MAP_ASK_OTHER).toBe('Or tap another tool.')
+    expect(MAP_ASK_WHOLE).toBe('Tap a tool you’ve used.')
     const [picture, ask, legend] = [page.indexOf('<MapPicture'), page.indexOf('data-testid="map-ask"'), page.indexOf('<Legend share')]
     expect(picture).toBeLessThan(ask)
     expect(ask).toBeLessThan(legend)
-    expect(page).toContain("{ask && view !== 'whole' && <button")
+    expect(page).not.toContain('Say it for')
   })
-  it('the panel opens on that tool when nobody has picked, after the picked and the linked one; no side and no context is chosen', () => {
+  it('one tool for the ring, the question and the panel; the whole map asks only after a tap', () => {
     expect(page).toContain('const chosen = (picked && known.get(picked)) || linked || ask || (')
-    const press = page.slice(page.indexOf('const askNow = () => {'), page.indexOf('// A link to one tool shows'))
-    expect(press.match(/setMark\(([^)]*)\)/)?.[1]).toBe('NO_MARK')
+    expect(page).toContain("const askedTool = view === 'whole' && !picked ? null : chosen")
+    expect(page).toContain('selected: chosen?.id ?? null')
+    expect(page).toContain('mapAsk(nameOf(askedTool))')
+    expect(page).toContain('key={chosen.id} tool={chosen}')
+  })
+  it('a press picks the side for that tool and counts one number; it never picks a trust context', () => {
+    const press = page.slice(page.indexOf('const sayFor = (side: Side) => {'), page.indexOf('// A link to one tool shows'))
     expect(press).toContain("tellFromMap('button')")
+    expect(press).toContain('marked({ ...mark, side })')
+    expect(press).not.toMatch(/context:/)
+  })
+  it('on a phone the panel asks nothing: only the side chosen, and a way to change it', () => {
+    expect(panel).toContain("mark.side ? '' : 'hidden lg:block'")
+    expect(panel).toContain("mark.side === side ? '' : 'hidden lg:block'")
+    expect(panel).toMatch(/data-testid="map-say-change"\n\s*className="[^"]*lg:hidden"/)
+  })
+})
+
+describe('bringing something into sight respects reduced motion', () => {
+  // `html { scroll-behavior: smooth }` turns `behavior: 'auto'` into a moving scroll: 'instant' is the one that does not move.
+  it('no scroll on the map or the list says "auto"', () => {
+    for (const file of ['src/components/map/MapPage.tsx', 'src/app/agents/agents-client.tsx']) {
+      expect(readFileSync(join(process.cwd(), file), 'utf8'), file).not.toMatch(/behavior: [^,)}]*'auto'/)
+    }
   })
 })

@@ -12,6 +12,7 @@ import { loadErc8004Cohort } from './api-data'
 import './agents-page-data'
 import './trust-events'
 import './timeline-data'
+import './first-100-data'
 
 /** POST /api/v1/refresh: at most 6 per minute per IP (per server instance — lib/rate-limit.ts). */
 export const REFRESH_LIMIT = { limit: 6, windowMs: 60_000 } as const
@@ -27,6 +28,7 @@ export interface RefreshStep { key: string; args: unknown[] }
  * - the tiers part of /stats (agentsEstablished / agentsVerified): the AgentScore corpus (it carries
  *   its agents' attestations) and the ERC-8004 cohort's attestations;
  * - the list's items (Etap 10b): the id may be a tool's atom, and the first trust puts it on the list;
+ * - the "First 100" rows (2026-12-30): a new person is on the way to a mark from their first statement;
  * - /stats: the counts (attesters among them) and the 7-day trust events.
  */
 export function refreshPlan(agentId: string, cohortIds: readonly string[] | null): RefreshStep[] {
@@ -38,6 +40,7 @@ export function refreshPlan(agentId: string, cohortIds: readonly string[] | null
     { key: 'agent-corpus', args: [] },
     ...(cohortIds ? [{ key: 'cohort-attestations', args: [[...cohortIds].sort()] }] : []),
     { key: 'items', args: [] },
+    { key: 'first-100-rows', args: [] },
     { key: 'platform-stats', args: [] },
     { key: 'trust-events-7d', args: [] },
   ]

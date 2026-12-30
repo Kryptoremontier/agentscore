@@ -56,6 +56,14 @@ describe('the read', () => {
   })
 })
 
+describe('what the home page asks for (2026-12-30)', () => {
+  it('only the tools it draws: the read is told so', async () => {
+    const asked: unknown[][] = []
+    await readHomeMaps((async (...a: unknown[]) => { asked.push(a); return repo(a[0] as string, 5) }) as never)
+    expect(asked).toEqual(HOME_MAPS.map((m) => [m.address, true]))
+  })
+})
+
 describe('where everything stands', () => {
   it('one height for the three maps, in both sizes; no name covers another, and none leaves the picture', () => {
     const maps = good()

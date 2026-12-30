@@ -377,6 +377,13 @@ export interface CompleteReadCacheOptions<A extends unknown[]> {
    * response. Bump the version whenever the stored value's shape changes.
    */
   snapshot?: number
+  /**
+   * This cache refills its stale entries itself, after the response, at most once a minute per
+   * entry and instance; Next is told they never go stale. Next logs a stack trace for every
+   * background refill that fails: right for one indexer read, not for a hundred packages of one page.
+   * The read must say its own failures (the registries' do, in one line per run: lib/registry-queue.ts).
+   */
+  ownRefill?: boolean
   cache?: CacheImpl
   now?: () => number
   /** Tests only: the draw behind each entry's jittered TTL. */
@@ -385,6 +392,9 @@ export interface CompleteReadCacheOptions<A extends unknown[]> {
 
 /** Past this age an entry is not served while the indexer answers (Etap 7a): the caller waits for a live read. */
 export const HARD_CEILING_SECONDS = 3600
+
+/** What Next is told about entries that refill themselves (`ownRefill`): older than any ceiling. */
+const NEVER_STALE_SECONDS = 365 * 86_400
 
 /** Entries whose TTL one completeReadCache remembers (per argument list) before forgetting the oldest. */
 const TTL_MEMORY = 1000
@@ -516,7 +526,7 @@ export function completeReadCache<A extends unknown[], T>(
         return run
       },
       [`agentscore:${key}`],
-      { revalidate: ttlSeen.get(k) ?? options.revalidate, tags: [key, ...options.tags(...args)], ...(force ? { force: true } : {}) },
+      { revalidate: options.ownRefill ? NEVER_STALE_SECONDS : ttlSeen.get(k) ?? options.revalidate, tags: [key, ...options.tags(...args)], ...(force ? { force: true } : {}) },
     )
   }
 
@@ -575,7 +585,8 @@ export function completeReadCache<A extends unknown[], T>(
       // Under it, the entry was served below and `unstable_cache` refills it in the background.
       let live: { stamped: Stamped; complete: boolean }
       try {
-        live = await readOnce(...args)
+        // Next refills no entry of an `ownRefill` read, so what was read here is stored here.
+        live = options.ownRefill ? await storeNow(args) : await readOnce(...args)
       } catch (err) {
         // The indexer can't be read: the last complete read, with its real age — never an error
         // while we hold good data, never data passed off as fresh (REPO_MAP §7 rule 6).
@@ -589,18 +600,39 @@ export function completeReadCache<A extends unknown[], T>(
     // Served at once, whatever its age under the ceiling, with that age (stale-while-revalidate:
     // past its TTL `unstable_cache` has already started the one background refill, through
     // readOnce). A value this request stored itself was read live (age ≈ 0); one read earlier is cached.
+    if (options.ownRefill && t - stamped.readAt > (stamped.ttl ?? options.revalidate) * 1000 && mayRefresh(k)) {
+      afterResponse(`agentscore:own-refill:${key}:${k}`, () => ledgerStore.run({ reads: [], parent: null }, () => callerStore.run(undefined, async () => {
+        await storeNow(args).catch(() => {}) // said by the read itself
+        await new Promise((r) => setTimeout(r, REFRESH_WRITE_GRACE_MS))
+      })))
+    }
     record({ key, readAt: stamped.readAt, cached: t - stamped.readAt >= 1000, complete: true })
     return decodeFromCache<T>(stamped.v)
+  }
+
+  /** A read now, stored when it is complete. An incomplete one is answered and not stored; a failed one throws. */
+  const storeNow = async (args: A): Promise<{ stamped: Stamped; complete: boolean }> => {
+    try {
+      return { stamped: await makeCached(args, true)(...args), complete: true }
+    } catch (e) {
+      if (isIncomplete(e)) return { stamped: e.stamped, complete: false }
+      throw e
+    }
   }
 
   // Refill now (Etap 9d): a fresh read stored over the entry if it is complete; the old entry stays
   // otherwise. At most one per key and arguments per REFRESH_MIN_INTERVAL_MS on this instance.
   const lastRefresh = new Map<string, number>()
+  const mayRefresh = (k: string): boolean => {
+    const last = lastRefresh.get(k)
+    if (last != null && now() - last < REFRESH_MIN_INTERVAL_MS) return false
+    if (!lastRefresh.has(k) && lastRefresh.size >= TTL_MEMORY) lastRefresh.delete(lastRefresh.keys().next().value as string)
+    lastRefresh.set(k, now())
+    return true
+  }
   const refresh = async (...args: A): Promise<RefreshOutcome> => {
     const k = JSON.stringify(args)
-    const last = lastRefresh.get(k)
-    if (last != null && now() - last < REFRESH_MIN_INTERVAL_MS) return 'skipped'
-    lastRefresh.set(k, now())
+    if (!mayRefresh(k)) return 'skipped'
     try {
       // Its own ledger and no caller wait: it shapes later answers, not this request's.
       const stamped = await ledgerStore.run({ reads: [], parent: null }, () => callerStore.run(undefined, () => makeCached(args, true)(...args)))
@@ -666,6 +698,7 @@ export const SERVER_CACHE_TTL = {
   npmTimes: 6 * 3600,
   advisories: 6 * 3600,
   repoNames: 6 * 3600,
+  npmMaintainers: 6 * 3600,
 } as const
 
 /**
@@ -688,6 +721,7 @@ export const SERVER_CACHE_CEILING = {
   npmTimes: 86_400,
   advisories: 86_400,
   repoNames: 86_400,
+  npmMaintainers: 86_400,
 } as const
 
 /**
@@ -706,11 +740,13 @@ export const SNAPSHOT_VERSION = {
   items: 2,
   // 1 (Etap 14c): `{ source, words }`, one source's declared words.
   // 2 (Etap 17 B): the registry's whole document as the facts read it (lib/registry-docs.ts), words included.
-  itemDeclared: 2,
+  // 3 (2026-12-30): a PyPI document carries who maintains the project.
+  itemDeclared: 3,
   // 1 (Etap 17 B): `{ firstReleaseAt, lastReleaseAt }` · `{ ids, more }` · `{ name, workspace }`.
   npmTimes: 1,
   advisories: 1,
   repoNames: 1,
+  npmMaintainers: 1,
   // 2 (Etap 10a): agentsEstablished / agentsVerified count people past the dust floor, after 7 days.
   platformStats: 2,
   domains: 1,

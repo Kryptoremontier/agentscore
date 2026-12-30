@@ -33,6 +33,7 @@ import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 import { MAP_SHOTS, SVG_PICTURES, homeMapActs, homeMapReady, homeMapStill } from './map-shots'
 import { REGISTRY_SHOTS } from './registry-shots'
+import { WALKS } from './first-visitor'
 import { onlyOurHosts, watchHosts } from './outside-hosts'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
@@ -241,12 +242,13 @@ const SHOTS: Shot[] = [
   // Etap 9: the second section opened — every agent is still one click away.
   { name: 'agents-list-untrusted-open', url: ROUTES.agents, prepare: async (page) => { await agentsListReady(page); await openUntrusted(page) }, check: untrustedOpened },
   // The first screen, as a visitor sees it: at 390×844 the first card must be on it.
-  { name: 'agents-list-fold', url: ROUTES.agents, prepare: agentsListReady, firstScreen: true, check: firstCardAboveFold },
+  { name: 'agents-list-fold', url: ROUTES.agents, prepare: agentsListReady, firstScreen: true, check: async (page, project) => { await firstCardAboveFold(page, project); await phoneListOrder(page, project) } },
   {
     name: 'agents-list-erc8004',
     url: ROUTES.agents,
     prepare: async (page) => {
       await agentsListReady(page)
+      await phoneChoices(page)
       const erc = page.getByRole('tab', { name: /^ERC-8004/ })
       await clickUntil(erc, () => expect(erc).toHaveAttribute('aria-selected', 'true', { timeout: 2_000 }))
       // The "All" results line already matches agentsListReady — wait for the filter itself:
@@ -254,6 +256,7 @@ const SHOTS: Shot[] = [
       await expect(erc).toHaveAttribute('aria-selected', 'true', { timeout: WAIT_CAP })
       await expect(page).toHaveURL(/[?&]origin=erc8004\b/, { timeout: WAIT_CAP })
       await expect(page.getByText('via AgentScore', { exact: true })).toHaveCount(0, { timeout: WAIT_CAP })
+      await phoneChoices(page, false)
     },
     check: originTabsMatchHeader,
   },
@@ -263,8 +266,10 @@ const SHOTS: Shot[] = [
     url: `${ROUTES.agents}?origin=erc8004&quality=unrated`,
     prepare: async (page) => {
       await agentsListReady(page)
+      await phoneChoices(page)
       await expect(page.getByRole('tab', { name: /^ERC-8004/ })).toHaveAttribute('aria-selected', 'true', { timeout: WAIT_CAP })
       await expect(page.getByRole('combobox', { name: 'Backing level' })).toHaveValue('unrated', { timeout: WAIT_CAP })
+      await phoneChoices(page, false)
       await expect(page.getByTestId('results-line')).toContainText('Unrated', { timeout: WAIT_CAP })
     },
     check: qualityDropdownListsEveryBucket,
@@ -275,7 +280,9 @@ const SHOTS: Shot[] = [
     prepare: async (page) => {
       await agentsListReady(page)
       await openUntrusted(page) // OPEN CLAW: nobody trusts it yet, so its row is in the second section
+      await phoneChoices(page)
       await clickUntil(page.getByRole('button', { name: 'List', exact: true }), () => expect(page.locator('[data-card]')).toHaveCount(0, { timeout: 2_000 }))
+      await phoneChoices(page, false)
     },
     check: gridListParity,
   },
@@ -474,6 +481,24 @@ for (const shot of SHOTS) {
     }
   })
 }
+
+/** Etap 17: the first visitor's walks on a phone, a picture at every step (first-visitor.ts). */
+test.describe('walks', () => {
+  test.use({ deviceScaleFactor: 2 }) // the owner looks at these
+  for (const walk of WALKS) test(walk.name, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'a phone: 390 x 844')
+    watchHosts(page)
+    await paceIndexer(page)
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await hydrated(page)
+    let n = 0
+    await walk.run(page, async (step) => {
+      const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, 'mobile', `${walk.name}-${String(++n).padStart(2, '0')}-${step}.png`)
+      await page.screenshot({ path: file, timeout: SHOT_CAP })
+      testInfo.annotations.push({ type: 'screenshot', description: path.relative(REPO_ROOT, file) })
+    })
+  })
+})
 
 /**
  * Etap 8a: the card a shared link previews as — the Open Graph image, from the same read as the
@@ -803,11 +828,22 @@ async function settle(page: Page) {
  * then the cards' attester lines leave their loading skeleton once the bulk attestation read answers
  * (data-state "some" / "none", or "unread" when it failed — lib/agent-list.ts cardAttesterLine).
  */
+/** On a phone every choice of the list is in one sheet (Etap 17): opened, or closed again. On a wide screen there is no sheet. */
+async function phoneChoices(page: Page, open = true) {
+  const sheet = page.getByTestId('browse-sheet')
+  const button = page.getByTestId('browse-open')
+  if (!(await button.isVisible()) && !(await sheet.isVisible())) return
+  if (open === await sheet.isVisible()) return
+  if (open) { await button.click(); await sheet.waitFor({ timeout: WAIT_CAP }) } else { await page.keyboard.press('Escape'); await expect(sheet).toHaveCount(0) }
+}
+
 async function agentsListReady(page: Page) {
   await page
     .getByText(/^\d+( of \d+)? agents?/)
     .or(page.getByText('No agents registered yet'))
     .or(page.getByTestId('feed-unreachable'))
+    .or(page.getByTestId('agents-trusted')) // a phone: the counts stand at the registry's own section
+    .filter({ visible: true })
     .first()
     .waitFor({ timeout: WAIT_CAP })
   await expect(page.locator('[data-testid="card-attester-line"][data-state="loading"]')).toHaveCount(0, { timeout: WAIT_CAP })
@@ -1264,7 +1300,7 @@ async function openItemTrustDialog(page: Page) {
   await itemCardReady(page)
   const modal = page.getByTestId('connect-wallet-modal')
   await clickUntil(page.getByTestId('attest-cta').first(), () => expect(modal).toBeVisible({ timeout: 2_000 }))
-  await modal.getByRole('button', { name: /Browser Wallet/ }).first().click()
+  await modal.getByTestId('connect-here').first().click()
   await (await itemTrustDialog(page)).waitFor({ timeout: WAIT_CAP })
   await expect(page.getByTestId('trust-cost').or(page.getByTestId('fee-unread')).first()).toBeVisible({ timeout: 30_000 })
 }
@@ -1352,7 +1388,7 @@ async function openAgainstDialog(page: Page, ready: (page: Page) => Promise<void
   await ready(page)
   const modal = page.getByTestId('connect-wallet-modal')
   await clickUntil(page.getByTestId('against-cta').first(), () => expect(modal).toBeVisible({ timeout: 2_000 }))
-  await modal.getByRole('button', { name: /Browser Wallet/ }).first().click()
+  await modal.getByTestId('connect-here').first().click()
   const dialog = page.getByTestId('trust-dialog')
   await dialog.waitFor({ timeout: WAIT_CAP })
   await expect(page.getByTestId('side-pick')).toHaveAttribute('data-side', 'against', { timeout: WAIT_CAP })
@@ -1831,7 +1867,7 @@ async function openTrustDialog(page: Page, opts: Omit<MockWalletOptions, 'accoun
   await checkCardReady(page)
   const modal = page.getByTestId('connect-wallet-modal')
   await clickUntil(page.getByTestId('attest-cta').first(), () => expect(modal).toBeVisible({ timeout: 2_000 }))
-  await modal.getByRole('button', { name: /Browser Wallet/ }).first().click()
+  await modal.getByTestId('connect-here').first().click()
   await (await trustDialog(page)).waitFor({ timeout: WAIT_CAP })
   await expect(page.getByTestId('trust-cost').or(page.getByTestId('fee-unread')).first()).toBeVisible({ timeout: 20_000 })
 }
@@ -2052,7 +2088,7 @@ async function connectFromTopBar(page: Page) {
       await page.getByRole('button', { name: /Connect Wallet/ }).first().click({ timeout: 3_000 })
       await expect(modal).toBeVisible({ timeout: 3_000 })
     }
-    await modal.getByRole('button', { name: /Browser Wallet/ }).first().click({ timeout: 3_000 })
+    await modal.getByTestId('connect-here').first().click({ timeout: 3_000 })
     await expect(connected).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout: WAIT_CAP * 3 })
 }
@@ -2299,7 +2335,7 @@ async function showWorkshop(page: Page, network: 'testnet' | 'mainnet', wallet: 
         await page.getByRole('button', { name: /Connect Wallet/ }).first().click({ timeout: 3_000 })
         await expect(modal).toBeVisible({ timeout: 3_000 })
       }
-      await modal.getByRole('button', { name: /Browser Wallet/ }).first().click({ timeout: 3_000 })
+      await modal.getByTestId('connect-here').first().click({ timeout: 3_000 })
       await expect(switchTo).toBeVisible({ timeout: 5_000 })
     }).toPass({ timeout: WAIT_CAP * 3 })
   } else await connectFromTopBar(page)
@@ -2754,7 +2790,9 @@ async function statRowMatchesModal(page: Page, key: keyof typeof AGENTS) {
  * agents people trust, most people first; the top five are logged for the report.
  */
 async function mostVouchedFirst(page: Page) {
+  await phoneChoices(page)
   await expect(page.getByRole('combobox', { name: 'Sort' })).toHaveValue('vouched')
+  await phoneChoices(page, false)
   const top = await page.locator('[data-term-id]').evaluateAll((cards) => cards.slice(0, 5).map((c) => ({
     name: (c.querySelector('h3, p.font-semibold') as HTMLElement | null)?.innerText.trim() ?? '',
     line: (c.querySelector('[data-testid="card-attester-line"]') as HTMLElement | null)?.innerText.trim() ?? '',
@@ -3012,6 +3050,7 @@ async function gridListParity(page: Page, _project: string) {
   }), ids)
   expect(names, 'list rows show the whole name').toEqual(ids.map(() => 'whole'))
 
+  await phoneChoices(page)
   await page.getByRole('button', { name: 'Grid', exact: true }).click()
   await expect(page.locator('[data-row="list"]')).toHaveCount(0)
   const inGrid = await lines('[data-card]')
@@ -3044,10 +3083,43 @@ async function firstCardAboveFold(page: Page, _project: string) {
 }
 
 /**
+ * A phone's list (Etap 17): the title says what people trust, what they have spoken about is first, then the search and
+ * one Filters button, then the rest; the registry's total only at its own section. A search comes to the top with its results.
+ */
+async function phoneListOrder(page: Page, project: string) {
+  await expect(page.locator('h1')).toHaveText('What people trust')
+  await expect(page.locator('[data-page-purpose]').first()).toBeVisible()
+  if (project === 'desktop') return
+  const y = async (l: Locator) => (await l.boundingBox())!.y
+  const places = [page.getByTestId('agents-trusted'), page.getByTestId('list-search'), page.getByTestId('items-quiet'), page.getByTestId('agents-untrusted')]
+  const tops = await Promise.all(places.map(y))
+  expect(tops, 'spoken → search → tools → registry').toEqual([...tops].sort((a, b) => a - b))
+  await expect(page.getByTestId('agents-status')).toBeHidden()
+  await expect(page.getByTestId('agents-status-phone')).toBeVisible()
+  await expect(page.locator('[data-testid="ready-lists"]:visible, [data-testid="browse-rows-tablet"]:visible, select:visible, [role="tablist"]:visible')).toHaveCount(0)
+  await expect(page.getByTestId('browse-open')).toHaveText('Filters')
+  // Typing in it: the field stays where the person is looking, and its results are right under it.
+  const box = page.getByPlaceholder('Search a name, a platform or an address')
+  await box.scrollIntoViewIfNeeded()
+  await box.pressSequentially('luda')
+  await expect(page.getByTestId('list-column')).toHaveAttribute('data-filtered', 'yes')
+  await page.waitForTimeout(400)
+  await expect(box).toBeInViewport({ ratio: 1 })
+  expect(await y(box)).toBeGreaterThan(56) // under the header, not behind it
+  await expect(page.locator('[data-card]').first()).toBeInViewport()
+  expect(await y(box)).toBeLessThan(await y(page.locator('[data-card]').first()))
+  await box.fill('')
+  await expect(page.getByTestId('list-column')).toHaveAttribute('data-filtered', 'no')
+  await page.waitForTimeout(400)
+  await expect(box, 'and it stays there when the search is cleared').toBeInViewport({ ratio: 1 })
+}
+
+/**
  * Origin tab counts are the status line's corpus totals (one source, lib/agent-list.ts corpusTotals).
  * Etap 6: the line prints the total ("272 agents, live"); its per-origin counts ride on data-*.
  */
 async function originTabsMatchHeader(page: Page, _project: string) {
+  await phoneChoices(page)
   const status = page.getByTestId('agents-status')
   const a = await status.getAttribute('data-agentscore')
   const e = await status.getAttribute('data-erc8004')
@@ -3064,6 +3136,7 @@ async function originTabsMatchHeader(page: Page, _project: string) {
  * disabled and shows its 0 — never hidden.
  */
 async function qualityDropdownListsEveryBucket(page: Page, _project: string) {
+  await phoneChoices(page)
   const options = await page.getByRole('combobox', { name: 'Backing level' }).locator('option').evaluateAll((els) =>
     els.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent ?? '', disabled: (o as HTMLOptionElement).disabled })))
   expect(options.map((o) => o.value)).toEqual(['all', 'excellent', 'good', 'moderate', 'low', 'critical', 'unrated'])
@@ -3119,7 +3192,7 @@ async function openStandInTrustDialog(page: Page) {
   await itemCardReady(page)
   const modal = page.getByTestId('connect-wallet-modal')
   await clickUntil(page.getByTestId('attest-cta').first(), () => expect(modal).toBeVisible({ timeout: 2_000 }))
-  await modal.getByRole('button', { name: /Browser Wallet/ }).first().click()
+  await modal.getByTestId('connect-here').first().click()
   const dialog = await standInTrustDialog(page)
   await dialog.waitFor({ timeout: WAIT_CAP })
   await dialog.getByTestId('honest-warnings').waitFor({ timeout: WAIT_CAP * 2 })
@@ -3241,7 +3314,7 @@ async function walletPageChecks(page: Page, kind: 'agents' | 'check' | 'modal') 
   await expect(page.getByTestId('wallet-button').first()).toBeVisible()
   if (kind === 'agents') {
     await expect(page.locator('[data-term-id]').first()).toBeVisible({ timeout: WAIT_CAP })
-    await expect(page.getByTestId('results-line')).toBeVisible()
+    await expect(page.getByTestId('agents-trusted').or(page.getByTestId('results-line')).filter({ visible: true }).first()).toBeVisible()
   } else if (kind === 'check') {
     const card = page.getByTestId('check-result')
     await expect(card).toBeVisible()
@@ -3639,9 +3712,9 @@ type BrowseWant = { kind?: 'agent' | 'tool' | 'skill'; category?: string; contex
 
 /** The list is drawn, the ready-made lists are there, and every card's category has arrived (or the read said it failed). */
 async function browseReady(page: Page, want: BrowseWant) {
-  // Desktop: the side column's lists; phone: the one-line bar. The other one is in the DOM, hidden.
-  await page.locator('[data-testid="ready-lists"]:visible').first().waitFor({ timeout: WAIT_CAP * 2 })
-  await page.getByTestId('results-line').or(page.getByTestId('list-filter-none')).first().waitFor({ timeout: WAIT_CAP * 2 })
+  // Desktop: the side column's lists; phone: the one Filters button.
+  await page.locator('[data-testid="ready-lists"]:visible, [data-testid="browse-open"]:visible').first().waitFor({ timeout: WAIT_CAP * 2 })
+  await page.getByTestId('results-line').or(page.getByTestId('list-filter-none')).or(page.getByTestId('agents-trusted')).filter({ visible: true }).first().waitFor({ timeout: WAIT_CAP * 2 })
   await expect(page.locator('[data-testid="category-label"][data-status="loading"]')).toHaveCount(0, { timeout: WAIT_CAP * 2 })
   for (const [k, v] of Object.entries(want)) if (v) await expect(page).toHaveURL(new RegExp(`[?&]${k}=${v}\\b`))
 }
@@ -3670,7 +3743,9 @@ async function browseChecks(page: Page, project: string, want: BrowseWant) {
   if (want.category) for (const l of shown) expect(l, 'a card under a category declares it').toBe(`declared:${want.category}`)
   if (want.kind) for (const k of await page.getByTestId('kind-label').evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))) expect(k).toBe(want.kind)
   if (want.category || want.context) await expect(page.getByTestId('browse-results')).toHaveText(/^\d+ shown with these filters$/)
-  await expect(page.getByTestId('agents-status')).toBeVisible() // the header keeps the full totals
+  // The header keeps the full totals; a phone has them at the registry agents' own section, not over what people trust.
+  if (project === 'desktop') await expect(page.getByTestId('agents-status')).toBeVisible()
+  else await expect(page.getByTestId('agents-status')).toBeHidden()
   console.log(`browse ${JSON.stringify(want)}: ${shown.length} cards, ${[...new Set(shown)].join(' ')}`)
   await pageFitsViewport(page)
   await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), 'the list with its filters')
@@ -3678,9 +3753,12 @@ async function browseChecks(page: Page, project: string, want: BrowseWant) {
 
 /** A ready-made list: its chip is on, with its rule in one line; "Be the first" is grouped by category. */
 async function readyListChecks(page: Page, project: string, list: string) {
+  // On a phone the lists are in the sheet, and the chosen one says its rule under the Filters button.
+  if (project !== 'desktop' && list !== 'disputed') await expect(page.locator(`[data-testid="ready-list-on"][data-list="${list}"]`)).toHaveText(/\.$/)
+  await phoneChoices(page)
   const lists = page.locator('[data-testid="ready-lists"]:visible')
   await expect(lists).toHaveCount(1)
-  await expect(lists).toHaveAttribute('data-layout', project === 'desktop' ? 'column' : 'bar')
+  await expect(lists).toHaveAttribute('data-layout', 'column')
   const chip = lists.locator(`[data-testid="ready-list"][data-list="${list}"]`)
   if (list === 'disputed' && (await chip.count()) === 0) {
     // Offered only when something is Disputed: the address still works and says what it shows.
@@ -3688,11 +3766,10 @@ async function readyListChecks(page: Page, project: string, list: string) {
     console.log('list disputed: nothing is Disputed, so the list is not offered')
   } else {
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
-    // Column: every list with its rule under its name. Bar: names only, the chosen list's rule in one line under the bar.
-    if (project === 'desktop') await expect(chip.getByTestId('ready-list-rule')).toHaveText(/\.$/)
-    else await expect(lists.getByTestId('ready-list-rule')).toHaveText(/\.$/)
+    await expect(chip.getByTestId('ready-list-rule')).toHaveText(/\.$/) // every list with its rule under its name
   }
   for (const rule of await lists.getByTestId('ready-list-rule').allInnerTexts()) expect(rule.trim().length).toBeGreaterThan(10)
+  await phoneChoices(page, false)
   if (list === 'first') {
     const groups = await page.getByTestId('be-first-group').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-category')}=${e.getAttribute('data-count')}`))
     expect(groups.length, 'Be the first is grouped by category').toBeGreaterThan(0)
@@ -3773,7 +3850,9 @@ async function kindListChecks(page: Page, kind: 'agent' | 'tool' | 'skill') {
   expect(await labels.count(), `something is listed under ${kind}`).toBeGreaterThan(0)
   for (const k of await labels.evaluateAll((els) => els.map((e) => e.getAttribute('data-kind')))) expect(k).toBe(kind)
   if (kind !== 'agent') await expect(page.locator('[data-term-id]')).toHaveCount(0)
+  await phoneChoices(page)
   await expect(page.getByRole('tab', { name: /^All \d+/ })).toBeVisible() // the origin tab keeps the full total
+  await phoneChoices(page, false)
   await expect(page).toHaveURL(new RegExp(`[?&]kind=${kind}\\b`))
   await pageFitsViewport(page)
 }
@@ -3976,7 +4055,7 @@ async function dialogFirstScreen(page: Page, project: string) {
 /** The list's own search, typed with something nothing is called. */
 async function listSearchNothing(page: Page) {
   await agentsListReady(page)
-  const box = page.getByPlaceholder('Search agents, platforms, addresses...')
+  const box = page.getByPlaceholder('Search a name, a platform or an address')
   await box.fill('zq-nothing-here-xyz')
   await expect(page.getByTestId('list-filter-none').or(page.getByTestId('agents-search-none')).first()).toBeVisible({ timeout: WAIT_CAP })
 }

@@ -27,10 +27,11 @@ import { WarningMark } from '@/components/trust/RegistrySays'
 import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { MapReadme } from '@/components/map/MapReadme'
 import { MapListOffer } from '@/components/map/MapListLink'
-import { CopyButton } from '@/components/map/MapCopy'
+import { CopyButton } from '@/components/shared/CopyButton'
 import { fetchAddressMap, fetchListMap, fetchToolsMap, fetchWholeMap, tellFromMap, type AddressMap } from '@/lib/map-client'
 import { LIST_MAX, listHref, listOfRead, parseList, type ListOffer } from '@/lib/map-list'
 import { drawnShare, sameSide, sharedOf, sideOf, type ShareSide } from '@/lib/map-share'
+import { SIDE_COLOR } from '@/lib/people-block'
 import { DRAWN_MAX, FOLDERS_MAX, askedAbout, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
 import { MAP_HREF, MAP_SITE, askedOf, folderLinkOf, mapHref, mapShareHref } from '@/lib/map-links'
 import { PackageReadings } from '@/components/shared/PackageReadings'
@@ -43,7 +44,7 @@ import type { ItemUnusableReason } from '@/lib/item-address'
 import {
   ITEM_NOBODY, ITEM_NOT_AFFILIATED, ITEM_UNUSABLE, ITEMS_NOT_AFFILIATED, checkPickMore, searchPeopleLine,
   MAP_LEGEND_SHARE, MAP_LIST, MAP_SHARE, mapShareReading, mapListLeft, mapListMany, mapListTitle, mapOnlyList, mapShareDrawn, mapShareHeading, mapShareMessage, mapShareNotReadable, mapShareOwn, mapShareSide, mapSharedList,
-  MAP_ALONE, MAP_ASK, mapAskFor, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_UNREAD,
+  MAP_ALONE, MAP_ASK_OTHER, MAP_ASK_WHOLE, MAP_SAY, mapAsk, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_UNREAD,
   MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_NOT_ASKED, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK,
   MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_TITLE, MAP_TRY, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
   MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapDeeper, mapFromPaste, mapFromRegistry, mapHeading, mapReadLine, mapWholeRepo, mapListHeading,
@@ -54,21 +55,30 @@ import {
 type View = 'yours' | 'share' | 'whole'
 const VIEWS: readonly View[] = ['yours', 'share', 'whole']
 const EXAMPLES = ['openclaw/openclaw', 'intuition-box/Ontology', 'intuition-box/Atlas', 'vercel/ai-chatbot'] as const
+/** The phone's bottom bar and a little air: what stands lower than this is not in sight. */
+const UNDER_THE_NAV = 84
 const NO_MARK = { side: null as Side | null, context: '' }
 
 /**
- * Brings `el` to the middle of the screen and keeps it there while the panel round it still grows (its
- * registry's block arrives after a moment and pushes everything under it down), until the person moves the page.
+ * Brings `el` to the middle of the screen and keeps it there while the panel round it still grows (its registry's
+ * block arrives after a moment and pushes everything under it down, and the statement's button waits for a look at
+ * the address), until the person moves the page. `focus`: the person's tap was elsewhere, so the keyboard goes there too.
  */
-function holdInSight(el: HTMLElement | null, round: HTMLElement | null) {
+function holdInSight(el: HTMLElement | null, round: HTMLElement | null, focus = false) {
   if (!el || !round) return
-  el.focus({ preventScroll: true })
+  if (focus) el.focus({ preventScroll: true })
+  // Never 'auto': the page's own `scroll-behavior: smooth` would turn that into a moving scroll.
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+  // Beside the picture it is in sight already: nothing moves.
+  const seen = () => { const r = el.getBoundingClientRect(); return r.top >= 72 && r.bottom <= window.innerHeight - UNDER_THE_NAV }
+  const bring = () => { if (!seen()) el.scrollIntoView({ block: 'center', behavior: 'instant' }) }
+  if (!seen()) el.scrollIntoView({ block: 'center', behavior: calm ? 'instant' : 'smooth' })
   let high = round.offsetHeight
-  const watcher = new ResizeObserver(() => { if (round.offsetHeight !== high) { high = round.offsetHeight; el.scrollIntoView({ block: 'center', behavior: 'auto' }) } })
+  const watcher = new ResizeObserver(() => { if (round.offsetHeight !== high) { high = round.offsetHeight; bring() } })
   const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-  const stop = () => { watcher.disconnect(); clearTimeout(timer); moves.forEach((m) => window.removeEventListener(m, stop)) }
+  const stop = () => { watcher.disconnect(); clearTimeout(landed); clearTimeout(timer); moves.forEach((m) => window.removeEventListener(m, stop)) }
+  // A smooth scroll something else cut short still ends where it was going.
+  const landed = setTimeout(bring, 900)
   const timer = setTimeout(stop, 6000)
   watcher.observe(round)
   moves.forEach((m) => window.addEventListener(m, stop, { passive: true }))
@@ -114,7 +124,11 @@ export function MapPage() {
   /** Read again: after a failed read, and after a statement went through. */
   const [again, setAgain] = useState(0)
   const panel = useRef<HTMLDivElement>(null)
-  const say = useRef<HTMLDivElement>(null)
+  /** The question under the picture, and "For what?" in the panel. */
+  const question = useRef<HTMLDivElement>(null)
+  const say = useRef<HTMLLabelElement>(null)
+  /** The whole statement with its button, once a context is chosen. */
+  const statement = useRef<HTMLDivElement>(null)
 
   // ── The address in the link ─────────────────────────────────────────────
   useEffect(() => {
@@ -263,7 +277,7 @@ export function MapPage() {
   const known = useMemo(() => new Map([...(center ? [center] : []), ...(view === 'share' && sideB && share ? [sideB.center] : []), ...tools].map((t) => [t.id, t])), [center, tools, view, sideB, share])
 
   const linked = view === 'yours' && wanted ? tools.find((t) => t.address.toLowerCase() === wanted) ?? null : null
-  // The dark tool the map asks about: the button under the picture names it (on the whole map there is no button).
+  // The dark tool the map puts forward until somebody taps one.
   const ask = useMemo(() => askedAbout(drawn, view === 'share' ? shareDrawn?.shared : undefined), [drawn, view, shareDrawn])
   // Nobody has picked yet: the one the link names, then that same dark tool; when all are lit, the first one.
   const chosen = (picked && known.get(picked)) || linked || ask || (view === 'share' ? share?.shared[0] ?? null : view === 'whole' ? tools.find(isSpoken) ?? null : tools[0] ?? center)
@@ -278,15 +292,27 @@ export function MapPage() {
     mark: chosen && mark.side ? { id: chosen.id, side: mark.side } : null,
   }), [view, center, middleName, drawn, around, chosen, mark.side, sideA, sideB, shareDrawn, inList])
 
+  /** The one question under the picture is about the tool with the ring: `chosen`, and nothing else. The whole map puts none forward. */
+  const askedTool = view === 'whole' && !picked ? null : chosen
+
   const showPanel = (from: 'picture' | 'list') => {
     requestAnimationFrame(() => {
       const el = panel.current
       if (!el) return
       const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const asks = question.current
+      if (asks && !window.matchMedia('(min-width: 1024px)').matches) {
+        // One column: the question about the tool just picked is what is brought into sight; the panel is under it.
+        if (from === 'list') { el.focus({ preventScroll: true }); asks.scrollIntoView({ block: 'start', behavior: calm ? 'instant' : 'smooth' }) } else {
+          const under = asks.getBoundingClientRect().bottom - (window.innerHeight - UNDER_THE_NAV)
+          if (under > 0) window.scrollBy({ top: under, behavior: calm ? 'instant' : 'smooth' })
+        }
+        return
+      }
       const { top } = el.getBoundingClientRect()
-      if (from === 'list') { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' }) }
+      if (from === 'list') { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'start', behavior: calm ? 'instant' : 'smooth' }) }
       // From the picture: the picture stays in sight above what was tapped.
-      else if (top > window.innerHeight * 0.7) window.scrollBy({ top: top - window.innerHeight * 0.55, behavior: calm ? 'auto' : 'smooth' })
+      else if (top > window.innerHeight * 0.7) window.scrollBy({ top: top - window.innerHeight * 0.55, behavior: calm ? 'instant' : 'smooth' })
     })
   }
   const pick = (id: string, from: 'picture' | 'list') => {
@@ -295,13 +321,23 @@ export function MapPage() {
     setPicked(id)
     showPanel(from)
   }
-  /** The button under the picture: that tool's panel, at "Used it? Say if it worked." No side and no context is chosen. */
-  const askNow = () => {
-    if (!ask) return
+  /** The person chose a side, or changed it or its context, here or in the panel: one choice, shown in both. */
+  const marked = (m: typeof mark) => {
+    if (!chosen) return
+    // Trust or Against started from a map: a number (lib/map-asks.ts), once for a tool.
+    if (m.side && !toldSaid.current.has(chosen.id)) { toldSaid.current.add(chosen.id); tellFromMap(inList && view === 'yours' ? 'list' : 'map') }
+    // It is the person's tool from here on: once it is lit, the panel stays on it.
+    setPicked(chosen.id)
+    setMark(m)
+    // What the choice opened is brought into sight: "For what?" after a side, the whole statement after a context.
+    const opened = m.side && m.context && m.context !== mark.context ? statement : m.side && m.side !== mark.side && !m.context ? say : null
+    if (opened) requestAnimationFrame(() => holdInSight(opened.current, panel.current))
+  }
+  /** Trust or Against under the picture: that side in the panel, at "For what?". The context stays the person's to choose. */
+  const sayFor = (side: Side) => {
     tellFromMap('button')
-    if (ask.id !== chosen?.id) setMark(NO_MARK)
-    setPicked(ask.id)
-    requestAnimationFrame(() => holdInSight(say.current, panel.current))
+    marked({ ...mark, side })
+    requestAnimationFrame(() => holdInSight(say.current, panel.current, true))
   }
   // A link to one tool shows that tool's panel, as a tap on it here does.
   const linkedId = linked?.id ?? null
@@ -415,9 +451,24 @@ export function MapPage() {
               <MapPicture data={scene} onPick={(id) => pick(id, 'picture')} />
             </BlockBoundary>
             {!reading && drawn.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="map-ask">
-                <p className="text-sm font-medium text-white">{MAP_ASK}</p>
-                {ask && view !== 'whole' && <button type="button" onClick={askNow} className="btn-primary min-h-[44px] px-4 text-left [overflow-wrap:anywhere]" data-testid="map-ask-button" data-address={ask.address}>{mapAskFor(nameOf(ask))}</button>}
+              <div ref={question} className="mt-3 scroll-mt-20" data-testid="map-ask" data-address={askedTool?.address}>
+                {askedTool ? (
+                  <>
+                    <p className="text-base font-semibold text-white [overflow-wrap:anywhere]" aria-live="polite" data-testid="map-ask-question">{mapAsk(nameOf(askedTool))}</p>
+                    <div className="mt-2 grid max-w-md grid-cols-2 gap-2">
+                      {(['trust', 'against'] as const).map((side) => (
+                        <button
+                          key={side} type="button" aria-pressed={mark.side === side} onClick={() => sayFor(side)} data-testid={`map-ask-${side}`} data-side-word
+                          className="min-h-[44px] rounded-sm border border-white/30 bg-white/[0.05] px-2 text-sm font-semibold text-white"
+                          style={mark.side === side ? { borderColor: SIDE_COLOR[side], color: SIDE_COLOR[side], background: `${SIDE_COLOR[side]}1c` } : undefined}
+                        >
+                          {MAP_SAY[side]}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-1.5 text-xs text-[#B5BDC6]">{MAP_ASK_OTHER}</p>
+                  </>
+                ) : <p className="text-sm font-medium text-white">{MAP_ASK_WHOLE}</p>}
               </div>
             )}
             {!reading && <Legend share={view === 'share'} unread={[...known.values()].some((t) => t.people === null)} />}
@@ -427,14 +478,8 @@ export function MapPage() {
           {chosen && !reading && (
             <div ref={panel} tabIndex={-1} className="scroll-mt-20 focus:outline-none lg:sticky lg:top-20">
               <MapPanel
-                key={chosen.id} tool={chosen} mark={mark} onDone={spokeNow} say={say}
-                onMark={(m) => {
-                  // Trust or Against started from a map: a number (lib/map-asks.ts), once for a tool.
-                  if (m.side && !toldSaid.current.has(chosen.id)) { toldSaid.current.add(chosen.id); tellFromMap(inList && view === 'yours' ? 'list' : 'map') }
-                  // It is the person's tool from here on: once it is lit, the panel stays on it.
-                  setPicked(chosen.id)
-                  setMark(m)
-                }}
+                key={chosen.id} tool={chosen} mark={mark} onDone={spokeNow} say={say} statement={statement}
+                onMark={marked}
                 note={view === 'share' && share?.shared.some((t) => t.id === chosen.id) ? MAP_SHARE.both : null}
                 next={next && next.id !== chosen.id ? next : null} onNext={() => next && pick(next.id, 'picture')}
                 onExplore={chosen.id === center?.id ? null : () => { setView('yours'); setFolder(null); go(chosen.address); window.scrollTo({ top: 0 }) }}
@@ -479,7 +524,7 @@ function Rows({ tools, chosen, onPick, nobody }: { tools: readonly MapTool[]; ch
         const view = decodeCategory(t.category)
         return (
           <li key={t.id} className="border-t border-white/[0.08]">
-            <button type="button" onClick={() => onPick(t.id)} aria-pressed={t.id === chosen} data-testid="map-row" data-address={t.address} className="flex min-h-[44px] w-full items-start gap-3 py-2.5 text-left aria-pressed:bg-white/[0.04]">
+            <button type="button" onClick={() => onPick(t.id)} aria-pressed={t.id === chosen} data-testid="map-row" data-address={t.address} data-id={t.id} className="flex min-h-[44px] w-full items-start gap-3 py-2.5 text-left aria-pressed:bg-white/[0.04]">
               <MapIcon id={groupOf(view)} className={`mt-0.5 h-5 w-5 flex-shrink-0 ${isSpoken(t) ? 'text-[#FFD27A]' : 'text-[#7A838D]'}`} />
               <span className="min-w-0 text-sm">
                 <span className="block font-semibold text-white break-words">{nameOf(t)}{t.warnings && t.warnings.length > 0 && <WarningMark count={t.warnings.length} className="ml-2 align-middle" />}</span>

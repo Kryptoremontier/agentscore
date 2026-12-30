@@ -5,19 +5,20 @@
  * people and never among them. Amber and neutral only: green and red stay Trust and Against.
  *
  * Every sentence is lib/registry-facts.ts's. A failed read says it could not be read; it is never
- * drawn as "no warnings". No warning is not safety, and the block says so each time it has none.
+ * drawn as "no warnings". A fact comes first: the warnings, or which sources had none; then, small, that no
+ * warning is not safety.
  */
 
 import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
-import { factLines, REGISTRY_SAYS, sourcesLine, type FactWarning, type RegistryFacts } from '@/lib/registry-facts'
+import { factLines, noWarningsLine, partLine, REGISTRY_SAYS, sourcesLine, type FactWarning, type RegistryFacts } from '@/lib/registry-facts'
 import type { GateRelated } from '@/lib/gate-facts'
 import { searchPeopleLine } from '@/lib/people-copy'
 
 export interface RegistryBlock { facts: RegistryFacts; warnings: ReadonlyArray<FactWarning | string>; related: GateRelated | null }
 
-type Read = { status: 'reading' } | { status: 'failed' } | { status: 'read'; block: RegistryBlock }
+export type RegistryRead = { status: 'reading' } | { status: 'failed' } | { status: 'read'; block: RegistryBlock }
 
 export const AMBER = '#E0A94A'
 
@@ -32,22 +33,11 @@ export function WarningMark({ count, className = '' }: { count: number; classNam
   )
 }
 
-export function RegistrySays({ address, block, about, className = '' }: {
-  /** Which address the block is about, when it is not the page's own (a package of a listed tool). */
-  about?: string
-  /** Read here, from the app's own route, when no block is handed in. */
-  address?: string | null
-  /** A block already read (the gate's answer carries one). */
-  block?: RegistryBlock | null
-  className?: string
-}) {
-  const [read, setRead] = useState<Read>(block ? { status: 'read', block } : { status: 'reading' })
-  // A panel can hold several of these (one per package page): each heading has its own id.
-  const headingId = useId()
-
+/** One address's block, from the app's own route. null = nothing to ask (no address, or `off`). */
+export function useRegistry(address: string | null | undefined, off = false): RegistryRead | null {
+  const [read, setRead] = useState<RegistryRead>({ status: 'reading' })
   useEffect(() => {
-    if (block) { setRead({ status: 'read', block }); return }
-    if (!address) return
+    if (!address || off) return
     let cancelled = false
     setRead({ status: 'reading' })
     fetch('/api/items/facts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address }) })
@@ -58,14 +48,57 @@ export function RegistrySays({ address, block, about, className = '' }: {
       })
       .catch(() => { if (!cancelled) setRead({ status: 'failed' }) })
     return () => { cancelled = true }
-  }, [address, block])
+  }, [address, off])
+  return address && !off ? read : null
+}
 
-  if (!block && !address) return null
+export const hasWarnings = (read: RegistryRead | null): boolean => read?.status === 'read' && read.block.warnings.length > 0
+
+export function RegistrySays({ address, block, read: given, about, folded = false, className = '' }: {
+  /** Which address the block is about, when it is not the page's own (a package of a listed tool). */
+  about?: string
+  /** Read here, from the app's own route, when no block is handed in. */
+  address?: string | null
+  /** A block already read (the gate's answer carries one). */
+  block?: RegistryBlock | null
+  /** A read the page made itself (`useRegistry`), because the block's place depends on it. */
+  read?: RegistryRead | null
+  /** The dates, the repository and the sources stand under "Details", closed (the map's panel). */
+  folded?: boolean
+  className?: string
+}) {
+  const own = useRegistry(address, !!block || !!given)
+  const read: RegistryRead = given ?? (block ? { status: 'read', block } : own ?? { status: 'reading' })
+  // A panel can hold several of these (one per package page): each heading has its own id.
+  const headingId = useId()
+
+  if (!block && !address && !given) return null
   const facts = read.status === 'read' ? read.block.facts : null
   const warnings = read.status === 'read' ? read.block.warnings.map((w) => (typeof w === 'string' ? w : w.text)) : []
   const related = read.status === 'read' ? read.block.related : null
   const state = read.status !== 'read' ? read.status : facts!.status === 'none' || facts!.status === 'unread' ? facts!.status : warnings.length > 0 ? 'warnings' : 'no-warnings'
   const sources = facts ? sourcesLine(facts) : null
+  const nothing = facts ? noWarningsLine(facts) : null
+  const missing = facts ? partLine(facts) : null
+  // What was read, with nothing judged: the dates, the repository, the two addresses that name each other.
+  const rest = facts && (
+    <>
+      <ul className="mt-2 space-y-1 text-xs text-[#7A838D]" data-testid="registry-facts">
+        {factLines(facts).map((line) => <li key={line} className="break-words">{line}</li>)}
+      </ul>
+      {related && (
+        <p className="mt-2 text-xs text-[#B5BDC6]" data-testid="registry-related">
+          {REGISTRY_SAYS.related[related.relation]}:{' '}
+          <Link href={`/check?q=${encodeURIComponent(related.address).replace(/%2F/gi, '/')}`} className="text-[#C8963C] hover:underline break-all">{related.address}</Link>
+          {' · '}
+          {related.people === null ? REGISTRY_SAYS.relatedUnread : searchPeopleLine(related.people.for, related.people.against)}
+          {'. '}{REGISTRY_SAYS.relatedApart}
+        </p>
+      )}
+      {/* With warnings the sources are named here; without any, the first line has named them. */}
+      {sources && (warnings.length > 0 || !nothing) && <p className="mt-2 text-xs text-[#5C6570]" data-testid="registry-sources">{sources}</p>}
+    </>
+  )
 
   return (
     <section className={`rounded-xl border border-white/10 bg-white/[0.03] p-4 ${className}`} data-testid="registry-says" data-state={state} aria-labelledby={headingId}>
@@ -86,20 +119,15 @@ export function RegistrySays({ address, block, about, className = '' }: {
       )}
       {facts && (facts.status === 'read' || facts.status === 'partial') && (
         <>
-          {warnings.length === 0 && <p className="mt-2 text-sm text-[#B5BDC6]" data-testid="registry-no-warning">{REGISTRY_SAYS.noWarning}</p>}
-          <ul className="mt-2 space-y-1 text-xs text-[#7A838D]" data-testid="registry-facts">
-            {factLines(facts).map((line) => <li key={line} className="break-words">{line}</li>)}
-          </ul>
-          {related && (
-            <p className="mt-2 text-xs text-[#B5BDC6]" data-testid="registry-related">
-              {REGISTRY_SAYS.related[related.relation]}:{' '}
-              <Link href={`/check?q=${encodeURIComponent(related.address).replace(/%2F/gi, '/')}`} className="text-[#C8963C] hover:underline break-all">{related.address}</Link>
-              {' · '}
-              {related.people === null ? REGISTRY_SAYS.relatedUnread : searchPeopleLine(related.people.for, related.people.against)}
-              {'. '}{REGISTRY_SAYS.relatedApart}
-            </p>
-          )}
-          {sources && <p className="mt-2 text-xs text-[#5C6570]" data-testid="registry-sources">{sources}</p>}
+          {warnings.length === 0 && nothing && <p className="mt-2 text-sm text-white" data-testid="registry-no-warnings-from">{nothing}</p>}
+          {missing && <p className="mt-1.5 text-sm text-[#B5BDC6]" data-testid="registry-part-unread">{missing}</p>}
+          {warnings.length === 0 && <p className="mt-1 text-xs text-[#7A838D]" data-testid="registry-no-warning">{REGISTRY_SAYS.noWarning}</p>}
+          {folded ? (
+            <details className="mt-1 text-xs text-[#7A838D]" data-testid="registry-details">
+              <summary className="w-fit cursor-pointer select-none py-1.5 hover:text-white">{REGISTRY_SAYS.details}</summary>
+              {rest}
+            </details>
+          ) : rest}
         </>
       )}
     </section>

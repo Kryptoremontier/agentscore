@@ -132,8 +132,8 @@ export function drawnOf<T extends Pick<MapTool, 'address' | 'people' | 'warnings
 export const isDark = (t: Pick<MapTool, 'people'>): boolean => t.people !== null && !isSpoken(t)
 
 /**
- * The tool the map asks about: the button under the picture names it, and the panel opens on it when
- * nobody has picked one. Dark and drawn, and a base library only when there is nothing else (the order
+ * The tool the map puts forward until somebody taps one: it has the ring, the question under the
+ * picture names it and the panel opens on it. Dark and drawn, and a base library only when there is nothing else (the order
  * of map-first.ts; a registry's warning puts nothing forward here). In "What we share", what both run
  * on goes before a side's own (`first`). null = every drawn tool is lit, or its people were not read.
  */
