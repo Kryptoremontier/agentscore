@@ -132,7 +132,7 @@ export function InfoPopover({ label, button: buttonContent, nameFromContent = fa
             if (leaving) { ev.preventDefault(); close(true) }
           }}
           style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.width ?? PANEL_W, zIndex: 100 }}
-          className="rounded-xl border border-[#C8963C]/25 bg-[#0F1113] px-3.5 py-3 text-left text-xs leading-relaxed text-[#B5BDC6] shadow-[0_8px_30px_rgba(0,0,0,0.5)] outline-none"
+          className="rounded-xl border border-[#C8963C]/25 bg-[#0F1113] px-3.5 py-3 text-left text-sm leading-relaxed text-[#B5BDC6] shadow-[0_8px_30px_rgba(0,0,0,0.5)] outline-none"
         >
           {children}
         </div>,
@@ -152,7 +152,7 @@ export function Explainer({ term, className = '' }: { term: ExplainerTerm; class
       button="?"
       testId="explainer"
       term={term}
-      buttonClassName={`${/\b(absolute|fixed)\b/.test(className) ? '' : 'relative'} z-10 inline-flex items-center justify-center w-4 h-4 flex-shrink-0 rounded-full border border-[#C8963C]/40 text-[#C8963C] text-[10px] font-bold leading-none align-middle hover:bg-[#C8963C]/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${className}`}
+      buttonClassName={`${/\b(absolute|fixed)\b/.test(className) ? '' : 'relative'} z-10 inline-flex items-center justify-center w-5 h-5 flex-shrink-0 rounded-full border border-[#C8963C]/40 text-[#C8963C] text-sm font-bold leading-none align-middle hover:bg-[#C8963C]/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${className}`}
     >
       {before}
       {e.link && (

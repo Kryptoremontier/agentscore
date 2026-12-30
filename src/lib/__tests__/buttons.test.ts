@@ -80,7 +80,7 @@ describe('used everywhere a primary action is', () => {
   })
 
   it('Connect Wallet, register, clear search, back this agent', () => {
-    expect(read('components/wallet/WalletButton.tsx')).toMatch(/<Button onClick=\{\(\) => openConnectModal\(\)\} className="px-3 sm:px-6">/)
+    expect(read('components/wallet/WalletButton.tsx')).toMatch(/<Button onClick=\{\(\) => openConnectModal\(\)\} className="px-3 sm:px-6" aria-label="Connect Wallet">/)
     expect(read('components/agents/RegisterAgentForm.tsx')).toMatch(/className="btn-primary w-full"/)
     const agents = read('app/agents/agents-client.tsx')
     // Etap 12: the Buy/Sell button is gone (backing is two plain lines). Etap 14 Run B: "Clear search" is

@@ -126,12 +126,13 @@ describe('where the seals are — beside the words, never instead of them (sourc
     const page = code('app/agents/agents-client.tsx')
     expect(page.match(/<SealRow attesters=\{sealsOf\(agent\.term_id\)\} size="sm"/g)).toHaveLength(3)
     expect(page.match(/<CardAttesterLine line=\{attesterLine\}/g)).toHaveLength(3)
-    expect(page).toMatch(/<ProfileStatRow[\s\S]*?\/>\s*<SealRow attesters=\{modalAttesters\} size="lg"/)
+    expect(page).toMatch(/<CardRow title=\{CARD_ROW\.events\}[^>]*>\s*<div[^>]*>\s*<AgentPeopleRecord entries=\{profileVector\.attested\} \/>/)
   })
 
-  it('/agents/[id]: under the stat row in both layouts (lg), the loading state until the profile is in', () => {
+  it('/agents/[id]: in "Every event so far" (lg), with the tier they stand for', () => {
     const page = code('app/agents/[id]/page.tsx')
-    expect(page.match(/<ProfileStatRow[^\n]*\/>\s*<SealRow attesters=\{profileLoading \? undefined : attesters\} size="lg"/g)).toHaveLength(2)
+    expect(page).toMatch(/<CardRow title=\{CARD_ROW\.events\}[^>]*><div[^>]*><AgentPeopleRecord entries=\{entries\} \/>/)
+    expect(code('components/profile/AgentPeople.tsx')).toMatch(/<PeopleRecord sides=\{statementSides\(entries\)\} tier=\{agentTierOf\(entries\)\} attesters=\{summarizeAttesters\(entries\)\} \/>/)
   })
 
 })

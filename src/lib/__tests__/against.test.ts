@@ -539,7 +539,9 @@ describe('the dialog asks which side', () => {
   it('a card that asks for both draws the second button, "Against", with what each means under them', () => {
     expect(dialog).toMatch(/<button onClick=\{\(\) => openTrigger\('against'\)\} data-testid="against-cta"[^>]*>\s*<ThumbsDown[^>]*\/>\s*\{AGAINST_CTA\}/)
     expect(copy.AGAINST_CTA).toBe('Against')
-    expect(code('components/check/CheckResultCard.tsx').match(/<AttestButton[^>]*\bboth\b/g)).toHaveLength(2)
+    // Etap 18: the card's pair is the shared one: under the people on a desktop, the bar at the bottom on a phone.
+    expect(code('components/check/CheckResultCard.tsx')).toMatch(/<SayPair [\s\S]*<AttestStickyBar /)
+    for (const f of ['components/profile/AgentPeople.tsx', 'components/attest/AttestStickyBar.tsx']) expect(code(f).match(/<AttestButton[^>]*\bboth\b/g), f).toHaveLength(1)
     expect(code('components/gate/GateLive.tsx').match(/<AttestButton[^>]*\bboth\b/g)).toHaveLength(2)
   })
   it('the rule about being early names the side it is on', () => {

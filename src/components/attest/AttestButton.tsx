@@ -581,9 +581,13 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
               <div className="glass-card flex flex-col overflow-hidden max-h-[calc(100dvh-1rem)] md:max-h-[calc(94dvh-1rem)] rounded-2xl" data-testid="trust-dialog" style={{ background: 'rgba(15,17,19,0.95)', border: '1px solid rgba(200,150,60,0.2)' }}>
                 {/* Header */}
                 <div className="flex-shrink-0 flex items-center justify-between px-4 py-2.5 md:py-3 border-b border-white/10" style={{ background: 'rgba(200,150,60,0.08)' }}>
-                  <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                  <h2 className="min-w-0 text-base font-semibold text-white flex items-center gap-2">
                     {side === 'against' ? <ThumbsDown className="w-4 h-4" style={{ color: SIDE_COLOR.against }} data-side-word /> : <Award className="w-4 h-4" style={{ color: '#C8963C' }} />}
-                    <span data-testid="trust-dialog-title">{side === 'against' ? againstTitle(agentName) : vouchFor(agentName)}</span>
+                    <span className="min-w-0">
+                      <span className="block [overflow-wrap:anywhere]" data-testid="trust-dialog-title">{side === 'against' ? againstTitle(agentName) : vouchFor(agentName)}</span>
+                      {/* What is signed is about this address (Etap 18: the name alone can fit two things). */}
+                      {item && item.address !== agentName && <span className="block text-sm font-normal leading-5 text-[#B5BDC6] [overflow-wrap:anywhere]" data-testid="trust-dialog-address">{item.address}</span>}
+                    </span>
                   </h2>
                   <button onClick={close} disabled={status === 'pending'} className="p-1 hover:bg-white/10 rounded-lg transition-colors disabled:opacity-30">
                     <X className="w-5 h-5 text-white/60" />

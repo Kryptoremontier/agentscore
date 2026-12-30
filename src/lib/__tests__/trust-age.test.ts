@@ -138,7 +138,7 @@ describe('a younger person is shown, and does not count', () => {
     expect(tierNote(tier, 3)).toBe('2 people trust it · Established from Dec 12')
     const alone = calculateAgentTier(summarizeAttesters(aggregateAttestations([triple([pos(W(1), daysAgo(1))])]), NOW), [])
     expect(alone).toMatchObject({ tier: 'unverified', attesters: 0, attestersPending: 1, pending: null })
-    expect(tierNote(alone, 3)).toBe('0 of 3 people needed to verify · 1 person not counted yet')
+    expect(tierNote(alone, 3)).toBe('3 people needed to verify · 1 person not counted yet')
   })
 
   it('an old person who adds a second trust context today still counts, with the old amount only', () => {

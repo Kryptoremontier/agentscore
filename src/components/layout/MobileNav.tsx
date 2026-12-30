@@ -60,11 +60,11 @@ export function MobileBottomNav() {
               >
                 <tab.icon
                   className="w-5 h-5 transition-colors"
-                  style={{ color: active ? ACCENT : 'rgba(255,255,255,0.3)' }}
+                  style={{ color: active ? ACCENT : 'rgba(255,255,255,0.62)' }}
                 />
                 <span
-                  className="text-[10px] font-medium transition-colors text-center leading-tight whitespace-nowrap"
-                  style={{ color: active ? ACCENT : 'rgba(255,255,255,0.3)' }}
+                  className="text-sm font-medium transition-colors text-center leading-tight whitespace-nowrap"
+                  style={{ color: active ? ACCENT : 'rgba(255,255,255,0.62)' }}
                 >
                   {tab.shortLabel ?? tab.label}
                 </span>
@@ -79,8 +79,8 @@ export function MobileBottomNav() {
             data-testid="bottom-nav-more"
             className="flex flex-col items-center justify-center gap-1 transition-colors"
           >
-            <Menu className="w-5 h-5" style={{ color: moreActive ? ACCENT : 'rgba(255,255,255,0.3)' }} />
-            <span className="text-[10px] font-medium leading-tight whitespace-nowrap" style={{ color: moreActive ? ACCENT : 'rgba(255,255,255,0.3)' }}>
+            <Menu className="w-5 h-5" style={{ color: moreActive ? ACCENT : 'rgba(255,255,255,0.62)' }} />
+            <span className="text-sm font-medium leading-tight whitespace-nowrap" style={{ color: moreActive ? ACCENT : 'rgba(255,255,255,0.62)' }}>
               {MORE_LABEL}
             </span>
           </button>
@@ -125,7 +125,7 @@ export function MobileBottomNav() {
               <div className="overflow-y-auto px-4 pb-6" style={{ maxHeight: 'calc(85vh - 60px)' }}>
                 {groups.map((group, gi) => (
                   <nav key={group.label} aria-label={group.label} className={gi > 0 ? 'mt-4' : 'mt-1'} data-testid={`more-sheet-${group.label.toLowerCase()}`}>
-                    {gi > 0 && <p className="text-[10px] font-bold uppercase tracking-widest text-white/20 px-2 mb-1">{group.label}</p>}
+                    {gi > 0 && <p className="text-sm font-bold uppercase tracking-widest text-white/60 px-2 mb-1">{group.label}</p>}
                     <div className="space-y-0.5">
                       {group.items.map(item => {
                         const active = isItemActive(item, pathname)

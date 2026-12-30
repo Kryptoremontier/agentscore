@@ -71,15 +71,16 @@ describe('where the "?" sits — next to the word, on the modal, the profile and
     expect(code('components/profile/AgentDetails.tsx')).toMatch(/\{backing\}\s*<Explainer term="backing" \/>/)
   })
 
-  it('the tier names: beside the tier chip in the modal and both profile layouts', () => {
-    expect(code('app/agents/agents-client.tsx')).toMatch(/<AgentTierChip tier=\{agentTier\} loading=\{!profileLoaded\} \/>\s*<Explainer term="tiers" \/>/)
-    expect(code('components/agents/AgentHeader.tsx')).toMatch(/<AgentTierChip[^>]*\/>\s*<Explainer term="tiers" \/>/)
-    expect(code('app/agents/[id]/page.tsx')).toMatch(/<AgentTierChip[^>]*\/>\s*<Explainer term="tiers" \/>/)
+  it('the tier names: beside the tier chip and beside the line that names a tier, on every agent surface', () => {
+    // Etap 18: the chip stands in the full record, and the line under "1 person says it works." has the "?".
+    expect(code('components/trust/PeopleBlock.tsx')).toMatch(/<AgentTierChip[^>]*\/>\s*<Explainer term="tiers" \/>/)
+    expect(code('components/trust/PeopleBlock.tsx')).toMatch(/standing\.state === 'some' && <Explainer term="tiers"/)
+    for (const f of ['app/agents/agents-client.tsx', 'app/agents/[id]/page.tsx']) expect(code(f), f).toMatch(/<AgentPeopleRecord entries=/)
   })
 
   it('every surface explains all four', () => {
-    const modal = terms(['app/agents/agents-client.tsx', 'components/profile/ProfileStatRow.tsx', 'components/profile/AgentDetails.tsx'])
-    const profile = terms(['app/agents/[id]/page.tsx', 'components/agents/AgentHeader.tsx', 'components/profile/ProfileStatRow.tsx', 'components/profile/AgentDetails.tsx'])
+    const modal = terms(['app/agents/agents-client.tsx', 'components/trust/PeopleBlock.tsx', 'components/profile/ProfileStatRow.tsx', 'components/profile/AgentDetails.tsx'])
+    const profile = terms(['app/agents/[id]/page.tsx', 'components/trust/PeopleBlock.tsx', 'components/profile/ProfileStatRow.tsx', 'components/profile/AgentDetails.tsx'])
     for (const t of ['vouch', 'tiers', 'backing', 'ttrust']) {
       expect(modal.has(t), `modal: ${t}`).toBe(true)
       expect(profile.has(t), `profile: ${t}`).toBe(true)

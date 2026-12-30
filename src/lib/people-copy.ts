@@ -290,6 +290,64 @@ export const NO_ONE_TRUSTS = 'No one trusts it'
 export const peopleBlockLine = (nFor: number, nAgainst: number, bothSides = 0) =>
   nFor === 0 && nAgainst === 0 && bothSides === 0 ? ITEM_NOBODY
     : `${nFor === 0 ? NO_ONE_TRUSTS : peopleVouch(nFor)} · ${nAgainst === 0 ? NO_ONE_AGAINST : peopleAgainst(nAgainst)}`
+
+// ─── The card (Etap 18): the first phone screen answers "Can I use this?" ─────
+// The main line and the small line under it are put together in lib/people-standing.ts; every word is here.
+
+const says = (n: number) => `${people(n)} ${plural(n, 'says', 'say')}`
+/** The card's one main line, from everyone live on each side: "3 people say it works. 1 says it didn’t." */
+export const worksLine = (nFor: number, nAgainst: number) =>
+  nAgainst === 0 ? `${says(nFor)} it works.`
+    : nFor === 0 ? `${says(nAgainst)} it didn’t work.`
+      : `${says(nFor)} it works. ${nAgainst} ${plural(nAgainst, 'says', 'say')} it didn’t.`
+/** Only wallets on both sides of a statement: counted on neither, so nobody is quoted. */
+export const bothSidesOnlyLine = (n: number) => `${people(n)} ${plural(n, 'is', 'are')} on both sides.`
+export const PEOPLE_UNREAD_MAIN = 'Couldn’t read who has spoken.'
+export const PEOPLE_UNREAD_NOTE = 'That is not “nobody”. Try again in a moment.'
+export const disputedMain = (line: string) => `${DISPUTED_LABEL}. ${line}`
+/** "Counts from Jan 5." when one person is all there is; "1 counts from Jan 6, 2 from Jan 8." otherwise. */
+export const COUNTS_FROM_ALONE = (day: string) => `Counts from ${day}.`
+export const countsFromGroups = (groups: ReadonlyArray<{ n: number; day: string }>, side: 'trust' | 'against', bothSpoke: boolean) =>
+  `${groups.map((g, i) => `${g.n}${i === 0 ? `${side === 'against' && bothSpoke ? ' against' : ''} ${plural(g.n, 'counts', 'count')}` : ''} from ${g.day}`).join(', ')}.`
+export const countLaterLine = (n: number, day: string) => `${n} count later, the first from ${day}.`
+export const startUnreadLine = (n: number) => `${n} ${plural(n, 'does', 'do')} not count yet: we couldn’t read since when.`
+export const belowFloorLine = (n: number) => `${n} put in ${BELOW_FLOOR.replace(':', ` and ${plural(n, 'is', 'are')}`)}.`
+/** What the next rung takes: "It takes 2 people for Established." */
+export const takesPeople = (n: number, tierLabel: string) => `It takes ${n} people for ${tierLabel}.`
+export const takesAmount = (tTrust: string, tierLabel: string) => `It takes ${tTrust} tTRUST put in between them for ${tierLabel}.`
+export const tierFromSentence = (tierLabel: string, day: string) => `${tierLabel} from ${day}.`
+/** The connected wallet's own line in the list of people. */
+export const YOU_MARK = 'You'
+/** The rows of the card: everything that is not the answer, one tap deeper. */
+export const CARD_ROW = {
+  registry: 'What its registry says',
+  read: 'What we read about it',
+  runsOn: 'What it runs on',
+  reports: 'Reports from agents',
+  events: 'Every event so far',
+  when: 'When, and how much',
+  builder: 'Built it? Link and badge',
+  wrong: 'Something is wrong here',
+  about: 'About it',
+  problems: 'Problems people reported',
+  backing: 'Backing',
+  history: 'Backers and activity',
+  details: 'Details',
+} as const
+/** An atom that is no listed agent and has no ERC-8004 identity we know: shown for what people said about it. */
+export const AGENT_ON_CHAIN_ONLY = 'On Intuition, not in our list'
+/** Under an agent's name: what it is, and where it comes from. */
+export const agentKindLine = (origin: string) => `Agent · ${origin}`
+export const ROW_UNREAD = 'couldn’t read'
+/** Over a registry's own words, when there is a warning: who warns. Never our own verdict. */
+export const whoWarns = (who: string) => `${who} warns about this.`
+export const REPOSITORY_WARNS = 'Its repository names another package.'
+export const whoSaysNew = (who: string) => `${who} says this is new.`
+export const moreWarnings = (n: number) => `${n} more ${plural(n, 'warning', 'warnings')}`
+/** The folded line over a card: what was looked up, and the way to look up something else. */
+export const CHECK_CHANGE = 'Change'
+export const CHECK_CONFIG_LINK = 'Check a whole config'
+export const LINK_COPY = 'Copy this page’s link'
 /** The search (⌘K), Etap 12h: its box, its sections and its two honest states. */
 export const SEARCH_PLACEHOLDER = 'Search an agent, a tool or an address'
 export const SEARCH_SPOKEN = 'People have spoken'
@@ -325,11 +383,9 @@ export const putInLine = (trust: string | null, against: string | null) =>
 /** More names than are shown in one trust context. */
 export const showAllPeople = (n: number) => `Show all ${n}`
 export const SHOW_FEWER_PEOPLE = 'Show fewer'
-/** The phone's bar at the bottom of an agent page and the modal: the question, then Trust and Against. */
-export const SAY_BAR_ASK = 'Used it?'
 
-/** The tier chip's subtitle under Verified: "1 of 3 people needed to verify"; "—" while loading. */
-export const tierProgress = (n: number | null, needed: number) => `${n ?? '—'} of ${needed} people needed to verify`
+/** The tier chip's subtitle under Verified: "1 of 3 people needed to verify"; "—" while loading. Never "0 of 3" (Etap 18): "3 people needed to verify". */
+export const tierProgress = (n: number | null, needed: number) => (n === 0 ? `${needed} people needed to verify` : `${n ?? '—'} of ${needed} people needed to verify`)
 export const TIER_UNREAD = 'Tier unavailable — couldn’t read who trusts it'
 
 // ─── The 7 days (Etap 10a, thesis P7) ─────────────────────────────────────────
@@ -783,6 +839,8 @@ export const arpReportLine = (u: { worked: number; failed: number; topReason: st
 export const arpReportSentence = (u: { worked: number; failed: number; topReason: string | null } | null) =>
   `${ARP_REPORT_LABEL}: ${u ? arpReportLine(u) : ARP_REPORT_UNREAD}.`
 
+/** Beside the "Reports from agents" row, when there are any (Etap 18). */
+export const itemAgentReports = (worked: number, failed: number) => `${worked} worked, ${failed} failed`
 export const ITEM_BUILDER_HEADING = 'Built it? Get its trust link'
 export const ITEM_BUILDER_SEND_NOTE = 'Anyone can copy this link. It does not say who built it.'
 /** The post for an item nobody has said anything about; the link follows it. */

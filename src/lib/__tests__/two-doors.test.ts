@@ -81,7 +81,11 @@ describe('1 — the two builder doors: in the footer since 2026-12-30', () => {
     expect(BUILDER_ANCHOR).toBe('builder')
     expect(code('app/check/page.tsx')).toMatch(/redirect\(checkPermalink\(lookup\.resolution\.id\) \+ \(ask \? `\?for=\$\{ask\.slug\}` : ''\) \+ \(builder \? `#\$\{BUILDER_ANCHOR\}` : ''\)\)/)
     const door = renderToStaticMarkup(createElement(BuilderDoor, { id: '0x' + 'ab'.repeat(32), name: 'Luda', people: 2, initialSlug: 'social' }))
-    expect(door).toMatch(/<section id="builder" class="scroll-mt-24 /)
+    // Etap 18: the row is the anchor, and a link that names it opens it (CardRow).
+    expect(door).not.toContain('id="builder"')
+    expect(code('components/check/CheckResultCard.tsx')).toMatch(/<CardRow title=\{CARD_ROW\.builder\} testId="row-builder" id=\{BUILDER_ANCHOR\}>/)
+    const row = code('components/trust/CardRow.tsx')
+    expect(row).toMatch(/window\.location\.hash !== `#\$\{id\}`\) return\s*el\.open = true\s*el\.scrollIntoView/)
   })
 })
 
@@ -135,7 +139,7 @@ describe('3 — Backing under "Details"', () => {
     expect(closed).toContain(DETAILS_HEADING)
     expect(closed).toContain('aria-expanded="false"')
     expect(closed).not.toContain('Backing score 58')
-    expect(code('components/profile/AgentDetails.tsx')).toMatch(/\{open && \([\s\S]*\{backing && \([\s\S]*data-testid="details-backing"[\s\S]*<AtomIdLine/)
+    expect(code('components/profile/AgentDetails.tsx')).toMatch(/\{\(?open[\s\S]*\{backing && \([\s\S]*data-testid="details-backing"[\s\S]*<AtomIdLine/)
   })
 
   it('the stat row (modal and profile) has no backing score beside the people boxes', () => {
@@ -145,12 +149,12 @@ describe('3 — Backing under "Details"', () => {
     for (const f of ['app/agents/agents-client.tsx', 'app/agents/[id]/page.tsx']) expect(code(f)).not.toMatch(/<ProfileStatRow[^>]*backing=/)
   })
 
-  it('the /check card: the header is the name alone; Backing is in a closed <details>', () => {
+  it('the /check card: the header is the name alone; Backing is in a closed row', () => {
     const card = code('components/check/CheckResultCard.tsx')
-    const header = card.slice(card.indexOf('data-testid="check-name"') - 400, card.indexOf('<AgentTierChip'))
+    const header = card.slice(card.indexOf('data-testid="check-name"') - 400, card.indexOf('<CardRows'))
     expect(header).not.toMatch(/BackingScore|term="backing"/)
-    expect(card).toMatch(/<details className="[^"]*" data-testid="check-details">\s*<summary[^>]*>\{DETAILS_HEADING\}<\/summary>[\s\S]*<BackingScore value=\{card\.backing\} tip=\{card\.backingTip\} \/>\s*<Explainer term="backing" \/>/)
-    expect(card).not.toMatch(/<details[^>]* open/)
+    expect(card).toMatch(/<CardRow [\s\S]*<BackingScore value=\{card\.backing\} tip=\{card\.backingTip\} \/><Explainer term="backing" \/>/)
+    expect(card).not.toMatch(/startOpen/)
   })
 
   it('the /agents card: the header is name, tier and origin; Backing is in the Details row under the people line', () => {

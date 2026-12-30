@@ -125,7 +125,8 @@ describe('words, and never part of the count', () => {
   })
   it('the card and the dialog show them; nothing else in lib reads them', () => {
     const root = join(__dirname, '..', '..')
-    expect(readFileSync(join(root, 'components', 'check', 'CheckResultCard.tsx'), 'utf8')).toContain('HonestWarningLines')
+    expect(readFileSync(join(root, 'components', 'check', 'CheckResultCard.tsx'), 'utf8')).toContain('warnings={warnings?.warnings}')
+    expect(readFileSync(join(root, 'components', 'trust', 'PeopleBlock.tsx'), 'utf8')).toContain('<HonestWarningLines warnings={warnings} showWhere />')
     expect(readFileSync(join(root, 'components', 'attest', 'AttestButton.tsx'), 'utf8')).toContain('HonestWarningLines')
     const readers = readdirSync(join(root, 'lib')).filter((f) => f.endsWith('.ts') && !f.startsWith('honest-warnings'))
       .filter((f) => readFileSync(join(root, 'lib', f), 'utf8').includes('honest-warnings'))

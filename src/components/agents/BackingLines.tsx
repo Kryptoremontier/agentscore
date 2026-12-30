@@ -74,7 +74,7 @@ function BackingLinesBlock({ atomId, counterId, counterFailed, positions, onRede
       : backingLine(backAmount(totals.putInWei), totals.wallets)
 
   return (
-    <div className={`bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-4 ${className ?? ''}`} data-testid="backing-lines">
+    <div className={className} data-testid="backing-lines">
       {positions === undefined
         ? <div className="h-7 w-56 rounded bg-white/[0.06] animate-pulse" aria-hidden data-testid="backing-line-loading" />
         : <p className="text-sm text-white" data-testid="backing-line">{first}</p>}

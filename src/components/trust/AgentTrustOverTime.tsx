@@ -20,7 +20,9 @@ type Read =
   | { status: 'failed' }
   | { status: 'ok'; events: TrustEvent[]; first: FirstTrust | null; readAt: string; now: string }
 
-export function AgentTrustOverTime({ agentId, agentName, people, against = null, tier, compact = false, openHref = null }: {
+export function AgentTrustOverTime({ agentId, agentName, people, against = null, tier, compact = false, bare = false, openHref = null }: {
+  /** In a row of the card (Etap 18): no frame, no heading. */
+  bare?: boolean
   agentId: string
   agentName: string
   /**
@@ -49,17 +51,17 @@ export function AgentTrustOverTime({ agentId, agentName, people, against = null,
 
   if (read.status === 'loading') {
     return (
-      <div className={`rounded-2xl border border-white/10 bg-[#111318]/85 ${compact ? 'p-4' : 'p-6'}`} data-testid="trust-over-time" data-state="loading">
-        <p className="eyebrow text-[#7A838D]">{STORY_SECTIONS.overTime.label}</p>
+      <div className={bare ? '' : `rounded-2xl border border-white/10 bg-[#111318]/85 ${compact ? 'p-4' : 'p-6'}`} data-testid="trust-over-time" data-state="loading">
+        {!bare && <p className="eyebrow text-[#7A838D]">{STORY_SECTIONS.overTime.label}</p>}
         <div aria-hidden className="mt-4 h-24 rounded-lg bg-white/[0.05] animate-pulse" />
       </div>
     )
   }
-  if (read.status === 'failed') return <TrustOverTimeUnread compact={compact} />
+  if (read.status === 'failed') return <TrustOverTimeUnread compact={compact} bare={bare} />
   if (read.events.length === 0) {
     return (
-      <div className={`rounded-2xl border border-white/10 bg-[#111318]/85 ${compact ? 'p-4' : 'p-6'}`} data-testid="trust-over-time" data-state="none">
-        <p className="eyebrow text-[#7A838D]">{STORY_SECTIONS.overTime.label}</p>
+      <div className={bare ? '' : `rounded-2xl border border-white/10 bg-[#111318]/85 ${compact ? 'p-4' : 'p-6'}`} data-testid="trust-over-time" data-state="none">
+        {!bare && <p className="eyebrow text-[#7A838D]">{STORY_SECTIONS.overTime.label}</p>}
         <p className="mt-3 text-sm text-[#B5BDC6]">{OVER_TIME_NOBODY}</p>
       </div>
     )
@@ -77,6 +79,7 @@ export function AgentTrustOverTime({ agentId, agentName, people, against = null,
       now={read.now}
       openHref={openHref}
       compact={compact}
+      bare={bare}
     />
   )
 }

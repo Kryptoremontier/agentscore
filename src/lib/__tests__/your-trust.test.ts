@@ -124,7 +124,7 @@ describe('the block', () => {
   it('one context → one row: context, what you put in, what a redeem pays now, your place, Redeem', () => {
     const html = view({ rows: [row(SOCIAL, LUDA_SOCIAL, 4_950_000_000_000_000n, { redeemNowWei: 4_900_500_000_000_000n, place: { place: 1, of: 3 }, since: DEC_1 })], now: DEC_1 + 30 * 86_400_000 })
     expect(count(html, 'your-trust-row')).toBe(1)
-    expect(html).toContain('>Your early Trust</p>')
+    expect(html).toMatch(/data-testid="your-trust-open"><span[^>]*>Your early Trust<\/span>/)
     expect(html).toMatch(/>Social<span[^>]*data-testid="your-trust-side">Trust<\/span><\/p>/)
     expect(html).toContain('You put in 0.00495 tTRUST.')
     expect(html).toContain('If you redeem now: 0.00490 tTRUST, after fees.')
@@ -235,7 +235,7 @@ describe('Redeem goes straight to MultiVault, never the FeeProxy', () => {
   })
   it('on every agent surface: the modal, /agents/[id] (both layouts) and /check/[id]', () => {
     expect(code('app/agents/agents-client.tsx')).toMatch(/<YourTrust agentId=\{selectedAgent\.term_id\}/)
-    expect(code('app/agents/[id]/page.tsx').match(/<YourTrust agentId=/g)).toHaveLength(2)
-    expect(code('app/check/[id]/page.tsx')).toMatch(/<CheckYourTrust agentId=\{card\.id\} \/>/)
+    expect(code('app/agents/[id]/page.tsx').match(/<YourTrust agentId=/g)).toHaveLength(1) // one card for both tiers (Etap 18)
+    expect(code('app/check/[id]/page.tsx')).toMatch(/<CheckYourTrust agentId=\{found\.id\} \/>/)
   })
 })

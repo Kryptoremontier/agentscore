@@ -254,23 +254,46 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
 
 ## One way to show people (Etap 12f)
 
-- **The People block** (`components/trust/PeopleBlock.tsx`, groups from `lib/people-block.ts`) is the one way
-  people are drawn: `/check`, the agent page, the `/agents` modal and the item card (`AgentPeople` wraps it for
-  agents). Heading "People", the counts line (`peopleBlockLine`), one group per trust context (an amber lucide
-  icon, `ContextIcon`), `name · Trust|Against · 1st · since …` (+ `· counts from …` while pending), up to
-  `PEOPLE_SHOWN` (5) names, then "Show all N". Trust green, Against red (`SIDE_COLOR`); the card is neutral
-  dark glass with an amber hairline. The amount is one small muted line per context ("0.0307 tTRUST put in",
-  `putInLine`) with the `amount` explainer: money never counts. No second people list anywhere: the modal's
-  and the profile's tab is Backers only (`components/profile/BackersList.tsx`).
-- **Trust and Against at the bottom**: on a phone `AttestStickyBar` ("Used it?" + both buttons, opaque, standing
-  on `--bottom-nav-height`; it publishes `--say-bar-height`, which the footer keeps free); on desktop the same
-  pair is in the People block's header (`AgentPeople` `SayPair`). One `attest-cta` in the DOM (`useMediaQuery`).
+- **The People block** (`components/trust/PeopleBlock.tsx`) is the one way people are drawn: `/check`, the agent page, the
+  `/agents` modal, the item card and the map's panel (`AgentPeople` wraps it for agents). Since Etap 18 it answers first:
+  one main line (22 px), one small line, then each wallet once with its side and for what (`lib/people-standing.ts`, pure:
+  words over the counts and the tier's own answer, no rule decided there; `whoSpoke` puts the connected wallet first,
+  marked "You"). "0 of 3" is on no screen when somebody has spoken (`tierProgress`).
+- **The full record** (`PeopleRecord`, same file; groups from `lib/people-block.ts`) is one tap deeper: per trust context
+  `name · Trust|Against · 1st · since …` (+ `· counts from …`), up to `PEOPLE_SHOWN` (5) names, then "Show all N", the
+  muted amount line with the `amount` explainer, the "First 100" marks, both sides, the tier chip, the seats and the two
+  honest warnings. Trust green, Against red (`SIDE_COLOR`). No third people list anywhere: the older tab is Backers only
+  (`components/profile/BackersList.tsx`).
+- **Trust and Against at the bottom**: on a phone `AttestStickyBar` on every card ("Used react? Did it work?" + both buttons,
+  opaque, standing on `--bottom-nav-height`; it publishes `--say-bar-height`, which the footer keeps free); on desktop the
+  same pair is under the people (`SayPair`). One `attest-cta` in the DOM (`useMediaQuery`).
 - **Seals** print the whole name (two lines at most) and each context on its own line, never "…"; an empty seal
   is "Open seat" with the `seat` explainer. **Trust over time** with fewer than 3 events is "Every trust event so
   far", with no curve sentence.
 - **Screen words**: "Shares", "Wallets", "Backers", "position", "deposits and redemptions" on backing lines;
   never "Stakes", "Stakers", "staker", "signal" outside the developer docs and the Archive (a test reads
   `agents-client.tsx`, `archive/topics/topics-client.tsx`, `trust-timeline.ts`). The bottom nav and the sidebar are opaque.
+
+## Readability (Etap 18): the first phone screen answers one question
+
+- **Rules for every screen**: one main line of 22 px or more; four type sizes on a page, 30 · 22 · 16 · 14, nothing a person
+  needs under 14; text at least 4.5 : 1; space 8, 16, 24, 40; left edges line up; one idea per box, no box in a box. Secondary
+  things are rows with an arrow. A sentence that explains the system stands in its row or behind its "?". Nothing is
+  deleted: it goes one tap deeper. `.four-sizes` (`globals.css`) on a page's `<main>` or card maps every text class inside
+  to the four, so a shared block needs no second set of classes. `tests/e2e/readable.ts` measures all of it and prints
+  the five numbers (height, words, links and controls, type sizes, how far down the first person stands).
+- **The card** (`/check`, an agent's page, the modal) answers "Can I use this?": a warning if there is one (`RegistryWarns`:
+  who warns, `warnsHeading`, then its own words, then "1 more warning"; never our verdict) → people → rows. `/check`: what its
+  registry says (with what we read, and the caveat) · what it runs on · reports from agents · every event so far · built it? ·
+  something is wrong here. An agent: about it · every event · problems · backing · details · built it? · wrong; the modal
+  also has "The older tabs". `components/trust/CardRow.tsx`: a row is a closed `<details>`; a link that names its id opens it
+  (`#builder`). `bare` on a shared block = no frame and no heading of its own, the row has them.
+- **Once something is looked up** the page's title and the big field are one line: the address and "Change" (`CheckChange`).
+  The heading is the thing's own name (`shortName`), its kind under it.
+- **The signing dialog** is titled with the short name, so the whole address stands under it (`trust-dialog-address`): a short
+  name can fit two things.
+- **After a signature** the card is read again until the person's own line is on it, and brings it into sight
+  (`lib/said-here.ts`: nothing kept past the tab, nothing sent).
 
 ## Green and red are the two sides (Etap 12g)
 
@@ -963,8 +986,8 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   each with its own people, never added together; loadsh shows nothing of lodash.
 - **Many at once**: `POST /api/v1/gate/batch` (`addresses`, 1 to `GATE_BATCH_MAX` = 20, one policy; the same answer
   per address, in the order asked) and MCP `should_i_trust` with `addresses: string[]`.
-- **On screen**: "What its registry says" (`components/trust/RegistrySays.tsx`, `POST /api/items/facts`) above the
-  people on `/check`'s card, in the map's panel and on `/gate`. Amber (`AMBER`) and neutral only. On the map a tool
+- **On screen**: "What its registry says" (`components/trust/RegistrySays.tsx`, `POST /api/items/facts`): a row of
+  `/check`'s card (its warnings stand at the top), in the map's panel and on `/gate`. Amber (`AMBER`) and neutral only. On the map a tool
   with a warning has a small amber mark (`isWarned`, `WARNED`) and stands right after the ones people spoke about, so
   it is among the first 16 and keeps its own place.
 - **The main door is a config** (`components/check/ConfigCheck.tsx` on `/check`, `components/landing/ConfigDoor.tsx`
@@ -1006,7 +1029,7 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   page's address. `onConnected` runs in place: the tool, the side and the context chosen on the map are what the signing dialog opens on.
 - **In the map's panel** a side brings "For what?" into sight and a context brings the whole statement with its button
   (`holdInSight`, `MapPage.tsx`: reduced motion respected, held while the panel grows, let go when the person moves the page).
-- **A warning stands right under the name** on `/check`'s card (`useRegistry`, `hasWarnings`); with none the order is as it was.
+- **A warning stands right under the name** on `/check`'s card (`useRegistry`, `hasWarnings`, `RegistryWarns`); with none the people do.
   Worst first everywhere (`WARNING_WEIGHT`): placeholder, the registry's own message (deprecated, yanked), advisories,
   archived, the unconfirmed repository, new. The block opens with a fact, "No warnings from npm, GitHub and OSV."
   (`noWarningsLine`: only sources that answered in full; `partLine` names the others), then the caveat, small. On the map

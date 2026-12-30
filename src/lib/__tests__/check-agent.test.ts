@@ -200,14 +200,18 @@ describe('the page', () => {
     expect(data).toMatch(/loadErc8004Cohort\(\)/)
     expect(data).not.toMatch(/fetch\(|gql|graphql/i)
   })
-  it('the card: SealRow lg, the tier chip with its "?", the backing score, the age, one Vouch action', () => {
+  it('the card (Etap 18): the people first; the seats, the tier chip and the backing score each in a row; the age; one pair to say it with', () => {
     const card = readFileSync('src/components/check/CheckResultCard.tsx', 'utf8')
-    expect(card).toMatch(/<SealRow attesters=\{card\.attesters\} size="lg"/)
-    expect(card).toMatch(/<AgentTierChip tier=\{card\.tier\}[\s\S]*?<Explainer term="tiers" \/>/)
-    // Etap 9: the backing score is under a closed "Details", not in the header beside the name.
-    expect(card).toMatch(/<details[^>]*data-testid="check-details">[\s\S]*<BackingScore value=\{card\.backing\}[\s\S]*<\/details>/)
-    expect(card.slice(0, card.indexOf('<AgentTierChip'))).not.toMatch(/<BackingScore/)
+    expect(card).toMatch(/<CardRow title=\{CARD_ROW\.events\}[\s\S]*?<PeopleRecord sides=\{sides\} tier=\{card\.tier\} attesters=\{card\.attesters\}/)
+    const record = readFileSync('src/components/trust/PeopleBlock.tsx', 'utf8')
+    expect(record).toMatch(/<AgentTierChip tier=\{tier\} loading=\{false\} \/><Explainer term="tiers" \/>/)
+    expect(record).toMatch(/<SealRow attesters=\{\[\.\.\.attesters\]\} size="lg"/)
+    // The backing score is inside a closed row, never beside the name or the people.
+    expect(card).toMatch(/<CardRow title=\{registry[\s\S]*?data-testid="check-details"><BackingScore value=\{card\.backing\}[\s\S]*?<\/CardRow>/)
+    expect(card.slice(0, card.indexOf('<CardRows'))).not.toMatch(/<BackingScore/)
     expect(card).toMatch(/updatedAgoLabel\(card\.dataAgeSeconds\)/)
-    expect(card.match(/<AttestButton /g)).toHaveLength(1)
+    expect(card).not.toMatch(/<AttestButton /)
+    expect(card.match(/<SayPair /g)).toHaveLength(1)
+    expect(card.match(/<AttestStickyBar /g)).toHaveLength(1)
   })
 })

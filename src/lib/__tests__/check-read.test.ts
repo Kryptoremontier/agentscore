@@ -11,7 +11,7 @@ import path from 'node:path'
 import { CheckRead } from '../../components/check/CheckRead'
 import { checkReadOf } from '../check-read'
 import type { CheckCard } from '../check-agent'
-import { CATEGORY_UNREAD, CATEGORY_NONE, CHECK_READ_WRONG, CHECK_READ_ATOM_NO, CHECK_READ_ATOM_YES, checkReadReport } from '../people-copy'
+import { CATEGORY_UNREAD, CATEGORY_NONE, CHECK_READ_WRONG, CARD_ROW, CHECK_READ_ATOM_NO, CHECK_READ_ATOM_YES, checkReadReport } from '../people-copy'
 
 const html = (read: Parameters<typeof CheckRead>[0]['read']) => renderToStaticMarkup(createElement(CheckRead, { read, name: 'github.com/acme/tool' }))
 
@@ -31,14 +31,13 @@ describe('What we read about it', () => {
     expect(unread).toContain(CHECK_READ_ATOM_YES)
     expect(html({ kind: 'agent', category: { status: 'none' }, atom: true, address: null })).toContain(CATEGORY_NONE)
   })
-  it('nobody sets a label: no field to type in or pick from, one link to the report form', () => {
+  it('nobody sets a label: no field to type in or pick from; the card\'s last row is the report form', () => {
     const out = html({ kind: 'tool', category: { status: 'none' }, atom: false, address: 'x' })
     expect(out).not.toMatch(/<(input|select|textarea)\b/)
-    expect(out).toContain('data-testid="check-read-wrong"')
-    expect(out).toContain(CHECK_READ_WRONG)
     expect(checkReadReport('x')).toMatch(/^Something is wrong in what AgentScore read about x: $/)
-    const src = readFileSync(path.join(__dirname, '..', '..', 'components', 'check', 'CheckRead.tsx'), 'utf8')
-    expect(src).toContain("from '@/components/layout/ReportBugLink'")
+    const card = readFileSync(path.join(__dirname, '..', '..', 'components', 'check', 'CheckResultCard.tsx'), 'utf8')
+    expect(card).toMatch(/<CardRowReport title=\{CARD_ROW\.wrong\} message=\{checkReadReport\(card\.name\)\} testId="check-read-wrong" \/>\s*<\/CardRows>/)
+    expect(CARD_ROW.wrong).toBe(CHECK_READ_WRONG)
   })
   it('an agent registered here: an agent, on Intuition, no source that says what it does', async () => {
     const card = { id: '0x' + '1'.repeat(64), name: 'Luda', origin: 'agentscore' } as CheckCard

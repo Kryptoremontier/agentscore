@@ -185,7 +185,7 @@ describe('the surfaces render it', () => {
     expect(group).toContain(`href="/archive">${ARCHIVE_TITLE}</a>`)
     expect(group).toContain('data-testid="report-bug"')
     // Its own stacking context under the page's: an open agent modal is never under the footer.
-    expect(html).toMatch(/<footer class="relative z-0 overflow-hidden"/)
+    expect(html).toMatch(/<footer class="[^"]*relative z-0 overflow-hidden"/)
     // The two older groups are still there.
     expect(html).toMatch(/>Build<\/h4>[\s\S]*>Connect<\/h4>/)
     expect(code('app/layout.tsx')).toMatch(/<Footer \/>/)

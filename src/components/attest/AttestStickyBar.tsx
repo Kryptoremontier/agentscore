@@ -1,9 +1,9 @@
 'use client'
 
 /**
- * AttestStickyBar — the phone's bar at the bottom of an agent page and the /agents modal (Etap 12f):
- * "Used it?", then Trust and Against, the same pair as /check. Rendered only on a phone (Etap 5a):
- * on desktop the pair is in the People block's header — never both in the DOM.
+ * AttestStickyBar — the phone's bar at the bottom of every card: /check, the agent page and the /agents
+ * modal (Etap 12f; /check since Etap 18). "Used react? Did it work?", then Trust and Against. Rendered only
+ * on a phone (Etap 5a): on desktop the pair is under the people (SayPair) — never both in the DOM.
  *
  * It sits directly on the bottom nav (`--bottom-nav-height`: the nav's row, its border and the
  * safe-area inset), with an opaque ground so no page text shows through. Its own height is published
@@ -15,23 +15,30 @@
 import { useEffect, useRef } from 'react'
 import { AttestButton } from './AttestButton'
 import { useMediaQuery, DESKTOP_QUERY } from '@/hooks/useMediaQuery'
-import { ITEM_TRUST_CTA, SAY_BAR_ASK } from '@/lib/people-copy'
+import { ITEM_TRUST_CTA, mapAsk } from '@/lib/people-copy'
+import type { ItemSubject } from '@/lib/attest-service'
+import type { CanonicalDomainDef } from '@/lib/canonical-domains'
 
 interface AttestStickyBarProps {
   agentId: string
+  /** The name in the question and in the dialog. */
   agentName: string
+  /** A tool named by its address (/check): the first statement creates its atom. */
+  item?: ItemSubject | null
+  preselect?: CanonicalDomainDef | null
+  onDone?: () => void
 }
 
 /** The bar's ground: the page's own dark, fully opaque. */
 export const SAY_BAR_GROUND = '#0B0C10'
 
-export function AttestStickyBar({ agentId, agentName }: AttestStickyBarProps) {
+export function AttestStickyBar(props: AttestStickyBarProps) {
   const desktop = useMediaQuery(DESKTOP_QUERY)
   if (desktop !== false) return null
-  return <SayBar agentId={agentId} agentName={agentName} />
+  return <SayBar {...props} />
 }
 
-function SayBar({ agentId, agentName }: AttestStickyBarProps) {
+function SayBar({ agentId, agentName, item, preselect, onDone }: AttestStickyBarProps) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ref.current
@@ -51,10 +58,8 @@ function SayBar({ agentId, agentName }: AttestStickyBarProps) {
       style={{ bottom: 'var(--bottom-nav-height)', background: SAY_BAR_GROUND }}
       data-testid="say-bar"
     >
-      <div className="flex items-center gap-3">
-        <p className="flex-shrink-0 text-sm font-medium text-white" data-testid="say-bar-ask">{SAY_BAR_ASK}</p>
-        <AttestButton agentId={agentId} agentName={agentName} variant="bar" label={ITEM_TRUST_CTA} both compact className="flex-1 min-w-0" />
-      </div>
+      <p className="mb-2 text-base font-medium leading-5 text-white [overflow-wrap:anywhere]" data-testid="say-bar-ask">{mapAsk(agentName)}</p>
+      <AttestButton agentId={agentId} agentName={agentName} item={item} preselect={preselect} onDone={onDone} variant="bar" label={ITEM_TRUST_CTA} both compact />
     </div>
   )
 }

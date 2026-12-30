@@ -21,16 +21,20 @@ interface ReportsSectionProps {
   /** null = the read failed — never shown as "No reports on-chain". */
   reports: AgentReport[] | null
   loading: boolean
+  /** In a row of the card (Etap 18): the list alone, no frame and no button of its own. */
+  bare?: boolean
   className?: string
 }
 
 
-export function ReportsSection({ reports, loading, className }: ReportsSectionProps) {
+export function ReportsSection({ reports, loading, bare = false, className }: ReportsSectionProps) {
   const [open, setOpen] = useState(false)
 
   if (loading) {
     return <div className={`h-8 rounded-lg bg-white/[0.03] animate-pulse ${className ?? ''}`} />
   }
+
+  if (bare && reports == null) return <p className="text-sm text-[#B5BDC6]" data-testid="reports-failed">Couldn&apos;t read reports right now — not the same as none.</p>
 
   if (reports == null) {
     return (
@@ -44,6 +48,8 @@ export function ReportsSection({ reports, loading, className }: ReportsSectionPr
       </div>
     )
   }
+
+  if (bare && reports.length === 0) return <p className="text-sm text-[#B5BDC6]" data-testid="reports-empty">No reports on-chain — not a vetting result.</p>
 
   if (reports.length === 0) {
     return (
@@ -59,8 +65,8 @@ export function ReportsSection({ reports, loading, className }: ReportsSectionPr
   }
 
   return (
-    <div className={`rounded-xl border ${className ?? ''}`} style={{ background: 'rgba(249,115,22,0.05)', borderColor: 'rgba(249,115,22,0.3)' }}>
-      <button
+    <div className={`${bare ? '' : 'rounded-xl border'} ${className ?? ''}`} style={bare ? undefined : { background: 'rgba(249,115,22,0.05)', borderColor: 'rgba(249,115,22,0.3)' }}>
+      {!bare && <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-center justify-between px-4 py-2.5 text-left"
@@ -71,9 +77,9 @@ export function ReportsSection({ reports, loading, className }: ReportsSectionPr
           {reports.length} report{reports.length !== 1 ? 's' : ''} on-chain
         </span>
         <span className="text-[#7A838D]">{open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}</span>
-      </button>
-      {open && (
-        <div className="px-4 pb-3 space-y-1.5 border-t border-white/[0.06] pt-2">
+      </button>}
+      {(open || bare) && (
+        <div className={bare ? 'space-y-1.5' : 'px-4 pb-3 space-y-1.5 border-t border-white/[0.06] pt-2'}>
           {reports.map((r) => (
             <div key={r.tripleId} className="flex items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-2 min-w-0">

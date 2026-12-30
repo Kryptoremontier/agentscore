@@ -15,8 +15,8 @@ import {
 function GroupLabel({ label, first = false }: { label: string; first?: boolean }) {
   return (
     <div className={cn('px-4 pb-1', first ? 'pt-2' : 'pt-3')}>
-      <span className="text-[10px] font-bold uppercase tracking-widest"
-        style={{ color: 'rgba(255,255,255,0.18)' }}>
+      <span className="text-sm font-bold uppercase tracking-widest"
+        style={{ color: 'rgba(255,255,255,0.6)' }}>
         {label}
       </span>
     </div>
@@ -151,7 +151,7 @@ export function Sidebar() {
                 className="w-5 h-5 shrink-0"
                 style={{ color: isNavActive('/profile', pathname) ? ACCENT : 'rgba(255,255,255,0.32)' }}
               />
-              <span className="text-xs font-mono text-white/40 group-hover:text-white/60 transition-colors truncate">
+              <span className="text-sm font-mono text-white/60 group-hover:text-white/60 transition-colors truncate">
                 {address.slice(0, 6)}…{address.slice(-4)}
               </span>
             </Link>

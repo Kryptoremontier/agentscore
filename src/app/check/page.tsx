@@ -5,7 +5,7 @@ import { PageBackground } from '@/components/shared/PageBackground'
 import { checkLookup } from '@/lib/check-data'
 import { parseCheckQuery, type CheckResolution } from '@/lib/check-agent'
 import { redirect } from 'next/navigation'
-import { CheckBox } from '@/components/check/CheckBox'
+import { CheckBox, CheckChange } from '@/components/check/CheckBox'
 import { ConfigCheck } from '@/components/check/ConfigCheck'
 import { AddWhatYouUse } from '@/components/check/AddWhatYouUse'
 import { CheckResultCard } from '@/components/check/CheckResultCard'
@@ -77,17 +77,19 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
   }
   // Etap 14c — what we read about it (kind, declared category, atom): never throws, a failed read says so.
   const read = lookup?.address?.status === 'no-atom' ? await checkReadOf(lookup.address.card) : undefined
+  const carded = lookup?.address?.status === 'no-atom'
   return (
-    <PageBackground image="wave" opacity={0.2}>
-      <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16">
-        <CheckBox q={q} builder={builder} />
+    <PageBackground image="wave" opacity={0.2} className={carded ? '!min-h-0' : undefined}>
+      <main className={`four-sizes max-w-2xl mx-auto px-4 sm:px-6 ${carded ? 'pt-20 lg:pt-24 pb-6' : 'pt-24 pb-28 lg:pb-16'}`}>
+        {/* Etap 18: a card's own page has one line over it; the title and the big field are for a page with no card. */}
+        {carded ? <CheckChange address={lookup!.address!.status === 'no-atom' ? lookup!.address!.card.name : q} q={q} /> : <CheckBox q={q} builder={builder} />}
         {builder && (
           <p className="mt-4 text-sm text-[#B5BDC6]" data-testid="check-builder-note">
             {CHECK_BUILDER_NOTE} {CHECK_BUILDER_REGISTER}
           </p>
         )}
 
-        <div className="mt-8">
+        <div className={carded ? 'mt-2' : 'mt-8'}>
           {several ? (
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5" data-testid="check-several">
               <p className="text-white">{CHECK_SEVERAL.line(several.length)}</p>
@@ -112,10 +114,11 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
           )}
         </div>
 
-        {/* Etap 17, run B: the main door is a config. Read in the browser; only ticked addresses are sent. */}
-        <ConfigCheck id="config" className="mt-10" />
+        {/* Etap 17, run B: the main door is a config. Read in the browser; only ticked addresses are sent. Not under a
+            card (Etap 18): "Change" leads to it. */}
+        {!carded && <ConfigCheck id="config" className="mt-10" />}
 
-        <AddWhatYouUse id="check-add" className="mt-10" />
+        {!carded && <AddWhatYouUse id="check-add" className="mt-10" />}
       </main>
     </PageBackground>
   )
@@ -126,10 +129,10 @@ function AddressAnswer({ answer, askSlug, read }: { answer: NonNullable<CheckLoo
   if (answer.status === 'no-atom') {
     const { card } = answer
     return (
-      <div className="space-y-4">
-        <CheckResultCard encoded={encodeForCache(card)} askSlug={askSlug} lookedUp={answer.checked} read={read} />
-        <BuilderDoor id={card.id} name={card.name} people={0} initialSlug={askSlug} address={card.name} />
-      </div>
+      <CheckResultCard
+        encoded={encodeForCache(card)} askSlug={askSlug} lookedUp={answer.checked} read={read}
+        builder={<BuilderDoor id={card.id} name={card.name} people={0} initialSlug={askSlug} address={card.name} />}
+      />
     )
   }
   return (

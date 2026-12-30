@@ -130,6 +130,19 @@ body {
   }
 }
 
+/* The four sizes (Etap 18): 30, 22, 16, 14, and nothing a person needs under 14. Everything drawn inside a
+   page marked `four-sizes` takes one of them, whatever step of the scale its component asks for, so a block
+   that is shared with older pages needs no second set of classes. */
+.four-sizes :is(.text-xs, .text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[11px\], .text-\[12px\], .text-\[13px\], .eyebrow, kbd) {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.four-sizes :is(.text-\[15px\], .text-lg, .text-\[18px\]) { font-size: 1rem; line-height: 1.5rem; }
+.four-sizes :is(.text-xl, .text-2xl) { font-size: 1.375rem; line-height: 1.75rem; }
+.four-sizes :is(.text-3xl, .text-4xl, .text-5xl, .text-6xl) { font-size: 1.875rem; line-height: 2.25rem; }
+/* The tier chip sets its size in its own style; on these pages it is one of the four too. */
+.four-sizes [data-tier-chip], .four-sizes [data-tier-chip] > span { font-size: 0.875rem !important; }
+
 /* Tight letter spacing for headlines */
 .tracking-tighter {
   letter-spacing: -0.02em;

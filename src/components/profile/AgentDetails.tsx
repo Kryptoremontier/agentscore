@@ -13,7 +13,9 @@ import { AtomIdLine } from '@/components/profile/AtomIdLine'
 import { DETAILS_HEADING, DETAILS_CAIP } from '@/lib/people-copy'
 import { Explainer } from '@/components/shared/Explainer'
 
-export function AgentDetails({ termId, caipIdentity, backing, children, className }: {
+export function AgentDetails({ termId, caipIdentity, backing, children, bare = false, className }: {
+  /** In a row of the card (Etap 18), which is the thing that opens: no frame and no button of its own. */
+  bare?: boolean
   termId: string
   /**
    * The backing score (<BackingScore variant="line" …>) — Etap 9: it lives here, not in the
@@ -27,13 +29,13 @@ export function AgentDetails({ termId, caipIdentity, backing, children, classNam
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className={`bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-5 ${className ?? ''}`} data-testid="agent-details">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="w-full flex items-center justify-between gap-2 text-left" aria-expanded={open}>
+    <div className={`${bare ? '' : 'bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-5'} ${className ?? ''}`} data-testid="agent-details">
+      {!bare && <button type="button" onClick={() => setOpen((v) => !v)} className="w-full flex items-center justify-between gap-2 text-left" aria-expanded={open}>
         <span className="text-[#B5BDC6] text-xs font-semibold">{DETAILS_HEADING}</span>
         {open ? <ChevronUp className="w-4 h-4 text-[#7A838D]" /> : <ChevronDown className="w-4 h-4 text-[#7A838D]" />}
-      </button>
-      {open && (
-        <div className="mt-3 space-y-3">
+      </button>}
+      {(open || bare) && (
+        <div className={`${bare ? '' : 'mt-3'} space-y-3`}>
           {backing && (
             <div className="flex items-center gap-1.5" data-testid="details-backing">
               {backing}
