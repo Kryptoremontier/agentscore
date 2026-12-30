@@ -40,7 +40,7 @@ function open(onPick: (id: string) => void = () => {}) {
   const tap = (x: number, y: number) => { const e = { clientX: x, clientY: y, pointerType: 'touch', pointerId: 1 }; on.pointerdown({ ...e, type: 'pointerdown' }); on.pointerup({ ...e, type: 'pointerup' }) }
   return { scene, run, tap }
 }
-const at = (spots: ReadonlyArray<{ id: string; x: number; y: number }>, id: string) => spots.find((s) => s.id === id)!
+const at = <T extends { id: string }>(spots: readonly T[], id: string): T => spots.find((s) => s.id === id)!
 const placesOf = (d: SceneData) => placeAround(d.center!.name, [...d.tools.map((t) => t.name), ...(d.back ?? []).map((b) => b.name)], W, roughMeasure)
 
 describe('a tool opens', () => {
