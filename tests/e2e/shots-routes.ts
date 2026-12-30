@@ -19,9 +19,10 @@ export const AGENTS = {
 export const ITEMS = {
   withAtom: 'github.com/intuition-box/ARP',
   // Etap 14j: every seed has had its atom since the owner created the missing ones (read 2026-12-17, block
-  // 10,056,234: 0 of 44 missing), so the tool with no atom is one that is on no list: this repository itself.
-  // The day somebody creates its atom, this needs another real address with none.
-  noAtom: 'github.com/Kryptoremontier/agentscore',
+  // 10,056,234: 0 of 44 missing), so the tool with no atom is one that is on no list. It was this repository
+  // until somebody trusted it and so created its atom (2026-12-30 10:55 UTC); now it is GitHub's own example
+  // repository (read that day: no atom). The day somebody creates this one, it needs another real address with none.
+  noAtom: 'github.com/octocat/Hello-World',
   unknownPackage: 'npmjs.com/package/this-package-does-not-exist-xyz-123',
   /** Etap 13, run B: a skill agents have reported on through ARP (two "worked" lines on 2026-12-09); no person has spoken. */
   arpReported: 'github.com/anthropics/skills?skill=pdf',
