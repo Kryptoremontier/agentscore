@@ -30,6 +30,8 @@ const WORDS_MAX = 40
 const WORD_MAX = 80
 /** A registry's own message is kept this long at most here; what is shown is cut again (lib/registry-facts.ts). */
 const MESSAGE_MAX = 600
+/** At most this many of a package's dependencies are kept. */
+const NEEDS_MAX = 300
 /** How much of a PyPI answer is read: its list of release files grows with every release. */
 const PYPI_BYTES = 24 * 1024 * 1024
 
@@ -58,6 +60,8 @@ export type NpmDoc =
       description: string | null
       /** What the package names as its repository, as it wrote it. */
       repository: { url: string; directory: string | null } | null
+      /** The packages the latest version names in `dependencies` and `peerDependencies`, lowercased (lib/map-families.ts). */
+      needs: string[]
     }
 
 export type PypiDoc =
@@ -181,7 +185,7 @@ async function npm(fetchImpl: FetchLike, name: string): Promise<NpmDoc> {
   const res = await ask(fetchImpl, `https://registry.npmjs.org/${name.replace('/', '%2f')}/latest`, { accept: 'application/json' })
   if (res.status === 404) return { source: 'npm', found: false }
   if (res.status !== 200) throw new RegistryReadError(`npm answered ${res.status}`)
-  const body = (await res.json().catch((err) => { throw unreadable('npm', err) })) as { keywords?: unknown; version?: unknown; deprecated?: unknown; description?: unknown; repository?: unknown } | null
+  const body = (await res.json().catch((err) => { throw unreadable('npm', err) })) as { keywords?: unknown; version?: unknown; deprecated?: unknown; description?: unknown; repository?: unknown; dependencies?: unknown; peerDependencies?: unknown } | null
   if (!body) throw new RegistryReadError('npm answer unreadable')
   const repo = body.repository
   const url = typeof repo === 'string' ? text(repo, 300) : text((repo as { url?: unknown } | null)?.url, 300)
@@ -193,7 +197,14 @@ async function npm(fetchImpl: FetchLike, name: string): Promise<NpmDoc> {
     deprecated: text(body.deprecated),
     description: text(body.description, 300),
     repository: url ? { url, directory } : null,
+    needs: needsOf(body.dependencies, body.peerDependencies),
   }
+}
+
+/** The names two dependency lists hold: only what is a package's name, each once. */
+function needsOf(...lists: unknown[]): string[] {
+  const names = lists.flatMap((l) => (l && typeof l === 'object' && !Array.isArray(l) ? Object.keys(l) : []))
+  return [...new Set(names.filter((n) => n.length <= 214 && NPM_PART.test(n)).map((n) => n.toLowerCase()))].slice(0, NEEDS_MAX)
 }
 
 /** A body's text, read up to a limit; past it the read is a failed read (never a part of an answer). */

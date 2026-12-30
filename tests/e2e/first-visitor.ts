@@ -5,7 +5,7 @@
  * So nothing here scrolls for the person. A tap is a finger on the glass at the place where the thing stands, and it
  * is refused when that place is off the screen or under a bar; after every tap the thing that changed must be whole
  * in the visible part of the screen, and still be there a moment later (what loads above it must not push it away).
- * The only scroll is the one a person makes: down the home page to the picture, or to the config box.
+ * The only scroll is the one a person makes: down the home page to the picture, or to the button under it.
  */
 import { expect, type Locator, type Page } from '@playwright/test'
 import { installMockWallet } from './mock-wallet'
@@ -150,7 +150,14 @@ const CONFIG = JSON.stringify({ mcpServers: { helper: { command: 'npx', args: ['
 /** The config door: paste → ticks → one list, worst first → the card of the worst, whose warning is under its name. */
 async function config(page: Page, picture: Picture) {
   const door = page.locator('[data-section="config-door"]')
-  await door.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 60, behavior: 'instant' }))
+  // Down the home page to the one button under the map; it brings the whole box, its button included, into sight.
+  const button = page.getByTestId('story-config')
+  await button.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 500, behavior: 'instant' }))
+  await picture('under-the-map')
+  await tap(button, '"Check your agent’s config"')
+  await inSight(door.locator('h2').first(), 'what the box is for')
+  await inSight(door.locator('textarea'), 'the box')
+  await inSight(door.getByTestId('map-paste-read'), 'the button under the box')
   await picture('door')
   await door.locator('textarea').fill(CONFIG)
   await inSight(door.getByTestId('map-paste-read'), 'the button under the box')

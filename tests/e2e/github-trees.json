@@ -1,5 +1,5 @@
 {
- "_note": "Etap 16. The map's repositories for the harness: which of the files the map reads each one has, recorded on 2026-12-27 with `git ls-tree` on a clone, because the build sandbox cannot reach api.github.com. The harness server answers GET /repos/<owner>/<repo> and its folders, one level each, with these (indexer-pace-server.cjs, SHOTS_RECORDED_GITHUB=1); the files themselves are read for real from raw.githubusercontent.com. The three agentscore-harness entries are answers, not repositories: one GitHub says is not there, one it does not answer about, one it asks us to slow down for. huggingface/smolagents is a real repo whose listing is refused here as GitHub refuses at its limit, so its main folder is read from the raw host. `dirs`: folders with none of the files, so they are listed too (recorded 2026-12-27 for openclaw, hermes-agent, grok-cli, crewAI and claude-code-action). Recorded again on 2026-12-29 with `npm run record:trees` (Etap 17): every folder of each main folder, and the folders each repo declares its packages in.",
+ "_note": "Etap 16. The map's repositories for the harness: which of the files the map reads each one has, recorded on 2026-12-27 with `git ls-tree` on a clone, because the build sandbox cannot reach api.github.com. The harness server answers GET /repos/<owner>/<repo> and its folders, one level each, with these (indexer-pace-server.cjs, SHOTS_RECORDED_GITHUB=1); the files themselves are read for real from raw.githubusercontent.com. The three agentscore-harness entries are answers, not repositories: one GitHub says is not there, one it does not answer about, one it asks us to slow down for. huggingface/smolagents is a real repo whose listing is refused here as GitHub refuses at its limit, so its main folder is read from the raw host. `dirs`: folders with none of the files, so they are listed too (recorded 2026-12-27 for openclaw, hermes-agent, grok-cli, crewAI and claude-code-action). Recorded again on 2026-12-30 with `npm run record:trees` (Etap 17): every folder of each main folder, and the folders each repo declares its packages in.",
  "repos": {
   "intuition-box/ontology": {
    "full_name": "intuition-box/Ontology",
@@ -825,6 +825,18 @@
     "docs",
     "public",
     "scripts",
+    "src"
+   ]
+  },
+  "intuition-box/signal-finder": {
+   "full_name": "intuition-box/signal-finder",
+   "paths": [
+    "README.md",
+    "package.json"
+   ],
+   "dirs": [
+    ".github",
+    "public",
     "src"
    ]
   }

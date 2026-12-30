@@ -58,6 +58,12 @@ shows or returns one number about an item, it is people. Capital on an item's ow
   for a wallet with a backing position, its amount and `Redeem backing` (`components/agents/BackingLines.tsx`,
   `src/lib/backing-lines.ts`): shares read with `getShares` on every curve and side, the amount = the contract's
   `previewRedeem`; a preview not read disables the button. Nobody is left with a locked deposit.
+- **The home page says one thing per screen (2026-12-30, the first person from outside)**: the headline, one field and the
+  map; under the map one button, "Check your agent's config" (to the config box, whole in sight on a phone); the config
+  box; How it works in three short steps; the closing call. Nothing else goes on it. Trust over time (`#trust-over-time`)
+  and the trust contexts (`#trusted-for`) are on `/how` under the questions; the live gate answer (`#agents-ask-first`)
+  is on `/docs`, in the API & MCP tab (read in `app/docs/layout.tsx`, handed down by `LiveGateSlot`). The older anchors
+  on `/` lead there (`moved-sections.ts`). The four ways in that stood under the map are the footer's Start column.
 - **One product (Etap 12)**: menu Start: Check before you use · The map (Etap 16, run 1d) · Trust what you use ·
   For developers; More: Trust contexts, How it works; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=skill` (Etap 14; not with
   `?open=`: You opens older skill positions there), `/register` → `/check`, `/leaderboard` → `/agents`
@@ -761,9 +767,19 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **The picture**: `map-layout.ts` (pure: no name covers another, tested at phone widths), `map-scene.ts` (the canvas:
   springs, a tap picks, only a mouse drags, it stops off screen and in a hidden tab, reduced motion is one still
   picture), `map-image.ts` + `/map/og` (the link preview, from the same places). A gold line between two tools means
-  one thing: the same person said both worked (`sharedLines`). Icons are ours by category, never a tool's logo; no
+  one thing: the same person said both worked (`sharedLines`). **Nothing from the middle is ever gold (2026-12-30)**: a
+  line to a lit tool is a soft light one. Every line's colour is `MAP_LINES` (`map-icons.ts`), for the canvas, the link
+  preview, the home page, the README picture and the legend; `map-line-colours.test.ts` paints each and reads it
+  against the legend's words. The legend explains a gold or a family line only when the picture has one. Icons are ours by category, never a tool's logo; no
   colour of the picture is green or red but the side a person has just chosen. At most `DRAWN_MAX` (16) are drawn,
   MCP servers first; the list under the picture has every one and works with a keyboard.
+- **Families (2026-12-30, `src/lib/map-families.ts`, pure)**: tools that go together stand side by side with a short thin
+  line, by what npm says and never by a name's look: one names the other in `dependencies` or `peerDependencies` of its
+  latest version, or both are in one npm scope. Named by `HUB_FROM` (3) or more of the drawn ones (viem, react) = a hub,
+  in no family. The names are `NpmDoc.needs`, out of the document the registry facts already read (`saidOf` in
+  `map-data.ts`): nothing new is asked, unread = no family. In "Yours", a list and the home page's maps; not on the
+  whole map, in "What we share" or in the README picture. The panel says "Goes with chart.js (npm)." The layout takes a
+  family as one block (`familyUnit`, at most `FAMILY_MAX` in one). It counts nothing and changes no order.
 - **Which sixteen are drawn** (run 1d; `inMapOrder` and `drawnOf` in `map-tools.ts`, here, on `/` and in the link preview):
   tools people spoke about, then `src/lib/map-first.ts` (model and agent SDKs, MCP packages, browser tools), then the rest
   as before; inside each part the main folder goes first. The table has one line per name with the words that put it
@@ -1030,8 +1046,8 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   never the answer from before** (`gateViewOf` / `gateViewDecision`; the component has one `setView`). The policy
   is always on the page in plain words (`gatePolicyWords`, the age rule included); the decision word, reason and
   summary are the gate's own. `/gate/og` is the link preview (no-store): decision, policy, data age. No price
-  and no amount on the page (a test reads the sources). The landing's section 03 asks the gate about
-  `LANDING_GATE_ADDRESS` (`lib/landing-data.ts`, its own read) and links to this page.
+  and no amount on the page (a test reads the sources). The live answer on `/docs` asks the gate about
+  `LANDING_GATE_ADDRESS` (`getLandingGate`, `lib/landing-data.ts`) and links to this page.
 - **The gate has its own words**: `trust-gate.ts`, `gate-any-id.ts`, `gate-route.ts`, `gate-docs.ts`, `gate-page.ts`
   and `gate-page-data.ts` never import `people-copy.ts` (a test checks). What a builder pastes (the MCP add command, the standing rule for a
   `CLAUDE.md`) lives in `src/lib/gate-docs.ts`, one source for `/llms.txt`, `SKILL.md` and `/docs`. A command

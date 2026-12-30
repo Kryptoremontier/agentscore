@@ -1,6 +1,6 @@
 /**
- * The footer (Etap 8b): the brand and one short line, then two columns under mono headers —
- * BUILD (Docs, GitHub, llms.txt, MCP) and CONNECT (X, Discord). The contracts and the testnet note
+ * The footer (Etap 8b): the brand and one short line, then columns under mono headers — START (the
+ * four ways in that stood under the home page's map, 2026-12-30), BUILD (Docs, GitHub, llms.txt, MCP) and CONNECT (X, Discord). The contracts and the testnet note
  * stay in the bottom bar. A server component: hover states are CSS; the only JavaScript is the
  * "Report a bug" button's modal.
  *
@@ -14,13 +14,25 @@
 
 import Link from 'next/link'
 import { ExternalLink } from 'lucide-react'
-import { FOOTER_BRAND } from '@/lib/people-copy'
-import { FOOTER_MORE, FOOTER_MORE_HEADING } from './nav-items'
+import { FOOTER_BRAND, HOW_TITLE, LANDING_CTA_CHECK, LANDING_DOOR_ASK_FIRST, LANDING_DOOR_BUILDER } from '@/lib/people-copy'
+import { ASK_FIRST_HREF } from '@/lib/gate-docs'
+import { BUILDER_DOOR_HREF } from '@/components/check/CheckShare'
+import { FOOTER_MORE, FOOTER_MORE_HEADING, HOW_IT_WORKS_HREF } from './nav-items'
 import { ReportBugLink } from './ReportBugLink'
 
 const CURRENT_YEAR = new Date().getFullYear()
 
 export const FOOTER_COLUMNS = [
+  {
+    // One line each for who built an agent (Etap 9) and who is building one (Etap 13), after the two general ones.
+    heading: 'Start',
+    items: [
+      { label: LANDING_CTA_CHECK, href: '/check' },
+      { label: HOW_TITLE, href: HOW_IT_WORKS_HREF },
+      { label: LANDING_DOOR_BUILDER, href: BUILDER_DOOR_HREF },
+      { label: LANDING_DOOR_ASK_FIRST, href: ASK_FIRST_HREF },
+    ],
+  },
   {
     heading: 'Build',
     items: [
@@ -54,7 +66,7 @@ export function Footer() {
           the nav's whole height (safe-area inset included) free under its last line, and (Etap 12f) the
           height of the Trust / Against bar above it while an agent page or modal draws one. */}
       <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-[calc(var(--bottom-nav-height)+var(--say-bar-height,0px))] md:pb-0">
-        <div className="py-14 grid grid-cols-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)] gap-10">
+        <div className="py-14 grid grid-cols-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.7fr)_minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.5fr)] gap-10 md:gap-8">
           <div className="col-span-2 md:col-span-1 flex flex-col gap-4">
             <Link href="/" className="inline-flex items-center gap-2.5 w-fit">
               <span aria-hidden className="inline-block w-3 h-3 bg-accent" />
@@ -64,7 +76,7 @@ export function Footer() {
           </div>
 
           {FOOTER_COLUMNS.map((col) => (
-            <div key={col.heading}>
+            <div key={col.heading} className={col.heading === 'Start' ? 'col-span-2 md:col-span-1' : ''} data-testid={`footer-${col.heading.toLowerCase()}`}>
               <h4 className="eyebrow text-[#B5BDC6]">{col.heading}</h4>
               <ul className="mt-4 flex flex-col gap-2.5">
                 {col.items.map((item) => (

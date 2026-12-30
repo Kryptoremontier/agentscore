@@ -2,12 +2,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ItemsRead } from '../item-tiles'
 
-const state = vi.hoisted(() => ({ items: null as unknown, categories: {} as Record<string, unknown>, warnings: {} as Record<string, string[]>, asks: true, warmed: [] as string[][], order: [] as string[] }))
+const state = vi.hoisted(() => ({ items: null as unknown, categories: {} as Record<string, unknown>, warnings: {} as Record<string, string[]>, needs: {} as Record<string, string[]>, asks: true, warmed: [] as string[][], order: [] as string[] }))
 vi.mock('../agents-page-data', () => ({ loadItems: vi.fn(async () => { if (!state.items) throw new Error('down'); return state.items }) }))
 vi.mock('../item-category-read', () => ({ categoryOfAddress: vi.fn(async (a: string) => state.categories[a] ?? { status: 'none' }) }))
 // What a registry says (Etap 17, run B) is its own read: here it answers what the test puts in, and reaches no network.
 vi.mock('../registry-facts-read', () => ({
-  factsOfAddress: vi.fn(async (a: string) => { state.order.push(`facts ${a}`); return { status: 'read', warnings: (state.warnings[a] ?? []).map((text) => ({ kind: 'deprecated', text })) } }),
+  factsOfAddress: vi.fn(async (a: string) => { state.order.push(`facts ${a}`); return { status: 'read', warnings: (state.warnings[a] ?? []).map((text) => ({ kind: 'deprecated', text })), ...(state.needs[a] ? { parts: { doc: { source: 'npm', found: true, needs: state.needs[a] } } } : {}) } }),
   warmFacts: vi.fn(async (addresses: readonly string[]) => { state.order.push('warm'); state.warmed.push([...addresses]) }),
 }))
 // The rule for a pasted address is one switch (lib/paste-rule.ts); a test turns it to read both sides of it.
@@ -47,7 +47,7 @@ const read = (): ItemsRead => ({
   } as unknown as ItemsRead['attestations'],
 })
 
-beforeEach(() => { state.items = read(); state.categories = {}; state.warnings = {}; state.asks = true; state.warmed = []; state.order = []; vi.mocked(factsOfAddress).mockClear(); vi.mocked(loadItems).mockClear(); vi.mocked(categoryOfAddress).mockClear(); vi.mocked(lookupItemForServer).mockClear() })
+beforeEach(() => { state.items = read(); state.categories = {}; state.warnings = {}; state.needs = {}; state.asks = true; state.warmed = []; state.order = []; vi.mocked(factsOfAddress).mockClear(); vi.mocked(loadItems).mockClear(); vi.mocked(categoryOfAddress).mockClear(); vi.mocked(lookupItemForServer).mockClear() })
 
 describe('the home page asks a registry only about what it draws (2026-12-30)', () => {
   const named = Array.from({ length: 60 }, (_, i) => ({ address: `pypi.org/project/lib${i}`, in: 'package' as const }))
@@ -107,6 +107,22 @@ describe('the people on a tool', () => {
   it('survives the wire (bigints)', async () => {
     const tools = await mapToolsOf([{ address: PLAYWRIGHT, in: 'mcp' }], NOW)
     expect(decodeFromCache(JSON.parse(JSON.stringify(encodeForCache(tools))))).toEqual(tools)
+  })
+})
+
+describe('what npm says goes together (2026-12-30)', () => {
+  const CHART = 'npmjs.com/package/chart.js'
+  const REACT_CHART = 'npmjs.com/package/react-chartjs-2'
+  it('the names come from the facts already read: only the ones on this map, and one read per address as before', async () => {
+    state.needs = { [REACT_CHART]: ['chart.js', 'tslib', 'react-chartjs-2'] }
+    const tools = await mapToolsOf([{ address: CHART, in: 'package' }, { address: REACT_CHART, in: 'package' }], NOW)
+    expect(tools.find((t) => t.address === REACT_CHART)!.needs).toEqual([CHART])
+    expect(tools.find((t) => t.address === CHART)).not.toHaveProperty('needs')
+    expect(vi.mocked(factsOfAddress).mock.calls.map(([a]) => a).sort()).toEqual([CHART, REACT_CHART])
+  })
+  it('a document that was not read names nothing', async () => {
+    vi.mocked(factsOfAddress).mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'))
+    for (const t of await mapToolsOf([{ address: CHART, in: 'package' }, { address: REACT_CHART, in: 'package' }], NOW)) expect(t).not.toHaveProperty('needs')
   })
 })
 

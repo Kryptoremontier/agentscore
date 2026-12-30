@@ -27,7 +27,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/check` | Can I trust this? | Anyone about to use an agent, a tool or a skill | the menu: Start, Check before you use (`src/components/layout/nav-items.ts`) |
 | `/agents` | What do people use and trust? | Anyone about to use an agent, a tool or a skill | the menu: Start, Trust what you use (`src/components/layout/nav-items.ts`) |
 | `/docs` | How does my agent ask? | Builders and their agents | the menu: Start, For developers (`src/components/layout/nav-items.ts`); the footer: Build, Docs (`src/components/layout/Footer.tsx`) |
-| `/gate` | What would the gate answer about this, right now? | Builders and their agents | the landing's section 03 and every gate link (`src/lib/gate-page.ts`) |
+| `/gate` | What would the gate answer about this, right now? | Builders and their agents | the live answer on /docs and every gate link (`src/lib/gate-page.ts`) |
 | `/map` | What does this run on, and which of it works? | Anyone about to use an agent, a tool or a skill | the menu: Start, The map (`src/components/layout/nav-items.ts`); the landing's first screen, a field for a repo (`src/components/landing/Hero.tsx`); every tool in the landing's living map (`src/components/landing/HomeMap.tsx`); a tool's card on /check (`src/components/check/CheckResultCard.tsx`) |
 
 ## More (the menu)

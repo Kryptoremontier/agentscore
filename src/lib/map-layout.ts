@@ -141,12 +141,42 @@ const scatter = (i: number) => { const x = Math.sin(i * 127.1 + 3) * 43758.5; re
 /** How far out each third of the tools stands, when there are three rings; the first is /map's. */
 const RINGS = [[1, 0.55, 0.78], [1, 0.6, 1], [1, 0.8, 0.5]] as const
 
+/** What stands in one place round the middle: a tool, or a family side by side. `at`: its members' places from the unit's own middle. */
+interface Unit { members: readonly number[]; at: Array<{ x: number; y: number }>; hw: number; up: number; down: number }
+
+/** How many of one family stand as one block. */
+const FAMILY_MAX = 5
+
+/** A family as one thing that takes room: rows of its members, the first one in the middle of a row of three, so that lines are short. */
+function familyUnit(members: readonly number[], sizes: ReadonlyArray<Pick<Box, 'hw' | 'up' | 'down'>>, width: number): Unit {
+  const rowsOf = (cols: number): number[][] => {
+    const rows: number[][] = []
+    for (let i = 0; i < members.length; i += cols) rows.push(members.slice(i, i + cols))
+    return rows.map((r) => (r.length === 3 ? [r[1], r[0], r[2]] : r))
+  }
+  const wide = (row: readonly number[]) => row.reduce((s, i) => s + 2 * sizes[i].hw, 0)
+  let cols = Math.min(members.length === 4 ? 2 : 3, members.length)
+  while (cols > 1 && Math.max(...rowsOf(cols).map(wide)) > width * (width < SMALL ? 0.62 : 0.6)) cols--
+  const at = new Map<number, { x: number; y: number }>()
+  let y = 0
+  let hw = 0
+  for (const row of rowsOf(cols)) {
+    let x = -wide(row) / 2
+    hw = Math.max(hw, -x)
+    const up = Math.max(...row.map((i) => sizes[i].up))
+    for (const i of row) { at.set(i, { x: x + sizes[i].hw, y: y + up }); x += 2 * sizes[i].hw }
+    y += up + Math.max(...row.map((i) => sizes[i].down))
+  }
+  return { members, at: members.map((i) => ({ x: at.get(i)!.x, y: at.get(i)!.y - y / 2 })), hw, up: y / 2, down: y / 2 }
+}
+
 /**
- * One thing in the middle, its tools around it. `atLeast`: a height it does not go under, so several
+ * One thing in the middle, its tools around it. `families`: tools that stand side by side
+ * (lib/map-families.ts), by their places in `names`; a family takes the place of its first one. `atLeast`: a height it does not go under, so several
  * pictures shown in one place are all the same size. `tight`: as low as it goes: every height is tried
  * with several turns and rings before the picture grows (the home page, worked out on the server).
  */
-export function placeAround(center: string, names: readonly string[], width: number, measure: Measure, { atLeast = 0, tight = false, ring = false }: { atLeast?: number; tight?: boolean; ring?: boolean } = {}): { height: number; center: Center; nodes: Placed[] } {
+export function placeAround(center: string, names: readonly string[], width: number, measure: Measure, { atLeast = 0, tight = false, ring = false, families = [] }: { atLeast?: number; tight?: boolean; ring?: boolean; families?: ReadonlyArray<readonly number[]> } = {}): { height: number; center: Center; nodes: Placed[] } {
   const small = width < SMALL
   const n = names.length
   const cr = small ? 28 : 38
@@ -159,7 +189,16 @@ export function placeAround(center: string, names: readonly string[], width: num
   })
   const middle = boxOf(centerLines, cr, 6)
   const sizes = nodes.map((o) => boxOf(o.lines, r, small ? 4 : 7))
-  const area = [...(ring ? [] : [middle]), ...sizes].reduce((s, b) => s + 2 * b.hw * (b.up + b.down), 0)
+  const units: Unit[] = []
+  // More than a handful side by side would leave no room round the middle: a large family stands as several.
+  const together = families.flatMap((f) => Array.from({ length: Math.ceil(f.length / FAMILY_MAX) }, (_, k) => f.slice(k * FAMILY_MAX, (k + 1) * FAMILY_MAX)))
+  names.forEach((_, i) => {
+    const family = together.find((f) => f.includes(i))
+    if (!family) units.push({ ...sizes[i], members: [i], at: [{ x: 0, y: 0 }] })
+    else if (!units.some((u) => u.members.includes(i))) units.push(familyUnit(family, sizes, width))
+  })
+  const places = units.length
+  const area = [...(ring ? [] : [middle]), ...units].reduce((s, b) => s + 2 * b.hw * (b.up + b.down), 0)
   let height = n === 0 ? (small ? 250 : 320) : Math.round(Math.max(ring ? (small ? 260 : 340) : small ? 330 : 440, (area * (tight ? 1.05 : small ? 1.5 : 1.9)) / width))
   height = Math.max(height, atLeast)
   const turns = tight ? 12 * RINGS.length : 1
@@ -170,19 +209,23 @@ export function placeAround(center: string, names: readonly string[], width: num
     // A ring (a list of tools, Etap 16 run 2) has nothing in the middle: no box is kept free there.
     const boxes: Box[] = ring ? [] : [{ ...middle, x: cx, y: cy, homeX: cx, homeY: cy, fixed: true }]
     const first = boxes.length
-    const rings = ring ? 1 : n > (small ? 14 : tight ? 11 : 18) ? 3 : n > (small ? 7 : 11) ? 2 : 1
-    sizes.forEach((s, i) => {
-      const t = ring ? -Math.PI / 2 + (i * 2 * Math.PI) / n : -Math.PI / 2 + 0.35 + ((i + (tight ? (tries % 12) / 12 : 0)) * 2 * Math.PI) / n + (scatter(i) - 0.5) * 0.25
-      const k = ring ? (n === 1 ? 0 : 0.92) : rings === 3 ? RINGS[tight ? Math.floor(tries / 12) % RINGS.length : 0][i % 3] : rings === 2 ? (i % 2 ? 0.98 : 0.6) : 0.84 + scatter(i + 9) * 0.16
+    const rings = ring ? 1 : places > (small ? 14 : tight ? 11 : 18) ? 3 : places > (small ? 7 : 11) ? 2 : 1
+    units.forEach((s, i) => {
+      const t = ring ? -Math.PI / 2 + (i * 2 * Math.PI) / places : -Math.PI / 2 + 0.35 + ((i + (tight ? (tries % 12) / 12 : 0)) * 2 * Math.PI) / places + (scatter(i) - 0.5) * 0.25
+      const k = ring ? (places === 1 ? 0 : 0.92) : rings === 3 ? RINGS[tight ? Math.floor(tries / 12) % RINGS.length : 0][i % 3] : rings === 2 ? (i % 2 ? 0.98 : 0.6) : 0.84 + scatter(i + 9) * 0.16
       const x = cx + Math.cos(t) * (cx - s.hw) * k
       const y = cy + Math.sin(t) * (height / 2 - s.down) * k
-      boxes.push({ ...s, x, y, homeX: x, homeY: y })
+      boxes.push({ hw: s.hw, up: s.up, down: s.down, x, y, homeX: x, homeY: y })
     })
     if (settle(boxes, width, height, tight ? QUICK : PATIENT) || tries === last) {
       return {
         height,
         center: { x: cx, y: cy, r: cr, lines: ring ? [] : centerLines, shown: !ring },
-        nodes: nodes.map((o, i) => ({ x: boxes[i + first].x, y: boxes[i + first].y, r, lines: o.lines })),
+        nodes: nodes.map((o, i) => {
+          const u = units.findIndex((unit) => unit.members.includes(i))
+          const { x, y } = units[u].at[units[u].members.indexOf(i)]
+          return { x: boxes[u + first].x + x, y: boxes[u + first].y + y, r, lines: o.lines }
+        }),
       }
     }
     if ((tries + 1) % turns === 0) height += tight ? 12 : 40

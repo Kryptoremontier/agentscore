@@ -1,6 +1,6 @@
 /**
- * 03 / Agents ask first: why, in two lines, and a real should_i_trust call about a real tool's
- * address with the answer the gate gave, the people behind it included (Etap 13). Rendered on the
+ * Agents ask first (on /docs since 2026-12-30, in the API & MCP tab): why, in two lines, and a real
+ * should_i_trust call about a real tool's address with the answer the gate gave, the people behind it included (Etap 13). Rendered on the
  * server when the page was built or regenerated (lib/landing-data.ts, the REST and MCP gate's own
  * function), never hand-typed. The JSON is the answer as returned, its meta.dataAgeSeconds
  * included; the caption counts the age again in the browser. One link under it goes to /gate with
@@ -9,8 +9,9 @@
 
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
-import { STORY_SECTIONS, GATE_HEADING, GATE_WHY, GATE_DEVELOPERS, GATE_UNREAD, GATE_CAPTION, GATE_LIVE_LINK } from '@/lib/people-copy'
+import { STORY_SECTIONS, GATE_HEADING, GATE_WHY, GATE_FIELDS, GATE_UNREAD, GATE_CAPTION, GATE_LIVE_LINK } from '@/lib/people-copy'
 import type { LandingData } from '@/lib/landing-data'
+import { GATE_ANSWER_ANCHOR, LIVE_GATE_ANCHOR } from '@/lib/gate-docs'
 import { gatePagePath, gatePolicyQuery } from '@/lib/gate-page'
 import type { GatePolicy } from '@/lib/trust-gate'
 import { DataAge } from '@/components/shared/DataAge'
@@ -24,14 +25,14 @@ export function gateCallLine(address: string, policy: GatePolicy): string {
 
 export function GateExample({ gate }: { gate: LandingData['gate'] }) {
   return (
-    <StorySection id="agents-ask-first" section={STORY_SECTIONS.gate} heading={GATE_HEADING} className="bg-[#0D0F11]/80">
+    <StorySection inside id={LIVE_GATE_ANCHOR} section={STORY_SECTIONS.gate} heading={GATE_HEADING}>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-12 items-start">
         <div>
           {GATE_WHY.map((line) => (
             <p key={line} className="text-lg sm:text-xl text-[#B5BDC6] leading-relaxed">{line}</p>
           ))}
-          <Link href="/docs#api" className="group mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:text-[#ffc35a]">
-            {GATE_DEVELOPERS}
+          <Link href={`/docs#${GATE_ANSWER_ANCHOR}`} className="group mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:text-[#ffc35a]">
+            {GATE_FIELDS}
             <ArrowRight aria-hidden className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
           </Link>
         </div>

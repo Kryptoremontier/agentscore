@@ -37,6 +37,8 @@ import { MAP_HREF, MAP_SITE, askedOf, folderLinkOf, mapHref, mapShareHref } from
 import { PackageReadings } from '@/components/shared/PackageReadings'
 import type { ReadTools } from '@/lib/map-read'
 import { decodeCategory } from '@/lib/item-category'
+import { goesWith } from '@/lib/map-families'
+import { MAP_LINES } from '@/lib/map-icons'
 import { groupName, litOf, sceneOf, shareSceneOf } from '@/lib/map-scene-data'
 import type { SceneData } from '@/lib/map-scene'
 import type { Side } from '@/components/attest/AttestButton'
@@ -44,7 +46,7 @@ import type { ItemUnusableReason } from '@/lib/item-address'
 import {
   ITEM_NOBODY, ITEM_NOT_AFFILIATED, ITEM_UNUSABLE, ITEMS_NOT_AFFILIATED, checkPickMore, searchPeopleLine,
   MAP_LEGEND_SHARE, MAP_LIST, MAP_SHARE, mapShareReading, mapListLeft, mapListMany, mapListTitle, mapOnlyList, mapShareDrawn, mapShareHeading, mapShareMessage, mapShareNotReadable, mapShareOwn, mapShareSide, mapSharedList,
-  MAP_ALONE, MAP_ASK_OTHER, MAP_ASK_WHOLE, MAP_SAY, mapAsk, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_UNREAD,
+  MAP_ALONE, MAP_ASK_OTHER, MAP_ASK_WHOLE, MAP_SAY, mapAsk, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_FAMILY, MAP_LEGEND_TOGETHER, MAP_LEGEND_UNREAD, mapGoesWith,
   MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_NOT_ASKED, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK,
   MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_TITLE, MAP_TRY, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
   MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapDeeper, mapFromPaste, mapFromRegistry, mapHeading, mapReadLine, mapWholeRepo, mapListHeading,
@@ -292,6 +294,9 @@ export function MapPage() {
     mark: chosen && mark.side ? { id: chosen.id, side: mark.side } : null,
   }), [view, center, middleName, drawn, around, chosen, mark.side, sideA, sideB, shareDrawn, inList])
 
+  /** What npm says the tool in the panel goes with: only what stands beside it in the picture. */
+  const kin = useMemo(() => (view === 'yours' && chosen ? goesWith(chosen, drawn) : []), [view, chosen, drawn])
+
   /** The one question under the picture is about the tool with the ring: `chosen`, and nothing else. The whole map puts none forward. */
   const askedTool = view === 'whole' && !picked ? null : chosen
 
@@ -471,7 +476,7 @@ export function MapPage() {
                 ) : <p className="text-sm font-medium text-white">{MAP_ASK_WHOLE}</p>}
               </div>
             )}
-            {!reading && <Legend share={view === 'share'} unread={[...known.values()].some((t) => t.people === null)} />}
+            {!reading && <Legend share={view === 'share'} together={scene.lines.length > 0} family={(scene.families?.length ?? 0) > 0} unread={[...known.values()].some((t) => t.people === null)} />}
             {/* A list is somebody's choice of tools, and says nothing by itself. */}
             {inList && view === 'yours' && <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="map-list-not-verdict">{MAP_LIST.notVerdict} <span className="text-[#7A838D]">{inList.length === 1 ? ITEM_NOT_AFFILIATED : ITEMS_NOT_AFFILIATED}</span></p>}
           </div>
@@ -480,7 +485,7 @@ export function MapPage() {
               <MapPanel
                 key={chosen.id} tool={chosen} mark={mark} onDone={spokeNow} say={say} statement={statement}
                 onMark={marked}
-                note={view === 'share' && share?.shared.some((t) => t.id === chosen.id) ? MAP_SHARE.both : null}
+                note={view === 'share' && share?.shared.some((t) => t.id === chosen.id) ? MAP_SHARE.both : kin.length > 0 ? mapGoesWith(kin.map(nameOf)) : null}
                 next={next && next.id !== chosen.id ? next : null} onNext={() => next && pick(next.id, 'picture')}
                 onExplore={chosen.id === center?.id ? null : () => { setView('yours'); setFolder(null); go(chosen.address); window.scrollTo({ top: 0 }) }}
                 pasted={!!pasted && view === 'yours'}
@@ -699,15 +704,18 @@ function PastedNotes({ tools, drawn, read, left }: { tools: number; drawn: numbe
   )
 }
 
-function Legend({ unread, share = false }: { unread: boolean; share?: boolean }) {
+function Legend({ unread, share = false, together = false, family = false }: { unread: boolean; share?: boolean; together?: boolean; family?: boolean }) {
   return (
     <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#B5BDC6]" data-testid="map-legend">
       {(share ? MAP_LEGEND_SHARE : MAP_LEGEND).map((l) => (
         <li key={l.id} className="inline-flex items-center gap-2">
-          <span aria-hidden className={l.id === 'line' ? 'h-px w-5 bg-[#FFD27A]' : l.id === 'dot' ? 'h-1.5 w-1.5 rounded-full border border-[#8D8675] bg-[#1b1b24]' : `h-3 w-3 rounded-full border ${l.id === 'lit' ? 'border-[#FFD27A] bg-accent shadow-[0_0_10px_#F5A524]' : 'border-[#8D8675] bg-[#1b1b24]'}`} />
+          <span aria-hidden style={l.id === 'line' ? { background: MAP_LINES.lit } : undefined} className={l.id === 'line' ? 'h-px w-5' : l.id === 'dot' ? 'h-1.5 w-1.5 rounded-full border border-[#8D8675] bg-[#1b1b24]' : `h-3 w-3 rounded-full border ${l.id === 'lit' ? 'border-[#FFD27A] bg-accent shadow-[0_0_10px_#F5A524]' : 'border-[#8D8675] bg-[#1b1b24]'}`} />
           {l.text}
         </li>
       ))}
+      {/* A line is explained only when the picture has one. */}
+      {together && <li className="inline-flex items-center gap-2" data-testid="map-legend-together"><span aria-hidden className="h-0.5 w-5 flex-shrink-0" style={{ background: MAP_LINES.together }} />{MAP_LEGEND_TOGETHER}</li>}
+      {family && <li className="inline-flex items-center gap-2" data-testid="map-legend-family"><span aria-hidden className="h-px w-5 flex-shrink-0" style={{ background: MAP_LINES.family }} />{MAP_LEGEND_FAMILY}</li>}
       {unread && <li className="inline-flex items-center gap-2"><span aria-hidden className="h-3 w-3 rounded-full border border-dashed border-[#B5BDC6]" />{MAP_LEGEND_UNREAD}</li>}
     </ul>
   )

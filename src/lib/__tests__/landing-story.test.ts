@@ -1,8 +1,9 @@
 /**
- * Etap 8b Run A — the landing tells the story in numbered sections, built from real data.
+ * The story, built from real data (Etap 8b), and the home page that says one thing per screen (2026-12-30).
  *
- * Hero → 01 How it works → 02 Trust over time (a live card for one real agent) → 03 Agents ask first
- * (a real should_i_trust answer) → 04 Trust contexts → the closing block, then the site footer.
+ * Home: Hero (headline, one field, the map, one button) → the config box → How it works in three short
+ * steps → the closing block. /how: Trust over time (a live card for one real agent) and Trust contexts.
+ * /docs: Agents ask first (a real should_i_trust answer).
  * These are the source and render guards; the harness checks the phone first screen (headline, the
  * field and the middle of the living map, Etap 16 run 1d) and shoots each section (tests/e2e/screenshots.spec.ts).
  */
@@ -12,7 +13,7 @@ import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  STORY_HEADLINE, STORY_SUB, STORY_STEPS, STORY_SECTIONS, storyEyebrow, CLOSING_HEADLINE, CLOSING_REASSURE, CLOSING_PILL,
+  STORY_HEADLINE, STORY_SUB, STORY_STEPS, STORY_SECTIONS, HOME_CONFIG_BUTTON, LANDING_CTA_CHECK, LANDING_DOOR_BUILDER, LANDING_DOOR_ASK_FIRST, HOW_TITLE, CLOSING_HEADLINE, CLOSING_REASSURE, CLOSING_PILL,
   FOOTER_BRAND, CONTEXT_EMPTY, FIRST_TRUST_NOTE, OVER_TIME_EVERY, OVER_TIME_UNREAD, GATE_UNREAD, GATE_LIVE_LINK, CONTEXTS_UNREAD, contextsFeatured, contextsOpenLine,
 } from '../people-copy'
 import type { AgentsPageView } from '../agents-page-types'
@@ -26,6 +27,8 @@ import { TrustOverTimeCard, TrustOverTimeUnread } from '../../components/trust/T
 import { gateCallLine, GateExample } from '../../components/landing/GateExample'
 import { gatePolicyQuery } from '../gate-page'
 import { TrustContexts, TrustContextsBody } from '../../components/landing/TrustContexts'
+import { FOOTER_COLUMNS } from '../../components/layout/Footer'
+import { MOVED_SECTIONS } from '../moved-sections'
 import { TrustOverTime } from '../../components/landing/TrustOverTime'
 
 const SRC = path.join(__dirname, '..', '..')
@@ -79,22 +82,58 @@ const LUDA_EVENTS = [
   ev(KRYPTO, 'AI / Coding', '2026-10-18T10:48:18+00:00', '0xad49'),
 ]
 
-describe('the page: numbered sections, in order', () => {
-  it('Hero → 01 → 02 → 03 → 04 → the closing block; no carousel, no features grid, no hero example card', () => {
+describe('the page: one thing per screen (2026-12-30)', () => {
+  it('Hero → the config box → How it works → the closing block, and nothing else', () => {
     const page = code('app/page.tsx')
-    const order = ['<Hero maps={', '<HowItWorks />', '<TrustOverTime ', '<GateExample ', '<TrustContexts ', '<CTA />'].map((t) => page.indexOf(t))
+    const order = ['<Hero maps={', '<ConfigDoor />', '<HowItWorks />', '<CTA />'].map((t) => page.indexOf(t))
     expect(order.every((i) => i >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
+    // The page's own blocks are those four (and the one that sends an older anchor on, which draws nothing).
+    expect([...page.matchAll(/<([A-Z]\w+)/g)].map((m) => m[1])).toEqual(['MovedSections', 'Hero', 'ConfigDoor', 'HowItWorks', 'CTA'])
     for (const gone of ['FeaturedAgents', 'Features', 'ForDevelopers', 'ExampleAgentCard']) {
       expect(existsSync(path.join(SRC, `components/landing/${gone}.tsx`)), gone).toBe(false)
     }
+  })
+  it('under the map there is one button, to the config box, and no other way out', () => {
+    const hero = code('components/landing/Hero.tsx')
+    const under = hero.slice(hero.indexOf('<HomeMap maps={maps} />'))
+    expect(under.match(/<(a|button|Link)\b/g)).toEqual(['<a'])
+    expect(under).toMatch(/<a href="#config-door" className="btn-secondary[^"]*" data-testid="story-config">\s*\{HOME_CONFIG_BUTTON\}/)
+    expect(HOME_CONFIG_BUTTON).toBe('Check your agent’s config')
+    expect(read('components/landing/ConfigDoor.tsx')).toMatch(/id="config-door"/)
+  })
+  it('the four links that stood under the map are in the footer, with the same addresses', () => {
+    const start = FOOTER_COLUMNS[0]
+    expect(start.heading).toBe('Start')
+    expect(start.items.map((i) => [i.label, i.href])).toEqual([
+      [LANDING_CTA_CHECK, '/check'], [HOW_TITLE, '/how'], [LANDING_DOOR_BUILDER, '/check?builder=1'], [LANDING_DOOR_ASK_FIRST, '/docs#ask-first'],
+    ])
+  })
+  it('nothing is deleted: the three sections stand on /how and /docs, and an older anchor leads there', () => {
+    const how = code('app/how/page.tsx')
+    expect(how.indexOf('<HowPageView')).toBeLessThan(how.indexOf('<TrustOverTime '))
+    expect(how.indexOf('<TrustOverTime ')).toBeLessThan(how.indexOf('<TrustContexts '))
+    expect(code('app/docs/layout.tsx')).toMatch(/<GateExample gate=\{await getLandingGate\(\)\} \/>/)
+    expect(code('app/docs/page.tsx')).toMatch(/<LiveGate \/>/)
+    expect(code('app/docs/page.tsx')).toMatch(/hash === LIVE_GATE_ANCHOR/)
+    expect(MOVED_SECTIONS).toEqual({ 'trust-over-time': '/how#trust-over-time', 'trust-contexts': '/how#trusted-for', 'agents-ask-first': '/docs#agents-ask-first' })
+    expect(read('components/landing/TrustOverTime.tsx')).toMatch(/id="trust-over-time"/)
+    expect(read('components/landing/TrustContexts.tsx')).toMatch(/id="trusted-for"/)
+    expect(read('components/how/HowPage.tsx')).toMatch(/\['trust-over-time', [\s\S]*\['trusted-for', /)
   })
   it('rendered on the server and regenerated (ISR); fetches never land in Next\'s data cache', () => {
     const page = read('app/page.tsx')
     expect(page).toMatch(/export const dynamic = 'force-static'/)
     expect(page).toMatch(/export const revalidate = 120/)
     expect(page).toMatch(/export const fetchCache = 'default-no-store'/)
-    expect(page).toMatch(/await Promise\.all\(\[getLandingData\(\), readHomeMaps\(\)\]\)/)
+    expect(page).toMatch(/const maps = await readHomeMaps\(\)/)
+    // The home page reads nothing it no longer shows; the pages that show it regenerate as it did.
+    expect(page).not.toMatch(/landing-data'|getLandingData/)
+    for (const f of ['app/how/page.tsx', 'app/docs/layout.tsx']) {
+      expect(read(f), f).toMatch(/export const dynamic = 'force-static'/)
+      expect(read(f), f).toMatch(/export const fetchCache = 'default-no-store'/)
+      expect(read(f), f).not.toMatch(/'use client'/)
+    }
     expect(page).not.toMatch(/'use client'/)
   })
   it('the sections are server components; only the living map and its field are client ones, and the map asks nobody anything (Etap 16, run 1d)', () => {
@@ -110,28 +149,25 @@ describe('the page: numbered sections, in order', () => {
     const hero = code('components/landing/Hero.tsx')
     // `grid-cols-1` is `minmax(0, 1fr)`; a bare grid's column is as wide as its widest child's longest line.
     expect(hero).toMatch(/className="[^"]*\bgrid\b[^"]*\bgrid-cols-1\b[^"]*\bxl:grid-cols-2\b/)
-    // The two buttons go one under the other rather than past the edge.
-    expect(hero).toMatch(/<div className="flex flex-wrap gap-2 sm:gap-3">\s*<Link href="\/check"/)
   })
-  it('each section has a mono eyebrow "■ 0N / …" in order', () => {
-    expect(Object.values(STORY_SECTIONS).map(storyEyebrow)).toEqual(['01 / How it works', '02 / Trust over time', '03 / Agents ask first', '04 / Trust contexts'])
+  it('each section has a mono eyebrow; no number, since they are on three pages', () => {
+    expect(Object.values(STORY_SECTIONS).map((s) => s.label)).toEqual(['How it works', 'Trust over time', 'Agents ask first', 'Trust contexts'])
   })
 })
 
 describe('the copy (from the spec)', () => {
-  it('hero: headline with "real people" on the accent block, one line, two ways in', () => {
+  it('hero: headline with "real people" on the accent block, one line', () => {
     expect(`${STORY_HEADLINE.before} ${STORY_HEADLINE.accent}${STORY_HEADLINE.after}`.toUpperCase()).toBe('AI AGENTS, TRUSTED BY REAL PEOPLE.')
     expect(STORY_SUB).toBe('See what your agent runs on, and who says it works.')
     const hero = code('components/landing/Hero.tsx')
     expect(hero).toMatch(/<AccentBlock>\{STORY_HEADLINE\.accent\}<\/AccentBlock>/)
-    expect(hero.indexOf('href="/check"')).toBeLessThan(hero.indexOf('href="#how-it-works"'))
     expect(read('components/landing/HowItWorks.tsx')).toMatch(/id="how-it-works"/)
   })
-  it('01: find it, trust it, agents ask — should_i_trust printed as code', () => {
-    expect(STORY_STEPS.map((s) => `${s.num} ${s.title}`)).toEqual(['01 Find it', '02 Trust it', '03 Agents ask'])
-    expect(STORY_STEPS[0].line).toBe('Any agent: AgentScore or the ERC-8004 registry.')
-    expect(STORY_STEPS[1].line).toBe('Choose a trust context and sign. Two people make it Established. Three make it Verified. Each counts after 7 days.')
-    expect(`${STORY_STEPS[2].line} ${STORY_STEPS[2].code} ${STORY_STEPS[2].after}`).toBe('Before an agent pays or delegates, it asks should_i_trust and gets yes, no or unknown.')
+  it('three short steps, one or two short sentences each — should_i_trust printed as code', () => {
+    expect(STORY_STEPS.map((s) => `${s.num} ${s.title}`)).toEqual(['01 Look it up', '02 Trust it', '03 Agents ask'])
+    expect(STORY_STEPS[0].line).toBe('Type an address. See what it runs on, and who says it works.')
+    expect(STORY_STEPS[1].line).toBe('Used it? Say if it worked, and for what.')
+    expect(`${STORY_STEPS[2].line} ${STORY_STEPS[2].code}`).toBe('Before an agent uses a tool, it asks should_i_trust')
   })
   it('closing block and footer', () => {
     expect(`${CLOSING_HEADLINE.before} ${CLOSING_HEADLINE.accent} ${CLOSING_HEADLINE.after}`.toUpperCase()).toBe('YOUR AGENT NEEDS PEOPLE WHO TRUST IT.')
@@ -140,7 +176,7 @@ describe('the copy (from the spec)', () => {
     expect(FOOTER_BRAND).toBe('Built on Intuition.')
     const footer = read('components/layout/Footer.tsx')
     for (const label of ['Docs', 'GitHub', 'llms.txt', 'MCP', 'X']) expect(footer).toContain(`label: '${label}'`)
-    expect(footer).toMatch(/heading: 'Build'[\s\S]*heading: 'Connect'/)
+    expect(footer).toMatch(/heading: 'Start'[\s\S]*heading: 'Build'[\s\S]*heading: 'Connect'/)
   })
   it('no earn / buy / sell / gains pitch, and none of Intuition\'s brand words or colours', () => {
     const pitch = /\bearn\b|\bbuy\b|\bsell\b|\bgains?\b|tradeable|Bonding Curve|market sentiment/i
@@ -282,7 +318,7 @@ describe('the card renders each state honestly', () => {
   })
 })
 
-describe('03: the gate, from a real answer about a real tool', () => {
+describe('the gate on /docs, from a real answer about a real tool', () => {
   it('the call as a reader writes it: the tool by its address', () => {
     expect(gateCallLine('github.com/intuition-box/ARP', { minPeople: 1 })).toBe('should_i_trust({ address: "github.com/intuition-box/ARP", minPeople: 1 })')
     expect(gateCallLine('github.com/owner/repo', { minPeople: 2, area: 'AI / Coding' })).toBe('should_i_trust({ address: "github.com/owner/repo", minPeople: 2, area: "AI / Coding" })')
@@ -330,8 +366,8 @@ describe('03: the gate, from a real answer about a real tool', () => {
   })
 })
 
-describe('04: the contexts grid — honest emptiness (Etap 9)', () => {
-  it('the landing: only the contexts someone trusts an agent for, then one line for the rest, linking to the full grid', () => {
+describe('the contexts grid — honest emptiness (Etap 9)', () => {
+  it('on /how: only the contexts someone trusts an agent for, then one line for the rest, linking to the full grid', () => {
     const summaries = contextSummaries(view())!
     const html = renderToStaticMarkup(createElement(TrustContexts, { contexts: { status: 'ok', value: { summaries, featured: featuredContext(summaries), dataReadAt: '2026-11-15T10:00:00.000Z' } } }))
     const trusted = summaries.filter((s) => s.people > 0)
@@ -339,7 +375,7 @@ describe('04: the contexts grid — honest emptiness (Etap 9)', () => {
     expect(trusted.length).toBeLessThan(TRUST_CONTEXTS.length)
     expect(html.match(/data-testid="context-tile"/g)).toHaveLength(trusted.length)
     for (const s of trusted) expect(html).toContain(`href="/domains?context=${s.context.slug}"`)
-    expect(html).not.toContain('data-people="0"') // no empty tile on the landing
+    expect(html).not.toContain('data-people="0"') // no empty tile here
     expect(html).not.toContain('href="/domains?context=energy"')
     const open = TRUST_CONTEXTS.length - trusted.length
     expect(html).toMatch(new RegExp(`data-testid="contexts-open"><a[^>]*href="/domains"[^>]*>${open} more trust contexts are open\\. <span[^>]*>Be the first\\.</span>`))
@@ -371,13 +407,14 @@ describe('04: the contexts grid — honest emptiness (Etap 9)', () => {
   })
 })
 
-describe('getLandingData: a failed read is a failed part, never an empty one', () => {
+describe('getLandingData and getLandingGate: a failed read is a failed part, never an empty one', () => {
   beforeEach(() => { vi.resetModules() })
   it('the list unreachable → every live part failed', async () => {
     vi.doMock('../agents-page-data', () => ({ getAgentsPageData: async () => { throw new Error('down') } }))
     vi.doMock('../gate-any-id', () => ({ trustGateFor: async () => { throw new Error('down') } }))
-    const { getLandingData } = await import('../landing-data')
-    expect(await getLandingData()).toEqual({ contexts: { status: 'failed' }, story: { status: 'failed' }, gate: { status: 'failed' } })
+    const { getLandingData, getLandingGate } = await import('../landing-data')
+    expect(await getLandingData()).toEqual({ contexts: { status: 'failed' }, story: { status: 'failed' } })
+    expect(await getLandingGate()).toEqual({ status: 'failed' })
     vi.doUnmock('../agents-page-data')
     vi.doUnmock('../gate-any-id')
   })
@@ -386,21 +423,21 @@ describe('getLandingData: a failed read is a failed part, never an empty one', (
     const asked: unknown[][] = []
     let decision = 'deny'
     vi.doMock('../gate-any-id', () => ({ trustGateFor: async (...a: unknown[]) => { asked.push(a); return { decision, people: [], meta: { dataAgeSeconds: 1, dataReadAt: '2026-12-09T10:00:00.000Z' } } } }))
-    const { getLandingData, LANDING_GATE_ADDRESS, LANDING_GATE_POLICY, LANDING_GATE_TTL_MS, LANDING_REVALIDATE_SECONDS, resetLandingGateForTests } = await import('../landing-data')
-    const got = await getLandingData()
-    expect(got.contexts).toEqual({ status: 'failed' })
-    expect(got.gate).toMatchObject({ status: 'ok', value: { address: LANDING_GATE_ADDRESS, policy: LANDING_GATE_POLICY, answer: { decision: 'deny' } } })
+    const { getLandingData, getLandingGate, LANDING_GATE_ADDRESS, LANDING_GATE_POLICY, LANDING_GATE_TTL_MS, LANDING_REVALIDATE_SECONDS, resetLandingGateForTests } = await import('../landing-data')
+    expect((await getLandingData()).contexts).toEqual({ status: 'failed' })
+    expect(asked).toHaveLength(0) // /how never asks the gate
+    expect(await getLandingGate()).toMatchObject({ status: 'ok', value: { address: LANDING_GATE_ADDRESS, policy: LANDING_GATE_POLICY, answer: { decision: 'deny' } } })
     expect(asked).toEqual([[LANDING_GATE_ADDRESS, LANDING_GATE_POLICY]])
     // The answer is kept for LANDING_GATE_TTL_MS: a second render in that time asks nothing.
     decision = 'unknown'
-    expect((await getLandingData()).gate).toMatchObject({ status: 'ok', value: { answer: { decision: 'deny' } } })
+    expect(await getLandingGate()).toMatchObject({ status: 'ok', value: { answer: { decision: 'deny' } } })
     expect(asked).toHaveLength(1)
     expect(LANDING_GATE_TTL_MS).toBeLessThanOrEqual(LANDING_REVALIDATE_SECONDS * 1000)
     resetLandingGateForTests()
-    expect((await getLandingData()).gate).toEqual({ status: 'failed' })
+    expect(await getLandingGate()).toEqual({ status: 'failed' })
     // A failed read is not kept: the next render asks again.
     decision = 'allow'
-    expect((await getLandingData()).gate).toMatchObject({ status: 'ok', value: { answer: { decision: 'allow' } } })
+    expect(await getLandingGate()).toMatchObject({ status: 'ok', value: { answer: { decision: 'allow' } } })
     expect(asked).toHaveLength(3)
     vi.doUnmock('../agents-page-data')
     vi.doUnmock('../gate-any-id')

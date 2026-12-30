@@ -45,6 +45,12 @@ export interface MapTool {
    * `via`): a registry is asked about each of them, and the panel says which one a warning is about.
    */
   via?: string[]
+  /**
+   * The npm pages of other tools on this map that its latest version names as a dependency, from the
+   * document its facts were read from (lib/map-families.ts): where it stands in the picture, nothing
+   * else. Absent = it names none, or its document was not read.
+   */
+  needs?: string[]
 }
 
 /** The folders of a monorepo whose direct children are read too (lib/repo-read.ts), beside the ones the repo itself declares (Etap 17, lib/map-workspaces.ts). */

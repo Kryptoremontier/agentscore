@@ -13,6 +13,7 @@ import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Hero } from '../../components/landing/Hero'
+import { Footer } from '../../components/layout/Footer'
 import { homeMapsOf } from '../map-home'
 import { CheckBox } from '../../components/check/CheckBox'
 import { BuilderDoor } from '../../components/check/BuilderDoor'
@@ -20,7 +21,7 @@ import { AgentDetails } from '../../components/profile/AgentDetails'
 import { BUILDER_DOOR_HREF, BUILDER_ANCHOR } from '../../components/check/CheckShare'
 import { trustSections } from '../agent-list'
 import {
-  LANDING_DOOR_BUILDER, LANDING_CTA_CHECK, STORY_HOW_LINK, CHECK_BUILDER_NOTE, CHECK_BUILDER_REGISTER,
+  LANDING_DOOR_BUILDER, LANDING_CTA_CHECK, HOW_TITLE, CHECK_BUILDER_NOTE, CHECK_BUILDER_REGISTER,
   agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, DETAILS_HEADING,
 } from '../people-copy'
 
@@ -30,20 +31,21 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }))
 const SRC = path.join(__dirname, '..', '..')
 const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
-describe('1 — the hero\'s second door', () => {
-  const html = renderToStaticMarkup(createElement(Hero, { maps: homeMapsOf([]) }))
-  it('"Built an agent? Get your trust link", under the two buttons, to /check in builder mode', () => {
+describe('1 — the two builder doors: in the footer since 2026-12-30', () => {
+  const hero = renderToStaticMarkup(createElement(Hero, { maps: homeMapsOf([]) }))
+  const html = renderToStaticMarkup(createElement(Footer))
+  const linkOf = (label: string) => html.match(new RegExp(`<a[^>]*href="([^"]*)"[^>]*>${label.replace(/\?/g, '\\?')}<`))
+  it('"Built an agent? Get your trust link", after the two general ways in, to /check in builder mode', () => {
     expect(LANDING_DOOR_BUILDER).toBe('Built an agent? Get your trust link')
     expect(BUILDER_DOOR_HREF).toBe('/check?builder=1')
-    const door = html.match(/<a[^>]*data-testid="story-builder-door"[^>]*>/)![0]
-    expect(door).toContain('href="/check?builder=1"')
-    expect(html.slice(html.indexOf(door))).toContain(LANDING_DOOR_BUILDER)
+    expect(linkOf(LANDING_DOOR_BUILDER)![1]).toBe('/check?builder=1')
     const at = (text: string) => html.indexOf(text)
-    expect(at(LANDING_CTA_CHECK)).toBeLessThan(at(STORY_HOW_LINK))
-    expect(at(STORY_HOW_LINK)).toBeLessThan(at(LANDING_DOOR_BUILDER))
-    // The map's field is the primary button (Etap 16, run 1d); this door is a link, not another button.
-    expect(html.match(/class="btn-primary/g)).toHaveLength(1)
-    expect(door).not.toMatch(/btn-primary|btn-secondary/)
+    expect(at(LANDING_CTA_CHECK)).toBeLessThan(at(HOW_TITLE))
+    expect(at(HOW_TITLE)).toBeLessThan(at(LANDING_DOOR_BUILDER))
+    // The first screen: the map's field is the primary button, one more under the map, and neither door.
+    expect(hero.match(/class="btn-primary/g)).toHaveLength(1)
+    expect(hero.match(/class="btn-secondary/g)).toHaveLength(1)
+    expect(hero).not.toContain(LANDING_DOOR_BUILDER)
   })
 
   it('under it, one line for someone building an agent: "Make it ask first", to that block of /docs', async () => {
@@ -51,14 +53,12 @@ describe('1 — the hero\'s second door', () => {
     const { ASK_FIRST_HREF, ASK_FIRST_ANCHOR } = await import('../gate-docs')
     expect(LANDING_DOOR_ASK_FIRST).toBe('Building an agent? Make it ask first')
     expect(ASK_FIRST_HREF).toBe('/docs#ask-first')
-    const line = html.match(/<a[^>]*data-testid="story-ask-first"[^>]*>/)![0]
-    expect(line).toContain('href="/docs#ask-first"')
-    expect(line).not.toMatch(/btn-primary|btn-secondary/)
+    expect(linkOf(LANDING_DOOR_ASK_FIRST)![1]).toBe('/docs#ask-first')
+    expect(hero).not.toContain(LANDING_DOOR_ASK_FIRST)
     expect(html.indexOf(LANDING_DOOR_BUILDER)).toBeLessThan(html.indexOf(LANDING_DOOR_ASK_FIRST))
-    expect(html.match(/class="btn-primary/g)).toHaveLength(1)
     // /docs opens the API & MCP tab on that anchor and has the block it names.
     const docs = code('app/docs/page.tsx')
-    expect(docs).toMatch(/if \(hash === ASK_FIRST_ANCHOR \|\| hash === GATE_ANSWER_ANCHOR\) \{ setActiveTab\('api'\); setScrollTo\(hash\) \}/)
+    expect(docs).toMatch(/if \(hash === ASK_FIRST_ANCHOR \|\| hash === GATE_ANSWER_ANCHOR \|\| hash === LIVE_GATE_ANCHOR\) \{ setActiveTab\('api'\); setScrollTo\(hash\) \}/)
     expect(docs).toMatch(/<div id=\{ASK_FIRST_ANCHOR\}[^>]*>Make your agent ask first<\/div>/)
     expect(ASK_FIRST_ANCHOR).toBe('ask-first')
   })

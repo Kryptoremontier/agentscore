@@ -138,6 +138,8 @@ export const GATE_LIVE_PAGE_EXAMPLE = `${SITE}/gate?q=github.com/intuition-box/A
 
 /** Where "Make your agent ask first" is on /docs: the block's anchor, inside the API & MCP tab. */
 export const ASK_FIRST_ANCHOR = 'ask-first'
+/** /docs: a live answer of the gate about a real address (on the home page until 2026-12-30). */
+export const LIVE_GATE_ANCHOR = 'agents-ask-first'
 export const ASK_FIRST_HREF = `/docs#${ASK_FIRST_ANCHOR}`
 
 /**

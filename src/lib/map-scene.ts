@@ -5,8 +5,10 @@
  * - Lit = at least one person has spoken about it. Unread (its people could not be read) has a dashed
  *   edge and is never drawn as dark. The edge turns green or red only for the side the person at this
  *   screen has just chosen: Trust or Against.
- * - A gold line between two tools = the same person said both worked. A thin line runs from the thing
- *   in the middle to what it runs on, or from a tool to the middle of its category.
+ * - A gold line between two tools = the same person said both worked, and no other line is gold. A
+ *   thin line runs from the thing in the middle to what it runs on, a soft light one when it is lit, or
+ *   from a tool to the middle of its category. Every line's colour is `MAP_LINES`' (lib/map-icons.ts).
+ * - Tools that go together by what npm says (lib/map-families.ts) stand side by side with a short line.
  * - "What we share" (run 2) has two things: the tools both run on stand between them with a line to
  *   each, and each side's own tools are small dots round it. A list of tools is a ring with nothing in
  *   the middle.
@@ -18,7 +20,8 @@
 import { SIDE_COLOR } from './people-block'
 import { LABEL_LINE, SMALL, crosses, nameBaseline, nameRect, placeAround, placePicked, placeShare, placeWhole, type Center, type PlacedGroup, type Places, type Rect } from './map-layout'
 import { controlOf, othersOf, passing, pointsOf, shareLines, type ShareLine } from './map-lines'
-import { MAP_COLORS, MAP_ICONS, WARNED, type MapIconId } from './map-icons'
+import { MAP_COLORS, MAP_ICONS, MAP_LINES, WARNED, type MapIconId, type MapLineKind } from './map-icons'
+import { familyPlaces, type Family } from './map-families'
 import type { MapGroupId, SharedLine } from './map-tools'
 
 export interface SceneTool {
@@ -44,6 +47,8 @@ export interface SceneData {
   other?: SceneCenter | null
   tools: readonly SceneTool[]
   lines: readonly SharedLine[]
+  /** Tools that go together: placed side by side, with a short thin line. Absent = none are known. */
+  families?: readonly Family[]
   selected: string | null
   /** The side the person has chosen for one tool, before the dialog. */
   mark: { id: string; side: 'trust' | 'against' } | null
@@ -119,7 +124,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       ? placeShare(data.center.name, data.other.name, data.tools.filter((t) => !t.only).map((t) => t.name), data.tools.filter((t) => t.only === 'a').length, data.tools.filter((t) => t.only === 'b').length, W, measure)
       : null
     const placed = given ? { ...given, groups: [] as PlacedGroup[] } : both ? { ...both, center: both.centers[0], groups: [] as PlacedGroup[] } : data.view !== 'whole'
-      ? { ...placeAround(data.center?.name ?? '', data.tools.map((t) => t.name), W, measure, { ring: data.center === null }), groups: [] as PlacedGroup[] }
+      ? { ...placeAround(data.center?.name ?? '', data.tools.map((t) => t.name), W, measure, { ring: data.center === null, families: familyPlaces(data) }), groups: [] as PlacedGroup[] }
       : placeWhole(data.tools, data.nameOfGroup, data.center !== null, W, measure)
     H = placed.height
     groups = placed.groups
@@ -194,9 +199,9 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   }
 
   /** A soft curve; with `phase`, two small lights travel along it. `faint`: which of its pieces pass behind something. */
-  function wire(x1: number, y1: number, x2: number, y2: number, bend: number, colour: string, width: number, alpha: number, phase: number | null, t: number, along = 0.5, faint: readonly boolean[] | null = null) {
+  function wire(x1: number, y1: number, x2: number, y2: number, bend: number, kind: MapLineKind, width: number, alpha: number, phase: number | null, t: number, along = 0.5, faint: readonly boolean[] | null = null) {
     const { x: cx, y: cy } = controlOf({ x: x1, y: y1, r: 0 }, { x: x2, y: y2, r: 0 }, { along, bend })
-    g.strokeStyle = colour
+    g.strokeStyle = MAP_LINES[kind]
     g.lineWidth = width
     if (faint) {
       const at = pointsOf({ x: x1, y: y1, r: 0 }, { x: x2, y: y2, r: 0 }, { along, bend })
@@ -219,7 +224,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       const u = (t / 3800 + phase + o) % 1
       const v = 1 - u
       g.globalAlpha = Math.min(1, alpha * 1.7) * Math.sin(u * Math.PI)
-      g.fillStyle = '#FFF3D2'
+      g.fillStyle = kind === 'together' ? '#FFF3D2' : '#FFFFFF'
       g.beginPath()
       g.arc(v * v * x1 + 2 * v * u * cx + u * u * x2, v * v * y1 + 2 * v * u * cy + u * u * y2, width + 0.7, 0, 7)
       g.fill()
@@ -292,7 +297,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     const spoken = nodes.reduce((s, n) => s + (n.ta ? n.glow : 0), 0)
 
     if (whole) for (const grp of groups) {
-      for (const n of nodes) if (n.group === grp.id && n.alpha > 0.05) wire(grp.x, grp.y, n.x, n.y + lift(n), 0.12, THREAD, 1, 0.3 * n.alpha, null, t)
+      for (const n of nodes) if (n.group === grp.id && n.alpha > 0.05) wire(grp.x, grp.y, n.x, n.y + lift(n), 0.12, 'thread', 1, 0.3 * n.alpha, null, t)
     }
     if (center && other) {
       // Two things: a line from each to what both run on, a thread from each to its own.
@@ -308,9 +313,9 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
           const bend = curve?.bend ?? (side === 'a' ? 0.1 : -0.1)
           // No curve kept clear of the others: fainter where it passes behind one.
           const faint = curve && !curve.to.clear ? passing(pointsOf(c, n, curve), othersOf({ side, node: stand.indexOf(n) }, [center, other], stand)) : null
-          if (n.only) { wire(c.x, c.y, n.x, y, bend, THREAD, 1, 0.4 * n.alpha, null, t, curve?.along, faint); continue }
+          if (n.only) { wire(c.x, c.y, n.x, y, bend, 'thread', 1, 0.4 * n.alpha, null, t, curve?.along, faint); continue }
           const on = n.glow > 0.5
-          wire(c.x, c.y, n.x, y, bend, on ? AMBER : '#B8AE98', on ? 1.6 : 1.1, (on ? 0.7 : 0.36) * n.alpha, on ? (n.at * (side === 'a' ? 0.37 : 0.61)) % 1 : null, t, curve?.along, faint)
+          wire(c.x, c.y, n.x, y, bend, on ? 'lit' : 'dark', on ? 1.6 : 1.1, (on ? 0.55 : 0.36) * n.alpha, on ? (n.at * (side === 'a' ? 0.37 : 0.61)) % 1 : null, t, curve?.along, faint)
         }
       }
     } else if (center) {
@@ -318,12 +323,16 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       glow(center.x, center.y, center.r * 2 + Math.min(spoken, 9) * (whole ? 6 : 12), (nodes.length ? 0.32 : 0) + center.glow * 0.4)
       for (const n of nodes) {
         if ((whole && !n.mine) || n.alpha < 0.05) continue
-        wire(center.x, center.y, n.x, n.y + lift(n), 0.06, n.glow > 0.5 ? AMBER : '#B8AE98', n.glow > 0.5 ? 1.6 : 1, (n.glow > 0.5 ? 0.7 : whole ? 0.14 : 0.3) * n.alpha, n.glow > 0.5 && !whole ? (n.at / 9) % 1 : null, t)
+        wire(center.x, center.y, n.x, n.y + lift(n), 0.06, n.glow > 0.5 ? 'lit' : 'dark', n.glow > 0.5 ? 1.6 : 1, (n.glow > 0.5 ? 0.55 : whole ? 0.14 : 0.3) * n.alpha, n.glow > 0.5 && !whole ? (n.at / 9) % 1 : null, t)
       }
+    }
+    for (const f of data.families ?? []) for (const [from, to] of f.lines) {
+      const [a, b] = [byId.get(from), byId.get(to)]
+      if (a && b) wire(a.x, a.y + lift(a), b.x, b.y + lift(b), 0, 'family', 1.2, 0.8 * Math.min(a.alpha, b.alpha), null, t)
     }
     data.lines.forEach((l, i) => {
       const [a, b] = [byId.get(l.a), byId.get(l.b)]
-      if (a && b) wire(a.x, a.y + lift(a), b.x, b.y + lift(b), i % 2 ? 0.16 : -0.16, PALE, Math.min(1.3 + (l.people - 1) * 0.5, 3), 0.55 * Math.min(a.glow, b.glow), ((i * 7) % 10) / 10, t)
+      if (a && b) wire(a.x, a.y + lift(a), b.x, b.y + lift(b), i % 2 ? 0.16 : -0.16, 'together', Math.min(1.3 + (l.people - 1) * 0.5, 3), 0.55 * Math.min(a.glow, b.glow), ((i * 7) % 10) / 10, t)
     })
     if (whole) for (const grp of groups) {
       g.globalAlpha = 0.9
@@ -493,7 +502,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       data = next
       const same = before && before.view === next.view && before.placed === next.placed && before.center?.id === next.center?.id && before.center?.name === next.center?.name
         && before.other?.id === next.other?.id && before.other?.name === next.other?.name
-        && before.tools.length === next.tools.length && before.tools.every((t, i) => t.id === next.tools[i].id && t.name === next.tools[i].name && t.group === next.tools[i].group && t.mine === next.tools[i].mine && t.only === next.tools[i].only)
+        && before.tools.length === next.tools.length && JSON.stringify(before.families ?? []) === JSON.stringify(next.families ?? []) && before.tools.every((t, i) => t.id === next.tools[i].id && t.name === next.tools[i].name && t.group === next.tools[i].group && t.mine === next.tools[i].mine && t.only === next.tools[i].only)
       if (!same) return place()
       const news = new Map(next.tools.map((t) => [t.id, t]))
       for (const n of nodes) { const t = news.get(n.id); if (t) { n.people = t.people; n.warned = t.warned } }

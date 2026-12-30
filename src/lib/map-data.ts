@@ -15,6 +15,7 @@ import { encodeCategory, type CategoryView } from './item-category'
 import { kindOfItem } from './shown-kind'
 import { seedOfAddress } from './seed-items'
 import { drawnOf, inMapOrder, shortName, type MapTool } from './map-tools'
+import { npmPagesOf } from './map-families'
 import { VIA_MAX, type NamedTool } from './map-read'
 import { factsOfAddress, warmFacts } from './registry-facts-read'
 import { PASTED_ASKS_REGISTRIES } from './paste-rule'
@@ -60,22 +61,33 @@ async function categories(addresses: readonly string[]): Promise<Map<string, Cat
  * "archived" for a repository, and OSV asked once for all of them together. Not the release dates and
  * not whether a repository is confirmed: the panel and the gate read those for one tool. An address
  * that is not here has no warning that was read; it is never called clean.
+ *
+ * The same npm document names the packages the latest version needs (`needs`): which of these tools go
+ * together (lib/map-families.ts). Nothing is asked for it; a document that was not read names nothing.
  */
 const WARNINGS_WAIT_MS = 4_000
 type Asked = Pick<NamedTool, 'address' | 'via'>
-async function warningsOf(tools: readonly Asked[], now: number): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>()
+interface Said { warnings: string[]; needs: string[] }
+async function saidOf(tools: readonly Asked[], now: number): Promise<Map<string, Said>> {
+  const out = new Map<string, Said>()
+  const pages = new Set(tools.flatMap(npmPagesOf))
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([
     // Every registry document first, then every advisory question in one moment: OSV gets one request for all of them.
     warmFacts(tools.flatMap((t) => [t.address, ...(t.via ?? [])])).catch(() => {}).then(() => Promise.all(tools.map(async (t) => {
       // A package that belongs to a listed tool: its own registry page is asked, and its warning names it.
-      const read = await Promise.all([
-        factsOfAddress(t.address, false, {}, now).then((f) => f.warnings.map((w) => w.text)).catch(() => []),
-        ...(t.via ?? []).map((page) => factsOfAddress(page, false, {}, now).then((f) => f.warnings.map((w) => `${shortName(page)}: ${w.text}`)).catch(() => [])),
-      ])
-      const warnings = read.flat()
-      if (warnings.length > 0) out.set(t.address, warnings)
+      const read = await Promise.all([t.address, ...(t.via ?? [])].map((page, i) => factsOfAddress(page, false, {}, now).then((f): Said => {
+        const doc = f.parts?.doc
+        return {
+          warnings: f.warnings.map((w) => (i === 0 ? w.text : `${shortName(page)}: ${w.text}`)),
+          // `?? []`: a document kept by the build before this one has no list.
+          needs: doc?.source === 'npm' && doc.found ? (doc.needs ?? []).map((name) => `npmjs.com/package/${name}`) : [],
+        }
+      }).catch((): Said => ({ warnings: [], needs: [] }))))
+      const own = npmPagesOf(t)
+      const needs = [...new Set(read.flatMap((r) => r.needs))].filter((n) => pages.has(n) && !own.includes(n))
+      const warnings = read.flatMap((r) => r.warnings)
+      if (warnings.length > 0 || needs.length > 0) out.set(t.address, { warnings, needs })
     }))),
     new Promise((r) => { timer = setTimeout(r, WARNINGS_WAIT_MS) }),
   ])
@@ -106,9 +118,9 @@ export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] 
   const askable = tools.filter((t) => mayAskRegistry(t.address, pasted))
   const [items, views] = await Promise.all([readItemsOrNull(), categories(askable.map((t) => t.address))])
   // After the categories: the registry documents are then kept, so this asks only OSV (and a package page named in `via`).
-  const warned = await warningsOf(askable, now)
+  const said = await saidOf(askable, now)
   const all = tools.map((t) => (mayAskRegistry(t.address, pasted)
-    ? withWarnings(toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from), warned.get(t.address), t.via)
+    ? withSaid(toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from), said.get(t.address), t.via)
     : { ...toolOf(t.address, t.in, items, { status: 'none' }, now, t.from), asked: false as const }))
   // Two spellings of one repository are one tool once the list knows its atom.
   const once = all.filter((t, i) => all.findIndex((x) => x.id === t.id) === i)
@@ -129,16 +141,18 @@ export async function drawnToolsOf(named: readonly (NamedTool & { from?: string[
   const drawn = new Set(drawnOf(inMapOrder(once.map((x) => x.tool))).map((t) => t.id))
   const asked = once.filter((x) => drawn.has(x.tool.id)).map((x) => x.t)
   const views = await categories(asked.map((t) => t.address))
-  const warned = await warningsOf(asked, now)
-  return inMapOrder(once.map(({ t, tool }) => (drawn.has(tool.id) ? withWarnings({ ...tool, category: encodeCategory(views.get(t.address) ?? { status: 'unread' }) }, warned.get(t.address), t.via) : tool)))
+  const said = await saidOf(asked, now)
+  return inMapOrder(once.map(({ t, tool }) => (drawn.has(tool.id) ? withSaid({ ...tool, category: encodeCategory(views.get(t.address) ?? { status: 'unread' }) }, said.get(t.address), t.via) : tool)))
 }
 
-const withWarnings = (tool: MapTool, warnings: string[] | undefined, via?: string[]): MapTool => (warnings || via?.length ? { ...tool, ...(warnings ? { warnings } : {}), ...(via?.length ? { via } : {}) } : tool)
+const withSaid = (tool: MapTool, said: Said | undefined, via?: string[]): MapTool => ({
+  ...tool, ...(said?.warnings.length ? { warnings: said.warnings } : {}), ...(via?.length ? { via } : {}), ...(said?.needs.length ? { needs: said.needs } : {}),
+})
 
 /** One address, with whoever spoke about it. */
 export async function mapToolOf(address: string, now: number = Date.now()): Promise<MapTool> {
   const [items, view] = await Promise.all([readItemsOrNull(), categories([address])])
-  return withWarnings(toolOf(address, null, items, view.get(address) ?? { status: 'unread' }, now), (await warningsOf([{ address }], now)).get(address))
+  return withSaid(toolOf(address, null, items, view.get(address) ?? { status: 'unread' }, now), (await saidOf([{ address }], now)).get(address))
 }
 
 function toolOf(address: string, namedIn: MapTool['in'], items: ItemsRead | null, view: CategoryView, now: number, from: string[] | null = null): MapTool {
@@ -185,8 +199,8 @@ export async function wholeMap(now: number = Date.now()): Promise<MapTool[] | nu
   const { spoken, quiet } = itemSections(itemTilesOf(items, now))
   const shown = [...spoken, ...quiet]
   const views = await categories(shown.map((t) => t.address))
-  const warned = await warningsOf(shown.map((t) => ({ address: t.address })), now)
-  return shown.map((t) => withWarnings(toolOf(t.address, null, items, views.get(t.address) ?? { status: 'unread' }, now), warned.get(t.address)))
+  const said = await saidOf(shown.map((t) => ({ address: t.address })), now)
+  return shown.map((t) => withSaid(toolOf(t.address, null, items, views.get(t.address) ?? { status: 'unread' }, now), said.get(t.address)))
 }
 
 /** The addresses a browser sent (a pasted config, already reduced there): only ones the parser gives back unchanged. */

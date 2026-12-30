@@ -35,3 +35,23 @@ export const MAP_COLORS: Record<MapGroupId, string> = {
 
 /** The mark of a tool its registry warns about (Etap 17, run B): amber, never a side's colour. */
 export const WARNED = '#E0A94A'
+
+/**
+ * Every line the map draws, by what it means: the page's canvas, the link preview, the home page's
+ * still picture, the README picture and the legend all take their colour from here. Gold means one
+ * thing: the same person said both worked. Nothing that starts in the middle is ever gold
+ * (map-line-colours.test.ts reads what each picture paints against the legend's words).
+ */
+export type MapLineKind = 'together' | 'lit' | 'dark' | 'thread' | 'family'
+export const MAP_LINES: Record<MapLineKind, string> = {
+  /** Between two tools: the same person said both worked. */
+  together: '#FFD27A',
+  /** From the middle to a tool somebody has spoken about: a soft light one. */
+  lit: '#E6EAF0',
+  /** From the middle to a tool nobody has spoken about. */
+  dark: '#A9A69E',
+  /** To a side's own small dot, or from a group's middle to its tools. */
+  thread: '#8D8675',
+  /** Between two tools that go together by what npm says (lib/map-families.ts). */
+  family: '#9DB4C9',
+}

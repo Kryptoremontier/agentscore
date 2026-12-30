@@ -12,6 +12,7 @@
 import type { MapAnswer } from './map-address'
 import { placeAround, type Measure, type Places } from './map-layout'
 import { litOf, sceneOf } from './map-scene-data'
+import { familyPlaces } from './map-families'
 import type { SceneData } from './map-scene'
 import { countedOf, drawnOf, inMapOrder, shortName } from './map-tools'
 import { mapHeadingEnd } from './people-copy'
@@ -43,11 +44,11 @@ export interface HomeMap {
   /** When the oldest read behind it was made. */
   readAt: string | null
   /** What is drawn. A tool's id here is its address: a tap opens it. */
-  scene: Pick<SceneData, 'view' | 'center' | 'tools' | 'lines'>
+  scene: Pick<SceneData, 'view' | 'center' | 'tools' | 'lines' | 'families'>
   places: Record<HomeSize, Places>
 }
 
-/** The places of the last names: the page is worked out again every few minutes, and its names seldom change. */
+/** The places of the last names and families: the page is worked out again every few minutes, and its names seldom change. */
 let kept: { names: string; phone: Places[]; wide: Places[] } | null = null
 
 export function homeMapsOf(answers: ReadonlyArray<{ answer: MapAnswer | null; readAt: string | null }>): HomeMap[] {
@@ -58,24 +59,25 @@ export function homeMapsOf(answers: ReadonlyArray<{ answer: MapAnswer | null; re
       return { name, address, status: 'unread' as const, count: null, allInFolders: false, said: null, readAt: null, scene }
     }
     const shown = drawnOf(inMapOrder(answer.tools))
-    const { view, center, tools, lines } = sceneOf('yours', answer.center, shown, new Set())
+    const { view, center, tools, lines, families } = sceneOf('yours', answer.center, shown, new Set())
     const addressOf = new Map(shown.map((t) => [t.id, t.address]))
     const scene: HomeMap['scene'] = {
       view, center: center && { ...center, id: address },
       tools: tools.map((t) => ({ ...t, id: addressOf.get(t.id)! })),
       lines: lines.map((l) => ({ ...l, a: addressOf.get(l.a)!, b: addressOf.get(l.b)! })),
+      families: families?.map((f) => ({ members: f.members.map((id) => addressOf.get(id)!), lines: f.lines.map(([a, b]) => [addressOf.get(a)!, addressOf.get(b)!]) })),
     }
     const counted = countedOf(answer.tools)
     return { name, address, status: 'read' as const, count: counted.main, allInFolders: counted.allInFolders, said: mapHeadingEnd(answer.tools.length, litOf(answer.tools)), readAt, scene }
   })
   // One height for the three: changing the map moves nothing on the page.
-  const place = (size: HomeSize, atLeast: number) => drawn.map((m) => placeAround(m.scene.center!.name, m.scene.tools.map((t) => t.name), HOME_WIDTHS[size], measureAt(size), { atLeast, tight: true }))
+  const place = (size: HomeSize, atLeast: number) => drawn.map((m) => placeAround(m.scene.center!.name, m.scene.tools.map((t) => t.name), HOME_WIDTHS[size], measureAt(size), { atLeast, tight: true, families: familyPlaces(m.scene) }))
   const sized = (size: HomeSize): Places[] => {
     let placed = place(size, 0)
     for (let tries = 0; tries < 8 && new Set(placed.map((p) => p.height)).size > 1; tries++) placed = place(size, Math.max(...placed.map((p) => p.height)))
     return placed.map((p) => rounded({ width: HOME_WIDTHS[size], type: HOME_TYPE[size], ...p }))
   }
-  const names = JSON.stringify(drawn.map((m) => m.scene.tools.map((t) => t.name)))
+  const names = JSON.stringify(drawn.map((m) => [m.scene.tools.map((t) => t.name), familyPlaces(m.scene)]))
   if (kept?.names !== names) kept = { names, phone: sized('phone'), wide: sized('wide') }
   const { phone, wide } = kept
   return drawn.map((m, i) => ({ ...m, places: { phone: phone[i], wide: wide[i] } }))

@@ -741,7 +741,8 @@ export const SNAPSHOT_VERSION = {
   // 1 (Etap 14c): `{ source, words }`, one source's declared words.
   // 2 (Etap 17 B): the registry's whole document as the facts read it (lib/registry-docs.ts), words included.
   // 3 (2026-12-30): a PyPI document carries who maintains the project.
-  itemDeclared: 3,
+  // 4 (2026-12-30): an npm document carries the packages it names (`needs`).
+  itemDeclared: 4,
   // 1 (Etap 17 B): `{ firstReleaseAt, lastReleaseAt }` · `{ ids, more }` · `{ name, workspace }`.
   npmTimes: 1,
   advisories: 1,

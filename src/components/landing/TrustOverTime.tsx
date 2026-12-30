@@ -1,5 +1,5 @@
 /**
- * 02 / Trust over time (Etap 8b): the trust-over-time card for one real agent — the one the most
+ * Trust over time (Etap 8b; on /how since 2026-12-30): the trust-over-time card for one real agent — the one the most
  * distinct people trust, a tie going to the oldest trust event (lib/landing-data.ts). Live, on-chain
  * data with its age; a failed read is the card's honest error, never a placeholder.
  */
@@ -11,7 +11,7 @@ import { StorySection } from './story-parts'
 
 export function TrustOverTime({ story, now }: { story: LandingData['story']; now: string }) {
   return (
-    <StorySection id="trust-over-time" section={STORY_SECTIONS.overTime} heading={OVER_TIME_HEADING}>
+    <StorySection inside id="trust-over-time" section={STORY_SECTIONS.overTime} heading={OVER_TIME_HEADING}>
       {story.status === 'ok' ? (
         <TrustOverTimeCard
           agentId={story.value.card.id}

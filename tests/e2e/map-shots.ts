@@ -157,6 +157,25 @@ const drawn = (heading: RegExp, more?: (page: Page, project: string) => Promise<
   await asks(page)
   await more?.(page, project)
 }
+/**
+ * The first outside person's map (2026-12-30): what goes together by npm's word stands side by side with
+ * nobody between, the panel says so, and the legend has a line for it. Read live from npm.
+ */
+async function familiesStandTogether(page: Page) {
+  const npm = (name: string) => `npmjs.com/package/${name}`
+  const idOf = (name: string) => page.locator(`[data-testid="map-row"][data-address="${npm(name)}"]`).evaluate((el) => (el as HTMLElement).dataset.id ?? '')
+  const { nodes } = await look(page)
+  for (const [a, b] of [['react-chartjs-2', 'chart.js'], ['graphql-request', 'graphql'], ['wagmi', '@wagmi/connectors']]) {
+    const [m, n] = await Promise.all([a, b].map(async (name) => { const id = await idOf(name); return nodes.find((x) => x.id === id)! }))
+    expect(m && n, `${a} and ${b} are drawn`).toBeTruthy()
+    for (const o of nodes) if (o !== m && o !== n) expect(distanceTo(o, m, n), `nobody between ${a} and ${b}`).toBeGreaterThan(o.r)
+  }
+  await expect(page.getByTestId('map-legend-family')).toHaveText('A short line, side by side: they go together, by what npm says.')
+  await tapNamed(page, npm('react-chartjs-2'))
+  await expect(page.getByTestId('map-panel')).toContainText('Goes with chart.js (npm).')
+  await tapNamed(page, npm('viem'))
+  await expect(page.getByTestId('map-panel')).not.toContainText('Goes with')
+}
 /** What OpenClaw's picture must show (the owner's list, run 1d): its SDKs, MCP and browser tools, not its log library. */
 export const OPENCLAW_PARTS = ['openai', '@anthropic-ai/sdk', '@google/genai', '@modelcontextprotocol/sdk', 'playwright-core', 'chrome-devtools-mcp']
 async function drawsItsOwnParts(page: Page) {
@@ -190,7 +209,7 @@ export async function homeMapActs(page: Page, project: string) {
 
   const asked: string[] = []
   page.on('request', (r) => { if (/api\.github|raw\.githubusercontent|npmjs\.org|pypi\.org|\/api\/map/.test(r.url())) asked.push(r.url()) })
-  const below = () => page.getByTestId('story-check').evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY))
+  const below = () => page.getByTestId('story-config').evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY))
   const before = await below()
   for (const [name, runs] of [['Hermes Agent', /^Hermes Agent runs on \d+ tools\.$/], ['Claude Code Action', /^Claude Code Action runs on \d+ tools\.$/], ['OpenClaw', /^OpenClaw runs on \d+ tools\.$/]] as const) {
     await page.getByRole('button', { name, exact: true }).click()
@@ -454,7 +473,7 @@ const listed = (addresses: readonly string[], more?: (page: Page, project: strin
   await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === listHref(addresses))
   // The order is the maker's: the rows stand as the link gives them, and nothing calls it a rank.
   expect(await page.getByTestId('map-row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-address')))).toEqual([...addresses])
-  await expect(page.getByTestId('map-list-order')).toHaveText('They stand in the order the list gives them.')
+  await expect(page.getByTestId('map-list-order')).toHaveText('Under the picture they stand in the order the list gives them.')
   expect((await look(page)).nodes.length, 'every tool of the list is in the ring').toBe(n)
   await expect(page.getByTestId('map-list-not-verdict')).toContainText('A list is not a verdict. Anyone can make one.')
   await expect(page.getByTestId('map-list-not-verdict')).toContainText(/not affiliated/i)
@@ -575,6 +594,7 @@ export const MAP_SHOTS: MapShot[] = [
   { name: 'map-declares-nothing', url: map('github.com/run-llama/llama_index'), prepare: on('repo'), check: drawn(/^llama_index runs on \d+ tools\. /, async (page) => {
     await expect(page.getByTestId('map-read-line')).toHaveText('Read: its main folder. Not read: its 7 other folders (docs, llama-dev, llama-index-core and 4 more). Dev dependencies and optional extras are not counted.')
   }) },
+  { name: 'map-families', url: map('github.com/intuition-box/signal-finder'), prepare: on('repo'), check: drawn(/^signal-finder runs on \d+ tools\. /, familiesStandTogether) },
   { name: 'map-packages-one-tool', url: map('github.com/superagent-ai/grok-cli'), prepare: on('repo'), check: drawn(/^grok-cli runs on \d+ tools\. /, async (page) => { await expect(page.getByTestId('map-packages')).toHaveText(/^\d+ packages, \d+ tools: /) }) },
   { name: 'map-repo-missing', url: map('github.com/agentscore-harness/no-such-repo'), prepare: on('missing'), firstScreen: true, check: says(/^GitHub has no public repo at github\.com\/agentscore-harness\/no-such-repo\. Check the spelling\.$/) },
   { name: 'map-repo-no-files', url: map('github.com/octocat/Hello-World'), prepare: on('no-files'), firstScreen: true, check: says(/octocat\/Hello-World is there, and has none of the files we read\./) },
