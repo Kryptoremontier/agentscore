@@ -77,7 +77,7 @@ describe('every surface that shows a person goes through <PersonName> (source gu
   const SRC = path.join(__dirname, '..', '..')
   const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
   it.each([
-    ['components/trust/PeopleBlock.tsx', 2], // Etap 12f: who trusts it and who is against it, per trust context; the wallets on both sides
+    ['components/trust/PeopleBlock.tsx', 4], // the short list and the full record (Etap 18): the people, and the wallets on both sides, in each
     ['components/profile/BackersList.tsx', 1], // backers (people who trust it: the People block)
     ['components/profile/ReportsSection.tsx', 1],
     ['components/leaderboard/LeaderboardClient.tsx', 1],

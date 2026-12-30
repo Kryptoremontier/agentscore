@@ -97,7 +97,7 @@ describe('the modal and the profile: one backing score, the parts under Details'
     // A modal open never rewrites a card's number (the old hybrid cache is gone).
     expect(PAGE).not.toMatch(/objectScoreByTermId/)
     // Etap 9: under Details, not beside the people boxes.
-    expect(PAGE).toMatch(/<AgentDetails\s+termId=\{selectedAgent\.term_id\}[\s\S]{0,120}backing=\{<BackingScore variant="line" value=\{modalBackingScore\} tip=\{noScoreTooltip\(modalStakeReading\)\} \/>\}/)
+    expect(PAGE).toMatch(/<AgentDetails\s+bare\s+termId=\{selectedAgent\.term_id\}[\s\S]{0,120}backing=\{<BackingScore variant="line" value=\{modalBackingScore\} tip=\{noScoreTooltip\(modalStakeReading\)\} \/>\}/)
     expect(PAGE).not.toMatch(/<ProfileStatRow[^>]*backing=/)
     expect(PAGE).not.toMatch(/Hybrid Score|>Agent Score<|>Trust Score<|Quality Metrics|Trust Score \(time-weighted\)/)
     expect(PAGE).not.toMatch(/<span>Critical<\/span>|<span>Moderate<\/span>|<span>Excellent<\/span>|\{level \?\? 'unrated'\}/)

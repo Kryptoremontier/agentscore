@@ -17,6 +17,7 @@
  * Never `waitForLoadState('networkidle')`: the agent modal polls positions
  * every 15 s (src/app/agents/agents-client.tsx), so the network is never idle there.
  */
+import { cardFirstScreen, measure, readable, saidAloud } from './readable'
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import path from 'node:path'
 import { AGENTS, ARP_ITEM_CARD, GATE_SHOTS, ITEMS, ROUTES, STAND_IN_ITEMS, PEOPLE } from './shots-routes'
@@ -96,6 +97,10 @@ const SHOTS: Shot[] = [
   ...LANDING_SECTIONS.map((id): Shot => ({ name: `landing-laptop-section-${id}`, url: ROUTES.landing, prepare: landingReady, viewport: LAPTOP, target: (page) => landingSection(page, id) })),
   // Etap 7 Run B: "Check an agent" — the box, and one agent's card at its permalink.
   { name: 'check', url: ROUTES.check, prepare: async (page) => { await page.getByTestId('check-form').waitFor({ timeout: WAIT_CAP }) }, check: async (page) => { await pageFitsViewport(page); await onlyOurHosts(page) } },
+  // Etap 18: the card the owner measured by hand: one person, waiting to count. The five numbers are printed.
+  { name: 'card-graphql-request', url: ROUTES.checkAddress('npmjs.com/package/graphql-request'), prepare: itemCardReady, check: readableCardChecks },
+  // ...and the same card with every row open: nothing the older card had is gone.
+  { name: 'card-graphql-request-open', url: ROUTES.checkAddress('npmjs.com/package/graphql-request'), prepare: async (page) => { await itemCardReady(page); await openRows(page) }, check: everythingIsThere },
   { name: 'check-dackie', url: ROUTES.checkCard(AGENTS.dackie), prepare: checkCardReady, check: checkCardChecks },
   { name: 'check-luda', url: ROUTES.checkCard(AGENTS.luda), prepare: checkCardReady, check: checkCardChecks },
   // Etap 9b: the trust dialog with a harness wallet (tests/e2e/mock-wallet.ts — no key, signs nothing):
@@ -161,7 +166,7 @@ const SHOTS: Shot[] = [
   // Etap 9: the builder's door — /check in builder mode, Luda's card opened from a trust link, and the README badge.
   { name: 'check-builder', url: ROUTES.checkBuilder, prepare: async (page) => { await page.getByTestId('check-builder-note').waitFor({ timeout: WAIT_CAP }) }, check: pageFitsViewport },
   { name: 'check-luda-builder', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social#builder`, prepare: checkCardReady, check: builderDoorChecks },
-  { name: 'check-luda-builder-block', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social#builder`, prepare: checkCardReady, target: async (page) => page.getByTestId('builder-door') },
+  { name: 'check-luda-builder-block', url: `${ROUTES.checkCard(AGENTS.luda)}?for=social#builder`, prepare: checkCardReady, target: async (page) => page.getByTestId('builder-door') } /* the link's #builder opens the row */,
   { name: 'badge-luda', url: ROUTES.check, prepare: (page) => showBadge(page, ROUTES.badge(AGENTS.luda)), target: async (page) => page.getByTestId('shot-badge'), check: (page) => badgeSays(page, ROUTES.badge(AGENTS.luda), /^AgentScore · (Unverified|Established|Verified) · \d+ (person trusts it|people trust it) · as of \d{4}-\d\d-\d\d \d\d:\d\d UTC$/, 'public, max-age=300') },
   { name: 'badge-unknown-id', url: ROUTES.check, prepare: (page) => showBadge(page, ROUTES.badge('no-such-agent-anywhere')), target: async (page) => page.getByTestId('shot-badge'), check: (page) => badgeSays(page, ROUTES.badge('no-such-agent-anywhere'), /^AgentScore · not found$/, 'public, max-age=60') },
   // Etap 10b — items named by their address. A card whose atom exists (ARP made it), the same card
@@ -207,7 +212,7 @@ const SHOTS: Shot[] = [
   // on chain; testnet has no Against position on anything we read). The card with both sides, its
   // "on both sides" wallet, the Disputed card, and the gate's page about each.
   { name: 'standin-card-both-sides', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, check: standInBothSides },
-  { name: 'standin-both-sides-wallet', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: standInCardReady, target: async (page) => withoutFixedChrome(page.getByTestId('people-block')), check: standInBothSidesWallet },
+  { name: 'standin-both-sides-wallet', url: ROUTES.checkAddress(STAND_IN_ITEMS.bothSides), prepare: async (page) => { await standInCardReady(page); await openRow(page, 'row-events') }, target: async (page) => withoutFixedChrome(page.getByTestId('people-record')), check: standInBothSidesWallet },
   { name: 'standin-card-disputed', url: ROUTES.checkAddress(STAND_IN_ITEMS.disputed), prepare: standInCardReady, check: standInDisputed },
   { name: 'standin-gate-disputed', url: GATE_SHOTS.standInDisputed, prepare: standInGateReady, check: standInGateDisputed },
   { name: 'standin-gate-max-against', url: GATE_SHOTS.standInMaxAgainst, prepare: standInGateReady, check: standInGateMaxAgainst },
@@ -230,8 +235,8 @@ const SHOTS: Shot[] = [
   { name: 'browse-sheet', url: `${ROUTES.agents}?kind=tool&category=coding`, prepare: openBrowseSheet, target: async (page) => page.locator('[data-testid="browse-sheet"]:visible, [data-testid="browse-rows"]:visible').first(), check: browseSheetChecks },
   ...(['spoken', 'new', 'disputed', 'first'] as const).map((list): Shot => ({ name: `list-${list}`, url: `${ROUTES.agents}?list=${list}&sort=${LIST_SORT[list]}`, prepare: (page) => browseReady(page, { list }), check: (page, project) => readyListChecks(page, project, list) })),
   { name: 'list-most-trusted-ai-coding', url: `${ROUTES.agents}?context=ai-coding&sort=vouched`, prepare: (page) => browseReady(page, { context: 'ai-coding' }), check: (page, project) => readyListChecks(page, project, 'context:ai-coding') },
-  { name: 'check-read-atom', url: ROUTES.checkAddress(ITEMS.withAtom), prepare: itemCardReady, target: async (page) => page.getByTestId('check-read'), check: (page) => checkReadChecks(page, true) },
-  { name: 'check-read-no-atom', url: ROUTES.checkAddress(ITEMS.noAtom), prepare: itemCardReady, target: async (page) => page.getByTestId('check-read'), check: (page) => checkReadChecks(page, false) },
+  { name: 'check-read-atom', url: ROUTES.checkAddress(ITEMS.withAtom), prepare: async (page) => { await itemCardReady(page); await openRow(page, 'row-registry') }, target: async (page) => page.getByTestId('check-read'), check: (page) => checkReadChecks(page, true) },
+  { name: 'check-read-no-atom', url: ROUTES.checkAddress(ITEMS.noAtom), prepare: async (page) => { await itemCardReady(page); await openRow(page, 'row-registry') }, target: async (page) => page.getByTestId('check-read'), check: (page) => checkReadChecks(page, false) },
   // Etap 9c: the nav — Start (the three jobs) and a closed "More"; the phone's bottom nav (first screen).
   { name: 'nav', url: ROUTES.landing, prepare: navReady, target: navTarget, firstScreen: true, check: navWords },
   // Etap 9c: "More" opened — the sidebar's list (remembered across a reload), the phone's sheet.
@@ -295,6 +300,10 @@ const SHOTS: Shot[] = [
     check: async (page, project) => {
       await oneAttestCta(page)
       await sayPair(page, project)
+      await rowsClosed(modalLocator(page))
+      await cardFirstScreen(page, page.getByTestId('agent-modal-card'), project)
+      console.log(saidAloud(`modal ${key} (${project})`, await measure(page)))
+      await openRows(modalLocator(page))
       await modalFitsPhone(page, project)
       if (key === 'openclaw') { await backingReady(page); await backingLineChecks(page) }
       // Etap 12g: green and red only on the Trust / Against words, on every tab of the modal.
@@ -377,6 +386,9 @@ const SHOTS: Shot[] = [
     check: async (page, project) => {
       await oneAttestCta(page)
       await sayPair(page, project)
+      await rowsClosed(page.getByTestId('agent-card'))
+      await cardFirstScreen(page, page.getByTestId('agent-card'), project)
+      await readable(page, `agent page ${key} (${project})`)
       await profileFitsPhone(page, project)
       await statRowMatchesModal(page, key)
       await onlySideWordsAreGreenOrRed(page, page.locator('main').first(), `agent page ${key}`)
@@ -702,7 +714,8 @@ async function gateRefused(page: Page) {
 /** The item's card: ARP's line with its link, a separate signal, beside "Nobody has said anything about this yet." */
 async function arpReportChecks(page: Page) {
   const card = page.getByTestId('check-result')
-  await expect(card.getByTestId('check-name')).toHaveText(ITEMS.arpReported)
+  await expect(page.getByTestId('check-asked')).toHaveText(ITEMS.arpReported)
+  await openRow(page, 'row-reports')
   // Etap 14: nobody has spoken about it and it is not one of the listed tools: it says when it is listed.
   await expect(card.getByTestId('item-not-listed-yet')).toHaveText('It appears in the list once someone says something about it.')
   const report = card.getByTestId('arp-report')
@@ -1055,9 +1068,26 @@ async function heroMarginsEqualAnywhere(page: Page, project: string) {
 }
 
 // Etap 5b copy (lib/people-copy.ts), spelled out here so the harness checks the words a person reads.
-const TIER_READ = /\d+ of \d+ people needed to verify|Verified/
+const TIER_READ = /\d+ (of \d+ )?people needed to verify|Verified|who count (is|are) against it/
 /** The backing line once read: an amount and wallets, or nobody — never "Backed with — by —". */
 const BACKING_READ = /^(Backed with \d|No tTRUST backing yet)/
+
+/**
+ * Etap 18: what is not the answer stands in closed rows. A shot of a row's content opens it first; a check of
+ * what the whole card holds opens every row after the picture was taken.
+ */
+async function openRow(page: Page, testId: string) {
+  const row = page.locator(`details[data-testid="${testId}"]`).first()
+  await row.waitFor({ timeout: WAIT_CAP })
+  await row.evaluate((el: HTMLDetailsElement) => { el.open = true })
+}
+async function openRows(scope: Page | Locator) {
+  await scope.locator('[data-testid="card-rows"] > details, [data-testid="card-rows"] > div > details').evaluateAll((all) => { for (const el of all) (el as HTMLDetailsElement).open = true })
+}
+/** The card as it opens: no row is open, and each of these is one of them. */
+async function rowsClosed(card: Locator) {
+  expect(await card.locator('[data-testid="card-rows"] details[open]').count(), 'every row is closed').toBe(0)
+}
 
 /**
  * Modal is open and its own "—" loading placeholders resolved: the four
@@ -1072,7 +1102,9 @@ async function modalReady(page: Page) {
   await expect(modal.getByTestId('backers-line')).toHaveText(BACKING_READ, { timeout: WAIT_CAP })
   // The agent tier chip resolved: Unverified / Established with "1 of 3 people needed to verify", or
   // "Verified". "— of 3 people…" (loading) and "Tier unavailable" don't match.
-  await expect(modal.getByTestId('agent-tier-chip').getByText(TIER_READ).first()).toBeVisible({ timeout: WAIT_CAP })
+  // Etap 18: it stands with the record in "Every event so far" (closed), and only when people were read.
+  await expect(modal.locator('[data-testid="people-block"]:not([data-state="loading"])')).toBeVisible({ timeout: WAIT_CAP })
+  await expect(modal.getByTestId('agent-tier-chip').first()).toHaveText(TIER_READ, { timeout: WAIT_CAP })
   // The four primary stat boxes print "—" only while their data loads.
   await expect(modal.locator('p.text-lg.font-bold.text-white', { hasText: /^—$/ })).toHaveCount(0, { timeout: WAIT_CAP })
   // Etap 12f: the People block answered (somebody, nobody, or its honest "couldn't read").
@@ -1088,7 +1120,7 @@ async function modalReady(page: Page) {
  */
 async function profileReady(page: Page) {
   await expect(page.getByText('Agent Not Found', { exact: true })).toHaveCount(0)
-  await expect(page.getByTestId('agent-tier-chip').getByText(TIER_READ).first()).toBeVisible({ timeout: WAIT_CAP })
+  await expect(page.getByTestId('agent-tier-chip').first()).toHaveText(TIER_READ, { timeout: WAIT_CAP })
   await expect(page.locator('[data-testid="people-block"]:not([data-state="loading"])')).toBeVisible({ timeout: WAIT_CAP })
   // The header's stat row (the modal's, Etap 5a) answered: no "—" box, a backing read.
   await expect(page.getByTestId('backers-line')).toHaveText(BACKING_READ, { timeout: WAIT_CAP })
@@ -1102,14 +1134,18 @@ async function profileReady(page: Page) {
  */
 async function trustCardSettled(page: Page) {
   const card = page.getByTestId('trust-over-time').first()
-  await card.waitFor({ timeout: WAIT_CAP })
+  // In a closed row (Etap 18): it is in the page, not on the screen. Nobody spoke on /check: no card at all.
+  if ((await page.getByTestId('check-result').count()) > 0 && (await card.count()) === 0) return
+  await card.waitFor({ state: 'attached', timeout: WAIT_CAP })
   await expect(page.locator('[data-testid="trust-over-time"][data-state="loading"]')).toHaveCount(0, { timeout: WAIT_CAP })
   if ((await card.getAttribute('data-state')) == null) {
     await expect(card.getByTestId('data-age')).toHaveText(/^Updated /)
     const events = Number(await card.getAttribute('data-events'))
     await expect(card.getByTestId('trust-curve')).toHaveCount(events >= 3 ? 1 : 0)
     // Etap 12f: under 3 events the heading says what follows, and no sentence about the curve.
-    if (events < 3) await expect(card.getByTestId('trust-over-time-heading')).toHaveText('Every trust event so far')
+    // Etap 18: in a row of the card the row's own title says it.
+    const heading = card.getByTestId('trust-over-time-heading')
+    if (events < 3 && (await heading.count()) > 0) await expect(heading).toHaveText('Every trust event so far')
     await expect(card).not.toContainText(/Fewer than 3|no curve/)
   }
 }
@@ -1247,10 +1283,39 @@ async function gateAreaChecks(page: Page, asked: string) {
 async function checkCardReady(page: Page) {
   const card = page.getByTestId('check-result')
   await card.waitFor({ timeout: WAIT_CAP })
-  await expect(card.getByTestId('people-line')).toHaveText(/trusts? it|against it|Nobody has said anything/i, { timeout: WAIT_CAP })
+  await expect(card.getByTestId('people-line')).toHaveText(/says? it (works|didn’t)|on both sides|Nobody has said anything/i, { timeout: WAIT_CAP })
   await expect(card.getByTestId('check-age')).toHaveText(/^Updated /, { timeout: WAIT_CAP })
   // Etap 8b Run B: the compact trust-over-time card under it (server-rendered).
   await trustCardSettled(page)
+}
+
+/** Etap 18: "Can I use this?" on the first phone screen, and the owner's targets for this card. */
+async function readableCardChecks(page: Page, project: string) {
+  const card = page.getByTestId('check-result')
+  await expect(page.getByTestId('check-asked')).toHaveText('npmjs.com/package/graphql-request')
+  await expect(card.getByRole('heading', { level: 1 })).toHaveText('graphql-request')
+  await expect(card.getByTestId('check-origin')).toHaveText('npm package')
+  await expect(card.getByTestId('people-line')).toHaveText(/^\d+ (person says|people say) it works\./)
+  await rowsClosed(card)
+  expect((await card.locator('[data-testid="card-rows"] > details > summary, [data-testid="card-rows"] > a, [data-testid="card-rows"] > button').allInnerTexts()).map((t) => t.split('\n')[0].trim())).toEqual([
+    'What its registry says', 'What it runs on', 'Reports from agents', 'Every event so far', 'Built it? Link and badge', 'Something is wrong here',
+  ])
+  await cardFirstScreen(page, card, project)
+  const m = await readable(page, `card graphql-request (${project})`)
+  if (project === 'mobile') {
+    expect(m.height, 'at most 1,600 px in all').toBeLessThanOrEqual(1_600)
+    expect(m.firstScreenWords, 'at most 60 words on the first screen').toBeLessThanOrEqual(60)
+  }
+  await pageFitsViewport(page)
+  await phoneEndOfPage(page)
+}
+/** Every block the older card had is on the page, one tap deeper. */
+async function everythingIsThere(page: Page) {
+  const card = page.getByTestId('check-result')
+  for (const id of ['registry-says', 'registry-facts', 'check-read', 'item-link', 'arp-report', 'people-record', 'people-group', 'people-amount', 'agent-tier-chip', 'seal-row', 'trust-over-time', 'builder-door', 'badge-preview', 'share-x', 'not-affiliated', 'check-age']) await expect(card.getByTestId(id).first(), id).toBeVisible()
+  await expect(card.getByTestId('registry-no-warning').or(card.getByTestId('registry-warning')).first(), 'the caveat stands with the facts').toBeVisible()
+  await readable(page, 'card graphql-request, every row open')
+  await pageFitsViewport(page)
 }
 
 /** Etap 10b: an item's card answered — its address as the name, who has spoken (or nobody), the data's age. */
@@ -1258,7 +1323,7 @@ async function itemCardReady(page: Page) {
   const card = page.getByTestId('check-result')
   await card.waitFor({ timeout: WAIT_CAP * 2 })
   await expect(card).toHaveAttribute('data-origin', 'item')
-  await expect(card.getByTestId('people-line')).toHaveText(/Nobody has said anything about this yet\.|trusts? it|against it/i, { timeout: WAIT_CAP })
+  await expect(card.getByTestId('people-line')).toHaveText(/says? it (works|didn’t)|on both sides|Nobody has said anything/i, { timeout: WAIT_CAP })
   await expect(card.getByTestId('check-age')).toHaveText(/^Updated /, { timeout: WAIT_CAP })
 }
 
@@ -1270,14 +1335,18 @@ async function itemCardReady(page: Page) {
 async function itemCardChecks(page: Page, address: string, atom: boolean) {
   const card = page.getByTestId('check-result')
   await expect(card).toHaveAttribute('data-atom', String(atom))
-  await expect(card.getByTestId('check-name')).toHaveText(address)
-  await expect(card).toContainText('We read this as')
+  // Etap 18: its own name is the heading; the address, whole, is the line over the card, with "Change".
+  await expect(page.getByTestId('check-asked')).toHaveText(address)
+  await expect(page.getByTestId('check-change-open')).toHaveText('Change')
+  await expect(card.getByTestId('check-name')).toHaveText(address.split('/').pop()!)
   await expect(card.getByTestId('check-origin')).toContainText('GitHub repository')
+  await rowsClosed(card)
+  await openRows(card)
   await expect(card.getByTestId('item-link')).toHaveAttribute('href', `https://${address}`)
-  await expect(card.getByTestId('item-used-it')).toHaveText('Used it?')
-  await expect(card.getByTestId('item-trust-means')).toHaveText('Trust: it worked for me')
+  await expect(page.getByTestId('say-ask').or(page.getByTestId('say-bar-ask'))).toHaveText(`Used ${address.split('/').pop()}? Did it work?`)
+  await expect(card.getByTestId('item-trust-means').or(card.getByTestId('attest-cta')).first()).toBeVisible()
   await expect(card.getByTestId('not-affiliated')).toHaveText('AgentScore is not affiliated with this tool or its makers.')
-  expect(await card.locator('img, svg image').count(), 'no logo, no brand asset on an item card').toBe(0)
+  expect(await card.locator('img:not([data-testid="badge-preview"]), svg image').count(), 'no logo, no brand asset on an item card').toBe(0)
   const text = (await card.innerText()).replace(/\s+/g, ' ')
   expect(text, 'never a zero').not.toMatch(/\b0 (people|person)\b/)
   expect(text, 'the early line is not on a card').not.toMatch(/being early/i)
@@ -1350,7 +1419,9 @@ async function openItemTrustDialog(page: Page) {
   await expect(page.getByTestId('trust-cost').or(page.getByTestId('fee-unread')).first()).toBeVisible({ timeout: 30_000 })
 }
 async function itemTrustDialog(page: Page): Promise<Locator> {
-  return page.locator('.glass-card').filter({ hasText: `Trust ${ITEMS.noAtom}` }).first()
+  const dialog = page.getByTestId('trust-dialog')
+  await expect(dialog.getByTestId('trust-dialog-address')).toHaveText(ITEMS.noAtom, { timeout: WAIT_CAP })
+  return dialog
 }
 /**
  * A section taller than the screen is captured in one piece, and the fixed header, the phone's
@@ -1578,10 +1649,13 @@ async function standInGateReady(page: Page) {
 async function standInBothSides(page: Page) {
   const card = page.getByTestId('check-result')
   await expect(page).toHaveURL(/\/check\/0x114b36045dbd5c4ce67b3ebc950e9c1caa74650f5ce52cb42fa066d7eff2a636$/)
-  await expect(card.getByTestId('check-name')).toHaveText(STAND_IN_ITEMS.bothSides)
+  await expect(page.getByTestId('check-asked')).toHaveText(STAND_IN_ITEMS.bothSides)
+  await openRows(card)
   await expect(card).toHaveAttribute('data-against', '1')
   await expect(card).toHaveAttribute('data-disputed', 'false')
-  await expect(card.getByTestId('people-line')).toHaveText('3 people trust it · 1 person is against it')
+  await expect(card.getByTestId('people-line')).toHaveText('3 people say it works. 1 says it didn’t.')
+  await expect(card.getByTestId('who-person')).toHaveCount(4)
+  await expect(card.getByTestId('who-both-sides')).toHaveCount(1)
   await expect(card.getByTestId('agent-tier-chip').first()).toContainText('Established')
   // Etap 12f: one group per trust context, the side by each name (Trust first, then Against).
   await expect(card.getByTestId('people-group')).toHaveCount(1)
@@ -1612,7 +1686,7 @@ async function standInBothSides(page: Page) {
 
 /** STAND-IN. One wallet, one side: the wallet on both sides is named, on neither list, and the card says why. */
 async function standInBothSidesWallet(page: Page) {
-  const list = page.getByTestId('people-block')
+  const list = page.getByTestId('people-record')
   const both = list.getByTestId('both-sides')
   await expect(both).toContainText('On both sides')
   await expect(both.getByTestId('both-sides-person')).toHaveCount(1)
@@ -1631,7 +1705,9 @@ async function standInDisputed(page: Page) {
   await expect(page).toHaveURL(/\/check\/0xe699cbbb27bbf06a9195cbd8592bba39d04d1504288d6a5a89febc83da4951bf$/)
   await expect(card).toHaveAttribute('data-against', '2')
   await expect(card).toHaveAttribute('data-disputed', 'true')
-  await expect(card.getByTestId('people-line')).toHaveText('3 people trust it · 2 people are against it')
+  await expect(card.getByTestId('people-line')).toHaveText('Disputed. 3 people say it works. 2 say it didn’t.')
+  await expect(card.getByTestId('people-standing')).toContainText('2 of 5 people who count are against it.')
+  await openRows(card)
   const chip = card.getByTestId('agent-tier-chip').first()
   await expect(chip).toContainText('Disputed')
   await expect(chip).not.toContainText(/Established|Verified/)
@@ -1857,13 +1933,14 @@ async function pageFitsViewport(page: Page) {
 /** The card: one trust action, the share row, and it fits the viewport. */
 async function checkCardChecks(page: Page) {
   await oneAttestCta(page)
-  await expect(page.getByTestId('share-x'), 'Share on X').toBeVisible()
-  // Etap 9: Backing is under a closed "Details" — one headline number on the card.
-  await expect(page.getByTestId('check-details')).not.toHaveAttribute('open', /.*/)
+  // Etap 18: one answer; the backing score, the share row and the builder's door are in closed rows.
+  await rowsClosed(page.getByTestId('check-result'))
   await expect(page.getByTestId('check-result').getByTestId('backing-score')).toBeHidden()
+  await openRows(page)
+  await expect(page.getByTestId('share-x'), 'Share on X').toBeVisible()
   await expect(page.getByTestId('builder-door')).toBeVisible()
-  // Etap 14h: beside the name of the first wallet whose statement came to count, its mark.
-  await firstMarkIs(page.getByTestId('people-block'), 1)
+  // Etap 14h: beside the name of the first wallet whose statement came to count, its mark (in the full record).
+  await firstMarkIs(page.getByTestId('people-record'), 1)
   // Etap 17: who is speaking. The wallet that owns AgentScore carries "builds AgentScore" beside its name.
   await builderMarkIsNeutral(page.getByTestId('people-block'))
   await pageFitsViewport(page)
@@ -1885,6 +1962,7 @@ async function builderMarkIsNeutral(within: Locator) {
  */
 async function builderDoorChecks(page: Page) {
   await expect(page.getByTestId('trust-ask')).toHaveAttribute('data-context', 'social')
+  await expect(page.locator('details[data-testid="row-builder"]'), 'a link that names the row opens it').toHaveAttribute('open', '')
   const door = page.getByTestId('builder-door')
   await expect(door).toContainText('Built this agent? Get its trust link')
   await expect(door).toHaveAttribute('data-context', 'social')
@@ -2142,7 +2220,8 @@ async function showYourTrust(page: Page, ready: (page: Page) => Promise<void>, o
   await page.reload({ waitUntil: 'domcontentloaded' })
   await ready(page)
   await connectFromTopBar(page)
-  await page.getByTestId('your-trust-row').first().waitFor({ timeout: 20_000 })
+  await page.getByTestId('your-trust-row').first().waitFor({ state: 'attached', timeout: 20_000 })
+  await openRow(page, 'your-trust')
   await page.getByTestId('your-trust').scrollIntoViewIfNeeded()
 }
 /** Etap 10a: the profile with the stand-in positions (see early-trust-standin.ts), presented wallet connected. */
@@ -2159,7 +2238,8 @@ async function visible(page: Page, testId: string): Promise<Locator> {
 }
 async function openStandInPeople(page: Page) {
   // Etap 12f: the People block names everyone at once (up to 5 per trust context): nothing to open.
-  const section = await visible(page, 'people-block')
+  await openRow(page, 'row-events')
+  const section = await visible(page, 'people-record')
   await section.scrollIntoViewIfNeeded()
   await expect(section.getByTestId('counts-from')).toBeVisible({ timeout: WAIT_CAP })
 }
@@ -2179,7 +2259,7 @@ async function standInTwoCurves(page: Page) {
   console.log(`STAND-IN, your early trust: ${(await block.getByTestId('your-trust-row').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')).join(' | ')}`)
 }
 async function standInCountsFrom(page: Page) {
-  const section = await visible(page, 'people-block')
+  const section = await visible(page, 'people-record')
   const row = section.locator('[data-testid="people-group"][data-context="Knowledge / Productivity"]')
   await expect(row.getByTestId('row-not-counted')).toHaveText('1 person not counted yet')
   // 2 days old → counts 5 days from now: the date, never a guess.
@@ -2201,7 +2281,7 @@ async function openWithdraw(page: Page, state: 'ok' | 'failed') {
 }
 async function yourTrustRows(page: Page) {
   const block = page.getByTestId('your-trust')
-  await expect(block.locator('p.eyebrow')).toHaveText('Your early Trust')
+  await expect(block.getByTestId('your-trust-open')).toHaveText('Your early Trust')
   await expect(page.getByTestId('your-trust-note')).toHaveText('A gain is paid from the deposits of people who came later; when early people redeem, later positions are worth less. If you redeem, you stop counting here.')
   await expect(page.getByTestId('redeem-helper')).toHaveText('Take your trust back at any time.')
   const rows = page.getByTestId('your-trust-row')
@@ -2784,8 +2864,8 @@ async function oneAttestCta(page: Page) {
 }
 
 /**
- * Etap 12f: on an agent page and the modal the pair is Trust and Against — in the People block's header on
- * desktop, in the bar at the bottom on a phone ("Used it?" first, an opaque ground, standing on the nav).
+ * Etap 12f: on an agent page and the modal the pair is Trust and Against — under the people on
+ * desktop, in the bar at the bottom on a phone ("Used X? Did it work?" first, an opaque ground, standing on the nav).
  */
 async function sayPair(page: Page, project: string) {
   const against = page.locator('[data-testid="against-cta"]')
@@ -2794,7 +2874,7 @@ async function sayPair(page: Page, project: string) {
   await expect(against).toHaveText('Against')
   if (project === 'mobile') {
     const bar = page.getByTestId('say-bar')
-    await expect(bar.getByTestId('say-bar-ask')).toHaveText('Used it?')
+    await expect(bar.getByTestId('say-bar-ask')).toHaveText(/^Used .+\? Did it work\?$/)
     await expect(bar.getByTestId('attest-cta')).toBeVisible()
     await expect(bar.getByTestId('against-cta')).toBeVisible()
     const fit = await bar.evaluate((el) => {
@@ -2820,8 +2900,8 @@ async function statRowMatchesModal(page: Page, key: keyof typeof AGENTS) {
   const rowOf = async (root: Locator) => {
     await expect(root.getByTestId('backers-line')).toHaveText(BACKING_READ, { timeout: WAIT_CAP })
     await expect(root.locator('[data-testid="stat-box"] p', { hasText: /^—$/ })).toHaveCount(0, { timeout: WAIT_CAP })
-    const boxes = (await root.getByTestId('stat-box').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
-    return { boxes, backers: (await root.getByTestId('backers-line').innerText()).trim() }
+    const boxes = (await root.getByTestId('stat-box').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim())
+    return { boxes, backers: ((await root.getByTestId('backers-line').textContent()) ?? '').trim() }
   }
   const profile = await rowOf(page.getByTestId('stat-row'))
   await page.goto(`${ROUTES.agents}?open=${AGENTS[key]}`, { waitUntil: 'domcontentloaded' })
@@ -2948,10 +3028,11 @@ async function modalTitleClearsHeader(page: Page) {
  * into the attester count: "⛓1attester"), and every domain name shows — not truncated to nothing.
  */
 async function peopleTextNoOverlap(scope: Locator) {
-  // Etap 12f: the People block (it replaced the ATTESTED section) — the same rule, and nothing cut.
-  const section = scope.getByTestId('people-block')
-  if ((await section.count()) === 0) return
-  const problems = await section.first().evaluate((root) => {
+  // Etap 12f: the People block — the same rule, and nothing cut; since Etap 18 its full record too, once its row is open.
+  await openRows(scope)
+  const sections = scope.locator('[data-testid="people-block"], [data-testid="people-record"]')
+  for (const section of await sections.all()) {
+  const problems = await section.evaluate((root) => {
     const boxes: Array<{ t: string; r: DOMRect }> = []
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -2976,7 +3057,8 @@ async function peopleTextNoOverlap(scope: Locator) {
     return out.slice(0, 8)
   })
   expect(problems, 'People block: overlapping or cut text').toEqual([])
-  await amountSmallerThanCounts(section.first())
+  await amountSmallerThanCounts(section)
+  }
 }
 
 /**
@@ -2991,7 +3073,9 @@ async function amountSmallerThanCounts(scope: Locator) {
     return { line: [...all('people-line'), ...own('people-line')], counts: all('people-group-count'), amounts: all('people-amount') }
   })
   const smallestCount = Math.min(...sizes.line, ...sizes.counts)
-  for (const a of sizes.amounts) expect(a, `an amount (${a}px) drawn as large as a people count (${smallestCount}px)`).toBeLessThan(smallestCount)
+  // Etap 18: nothing is under 14 px, so an amount and a count can be the same size; the people line never is.
+  for (const a of sizes.amounts) expect(a, `an amount (${a}px) drawn larger than a people count (${smallestCount}px)`).toBeLessThanOrEqual(smallestCount)
+  for (const l of sizes.line) for (const a of sizes.amounts) expect(a, 'an amount drawn as large as the people line').toBeLessThan(l)
 }
 
 /**
@@ -3218,6 +3302,7 @@ async function archiveChecks(page: Page) {
 
 async function standInWarningsCardReady(page: Page) {
   await standInCardReady(page)
+  await openRow(page, 'row-events')
   await page.getByTestId('honest-warnings').waitFor({ timeout: WAIT_CAP })
 }
 /** STAND-IN. Both warnings on the card, each only because it is true; the people count is untouched. */
@@ -3227,7 +3312,7 @@ async function standInWarningsCard(page: Page) {
   const text = (await lines.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
   expect(text.some((t) => /The share price is 12% below its peak: early holders have redeemed\./.test(t)), text.join(' | ')).toBe(true)
   expect(text.some((t) => /One wallet holds 72% of this side\./.test(t)), text.join(' | ')).toBe(true)
-  await expect(page.getByTestId('people-line')).toHaveText('3 people trust it · 2 people are against it')
+  await expect(page.getByTestId('people-line')).toHaveText('Disputed. 3 people say it works. 2 say it didn’t.')
   console.log(`STAND-IN, warnings on the card: ${text.join(' | ')}`)
 }
 
@@ -3246,7 +3331,9 @@ async function openStandInTrustDialog(page: Page) {
   await dialog.getByTestId('honest-warnings').scrollIntoViewIfNeeded()
 }
 async function standInTrustDialog(page: Page): Promise<Locator> {
-  return page.locator('.glass-card').filter({ hasText: `Trust ${STAND_IN_ITEMS.disputed}` }).first()
+  const dialog = page.getByTestId('trust-dialog')
+  await expect(dialog.getByTestId('trust-dialog-address')).toHaveText(STAND_IN_ITEMS.disputed, { timeout: WAIT_CAP })
+  return dialog
 }
 /**
  * The dialog scrolls inside itself, and since Etap 14 Run B its picker carries a line per context, so the
@@ -3271,6 +3358,7 @@ async function standInWarningsDialog(page: Page) {
 
 async function backingReady(page: Page) {
   await modalReady(page)
+  await openRow(page, 'row-backing')
   await expect(page.getByTestId('backing-line')).toHaveText(BACKING_LINE, { timeout: WAIT_CAP })
 }
 async function backingTarget(page: Page): Promise<Locator> {
@@ -3384,6 +3472,7 @@ const BLOCK_UNREAD_NOTE = 'This is our page failing to show it, not an empty rec
 
 /** The backing block threw: its place says so; the modal around it and the list under it are there. */
 async function blockUnreadBacking(page: Page) {
+  await openRow(page, 'row-backing')
   const block = page.locator('[data-testid="block-unread"][data-block="backing"]')
   await expect(block).toBeVisible({ timeout: WAIT_CAP })
   await expect(block).toContainText('Couldn’t read the backing right now.')
@@ -3391,7 +3480,7 @@ async function blockUnreadBacking(page: Page) {
   await expect(block.getByTestId('block-unread-ref')).toHaveText(/^harness tripwire: backing · ref [0-9a-f]{8}$/)
   const modal = modalLocator(page)
   await expect(modal.getByRole('heading', { level: 2 }).first()).toBeVisible()
-  await expect(modal.getByTestId('agent-tier-chip').first()).toBeVisible()
+  await expect(modal.getByTestId('people-line').first()).toBeVisible()
   await expect(page.getByTestId('crash-screen')).toHaveCount(0)
   await expect(page.getByTestId('agent-modal-unread')).toHaveCount(0)
   // Try again, with the wire let go: the block draws, with the wallet's own backing row.
@@ -3422,12 +3511,13 @@ async function blockUnreadYourTrust(page: Page) {
   await expect(block).toContainText('Couldn’t read your trust right now.')
   await expect(block).toContainText(BLOCK_UNREAD_NOTE)
   const card = page.getByTestId('check-result')
-  await expect(card.getByTestId('people-line')).toHaveText(/trusts? it/i)
+  await expect(card.getByTestId('people-line')).toHaveText(/says? it works/i)
   await expect(card.getByTestId('attest-cta').first()).toBeVisible()
   await expect(card.getByTestId('against-cta').first()).toBeVisible()
   await expect(page.getByTestId('crash-screen')).toHaveCount(0)
   await untrip(page)
   await block.getByTestId('block-unread-retry').click({ timeout: WAIT_CAP })
+  await openRow(page, 'your-trust')
   await expect(page.getByTestId('your-trust-row').first()).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId('block-unread')).toHaveCount(0)
 }
@@ -3485,6 +3575,7 @@ async function crashScreenChecks(page: Page, project: string) {
 /** Every tab of the open modal, one after the other: no green or red outside the Trust / Against words. */
 async function modalTabsSideColours(page: Page) {
   const modal = modalLocator(page)
+  await openRows(modal)
   for (const tab of ['Overview', 'Backers', 'Activity', 'Timeline']) {
     await openModalTab(page, tab)
     await onlySideWordsAreGreenOrRed(page, modal, `the modal's ${tab} tab`)
@@ -3510,7 +3601,8 @@ function backingPanel(page: Page) {
 
 async function backingPanelReady(page: Page) {
   await backingReady(page)
-  // The modal opens on Timeline; the panel is on Overview.
+  await openRow(page, 'row-history')
+  // The older tabs open on Timeline; the panel is on Overview.
   await openModalTab(page, 'Overview')
   await backingPanel(page).waitFor({ timeout: WAIT_CAP })
   // The amounts were read: no "—" left in the panel.
@@ -3859,7 +3951,7 @@ async function browseSheetChecks(page: Page, project: string) {
 /** "What we read about it": kind, category with where it was read (or that it was not), whether the atom exists, one report link. */
 async function checkReadChecks(page: Page, atom: boolean) {
   const read = page.getByTestId('check-read')
-  await expect(read.getByRole('heading')).toHaveText('What we read about it')
+  await expect(read).toHaveAttribute('aria-label', 'What we read about it')
   await expect(read.getByTestId('check-read-kind')).toHaveText(/^(Agent|Tool|Skill)$/)
   const status = await read.getByTestId('category-label').getAttribute('data-status')
   // Etap 14d: on a seed our label wins: "from AgentScore’s list". Etap 14j: the shot with no atom is no longer a
@@ -3874,7 +3966,7 @@ async function checkReadChecks(page: Page, atom: boolean) {
   if (status === 'declared') await expect(read.getByTestId('check-read-source')).toHaveText(/^from (its GitHub topics|its npm keywords|its PyPI classifiers|its ERC-8004 OASF data|AgentScore’s list)$/)
   else await expect(read.getByTestId('category-label')).toHaveText(status === 'none' ? 'No category declared' : 'Couldn’t read its category')
   await expect(read.getByTestId('check-read-atom')).toHaveAttribute('data-atom', String(atom))
-  await expect(read.getByTestId('check-read-wrong')).toHaveText('Something is wrong here')
+  await expect(page.getByTestId('check-read-wrong'), 'the card\'s last row').toHaveText('Something is wrong here')
   await expect(read.locator('input, select, textarea')).toHaveCount(0)
   console.log(`check-read ${atom ? 'atom' : 'no atom'}: ${(await read.innerText()).replace(/\s+/g, ' ')}`)
   await pageFitsViewport(page)
@@ -4023,7 +4115,7 @@ async function pickerChecks(page: Page, project: string) {
   const names = (await options.allInnerTexts()).map((t) => t.trim())
   expect([...names].sort()).toEqual(TRUST_CONTEXTS.map((c) => c.label).sort())
   // The order: Luda's own contexts (what people already chose for it) first, then the registry's order.
-  const spoken = await page.getByTestId('people-block').first().getByTestId('people-group').evaluateAll((els) => els.map((el) => el.getAttribute('data-context') ?? ''))
+  const spoken = await page.getByTestId('people-group').evaluateAll((els) => els.map((el) => el.getAttribute('data-context') ?? ''))
   const first = names.slice(0, new Set(spoken).size)
   expect([...first].sort(), 'the contexts people already chose come first').toEqual([...new Set(spoken)].sort())
   const rest = names.slice(first.length)

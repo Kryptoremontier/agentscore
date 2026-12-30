@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { isAddress } from 'viem'
 import { PageBackground } from '@/components/shared/PageBackground'
-import { CheckBox } from '@/components/check/CheckBox'
+import { CheckBox, CheckChange } from '@/components/check/CheckBox'
 import { CheckResultCard } from '@/components/check/CheckResultCard'
 import { checkReadOf } from '@/lib/check-read'
 import { CheckShare } from '@/components/check/CheckShare'
@@ -15,7 +15,7 @@ import { nameInPath } from '@/lib/person-by-name'
 import { WalletRecordLink } from '@/components/check/WalletRecordLink'
 import { contextBySlug } from '@/lib/trust-contexts'
 import { encodeForCache } from '@/lib/json-codec'
-import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_BROWSE, CHECK_IMAGE_ALT, TIER_UNREAD, OVER_TIME_NOBODY, STORY_SECTIONS } from '@/lib/people-copy'
+import { CHECK_TITLE, CHECK_NOT_FOUND, CHECK_BROWSE, CHECK_IMAGE_ALT, TIER_UNREAD } from '@/lib/people-copy'
 import { getTrustStory } from '@/lib/trust-story-data'
 import { getArpUsage } from '@/lib/arp-usage'
 import { getHonestWarnings } from '@/lib/honest-warnings-data'
@@ -24,10 +24,10 @@ import { TrustOverTimeCard, TrustOverTimeUnread } from '@/components/trust/Trust
 /**
  * /check/[id] — one agent's card at an address a person can share (Etap 7 Run B). The same card as
  * /check, read the same way (lib/check-data.ts), with its permalink and "Share on X"; the link
- * previews as the same card (./og — the same data, its age printed on it). Under it (Etap 8b Run B):
- * the landing's trust-over-time card in compact form — the same reader, the same <3-events rule.
- * Etap 9, the builder's door: `?for=<context-slug>` is a trust link — the trust dialog starts on
- * that context — and the block under the card hands that link out (BuilderDoor).
+ * previews as the same card (./og — the same data, its age printed on it). Etap 18: what stood under the
+ * card is in its rows: every trust event (the landing's reader, the same <3-events rule), the wallet's own
+ * trust, and the builder's door. Etap 9: `?for=<context-slug>` is a trust link — the trust dialog starts on
+ * that context — and the "Built it?" row hands that link out (BuilderDoor).
  */
 export const dynamic = 'force-dynamic'
 
@@ -62,21 +62,54 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
   const forParam = Array.isArray(searchParams?.for) ? searchParams?.for[0] : searchParams?.for
   const ask = contextBySlug(forParam)
   const now = new Date().toISOString()
+  const found = typeof card === 'string' ? null : card
   return (
-    <PageBackground image="wave" opacity={0.2}>
-      <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16">
-        <CheckBox />
-        <div className="mt-8 space-y-4">
+    <PageBackground image="wave" opacity={0.2} className={found ? '!min-h-0' : undefined}>
+      <main className={`four-sizes max-w-2xl mx-auto px-4 sm:px-6 ${found ? 'pt-20 lg:pt-24 pb-6' : 'pt-24 pb-28 lg:pb-16'}`}>
+        {/* Etap 18: the title and the big field fold into one line: what was looked up, and "Change". */}
+        {found ? <CheckChange address={found.item?.address ?? `${found.id.slice(0, 10)}…${found.id.slice(-6)}`} q={found.item?.address ?? found.name} /> : <CheckBox />}
+        <div className={found ? 'mt-2 space-y-4' : 'mt-8 space-y-4'}>
           {/* Found by the wallet that registered it: the wallet is a person, and has a record of their own. */}
           {typeof searchParams?.wallet === 'string' && isAddress(searchParams.wallet, { strict: false }) && <WalletRecordLink wallet={searchParams.wallet} />}
-          {typeof card !== 'string' ? (
+          {found ? (
             <CheckResultCard
-              encoded={encodeForCache(card)}
+              encoded={encodeForCache(found)}
               askSlug={ask?.slug ?? null}
               usage={usage}
               warnings={warnings}
               read={read}
-              footer={<CheckShare id={card.id} name={card.name} people={card.attesters ? card.attesters.length : null} />}
+              // Your trust (Etap 9c): the connected wallet's trust in this agent, and taking it back.
+              yourTrust={<CheckYourTrust agentId={found.id} />}
+              events={story === null || (story.status === 'ok' && story.events.length === 0) ? null
+                : story.status !== 'ok' ? <TrustOverTimeUnread bare /> : (
+                  <TrustOverTimeCard
+                    agentId={found.id}
+                    agentName={found.name}
+                    events={story.events}
+                    names={story.names}
+                    first={story.first}
+                    people={found.attesters ? found.attesters.length : new Set(story.events.map((e) => e.wallet.toLowerCase())).size}
+                    against={found.against?.length ?? 0}
+                    tier={found.tier}
+                    readAt={[found.dataReadAt, story.readAt].sort()[0]}
+                    now={now}
+                    compact
+                    bare
+                  />
+                )}
+              builder={(
+                <>
+                  <BuilderDoor
+                    id={found.id}
+                    name={found.name}
+                    people={found.attesters ? found.attesters.length : null}
+                    initialSlug={(ask ?? best)?.slug ?? null}
+                    // An item's link is by its address (Etap 10b): the same link works before and after its atom exists.
+                    address={found.origin === 'item' ? found.item?.address ?? null : null}
+                  />
+                  <CheckShare id={found.id} name={found.name} people={found.attesters ? found.attesters.length : null} />
+                </>
+              )}
             />
           ) : card === 'not-found' ? (
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5" data-testid="check-notfound">
@@ -86,42 +119,6 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
           ) : (
             // Couldn't read (Etap 9d): our read failed, not the agent missing; when, and try again.
             <div data-testid="check-unread"><CheckUnread attemptedAt={now} /></div>
-          )}
-          {/* Your trust (Etap 9c): the connected wallet's trust in this agent, and taking it back. */}
-          {typeof card !== 'string' && <CheckYourTrust agentId={card.id} />}
-          {typeof card !== 'string' && (
-            <BuilderDoor
-              id={card.id}
-              name={card.name}
-              people={card.attesters ? card.attesters.length : null}
-              initialSlug={(ask ?? best)?.slug ?? null}
-              // An item's link is by its address (Etap 10b): the same link works before and after its atom exists.
-              address={card.origin === 'item' ? card.item?.address ?? null : null}
-            />
-          )}
-          {typeof card !== 'string' && story && (
-            story.status !== 'ok' ? <TrustOverTimeUnread compact />
-            // An item nobody has spoken about (Etap 10b): its card already says so, in the words for a tool.
-            : story.events.length === 0 ? card.origin === 'item' ? null : (
-              <div className="rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="trust-over-time" data-state="none">
-                <p className="eyebrow text-[#7A838D]">{STORY_SECTIONS.overTime.label}</p>
-                <p className="mt-3 text-sm text-[#B5BDC6]">{OVER_TIME_NOBODY}</p>
-              </div>
-            ) : (
-              <TrustOverTimeCard
-                agentId={card.id}
-                agentName={card.name}
-                events={story.events}
-                names={story.names}
-                first={story.first}
-                people={card.attesters ? card.attesters.length : new Set(story.events.map((e) => e.wallet.toLowerCase())).size}
-                against={card.against?.length ?? 0}
-                tier={card.tier}
-                readAt={[card.dataReadAt, story.readAt].sort()[0]}
-                now={now}
-                compact
-              />
-            )
           )}
         </div>
       </main>

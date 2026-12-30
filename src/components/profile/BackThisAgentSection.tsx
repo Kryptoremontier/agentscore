@@ -7,7 +7,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { BACKING_LABEL, BACKING_EXPLAINER } from '@/lib/people-copy'
+import { BACKING_EXPLAINER } from '@/lib/people-copy'
 
 interface BackThisAgentSectionProps {
   children: ReactNode
@@ -16,8 +16,7 @@ interface BackThisAgentSectionProps {
 
 export function BackThisAgentSection({ children, className }: BackThisAgentSectionProps) {
   return (
-    <div className={`bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-5 ${className ?? ''}`} data-testid="back-this-agent">
-      <p className="text-[#B5BDC6] text-xs font-semibold">{BACKING_LABEL}</p>
+    <div className={className} data-testid="back-this-agent">
       <p className="text-[#7A838D] text-xs mt-2 mb-3">{BACKING_EXPLAINER}</p>
       {children}
     </div>

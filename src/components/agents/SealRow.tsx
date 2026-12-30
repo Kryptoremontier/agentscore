@@ -10,7 +10,7 @@
  * The words stay: the row is the picture beside the people line, never instead of it.
  * sm — the /agents card and list row: rings only; the names for screen readers, the area on hover.
  * md — the landing's example card: a column per slot — ring, then name and area under it.
- * lg — the modal and the profile, under the stat row: the same columns, in tiles, a larger ring.
+ * lg — the modal and the profile, under the stat row: the same columns, a larger ring (Etap 18: no tile, the card is the box).
  */
 
 import { Check } from 'lucide-react'
@@ -77,7 +77,7 @@ export function SealRow({ attesters, size, className = '' }: {
     if (size !== 'sm') {
       // The columns' own height while loading, so nothing moves when the read answers.
       const cell = size === 'lg'
-        ? 'bg-[#171A1D] border border-accent/15 rounded-xl px-2 py-2.5 flex flex-col items-center gap-1.5'
+        ? 'flex flex-col items-center gap-1.5 py-1'
         : 'flex flex-col items-center gap-1 py-0.5'
       return (
         <div {...common} aria-busy className={`grid grid-cols-3 ${size === 'lg' ? 'gap-2' : 'gap-1.5'} ${className}`}>
@@ -143,16 +143,16 @@ export function SealRow({ attesters, size, className = '' }: {
 
   return (
     <div {...common} className={className}>
-      <ul aria-label={label} className="grid grid-cols-3 gap-2">
+      <ul aria-label={label} className="grid grid-cols-3 gap-1">
         {slots.filled.map((a) => (
-          <li key={a.wallet} data-seal="filled" className="bg-[#171A1D] border border-accent/15 rounded-xl px-2 py-2.5 flex flex-col items-center text-center min-w-0">
+          <li key={a.wallet} data-seal="filled" className="flex flex-col items-center text-center min-w-0 py-1">
             <Ring size="lg" kind="filled" />
-            <PersonName wallet={a.wallet} className="mt-1.5 block max-w-full [overflow-wrap:anywhere] font-mono text-xs leading-4 text-white" />
+            <PersonName wallet={a.wallet} className="mt-1.5 block max-w-full [overflow-wrap:anywhere] text-xs leading-4 text-white" />
             <SealContexts domains={a.domains} className="mt-0.5 text-[10px] leading-[13px]" />
           </li>
         ))}
         {open.map((i) => (
-          <li key={`open-${i}`} data-seal="open" className="border border-dashed border-accent/25 rounded-xl px-2 py-2.5 flex flex-col items-center text-center">
+          <li key={`open-${i}`} data-seal="open" className="flex flex-col items-center text-center py-1">
             <Ring size="lg" kind="open" />
             <OpenSeat first={i === 0} className="mt-1.5 text-xs" />
           </li>

@@ -29,7 +29,8 @@ export function TrustTierBadge({ tier, size = 'md' }: { tier: TierBadgeVisual; s
         padding: s.padding,
         borderRadius: '6px',
         background: tier.bgColor,
-        color: tier.color,
+        // The grey of Unverified is too dark to read on a dark card; the value itself is in the API and stays (Etap 18).
+        color: tier.color === '#6b7280' ? '#9CA3AF' : tier.color,
         border: `1px solid ${tier.borderColor}`,
         letterSpacing: '0.02em',
         lineHeight: 1,

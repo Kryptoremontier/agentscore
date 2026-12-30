@@ -184,7 +184,8 @@ async function config(page: Page, picture: Picture) {
   await inSight(warning, 'npm’s own words, on the card’s first screen')
   const y = async (l: Locator) => (await l.boundingBox())!.y
   expect(await y(card.getByTestId('check-name'))).toBeLessThan(await y(warning))
-  expect(await y(warning), 'before "What we read about it"').toBeLessThan(await y(card.getByTestId('check-read')))
+  expect(await y(warning), 'before the people').toBeLessThan(await y(card.getByTestId('people-line')))
+  await expect(card.getByTestId('registry-warns-who')).toHaveText('npm warns about this.')
   await expect(card.getByTestId('registry-says')).toHaveCount(1)
   await picture('card')
 }

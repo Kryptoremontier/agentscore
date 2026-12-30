@@ -68,7 +68,7 @@ export function Navbar() {
                   />
                 </svg>
               </div>
-              <span className="text-xl font-bold tracking-tight">
+              <span className="text-[22px] font-bold tracking-tight">
                 <span className="text-white">Agent</span>
                 <span className="text-[#C8963C]">Score</span>
               </span>
@@ -90,10 +90,10 @@ export function Navbar() {
                   Search...
                 </span>
                 <span className="flex items-center gap-1">
-                  <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/10 rounded border border-white/10">
+                  <kbd className="px-1.5 py-0.5 text-sm leading-4 font-mono bg-white/10 rounded border border-white/10">
                     <Command className="w-3 h-3 inline" />
                   </kbd>
-                  <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white/10 rounded border border-white/10">
+                  <kbd className="px-1.5 py-0.5 text-sm leading-4 font-mono bg-white/10 rounded border border-white/10">
                     K
                   </kbd>
                 </span>

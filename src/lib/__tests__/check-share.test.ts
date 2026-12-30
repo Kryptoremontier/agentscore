@@ -42,7 +42,7 @@ describe('Share on X', () => {
     const share = readFileSync('src/components/check/CheckShare.tsx', 'utf8')
     expect(share).toMatch(/\{people !== null && people > 0 && \(/)
     const page = readFileSync('src/app/check/[id]/page.tsx', 'utf8')
-    expect(page).toMatch(/people=\{card\.attesters \? card\.attesters\.length : null\}/)
+    expect(page).toMatch(/people=\{found\.attesters \? found\.attesters\.length : null\}/)
   })
 
   it('one site URL: metadataBase and share links', () => {

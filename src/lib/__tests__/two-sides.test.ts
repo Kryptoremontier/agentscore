@@ -166,8 +166,9 @@ describe('the people list: the side next to each name, and the day', () => {
     ])
     const count = { for: summarizeAttesters(entries, NOW).length, against: summarizeAgainst(entries, NOW).length }
     const html = renderToStaticMarkup(createElement(PeopleBlock, { sides: statementSides(entries, NOW), count }))
-    expect(html).toContain('data-testid="people-heading">People<')
-    expect(html).toContain('data-testid="people-line">2 people trust it · 1 person is against it<')
+    // Etap 18: the answer first, then each person once; the groups are the row under them.
+    expect(html).toContain('data-testid="people-line">2 people say it works. 1 says it didn’t.<')
+    expect(html.match(/data-testid="who-person"/g)).toHaveLength(3)
     const groups = html.match(/data-testid="people-group" data-context="[^"]+"/g)
     expect(groups).toEqual(['data-testid="people-group" data-context="AI / Coding"', 'data-testid="people-group" data-context="Social"'])
     const coding = html.slice(html.indexOf('data-context="AI / Coding"'), html.indexOf('data-context="Social"'))
@@ -211,7 +212,7 @@ describe('the people list: the side next to each name, and the day', () => {
     const agent = read('components/profile/AgentPeople.tsx')
     expect(agent).toContain('statementSides(read)')
     expect(agent).toContain('{ for: summarizeAttesters(read).length, against: summarizeAgainst(read).length }')
-    expect(read('app/agents/[id]/page.tsx').match(/<AgentPeople /g)).toHaveLength(2)
+    expect(read('app/agents/[id]/page.tsx').match(/<AgentPeople /g)).toHaveLength(1) // one card for both tiers
     expect(read('app/agents/agents-client.tsx')).toMatch(/<AgentPeople\s/)
     for (const gone of ['components/trust/WhoSaidWhat.tsx', 'components/profile/AttestedDomains.tsx', 'components/attest/AttestEmptyState.tsx']) {
       expect(() => read(gone), gone).toThrow()

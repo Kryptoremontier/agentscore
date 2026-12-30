@@ -64,10 +64,11 @@ describe('the words', () => {
 
   it('every item card carries the fixed not-affiliated line, "Used it?" and what Trust means — with or without an atom', () => {
     const card = code('components/check/CheckResultCard.tsx')
-    expect(card).toMatch(/\{item && <p[^>]*data-testid="not-affiliated">\{ITEM_NOT_AFFILIATED\}<\/p>\}/)
-    expect(card).toMatch(/\{item && <p[^>]*data-testid="item-used-it">\{ITEM_USED_IT\}<\/p>\}/)
+    expect(card).toMatch(/\{item && <span data-testid="not-affiliated">\{ITEM_NOT_AFFILIATED\} <\/span>\}/)
+    // Etap 18: the question names the tool, over the two buttons, on a desktop and on a phone.
+    for (const f of ['components/profile/AgentPeople.tsx', 'components/attest/AttestStickyBar.tsx']) expect(code(f), f).toMatch(/\{mapAsk\(agentName\)\}<\/p>\s*<AttestButton /)
+    expect(copy.mapAsk('react')).toBe('Used react? Did it work?')
     // What Trust means, and since Etap 11 what Against means, sit under the two buttons the card asks for (`both`).
-    expect(card.match(/<AttestButton[^>]*\bboth\b/g)?.length).toBe(2)
     const buttons = code('components/attest/AttestButton.tsx')
     expect(buttons).toMatch(/data-testid="item-trust-means">\{TRUST_MEANS\}/)
     expect(buttons).toMatch(/data-testid="against-means">\{AGAINST_MEANS\}/)
@@ -76,11 +77,11 @@ describe('the words', () => {
     // Name and address only: the card draws no picture for an item.
     expect(card.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/<img|<Image|favicon|logo/i)
     // And both pages that draw an item card draw this one.
-    expect(code('app/check/page.tsx')).toMatch(/<CheckResultCard encoded=\{encodeForCache\(card\)\}/)
+    expect(code('app/check/page.tsx')).toMatch(/<CheckResultCard\s+encoded=\{encodeForCache\(card\)\}/)
   })
 
   it('an item nobody has spoken about: its page has no "Nobody trusts this agent yet" block (the card says it, in a tool\'s words)', () => {
-    expect(code('app/check/[id]/page.tsx')).toMatch(/story\.events\.length === 0 \? card\.origin === 'item' \? null : \(/)
+    expect(code('app/check/[id]/page.tsx')).toMatch(/events=\{story === null \|\| \(story\.status === 'ok' && story\.events\.length === 0\) \? null/)
   })
 
   it('the trust dialog: the checkbox is required, in the copy\'s words', () => {

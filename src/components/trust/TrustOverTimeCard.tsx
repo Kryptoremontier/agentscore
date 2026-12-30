@@ -46,6 +46,8 @@ export interface TrustOverTimeCardProps {
   /** The latest N events are listed (numbered by their place in the whole history). */
   maxEvents?: number
   compact?: boolean
+  /** In a row of the card (Etap 18): the events alone, with no frame; the name, the people and the tier are on the card already. */
+  bare?: boolean
 }
 
 const W = 520
@@ -75,7 +77,7 @@ function Curve({ events, now, label }: { events: readonly TrustEvent[]; now: str
 }
 
 export function TrustOverTimeCard({
-  agentId, agentName, events, names = {}, first, people, against = 0, tier, readAt, now, openHref = `/agents?open=${agentId}`, maxEvents = 5, compact = false,
+  agentId, agentName, events, names = {}, first, people, against = 0, tier, readAt, now, openHref = `/agents?open=${agentId}`, maxEvents = 5, compact = false, bare = false,
 }: TrustOverTimeCardProps) {
   const sorted = sortEvents(events)
   const shownFrom = Math.max(0, sorted.length - maxEvents)
@@ -84,13 +86,13 @@ export function TrustOverTimeCard({
   const tierLine = tier ? tierNote({ tier: tier.display.tier, attesters: tier.attesters, attestersPending: tier.attestersPending, pending: tier.pending, disputed: tier.disputed, against: tier.against, disputedFrom: tier.disputedFrom }, AGENT_TIER_LADDER.verified.minAttesters) : null
   return (
     <article
-      className={`rounded-2xl border border-white/10 bg-[#111318]/85 backdrop-blur-md ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-8'}`}
+      className={bare ? '' : `rounded-2xl border border-white/10 bg-[#111318]/85 backdrop-blur-md ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-8'}`}
       data-testid="trust-over-time"
       data-agent-id={agentId}
       data-events={sorted.length}
       data-curve={curve ? 'yes' : 'no'}
     >
-      <header className="flex items-start justify-between gap-3">
+      {!bare && <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           {/* Etap 12f: under 3 events there is no curve; the heading says what follows (every event so far). */}
           <p className="eyebrow text-[#7A838D]" data-testid="trust-over-time-heading">{curve ? STORY_SECTIONS.overTime.label : OVER_TIME_EVERY}</p>
@@ -102,9 +104,9 @@ export function TrustOverTimeCard({
             <ArrowRight aria-hidden className="w-4 h-4" />
           </Link>
         )}
-      </header>
+      </header>}
 
-      <div className={`mt-6 grid gap-6 ${compact || !curve ? '' : 'md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10'}`}>
+      <div className={`${bare ? '' : 'mt-6'} grid gap-6 ${compact || !curve ? '' : 'md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10'}`}>
         {curve && <Curve events={sorted} now={now} label={OVER_TIME_CHART_LABEL(agentName, sorted.length)} />}
 
         <div className="min-w-0">
@@ -134,7 +136,7 @@ export function TrustOverTimeCard({
         </div>
       </div>
 
-      <footer className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-end justify-between gap-4">
+      {bare ? <DataAge readAt={readAt} className="mt-3 block text-xs text-[#7A838D]" /> : <footer className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1" data-testid="trust-card-tier">
           {tier ? (
             <>
@@ -154,13 +156,14 @@ export function TrustOverTimeCard({
           {against > 0 && <p className="mt-1 text-sm text-[#EF6B6B]" data-testid="people-against">{peopleAgainst(against)}</p>}
           <DataAge readAt={readAt} className="mt-2 block text-xs text-[#7A838D]" />
         </div>
-      </footer>
+      </footer>}
     </article>
   )
 }
 
 /** The card's failed state: the read failed — said plainly, never an empty card. */
-export function TrustOverTimeUnread({ compact = false }: { compact?: boolean }) {
+export function TrustOverTimeUnread({ compact = false, bare = false }: { compact?: boolean; bare?: boolean }) {
+  if (bare) return <p className="text-sm text-[#B5BDC6]" data-testid="trust-over-time" data-state="failed">{OVER_TIME_UNREAD}</p>
   return (
     <div className={`rounded-2xl border border-white/10 bg-[#111318]/85 ${compact ? 'p-4' : 'p-6 sm:p-8'}`} data-testid="trust-over-time" data-state="failed">
       <p className="eyebrow text-[#7A838D]">{STORY_SECTIONS.overTime.label}</p>

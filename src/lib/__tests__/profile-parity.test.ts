@@ -127,7 +127,7 @@ describe('source guards — same components on both surfaces, no tier-sounding s
     expect(modal).toMatch(/const statRow = useMemo\(\(\) => statRowView\(\{/)
     expect(modal).toMatch(/<ProfileStatRow\s+view=\{statRow\}/)
     // Etap 7a: a cohort agent's identity link comes with its modal (part `identity`).
-    expect(modal).toMatch(/<AgentDetails\s+termId=\{selectedAgent\.term_id\}\s+caipIdentity=\{cohortIdentity\?\.caipIdentity\}/)
+    expect(modal).toMatch(/<AgentDetails\s+bare\s+termId=\{selectedAgent\.term_id\}\s+caipIdentity=\{cohortIdentity\?\.caipIdentity\}/)
     expect(modal).not.toMatch(/<AtomIdLine /)
     const profile = code('app/agents/[id]/page.tsx')
     expect(profile).toMatch(/const statRow = statRowView\(\{/)
@@ -136,19 +136,19 @@ describe('source guards — same components on both surfaces, no tier-sounding s
     expect(profile.match(/<AgentDetails [^\n]*backing=\{<BackingScore variant="line" /g)).toHaveLength(2)
     expect(modal).toMatch(/backing=\{<BackingScore variant="line" value=\{modalBackingScore\}/)
     expect(profile).toMatch(/fetchAgentModalData\(agentId, MODAL_HEADER_PARTS\)/) // the modal's own answer, its header's parts
-    expect(profile).toMatch(/<AgentDetails termId=\{agentId\} caipIdentity=\{cohortMatch\?\.caipIdentity\} backing=\{<BackingScore variant="line" value=\{null\} tip=\{NOT_SCORED_TIP\} \/>\}>\s*<DeclaredTopics categories=\{cohortFailed \? null : cohortMatch\?\.declaredDomains\} \/>/)
-    expect(profile).toMatch(/<AgentDetails termId=\{agent\.id\}/)
+    expect(profile).toMatch(/<AgentDetails bare termId=\{agentId\} caipIdentity=\{cohortMatch\?\.caipIdentity\} backing=\{<BackingScore variant="line" value=\{null\} tip=\{NOT_SCORED_TIP\} \/>\}>\s*<DeclaredTopics categories=\{cohortFailed \? null : cohortMatch\?\.declaredDomains\} \/>/)
+    expect(profile).toMatch(/<AgentDetails bare termId=\{agent\.id\}/)
     expect(profile).not.toMatch(/<AtomIdLine /)
-    const header = code('components/agents/AgentHeader.tsx')
+    const header = code('components/agents/AgentAbout.tsx')
     expect(header).not.toMatch(/AtomIdLine/)
     // Collapsed by default: the Atom ID renders only once opened.
-    expect(read('components/profile/AgentDetails.tsx')).toMatch(/useState\(false\)[\s\S]*\{open && \([\s\S]*<AtomIdLine termId=\{termId\} \/>/)
+    expect(read('components/profile/AgentDetails.tsx')).toMatch(/useState\(false\)[\s\S]*\{\(open \|\| bare\) && \([\s\S]*<AtomIdLine termId=\{termId\} \/>/)
     expect(header).not.toMatch(/atomId\.toString\(\)|Total Stake|>\s*Stakers\s*</)
   })
 
   it('no "Moderate Trust" / "Trust Level" beside the attestation tier on the profile; its score card is Details rows now', () => {
     const profile = code('app/agents/[id]/page.tsx')
     expect(profile).not.toMatch(/Trust Level|getTrustLevel|TrustScoreBadge|AgentStats/)
-    expect(profile).toMatch(/<AgentDetails termId=\{agent\.id\} backing=\{<BackingScore variant="line" value=\{backingScore\} tip=\{NO_STAKE_TOOLTIP\} \/>\}>\s*<ScoreParts view=\{scorePartsOf\(agent\)\} \/>/)
+    expect(profile).toMatch(/<AgentDetails bare termId=\{agent\.id\} backing=\{<BackingScore variant="line" value=\{backingScore\} tip=\{NO_STAKE_TOOLTIP\} \/>\}>\s*<ScoreParts view=\{scorePartsOf\(agent\)\} \/>/)
   })
 })

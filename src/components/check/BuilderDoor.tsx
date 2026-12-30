@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * The builder's door (Etap 9) — under a /check card: "Built this agent? Get its trust link". One
+ * The builder's door (Etap 9) — in the /check card's "Built it? Link and badge" row (Etap 18; `#builder` opens it): "Built this agent? Get its trust link". One
  * link, `/check/<id>?for=<context-slug>`: it opens this card and the trust dialog starts on that
  * trust context (the person can still change it). The context starts as the agent's best match
  * (lib/check-agent.ts bestContextFor — null = none known, the person picks; never a guess).
@@ -21,7 +21,7 @@ import {
   ITEM_BUILDER_HEADING, ITEM_BUILDER_SEND_NOTE, itemShareLead,
 } from '@/lib/people-copy'
 import { badgePath, badgeSnippets } from '@/lib/badge'
-import { BUILDER_ANCHOR, itemTrustLink, shareOnXUrl, trustLink } from './CheckShare'
+import { itemTrustLink, shareOnXUrl, trustLink } from './CheckShare'
 
 export function BuilderDoor({ id, name, people, initialSlug, address = null }: {
   id: string
@@ -57,13 +57,12 @@ export function BuilderDoor({ id, name, people, initialSlug, address = null }: {
 
   return (
     <section
-      id={BUILDER_ANCHOR}
-      className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#111318]/85 p-4 sm:p-5"
+      className="scroll-mt-24"
       data-testid="builder-door"
       data-context={context?.slug ?? ''}
       aria-labelledby="builder-door-heading"
     >
-      <h2 id="builder-door-heading" className="text-base sm:text-lg font-semibold text-white">{address ? ITEM_BUILDER_HEADING : BUILDER_HEADING}</h2>
+      <h2 id="builder-door-heading" className="text-base font-semibold text-white">{address ? ITEM_BUILDER_HEADING : BUILDER_HEADING}</h2>
 
       <label className="mt-4 block text-xs text-[#7A838D]" htmlFor="builder-context">{BUILDER_CONTEXT_LABEL}</label>
       <select

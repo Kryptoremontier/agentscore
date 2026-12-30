@@ -7,8 +7,8 @@
  * Secondary, muted, never a box: backing on the atom vault, which never changes the tier (thesis §6).
  * The backing score is under Details (Etap 9, components/profile/AgentDetails): not a second number here.
  * 2×2 on a phone, 1×4 from md. "—" = not read, never 0.
- * Etap 6: a "?" explains "vouch" and "tTRUST" at their first use (in the corner of the People and
- * tTRUST boxes) (components/shared/Explainer).
+ * Etap 6: a "?" explains "vouch" and "tTRUST" at their first use (beside the People and
+ * tTRUST numbers); Etap 18: numbers in columns, no box in the card's box (components/shared/Explainer).
  */
 
 import type { ReactNode } from 'react'
@@ -30,14 +30,15 @@ export function ProfileStatRow({ view, footer }: {
 }) {
   return (
     <div data-testid="stat-row">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-4">
         {view.boxes.map((s) => (
-          <div key={s.label} className="relative bg-[#171A1D] border border-[#C8963C]/12 rounded-xl p-3 text-center" data-testid="stat-box">
+          <div key={s.label} className="min-w-0" data-testid="stat-box">
             {/* Etap 12f: an amount is never drawn as large as a count of people — the tTRUST box's number is smaller and muted. */}
-            <p className={s.label === STAT_STAKE ? 'text-sm leading-7 font-semibold text-[#B5BDC6]' : 'text-lg font-bold text-white'} data-testid="stat-value">{s.value}</p>
+            <p className={`flex items-center gap-2 ${s.label === STAT_STAKE ? 'text-sm leading-7 font-semibold text-[#B5BDC6]' : 'text-lg font-bold text-white'}`}>
+              <span data-testid="stat-value">{s.value}</span>
+              {BOX_EXPLAINER[s.label] && <Explainer term={BOX_EXPLAINER[s.label]} />}
+            </p>
             <p className="text-xs text-[#B5BDC6] mt-0.5">{s.label}</p>
-            {/* In the box's corner: the label never reflows for it. */}
-            {BOX_EXPLAINER[s.label] && <Explainer term={BOX_EXPLAINER[s.label]} className="absolute top-1.5 right-1.5" />}
           </div>
         ))}
       </div>

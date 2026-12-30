@@ -12,9 +12,9 @@
 import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
-import { factLines, noWarningsLine, partLine, REGISTRY_SAYS, sourcesLine, type FactWarning, type RegistryFacts } from '@/lib/registry-facts'
+import { factLines, noWarningsLine, partLine, REGISTRY_SAYS, sourcesLine, type FactsSource, type FactWarning, type RegistryFacts } from '@/lib/registry-facts'
 import type { GateRelated } from '@/lib/gate-facts'
-import { searchPeopleLine } from '@/lib/people-copy'
+import { REPOSITORY_WARNS, moreWarnings, searchPeopleLine, whoSaysNew, whoWarns } from '@/lib/people-copy'
 
 export interface RegistryBlock { facts: RegistryFacts; warnings: ReadonlyArray<FactWarning | string>; related: GateRelated | null }
 
@@ -54,7 +54,53 @@ export function useRegistry(address: string | null | undefined, off = false): Re
 
 export const hasWarnings = (read: RegistryRead | null): boolean => read?.status === 'read' && read.block.warnings.length > 0
 
-export function RegistrySays({ address, block, read: given, about, folded = false, className = '' }: {
+function WarningLine({ text }: { text: string }) {
+  return (
+    <li className="flex items-start gap-2 text-sm" style={{ color: AMBER }} data-testid="registry-warning">
+      <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
+    </li>
+  )
+}
+
+/**
+ * The top of the card when a registry warns (Etap 18): who warns, then its own words, then how many more
+ * there are, one tap away. The facts it was read with stand in the card's "What its registry says" row.
+ */
+export function RegistryWarns({ read, className = '' }: { read: RegistryRead; className?: string }) {
+  if (read.status !== 'read' || read.block.warnings.length === 0) return null
+  const [first, ...rest] = read.block.warnings
+  const text = (w: FactWarning | string) => (typeof w === 'string' ? w : w.text)
+  return (
+    <section className={className} data-testid="registry-warns" aria-live="polite">
+      <h2 className="text-[22px] leading-7 font-bold" style={{ color: AMBER }} data-testid="registry-warns-who">{warnsHeading(first, read.block.facts.sources[0])}</h2>
+      <p className="mt-1 text-base text-white [overflow-wrap:anywhere]" data-testid="registry-warning">{text(first)}</p>
+      {rest.length > 0 && (
+        <details className="group/more" data-testid="registry-more-warnings">
+          <summary className="flex min-h-[44px] w-fit cursor-pointer select-none list-none items-center text-sm text-[#B5BDC6] underline underline-offset-4 hover:text-white [&::-webkit-details-marker]:hidden">{moreWarnings(rest.length)}</summary>
+          <ul className="space-y-2" data-testid="registry-warnings">{rest.map((w) => <WarningLine key={text(w)} text={text(w)} />)}</ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
+/** Who says it, never what we make of it. `source`: the registry of the address, for the words that are its own. */
+export function warnsHeading(w: FactWarning | string, source: FactsSource | undefined): string {
+  const registry = source ?? 'Its registry'
+  if (typeof w === 'string') return whoWarns(registry)
+  switch (w.kind) {
+    case 'advisory': return whoWarns('OSV')
+    case 'archived': return whoWarns('GitHub')
+    case 'repository': return REPOSITORY_WARNS
+    case 'new': return whoSaysNew(registry)
+    default: return whoWarns(registry)
+  }
+}
+
+export function RegistrySays({ address, block, read: given, about, folded = false, bare = false, className = '' }: {
+  /** In a row of the card (Etap 18): no frame and no heading of its own, and the warnings stand at the top of the card, not here. */
+  bare?: boolean
   /** Which address the block is about, when it is not the page's own (a package of a listed tool). */
   about?: string
   /** Read here, from the app's own route, when no block is handed in. */
@@ -96,25 +142,20 @@ export function RegistrySays({ address, block, read: given, about, folded = fals
         </p>
       )}
       {/* With warnings the sources are named here; without any, the first line has named them. */}
-      {sources && (warnings.length > 0 || !nothing) && <p className="mt-2 text-xs text-[#5C6570]" data-testid="registry-sources">{sources}</p>}
+      {sources && (warnings.length > 0 || !nothing) && <p className="mt-2 text-xs text-[#7A838D]" data-testid="registry-sources">{sources}</p>}
     </>
   )
 
   return (
-    <section className={`rounded-xl border border-white/10 bg-white/[0.03] p-4 ${className}`} data-testid="registry-says" data-state={state} aria-labelledby={headingId}>
-      <h3 id={headingId} className="text-sm font-semibold text-white">{REGISTRY_SAYS.heading}</h3>
+    <section className={`${bare ? '' : 'rounded-xl border border-white/10 bg-white/[0.03] p-4'} ${className}`} data-testid="registry-says" data-state={state} aria-labelledby={headingId}>
+      <h3 id={headingId} className={bare ? 'sr-only' : 'text-sm font-semibold text-white'}>{REGISTRY_SAYS.heading}</h3>
       {about && <p className="mt-0.5 text-xs text-[#7A838D] break-all" data-testid="registry-about">{REGISTRY_SAYS.about(about)}</p>}
       {read.status === 'reading' && <p className="mt-2 text-sm text-[#7A838D]">{REGISTRY_SAYS.reading}</p>}
       {(read.status === 'failed' || facts?.status === 'unread') && <p className="mt-2 text-sm text-[#B5BDC6]" data-testid="registry-unread">{REGISTRY_SAYS.unread}</p>}
       {facts?.status === 'none' && <p className="mt-2 text-sm text-[#7A838D]" data-testid="registry-none">{REGISTRY_SAYS.none}</p>}
-      {warnings.length > 0 && (
+      {!bare && warnings.length > 0 && (
         <ul className="mt-2 space-y-2" data-testid="registry-warnings">
-          {warnings.map((w) => (
-            <li key={w} className="flex items-start gap-2 text-sm" style={{ color: AMBER }} data-testid="registry-warning">
-              <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{w}</span>
-            </li>
-          ))}
+          {warnings.map((w) => <WarningLine key={w} text={w} />)}
         </ul>
       )}
       {facts && (facts.status === 'read' || facts.status === 'partial') && (

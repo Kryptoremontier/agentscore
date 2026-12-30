@@ -127,7 +127,7 @@ describe('the surfaces: no Buy, no Sell, no PnL, no curve, and the deposit stays
 
   it('the profile: backing in its own block, linking to the modal\'s lines', () => {
     const html = renderToStaticMarkup(createElement(BackThisAgentSection, null, 'x'))
-    expect(html).toContain(`>${copy.BACKING_LABEL}</p>`)
+    expect(copy.CARD_ROW.backing).toBeTruthy() // Etap 18: the row names it, so the block has no second heading
     expect(html).toContain(copy.BACKING_EXPLAINER)
     expect(html.toLowerCase()).not.toMatch(/\bbuy\b|\bsell\b|bonding curve|pnl/)
     expect(code('app/agents/[id]/page.tsx')).not.toMatch(/Buy \/ Sell|Back with tTRUST/)

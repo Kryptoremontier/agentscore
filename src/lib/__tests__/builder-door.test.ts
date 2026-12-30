@@ -127,7 +127,8 @@ describe('opened from a trust link', () => {
     const card = code('components/check/CheckResultCard.tsx')
     expect(card).toMatch(/const ask = contextBySlug\(askSlug\)/)
     expect(card).toMatch(/\{ask && <p[^>]*data-testid="trust-ask"[^>]*>\{builderAsk\(ask\.label\)\}<\/p>\}/)
-    expect(card).toMatch(/<AttestButton agentId=\{card\.id\} agentName=\{card\.name\} variant="hero" preselect=\{ask\} label=\{ITEM_TRUST_CTA\} both onDone=\{\(\) => router\.refresh\(\)\} \/>/)
+    expect(card).toMatch(/<SayPair agentId=\{card\.id\} agentName=\{name\} item=\{subject\} preselect=\{ask\} onDone=\{onDone\} \/>/)
+    expect(card).toMatch(/<AttestStickyBar agentId=\{card\.id\} agentName=\{name\} item=\{subject\} preselect=\{ask\} onDone=\{onDone\} \/>/)
     expect(builderAsk('Social')).toBe('This link asks: do you trust it for Social? You can pick another trust context.')
   })
   it('the dialog starts on that context — and keeps its picker (the person can still change it)', () => {

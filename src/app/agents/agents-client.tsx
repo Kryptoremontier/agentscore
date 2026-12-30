@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
-import { Layers, Globe, LayoutGrid, List, ExternalLink, ChevronDown, Bot, SearchX, ShieldAlert, Megaphone, Syringe, VenetianMask } from 'lucide-react'
+import { ChevronRight, Layers, Globe, LayoutGrid, List, ExternalLink, ChevronDown, Bot, SearchX, ShieldAlert, Megaphone, Syringe, VenetianMask } from 'lucide-react'
 import { useAccount, useWalletClient, usePublicClient } from 'wagmi'
 import { parseEther, formatEther } from 'viem'
 import { DEFAULT_CURVE_ID } from '@/lib/curves'
@@ -58,7 +58,7 @@ import { BrowseControls, BrowseAside } from '@/components/agents/BrowseControls'
 import { CategoryLabel } from '@/components/items/CategoryLabel'
 import { KIND_FILTER_LABEL, KIND_FILTER_ARIA, kindResultsLine, kindUseHeading, SHOWN_KIND_LABEL, EMPTY_AGENTS_NONE, emptyListSearch, emptyListFilter } from '@/lib/people-copy'
 import { EmptyNext } from '@/components/shared/EmptyNext'
-import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_SEARCH_PLACEHOLDER, AGENTS_SEARCH_CLEAR, AGENTS_LIVE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE } from '@/lib/people-copy'
+import { showMoreAgents, DETAILS_HEADING, agentsTrustedHeading, agentsUntrustedHeading, AGENTS_TRUSTED_NONE, toolsHeading, TOOLS_NOTE, ITEMS_NOT_AFFILIATED, AGENTS_PAGE_TITLE, AGENTS_PAGE_SUB, AGENTS_SEARCH_PLACEHOLDER, AGENTS_SEARCH_CLEAR, AGENTS_LIVE, BACKERS_HEADING, BACKERS_NOTE, BACKERS_EMPTY, BACKING_SHARES, BACKING_WALLETS, backersCountLine, BACKING_LABEL, BACKING_LEVEL, BACKING_TREND, REDEEM_BACKING, ORIGIN_LABEL, CLAIM_PICK, AGENT_NOT_FOUND, AGENT_MODAL_UNREAD, AGENT_MODAL_CLOSE, CARD_ROW, ROW_UNREAD, agentKindLine, checkReadReport } from '@/lib/people-copy'
 import { ScoreParts } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
 import { fetchVaultBackers, sortPositions, sumSharesByVault, type VaultPositionWithMeta } from '@/lib/vault-positions'
@@ -74,6 +74,8 @@ import {
   type OriginFilter, type QualityFilter, type AgentScoreCorpusCounts, type CohortCorpusCounts,
 } from '@/lib/agent-list'
 import { CardAttesterLine } from '@/components/agents/CardAttesterLine'
+import { CardRow, CardRowLink, CardRowReport, CardRows, CARD_ROW_CLASS } from '@/components/trust/CardRow'
+import { noteSaid, saidLately } from '@/lib/said-here'
 import { SealRow } from '@/components/agents/SealRow'
 import { AgentsStatusLine } from '@/components/agents/AgentsStatusLine'
 import { isAgentOwner } from '@/components/agents/agent-owner'
@@ -159,6 +161,7 @@ const TrustTimeline = dynamic(() => loadTimeline().then((m) => m.TrustTimeline),
   ssr: false,
   loading: () => <div className="h-64 rounded-xl bg-white/[0.03] animate-pulse" aria-hidden />,
 })
+const AgentPeopleRecord = dynamic(() => import('@/components/profile/AgentPeople').then((m) => m.AgentPeopleRecord), { ssr: false })
 const AgentPeople = dynamic(() => import('@/components/profile/AgentPeople').then((m) => m.AgentPeople), {
   ssr: false,
   loading: () => <div className="mb-3 h-28 rounded-xl bg-white/[0.03] animate-pulse" aria-hidden />,
@@ -472,6 +475,14 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     }).catch(() => { /* the block shows its own new read; the page keeps its last one */ })
   }
 
+  // A statement went through and its dialog is closed (Etap 18): who has spoken is read again until the person's own
+  // line is on the card, which then shows it (AgentPeople).
+  const onSaid = (termId: string) => {
+    noteSaid(termId)
+    const again = () => { if (selectedAgentIdRef.current === termId && saidLately(termId)) { onOwnTrustChanged(termId); setTimeout(again, 5_000) } }
+    again()
+  }
+
   // A cohort agent's identity link and declarations come with its modal (Etap 7a: the list carries only
   // its card). undefined while the part is on its way (nothing drawn yet); null when it failed (the
   // "couldn't read" state, never "declares nothing").
@@ -707,7 +718,12 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
     const toBacking = openBackOnSelect.current
     openBackOnSelect.current = false
     if (!toBacking) return
-    const t = setTimeout(() => document.querySelector('[data-testid="backing-lines"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 400)
+    const t = setTimeout(() => {
+      const row = document.querySelector<HTMLDetailsElement>('[data-testid="row-backing"]')
+      if (!row) return
+      row.open = true
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }, 400)
     return () => clearTimeout(t)
   }, [selectedAgent?.term_id])
 
@@ -2354,48 +2370,43 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
             >
             <DrawInside>{() => (<>
 
-              {/* === TOP CARD: Agent Header === */}
-              <div className="bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-6 mb-3">
-                <div className="flex items-start gap-4 mb-4">
-                  {/* Name + meta */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <h2 className="text-xl font-bold text-white">
-                        {getAgentNameFromAtom(selectedAgent)}
-                      </h2>
-                      <div className="flex items-center gap-1.5">
-                        {/* The agent tier — attestations only (thesis §6), always shown:
-                            Unverified / Trusted + "1 of 3 people needed to verify", or Verified.
-                            "—" while loading; unavailable if the attestation read failed. */}
-                        <AgentTierChip tier={agentTier} loading={!profileLoaded} />
-                        <Explainer term="tiers" />
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-[#B5BDC6]">
-                      <span className={`px-2 py-0.5 rounded text-xs ${
-                        selectedAgent.origin === 'erc8004' ? 'bg-white/[0.06] border border-white/10 text-[#B5BDC6]' : 'bg-[#1E2229] text-[#7A838D]'
-                      }`}>
-                        {ORIGIN_LABEL[selectedAgent.origin === 'erc8004' ? 'erc8004' : 'agentscore']}
-                      </span>
-                      <span>·</span>
-                      <span>Registered {formatDate(selectedAgent.created_at)}</span>
-                    </div>
-                  </div>
-
-
-                  {/* Close */}
-                  <button
-                    onClick={() => setSelectedAgent(null)}
-                    className="w-8 h-8 rounded-lg bg-[#1E2229] hover:bg-[#252B33] flex items-center justify-center transition-colors flex-shrink-0"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-                      <path d="M18 6L6 18M6 6l12 12" stroke="#B5BDC6" strokeWidth="2" strokeLinecap="round"/>
-                    </svg>
-                  </button>
+              {/* Etap 18: one card. Its name, who has spoken, and then rows: everything else is one tap deeper. */}
+              <article className="four-sizes rounded-2xl border border-[#C8963C]/25 bg-[#111318] p-4 sm:p-6" data-testid="agent-modal-card">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 className="text-[30px] font-extrabold tracking-display leading-display text-white [overflow-wrap:anywhere]">
+                    {getAgentNameFromAtom(selectedAgent)}
+                  </h2>
+                  <p className="mt-1 text-sm text-[#B5BDC6]">{agentKindLine(ORIGIN_LABEL[selectedAgent.origin === 'erc8004' ? 'erc8004' : 'agentscore'])}</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAgent(null)}
+                  aria-label={AGENT_MODAL_CLOSE}
+                  className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-[#B5BDC6] hover:bg-white/10 hover:text-white"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+                    <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                  </svg>
+                </button>
+              </div>
 
-                {/* Description */}
-                <p className="text-[#B5BDC6] text-sm leading-relaxed mb-5">
+              {/* People: the one block every surface draws (Etap 12f), the same as /check. */}
+              <div ref={attestedSectionRef} tabIndex={-1} className="mt-4 scroll-mt-4 outline-none">
+                <AgentPeople
+                  entries={profileVector.attested}
+                  loading={!profileLoaded}
+                  agentId={selectedAgent.term_id}
+                  agentName={getAgentNameFromAtom(selectedAgent)}
+                  onSaid={() => onSaid(selectedAgent.term_id)}
+                />
+              </div>
+
+              <CardRows className="mt-6">
+              {/* Your trust (Etap 9c): this wallet's trust in it, per trust context, and taking it back. */}
+              <YourTrust agentId={selectedAgent.term_id} onChanged={() => onOwnTrustChanged(selectedAgent.term_id)} />
+              <CardRow title={CARD_ROW.about} testId="row-about">
+                <p className="text-sm text-[#B5BDC6]">
                   {(() => {
                     const lbl = effectiveLabel(selectedAgent)
                     if (lbl) {
@@ -2410,111 +2421,12 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                     return 'AI Agent registered on Intuition Protocol.'
                   })()}
                 </p>
-
-                {/* The stat row — attestation unit primary, Backers demoted (thesis §4/§6) — and the
-                    modal's own age line. The same component as /agents/[id] (Etap 5a). */}
+                <p className="mb-4 mt-1 text-sm text-[#7A838D]">Registered {formatDate(selectedAgent.created_at)}</p>
+                {/* The stat row: the attestation unit first, Backers after it (thesis §4/§6), and the modal's own age line. The same component as /agents/[id] (Etap 5a). */}
                 <ProfileStatRow
                   view={statRow}
                   footer={modalAge && <p data-testid="modal-age" className="text-xs text-[#7A838D] mt-1">{modalAge}</p>}
                 />
-                {/* The path to Verified: three seals, the people who vouch (Etap 6) — beside the words, not instead. */}
-                <SealRow attesters={modalAttesters} size="lg" className="mt-3" />
-              </div>
-
-              {/* ETAP 3 — profile hierarchy (thesis §5), always visible above the
-                  tabs: PEOPLE (headline; Etap 12f: the one People block, the same as
-                  /check) > DECLARED (2c, cohort only) > REPORTS (collapsed). */}
-              <div ref={attestedSectionRef} tabIndex={-1} className="scroll-mt-4 outline-none">
-                <AgentPeople
-                  entries={profileVector.attested}
-                  loading={!profileLoaded}
-                  agentId={selectedAgent.term_id}
-                  agentName={getAgentNameFromAtom(selectedAgent)}
-                  className="mb-3"
-                />
-              </div>
-              {/* Your trust (Etap 9c): this wallet's trust in it, per trust context, and taking it back. */}
-              <YourTrust agentId={selectedAgent.term_id} onChanged={() => onOwnTrustChanged(selectedAgent.term_id)} className="mb-3" />
-              {/* Trust over time (Etap 8b Run B): who trusted it, for what, when — the landing's card. */}
-              <div className="mb-3">
-                <AgentTrustOverTime
-                  agentId={selectedAgent.term_id}
-                  agentName={getAgentNameFromAtom(selectedAgent)}
-                  people={modalAttesters ? modalAttesters.length : null}
-                  against={profileLoaded && profileVector.attested ? summarizeAgainst(profileVector.attested).length : null}
-                  tier={agentTier}
-                  compact
-                />
-              </div>
-              <ReportsSection reports={profileVector.reports} loading={!profileLoaded} className="mb-3 px-1" />
-
-              {/* === BACKING — two plain lines (Etap 12, plan §8): "Backing: X tTRUST by N wallets" and,
-                  for a wallet with a backing position, its amount and Redeem backing (the contract's
-                  previewRedeem, read live). No Buy, no Sell, no curve, no PnL. Backing is capital on the
-                  agent's own vault, never a competence claim, and never changes the tier. */}
-              <BackingLines
-                  className="mb-3"
-                  atomId={selectedAgent.term_id}
-                  counterId={agentTriple.loading || agentTriple.failed ? undefined : agentTriple.counterTermId}
-                  counterFailed={agentTriple.failed === true}
-                  // Rows read with their amounts: the live read after the wallet's own transaction, else the modal's
-                  // cached vault part. The list's snapshot (no amounts) is never used here: until a read with amounts
-                  // answers the line is loading, and a failed read says so.
-                  positions={positionsLive && positionsLoadedFor === selectedAgent.term_id ? allPositions
-                    : modalVault?.status === 'ok' ? modalVault.value.positions
-                    : modalVault?.status === 'failed' ? null
-                    : undefined}
-                  onRedeem={(h) => {
-                    setPendingVote({
-                      type: h.side === 'for' ? 'redeem_trust' : 'redeem_distrust',
-                      agent: selectedAgent,
-                      amount: formatEther(h.shares),
-                      claim: '',
-                      claimAtomId: null,
-                      counterTermId: agentTriple.counterTermId,
-                      knownShares: h.shares.toString(),
-                      curveId: h.curveId.toString(),
-                      previewWei: h.valueWei?.toString(),
-                    })
-                    setSelectedAgent(null)
-                    setShowConfirm(true)
-                  }}
-                />
-
-              {/* === DETAILS — collapsed: the Atom ID, the ERC-8004 id and the backing score's parts
-                  (Trust Score / Composite / Hybrid, the stake split, the time-weighted ratio and the
-                  composite's pillars). Shared with /agents/[id]; none of it is the headline (Etap 5b). */}
-              <AgentDetails
-                termId={selectedAgent.term_id}
-                caipIdentity={cohortIdentity?.caipIdentity}
-                backing={<BackingScore variant="line" value={modalBackingScore} tip={noScoreTooltip(modalStakeReading)} />}
-                className="mb-3"
-              >
-                <ScoreParts view={{
-                  trustScore: measuredScore(agentTrust, modalMeasured),
-                  composite: compositeTrust ? compositeTrust.score : null,
-                  hybrid: hybridScore,
-                  supportWei: agentTrust ? agentTrust.supportStake : null,
-                  opposeWei: agentTrust ? agentTrust.opposeStake : null,
-                  // Support share exists only when there is stake to share (no 100% of nothing).
-                  supportPct: modalMeasured && agentTrust ? Number((agentTrust.supportStake * 1000n) / agentTrust.totalStake) / 10 : null,
-                  weighted: weightedTrust
-                    ? { ratio: weightedTrust.weightedRatio, raw: weightedTrust.rawRatio, fresh: weightedTrust.freshSignalsCount, total: weightedTrust.totalSignalsCount }
-                    : null,
-                  pillars: compositeTrust ? [
-                    { label: 'Signal Ratio', value: compositeTrust.breakdown.signalScore, weight: Math.round(COMPOSITE_WEIGHTS.SIGNAL_RATIO * 100) },
-                    { label: 'Staker Diversity', value: compositeTrust.breakdown.stakerScore, weight: Math.round(COMPOSITE_WEIGHTS.STAKERS * 100) },
-                    { label: 'Stability', value: compositeTrust.breakdown.stabilityScore, weight: Math.round(COMPOSITE_WEIGHTS.STABILITY * 100) },
-                    { label: 'Price Retention', value: compositeTrust.breakdown.priceScore, weight: Math.round(COMPOSITE_WEIGHTS.PRICE_RETENTION * 100) },
-                  ] : null,
-                }} />
-                {/* Etap 14 Run B: what it says about itself, small, here only (never trusted, never counted). */}
-                <DeclaredTopics
-                  categories={selectedAgent.origin === 'erc8004' ? (cohortIdentity === undefined ? undefined : cohortIdentity === null ? null : cohortIdentity.declaredDomains) : undefined}
-                  skills={modalSkillTriples?.status === 'failed' ? null : modalSkillTriples?.status === 'ok' ? (skillBreakdown?.skills.map((k) => k.skillName) ?? []) : undefined}
-                />
-              </AgentDetails>
-
               {/* === AGENT CARD (metadata) === */}
               {(() => {
                 const card = parseAgentCard(effectiveLabel(selectedAgent))
@@ -2548,7 +2460,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                 const hasSocial    = soc.twitter || soc.discord || soc.telegram
 
                 return (
-                  <div className="bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-5 mb-3">
+                  <div className="mt-6">
                     <h3 className="text-white font-bold text-sm mb-3">Agent Card</h3>
 
                     <div className="space-y-3">
@@ -2642,12 +2554,99 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                   </div>
                 )
               })()}
-
+              </CardRow>
+              {/* Every trust event (Etap 8b): each person's place, day and amount, the tier and its seats, then who trusted it, for what, when. */}
+              <CardRow title={CARD_ROW.events} testId="row-events">
+                <div className="space-y-6">
+                  <AgentPeopleRecord entries={profileVector.attested} />
+                  <AgentTrustOverTime
+                    agentId={selectedAgent.term_id}
+                    agentName={getAgentNameFromAtom(selectedAgent)}
+                    people={modalAttesters ? modalAttesters.length : null}
+                    against={profileLoaded && profileVector.attested ? summarizeAgainst(profileVector.attested).length : null}
+                    tier={agentTier}
+                    compact
+                    bare
+                  />
+                </div>
+              </CardRow>
+              <CardRow title={CARD_ROW.problems} note={profileLoaded && profileVector.reports === null ? ROW_UNREAD : profileVector.reports?.length ? String(profileVector.reports.length) : null} testId="row-problems">
+                <ReportsSection reports={profileVector.reports} loading={!profileLoaded} bare />
+              </CardRow>
+              {/* === BACKING — two plain lines (Etap 12, plan §8): "Backing: X tTRUST by N wallets" and,
+                  for a wallet with a backing position, its amount and Redeem backing (the contract's
+                  previewRedeem, read live). No Buy, no Sell, no curve, no PnL. Backing is capital on the
+                  agent's own vault, never a competence claim, and never changes the tier. */}
+              <CardRow title={CARD_ROW.backing} testId="row-backing">
+              <BackingLines
+                  atomId={selectedAgent.term_id}
+                  counterId={agentTriple.loading || agentTriple.failed ? undefined : agentTriple.counterTermId}
+                  counterFailed={agentTriple.failed === true}
+                  // Rows read with their amounts: the live read after the wallet's own transaction, else the modal's
+                  // cached vault part. The list's snapshot (no amounts) is never used here: until a read with amounts
+                  // answers the line is loading, and a failed read says so.
+                  positions={positionsLive && positionsLoadedFor === selectedAgent.term_id ? allPositions
+                    : modalVault?.status === 'ok' ? modalVault.value.positions
+                    : modalVault?.status === 'failed' ? null
+                    : undefined}
+                  onRedeem={(h) => {
+                    setPendingVote({
+                      type: h.side === 'for' ? 'redeem_trust' : 'redeem_distrust',
+                      agent: selectedAgent,
+                      amount: formatEther(h.shares),
+                      claim: '',
+                      claimAtomId: null,
+                      counterTermId: agentTriple.counterTermId,
+                      knownShares: h.shares.toString(),
+                      curveId: h.curveId.toString(),
+                      previewWei: h.valueWei?.toString(),
+                    })
+                    setSelectedAgent(null)
+                    setShowConfirm(true)
+                  }}
+                />
+              </CardRow>
+              {/* === DETAILS — collapsed: the Atom ID, the ERC-8004 id and the backing score's parts
+                  (Trust Score / Composite / Hybrid, the stake split, the time-weighted ratio and the
+                  composite's pillars). Shared with /agents/[id]; none of it is the headline (Etap 5b). */}
+              <CardRow title={CARD_ROW.details} testId="row-details">
+              <AgentDetails
+                bare
+                termId={selectedAgent.term_id}
+                caipIdentity={cohortIdentity?.caipIdentity}
+                backing={<BackingScore variant="line" value={modalBackingScore} tip={noScoreTooltip(modalStakeReading)} />}
+              >
+                <ScoreParts view={{
+                  trustScore: measuredScore(agentTrust, modalMeasured),
+                  composite: compositeTrust ? compositeTrust.score : null,
+                  hybrid: hybridScore,
+                  supportWei: agentTrust ? agentTrust.supportStake : null,
+                  opposeWei: agentTrust ? agentTrust.opposeStake : null,
+                  // Support share exists only when there is stake to share (no 100% of nothing).
+                  supportPct: modalMeasured && agentTrust ? Number((agentTrust.supportStake * 1000n) / agentTrust.totalStake) / 10 : null,
+                  weighted: weightedTrust
+                    ? { ratio: weightedTrust.weightedRatio, raw: weightedTrust.rawRatio, fresh: weightedTrust.freshSignalsCount, total: weightedTrust.totalSignalsCount }
+                    : null,
+                  pillars: compositeTrust ? [
+                    { label: 'Signal Ratio', value: compositeTrust.breakdown.signalScore, weight: Math.round(COMPOSITE_WEIGHTS.SIGNAL_RATIO * 100) },
+                    { label: 'Staker Diversity', value: compositeTrust.breakdown.stakerScore, weight: Math.round(COMPOSITE_WEIGHTS.STAKERS * 100) },
+                    { label: 'Stability', value: compositeTrust.breakdown.stabilityScore, weight: Math.round(COMPOSITE_WEIGHTS.STABILITY * 100) },
+                    { label: 'Price Retention', value: compositeTrust.breakdown.priceScore, weight: Math.round(COMPOSITE_WEIGHTS.PRICE_RETENTION * 100) },
+                  ] : null,
+                }} />
+                {/* Etap 14 Run B: what it says about itself, small, here only (never trusted, never counted). */}
+                <DeclaredTopics
+                  categories={selectedAgent.origin === 'erc8004' ? (cohortIdentity === undefined ? undefined : cohortIdentity === null ? null : cohortIdentity.declaredDomains) : undefined}
+                  skills={modalSkillTriples?.status === 'failed' ? null : modalSkillTriples?.status === 'ok' ? (skillBreakdown?.skills.map((k) => k.skillName) ?? []) : undefined}
+                />
+              </AgentDetails>
+              </CardRow>
+              <CardRow title={CARD_ROW.history} testId="row-history">
               {/* === TABS: Overview / Attestations / Activity / Timeline ===
                   Every tab stays reachable at 390 px (4b-list §6 #1): on phones the four share the
                   row (icon over label, ≥44 px tall); on the narrowest ones the strip scrolls sideways
                   instead of clipping. Each tab's content renders inside this card. */}
-              <div className="bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl mb-3" data-testid="modal-tabs-card">
+              <div className="-mx-4 sm:-mx-6" data-testid="modal-tabs-card">
                 <div
                   ref={modalTabsRef}
                   role="tablist"
@@ -3190,34 +3189,17 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
                   )
                 })()}
               </div>
-
-              {/* === REPORT SECTION === */}
-              {isConnected && (
-                <div className="bg-[#0F1113] border border-[#C8963C]/12 rounded-2xl p-5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-white font-semibold text-sm">Something wrong?</h4>
-                      <p className="text-[#7A838D] text-xs mt-0.5">
-                        Report this agent if you believe it's malicious or misleading.
-                        {reportCount > 0 && (
-                          <span className="text-[#f97316] ml-1">{reportCount} report{reportCount !== 1 ? 's' : ''} filed</span>
-                        )}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => setShowReportModal(true)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-[#f9731615] border border-[#f9731630] text-[#f97316] hover:bg-[#f9731625]"
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-                        <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                        <line x1="12" y1="9" x2="12" y2="13" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                        <line x1="12" y1="17" x2="12.01" y2="17" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                      </svg>
-                      Report Agent
-                    </button>
-                  </div>
-                </div>
-              )}
+              </CardRow>
+              <CardRowLink title={CARD_ROW.builder} href={`/check/${selectedAgent.term_id}#builder`} testId="row-builder" />
+              {/* Something wrong: with a wallet the report goes on-chain (its own dialog); without one, the report form. */}
+              {isConnected ? (
+                <button type="button" onClick={() => setShowReportModal(true)} className={CARD_ROW_CLASS} data-testid="row-wrong">
+                  <span>{CARD_ROW.wrong}</span>
+                  <span className="flex items-center gap-2 text-sm text-[#B5BDC6]">{reportCount > 0 && `${reportCount} report${reportCount !== 1 ? 's' : ''} filed`}<ChevronRight aria-hidden className="h-5 w-5 text-[#7A838D]" /></span>
+                </button>
+              ) : <CardRowReport title={CARD_ROW.wrong} message={checkReadReport(getAgentNameFromAtom(selectedAgent))} testId="row-wrong" />}
+              </CardRows>
+              </article>
 
             </>)}</DrawInside>
             </BlockBoundary>
@@ -3235,6 +3217,7 @@ function AgentsPageContent({ initial }: { initial: AgentsInitialList | null }) {
         <AttestStickyBar
           agentId={selectedAgent.term_id}
           agentName={getAgentNameFromAtom(selectedAgent)}
+          onDone={() => onSaid(selectedAgent.term_id)}
         />
       )}
 

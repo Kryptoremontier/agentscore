@@ -83,7 +83,7 @@ describe('the new strings of Etap 12f', () => {
   const strings = [
     copy.PEOPLE_HEADING, copy.peopleBlockLine(0, 0), copy.peopleBlockLine(1, 0), copy.peopleBlockLine(3, 1), copy.peopleBlockLine(0, 2),
     copy.peopleBlockLine(0, 0, 1), copy.putInLine('0.0307', null), copy.putInLine(null, '0.0100'), copy.putInLine('0.0307', '0.0100'),
-    copy.showAllPeople(7), copy.SHOW_FEWER_PEOPLE, copy.SAY_BAR_ASK, copy.SEAL_OPEN, copy.OVER_TIME_EVERY,
+    copy.showAllPeople(7), copy.SHOW_FEWER_PEOPLE, copy.mapAsk('react'), copy.SEAL_OPEN, copy.OVER_TIME_EVERY,
     copy.EXPLAINERS.amount.label, copy.EXPLAINERS.amount.text, copy.EXPLAINERS.seat.label, copy.EXPLAINERS.seat.text,
     copy.BACKING_SHARES, copy.BACKING_WALLETS, copy.backersCountLine(1, 1), copy.backersCountLine(3, 12), copy.backersCountLine(null, null),
   ]
@@ -97,7 +97,7 @@ describe('the new strings of Etap 12f', () => {
     expect(copy.putInLine('0.0307', null)).toBe('0.0307 tTRUST put in')
     expect(copy.putInLine('0.0307', '0.0100')).toBe('Trust: 0.0307 tTRUST put in · Against: 0.0100 tTRUST put in')
     expect(copy.showAllPeople(7)).toBe('Show all 7')
-    expect(copy.SAY_BAR_ASK).toBe('Used it?')
+    expect(copy.mapAsk('react')).toBe('Used react? Did it work?')
     expect(copy.SEAL_OPEN).toBe('Open seat')
     expect(copy.OVER_TIME_EVERY).toBe('Every trust event so far')
     expect(copy.EXPLAINERS.amount.text).toMatch(/^No: people count, not tTRUST\./)

@@ -13,21 +13,21 @@
  * 404-then-fallback console noise from 2c is gone (Task 4).
  */
 
+import { Breakable, nameSize } from '@/components/shared/Breakable'
 import { PagePurpose } from '@/components/shared/PagePurpose'
-import { PAGE_PURPOSE } from '@/lib/people-copy'
-import { useState, useEffect } from 'react'
+import { AGENT_ON_CHAIN_ONLY, CARD_ROW, LINK_COPY, ORIGIN_LABEL, ROW_UNREAD, agentKindLine, checkReadReport } from '@/lib/people-copy'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { ArrowLeft, Share, Flag } from 'lucide-react'
 import { PageBackground } from '@/components/shared/PageBackground'
-import { AgentHeader } from '@/components/agents/AgentHeader'
-import { AgentTabs } from '@/components/agents/AgentTabs'
+import { AgentAbout } from '@/components/agents/AgentAbout'
+import { CardRow, CardRowLink, CardRowReport, CardRows } from '@/components/trust/CardRow'
+import { noteSaid, saidLately } from '@/lib/said-here'
 import { BackThisAgentSection } from '@/components/profile/BackThisAgentSection'
 import { ProfileStatRow } from '@/components/profile/ProfileStatRow'
-import { SealRow } from '@/components/agents/SealRow'
 import { AgentTrustOverTime } from '@/components/trust/AgentTrustOverTime'
-import { Explainer } from '@/components/shared/Explainer'
 import { AgentDetails } from '@/components/profile/AgentDetails'
 import { ScoreParts, type ScorePartsView } from '@/components/profile/ScoreParts'
 import { BackingScore } from '@/components/agents/BackingScore'
@@ -36,7 +36,7 @@ import { ERC8004_ABOUT, NOT_SCORED_TIP, SEE_BACKING, SEE_BACKING_NOTE } from '@/
 import { fetchAgentModalData } from '@/lib/agents-page-client'
 import { MODAL_HEADER_PARTS, type AgentModalPayload } from '@/lib/agents-page-types'
 import { AttestStickyBar } from '@/components/attest/AttestStickyBar'
-import { AgentPeople } from '@/components/profile/AgentPeople'
+import { AgentPeople, AgentPeopleRecord } from '@/components/profile/AgentPeople'
 import { YourTrust } from '@/components/trust/YourTrust'
 import { DeclaredTopics } from '@/components/profile/DeclaredTopics'
 import { ReportsSection } from '@/components/profile/ReportsSection'
@@ -60,7 +60,6 @@ import {
 import type { CohortAgent } from '@/lib/cohort-reader'
 import { lookupFromStatus } from '@/lib/agent-lookup'
 import { CouldNotRead } from '@/components/shared/CouldNotRead'
-import { AgentTierChip } from '@/components/agents/AgentTierChip'
 import type { Agent } from '@/types/agent'
 import type { AgentDetailApiItem } from '@/lib/api-data'
 
@@ -181,10 +180,6 @@ export default function AgentDetailPage() {
   }, [vectorNonce, agentId])
   const onTrustChanged = () => setVectorNonce((n) => n + 1)
 
-  const handleShare = () => {
-    navigator.clipboard.writeText(window.location.href)
-  }
-
   if (loading) {
     return (
       <PageBackground image="hero" opacity={0.35}>
@@ -222,58 +217,35 @@ export default function AgentDetailPage() {
   if (!agent && minimalAtom) {
     const name = minimalAtom.label
     return (
-      <PageBackground image="hero" opacity={0.35}>
-        <div className="pt-24 pb-40 md:pb-16">
-          <div className="container max-w-2xl">
-            <Link href="/agents" className="inline-flex items-center text-text-secondary hover:text-text-primary transition-colors mb-8">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Explorer
-            </Link>
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-2xl p-8 space-y-4">
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <h1 className="text-2xl font-extrabold tracking-display leading-display">{name}</h1>
-                  {cohortMatch && <span className="text-xs text-[#B5BDC6] bg-white/[0.06] border border-white/10 px-2 py-0.5 rounded-full">ERC-8004</span>}
-                  <AgentTierChip tier={agentTier} loading={profileLoading} />
-                  <Explainer term="tiers" />
-                </div>
-                <PagePurpose className="mb-2 text-sm text-[#7A838D]">{PAGE_PURPOSE.agent}</PagePurpose>
-                <p className="text-text-muted text-sm">
-                  {cohortMatch
-                    ? ERC8004_ABOUT
-                    : cohortFailed
-                      ? 'Not in the scored AgentScore corpus. Couldn’t read its ERC-8004 identity right now — this is not a “no”.'
-                      : 'Not in the scored AgentScore corpus — shown because it has on-chain claims. No score is computed for it.'}
-                </p>
-              </div>
-
-              <div>
-                <ProfileStatRow view={statRow} />
-                {/* The path to Verified: three seals, the people who vouch (Etap 6). */}
-                <SealRow attesters={profileLoading ? undefined : attesters} size="lg" className="mt-3" />
-              </div>
-
-              {/* ATTESTED > DECLARED > REPORTS (thesis §5 hierarchy) */}
-              <AgentPeople entries={vector.attested} loading={profileLoading} agentId={agentId} agentName={name} />
-              <YourTrust agentId={agentId} onChanged={onTrustChanged} />
-              {/* Trust over time (Etap 8b Run B): the landing's card, for this agent. */}
-              <AgentTrustOverTime agentId={agentId} agentName={name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} compact />
-              <ReportsSection reports={vector.reports} loading={profileLoading} />
-
-              {/* A cohort agent has an atom vault the /agents modal can back (it lists the cohort). */}
-              {cohortMatch && <BackWithTTrust agentId={agentId} />}
-
-              {/* Atom ID and the ERC-8004 id — collapsed; not the story a person reads first (Etap 5b). */}
-              <AgentDetails termId={agentId} caipIdentity={cohortMatch?.caipIdentity} backing={<BackingScore variant="line" value={null} tip={NOT_SCORED_TIP} />}>
-                <DeclaredTopics categories={cohortFailed ? null : cohortMatch?.declaredDomains} />
-              </AgentDetails>
-
-              <BackersList backers={backers} loading={profileLoading} className="pt-2" />
-            </motion.div>
-          </div>
-        </div>
-        <AttestStickyBar agentId={agentId} agentName={name} />
-      </PageBackground>
+      <AgentCard
+        agentId={agentId}
+        name={name}
+        kind={cohortMatch ? agentKindLine(ORIGIN_LABEL.erc8004) : AGENT_ON_CHAIN_ONLY}
+        entries={vector.attested}
+        loading={profileLoading}
+        onChanged={onTrustChanged}
+        about={(
+          <>
+            <p className="text-sm text-[#B5BDC6]">
+              {cohortMatch
+                ? ERC8004_ABOUT
+                : cohortFailed
+                  ? 'Not in the scored AgentScore corpus. Couldn’t read its ERC-8004 identity right now — this is not a “no”.'
+                  : 'Not in the scored AgentScore corpus — shown because it has on-chain claims. No score is computed for it.'}
+            </p>
+            <div className="mt-4"><ProfileStatRow view={statRow} /></div>
+          </>
+        )}
+        events={<AgentTrustOverTime agentId={agentId} agentName={name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} compact bare />}
+        reports={vector.reports}
+        /* A cohort agent has an atom vault the /agents modal can back (it lists the cohort). */
+        backing={<>{cohortMatch && <BackWithTTrust agentId={agentId} />}<BackersList backers={backers} loading={profileLoading} className="mt-6" /></>}
+        details={(
+          <AgentDetails bare termId={agentId} caipIdentity={cohortMatch?.caipIdentity} backing={<BackingScore variant="line" value={null} tip={NOT_SCORED_TIP} />}>
+            <DeclaredTopics categories={cohortFailed ? null : cohortMatch?.declaredDomains} />
+          </AgentDetails>
+        )}
+      />
     )
   }
 
@@ -335,79 +307,78 @@ export default function AgentDetailPage() {
   // (support vs oppose on the atom vault) — only when it is a measurement (scoreBasis 'measured').
   const backingScore = agent.scoreParts?.measured ? Math.round(agent.scoreParts.trustScore) : null
   return (
-    <PageBackground image="hero" opacity={0.35}>
-      {/* pb-40 on mobile clears the sticky attest bar + bottom nav */}
-      <div className="pt-24 pb-40 md:pb-16">
-        <div className="container">
-        {/* Breadcrumb & Actions */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between mb-8"
-        >
-          <Link
-            href="/agents"
-            className="inline-flex items-center text-text-secondary hover:text-text-primary transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Explorer
-          </Link>
+    <AgentCard
+      agentId={agent.id}
+      name={agent.name}
+      kind={agentKindLine(ORIGIN_LABEL.agentscore)}
+      entries={vector.attested}
+      loading={profileLoading}
+      onChanged={onTrustChanged}
+      about={<><AgentAbout agent={agent} /><div className="mt-4"><ProfileStatRow view={statRow} /></div></>}
+      events={<AgentTrustOverTime agentId={agent.id} agentName={agent.name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} compact bare />}
+      reports={vector.reports}
+      backing={<><BackWithTTrust agentId={agent.id} /><BackersList backers={backers} loading={profileLoading} className="mt-6" /></>}
+      details={(
+        <AgentDetails bare termId={agent.id} backing={<BackingScore variant="line" value={backingScore} tip={NO_STAKE_TOOLTIP} />}>
+          <ScoreParts view={scorePartsOf(agent)} />
+          <DeclaredTopics categories={cohortMatch?.declaredDomains} skills={legacySkillNames} />
+        </AgentDetails>
+      )}
+    />
+  )
+}
 
-          {/* Share only — the inert flag button is gone (Etap 5b): reports are filed from the
-              /agents modal's report flow. */}
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon" onClick={handleShare} aria-label="Copy this page's link">
-              <Share className="w-5 h-5" />
-            </Button>
-          </div>
-        </motion.div>
-
-        <div className="space-y-6">
-          {/* Header. The page's one Trust / Against pair lives in the People block's header (desktop) or
-              the bar at the bottom (phone) — Etap 5a: one per page, not one per section. */}
-          <AgentHeader
-            agent={agent}
-            tier={agentTier}
-            tierLoading={profileLoading}
-            stats={
-              <>
-                <ProfileStatRow view={statRow} />
-                {/* The path to Verified: three seals, the people who vouch (Etap 6). */}
-                <SealRow attesters={profileLoading ? undefined : attesters} size="lg" className="mt-3" />
-              </>
-            }
-          />
-
-          {/* ETAP 3 — profile hierarchy (thesis §5): PEOPLE (headline; Etap 12f: the one People block,
-              both sides per trust context) > DECLARED (cohort only) > REPORTS (collapsed) > score context below. */}
-          <AgentPeople entries={vector.attested} loading={profileLoading} agentId={agent.id} agentName={agent.name} />
-          <YourTrust agentId={agent.id} onChanged={onTrustChanged} />
-          {/* Trust over time (Etap 8b Run B): the landing's card, for this agent — same reader, same <3-events rule. */}
-          <AgentTrustOverTime agentId={agent.id} agentName={agent.name} people={attesters?.length ?? null} against={againstCount} tier={agentTier} />
-          <ReportsSection reports={vector.reports} loading={profileLoading} />
-
-          {/* Backing — secondary, collapsed, the modal's section and copy (Etap 5a). The old gold
-              "Trust Agent" / "Report Issue" pair here never transacted (a 2 s timeout, then closed). */}
-          <BackWithTTrust agentId={agent.id} />
-
-          {/* Details — collapsed: the Atom ID and the backing score's parts (Etap 5b). The old
-              "Trust Score" card and its Stake Breakdown live here now, as the modal's do. */}
-          <AgentDetails termId={agent.id} backing={<BackingScore variant="line" value={backingScore} tip={NO_STAKE_TOOLTIP} />}>
-            <ScoreParts view={scorePartsOf(agent)} />
-            <DeclaredTopics categories={cohortMatch?.declaredDomains} skills={legacySkillNames} />
-          </AgentDetails>
-
-          <AgentTabs
-            agent={agent}
-            backers={backers}
-            profileLoading={profileLoading}
-          />
+/**
+ * The one card of an agent's page (Etap 18), in both tiers: its name, who has spoken, then rows. The same order
+ * as /check and the /agents modal. The page's one Trust / Against pair is under the people on a desktop
+ * (AgentPeople) and the bar at the bottom on a phone — never both in the DOM.
+ */
+function AgentCard({ agentId, name, kind, entries, loading, onChanged, about, events, reports, backing, details }: {
+  agentId: string
+  name: string
+  kind: string
+  entries: AgentProfileVector['attested']
+  loading: boolean
+  /** The wallet's own trust changed: who trusts it is read again. */
+  onChanged: () => void
+  about: ReactNode
+  events: ReactNode
+  reports: AgentProfileVector['reports']
+  backing: ReactNode
+  details: ReactNode
+}) {
+  // After the person's own statement it is read until their line is there (AgentPeople shows it and ends this).
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const onSaid = () => {
+    noteSaid(agentId)
+    const again = () => { if (alive.current && saidLately(agentId)) { onChanged(); setTimeout(again, 5_000) } }
+    again()
+  }
+  return (
+    <PageBackground image="hero" opacity={0.35} className="!min-h-0">
+      <main className="four-sizes mx-auto max-w-2xl px-4 pb-6 pt-20 sm:px-6 lg:pt-24">
+        <div className="flex min-h-[44px] items-center justify-between gap-4 text-sm">
+          <Link href="/agents" className="inline-flex min-h-[44px] items-center text-[#B5BDC6] hover:text-white"><ArrowLeft aria-hidden className="mr-2 h-4 w-4" />Back to Explorer</Link>
+          <button type="button" onClick={() => { navigator.clipboard.writeText(window.location.href) }} aria-label={LINK_COPY} className="flex h-11 w-11 items-center justify-center text-[#B5BDC6] hover:text-white"><Share aria-hidden className="h-5 w-5" /></button>
         </div>
-        </div>
-      </div>
-
-      {/* Phone: "Used it?" Trust · Against, always in view, on the bottom nav (Etap 12f) */}
-      <AttestStickyBar agentId={agent.id} agentName={agent.name} />
+        <article className="mt-2 rounded-2xl border border-[#C8963C]/25 bg-[#111318]/90 p-4 sm:p-6" data-testid="agent-card">
+          <h1 className={`${nameSize(name)} font-extrabold tracking-display leading-tight text-white [overflow-wrap:anywhere]`}><Breakable text={name} /></h1>
+          <PagePurpose className="mt-1 text-sm text-[#B5BDC6]">{kind}</PagePurpose>
+          <AgentPeople entries={entries} loading={loading} agentId={agentId} agentName={name} onSaid={onSaid} className="mt-4" />
+          <CardRows className="mt-6">
+            <YourTrust agentId={agentId} onChanged={onChanged} />
+            <CardRow title={CARD_ROW.about} testId="row-about">{about}</CardRow>
+            <CardRow title={CARD_ROW.events} testId="row-events"><div className="space-y-6"><AgentPeopleRecord entries={entries} />{events}</div></CardRow>
+            <CardRow title={CARD_ROW.problems} note={!loading && reports === null ? ROW_UNREAD : reports?.length ? String(reports.length) : null} testId="row-problems"><ReportsSection reports={reports} loading={loading} bare /></CardRow>
+            <CardRow title={CARD_ROW.backing} testId="row-backing">{backing}</CardRow>
+            <CardRow title={CARD_ROW.details} testId="row-details">{details}</CardRow>
+            <CardRowLink title={CARD_ROW.builder} href={`/check/${agentId}#builder`} testId="row-builder" />
+            <CardRowReport title={CARD_ROW.wrong} message={checkReadReport(name)} testId="row-wrong" />
+          </CardRows>
+        </article>
+      </main>
+      <AttestStickyBar agentId={agentId} agentName={name} onDone={onSaid} />
     </PageBackground>
   )
 }

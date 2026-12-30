@@ -38,18 +38,20 @@ const says = (page: Page, state: string) => page.locator(`[data-testid="registry
 
 // ── /check: the block above the people ────────────────────────────────────────
 async function holdCard(page: Page) {
-  const block = says(page, 'warnings')
-  await expect(block.getByTestId('registry-warning').first()).toContainText(HOLD)
-  await expect(block.getByRole('heading')).toHaveText('What its registry says')
+  // Etap 18: the card opens with who warns, then the registry's own words, then the people; the facts are in a row.
+  const top = page.getByTestId('registry-warns')
+  await expect(top.getByRole('heading')).toHaveText('npm warns about this.')
+  await expect(top.getByTestId('registry-warning').first()).toContainText(HOLD)
+  await expect(top).toBeInViewport({ ratio: 1 })
   // Amber, never red: red is Against.
-  expect(await block.getByTestId('registry-warning').first().evaluate((el) => getComputedStyle(el).color)).toBe(AMBER)
-  await onlySideWordsAreGreenOrRed(page, block, 'What its registry says')
-  // Above the people: the registry's facts come before who has spoken.
-  const top = (await block.boundingBox())!.y
+  expect(await top.getByRole('heading').evaluate((el) => getComputedStyle(el).color)).toBe(AMBER)
+  await onlySideWordsAreGreenOrRed(page, top, 'the warning')
   const people = page.getByTestId('people-block').first()
   await expect(people).toBeVisible()
-  expect(top, 'the registry block is above the people').toBeLessThan((await people.boundingBox())!.y)
-  await expect(block.getByTestId('registry-no-warning')).toHaveCount(0)
+  expect((await top.boundingBox())!.y, 'the warning is above the people').toBeLessThan((await people.boundingBox())!.y)
+  await page.getByTestId('row-registry-open').click()
+  await expect(says(page, 'warnings')).toBeVisible()
+  await expect(says(page, 'warnings').getByTestId('registry-no-warning')).toHaveCount(0)
   await neverSaysSafe(page)
   await fits(page)
 }
@@ -208,7 +210,7 @@ async function mapWarnedChecks(page: Page) {
 }
 
 export const REGISTRY_SHOTS: RegistryShot[] = [
-  { name: 'check-registry-hold', url: `/check?q=${npm('crossenv')}`, prepare: async (page) => { await says(page, 'warnings').waitFor({ timeout: CAP }) }, check: holdCard },
+  { name: 'check-registry-hold', url: `/check?q=${npm('crossenv')}`, prepare: async (page) => { await page.getByTestId('registry-warns').waitFor({ timeout: CAP }) }, check: holdCard },
   { name: 'gate-registry-hold', url: `/gate?q=${npm('crossenv')}&minPeople=1`, prepare: async (page) => { await expect(page.getByTestId('gate-page')).toHaveAttribute('data-state', 'answer', { timeout: CAP }); await says(page, 'warnings').waitFor({ timeout: CAP }) }, check: gateHold },
   { name: 'config-check-door', url: '/check', prepare: door, target: async (page) => box(page), check: async (page) => { await door(page); await fits(page) } },
   { name: 'config-check-ticks', url: '/check', prepare: read, firstScreen: true, check: ticks },

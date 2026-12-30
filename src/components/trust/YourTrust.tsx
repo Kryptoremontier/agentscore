@@ -36,6 +36,7 @@ import { isPastDustFloor } from '@/lib/agent-tier'
 import { countsAt, countsFromOf } from '@/lib/trust-age'
 import { requestRefresh } from '@/lib/refresh-client'
 import { ContextIcon } from './ContextIcon'
+import { CardRow } from './CardRow'
 import { BlockBoundary } from '@/components/shared/BlockBoundary'
 import { YOUR_TRUST_BLOCK_UNREAD } from '@/lib/people-copy'
 
@@ -80,9 +81,8 @@ export function YourTrustView(p: YourTrustViewProps) {
   if (p.rows === null) return null
   if (Array.isArray(p.rows) && p.rows.length === 0 && !p.result) return null
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="your-trust" aria-label={YOUR_TRUST_HEADING}>
-      <p className="eyebrow text-[#7A838D]">{YOUR_TRUST_HEADING}</p>
-      <p className="mt-2 text-sm text-[#B5BDC6]" data-testid="your-trust-note">{YOUR_TRUST_NOTE}</p>
+    <CardRow title={YOUR_TRUST_HEADING} testId="your-trust" startOpen={!!p.result}>
+      <p className="text-sm text-[#B5BDC6]" data-testid="your-trust-note">{YOUR_TRUST_NOTE}</p>
       <p className="mt-1 text-xs text-[#7A838D]" data-testid="redeem-helper">{REDEEM_HELPER}</p>
 
       {p.rows === 'unread' && (
@@ -99,7 +99,7 @@ export function YourTrustView(p: YourTrustViewProps) {
                 <div className="flex items-center gap-3">
                   <ContextIcon label={row.context.label} className="w-4 h-4 shrink-0 text-[#C8963C]" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm text-white truncate">
+                    <p className="text-sm text-white break-words">
                       {row.context.label}
                       {/* Which side this row is: both are listed, each with its own Redeem. */}
                       <span className={`ml-2 text-xs ${row.side === 'against' ? 'text-[#F97316]' : 'text-[#7A838D]'}`} data-testid="your-trust-side">
@@ -145,7 +145,7 @@ export function YourTrustView(p: YourTrustViewProps) {
       )}
 
       {p.result && <ResultLine result={p.result} now={p.now} />}
-    </section>
+    </CardRow>
   )
 }
 
@@ -311,6 +311,8 @@ function YourTrustBlock({ agentId, onChanged, className }: { agentId: string; on
   }
 
   if (!mounted || !isConnected || !address) return null
+  // Nothing to show is no row at all: the card's hairlines count what is there.
+  if (rows === null || (rows.length === 0 && !result)) return null
   return (
     <div className={className}>
       <YourTrustView

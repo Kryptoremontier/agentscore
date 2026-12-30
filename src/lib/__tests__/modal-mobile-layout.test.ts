@@ -24,14 +24,14 @@ describe('agent modal on a phone', () => {
   })
 
   it('the Timeline tab renders inside the tab card, like the other three', () => {
-    const cardBody = page.slice(page.indexOf('role="tablist"'), page.indexOf('{/* === REPORT SECTION === */}'))
-    expect(cardBody).toMatch(/activeTab === 'timeline'[\s\S]*<TrustTimeline[\s\S]*\}\)\(\)\}\s*<\/div>\s*$/)
+    const cardBody = page.slice(page.lastIndexOf('role="tablist"'), page.indexOf('</CardRow>', page.lastIndexOf('role="tablist"')))
+    expect(cardBody).toMatch(/activeTab === 'timeline'[\s\S]*<TrustTimeline[\s\S]*\}\)\(\)\}\s*(<\/div>\s*)*$/)
   })
 
   it('two-column blocks stack below their breakpoint: Timeline chart/events (the score block is one column under Details now)', () => {
     // Etap 5b: the two-column AGENTSCORE + STAKE BREAKDOWN card became rows in the collapsed Details.
     expect(page).not.toMatch(/=== AGENTSCORE \+ STAKE BREAKDOWN ===/)
-    expect(page).toMatch(/<AgentDetails\s+termId=\{selectedAgent\.term_id\}[\s\S]{0,260}className="mb-3"\s*>\s*<ScoreParts view=/)
+    expect(page).toMatch(/<AgentDetails\s+bare\s+termId=\{selectedAgent\.term_id\}[\s\S]{0,260}>\s*<ScoreParts view=/)
     expect(timeline).toMatch(/hasChart \? 'grid-cols-1 md:grid-cols-2/)
     expect(timeline).not.toMatch(/hasChart \? 'grid-cols-2'/)
   })
