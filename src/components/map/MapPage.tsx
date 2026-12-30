@@ -25,6 +25,7 @@ import { MapPanel } from '@/components/map/MapPanel'
 import { MapIcon } from '@/components/map/MapIcon'
 import { WarningMark } from '@/components/trust/RegistrySays'
 import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
+import { MapShare } from '@/components/map/MapShare'
 import { MapReadme } from '@/components/map/MapReadme'
 import { MapListOffer } from '@/components/map/MapListLink'
 import { CopyButton } from '@/components/shared/CopyButton'
@@ -35,6 +36,7 @@ import { SIDE_COLOR } from '@/lib/people-block'
 import { DRAWN_MAX, FOLDERS_MAX, askedAbout, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
 import { MAP_HREF, MAP_SITE, askedOf, folderLinkOf, mapHref, mapShareHref } from '@/lib/map-links'
 import { PackageReadings } from '@/components/shared/PackageReadings'
+import { postOfList, postOfMap, postOfShare } from '@/lib/map-post'
 import type { ReadTools } from '@/lib/map-read'
 import { decodeCategory } from '@/lib/item-category'
 import { goesWith } from '@/lib/map-families'
@@ -47,7 +49,7 @@ import {
   ITEM_NOBODY, ITEM_NOT_AFFILIATED, ITEM_UNUSABLE, ITEMS_NOT_AFFILIATED, checkPickMore, searchPeopleLine,
   MAP_LEGEND_SHARE, MAP_LIST, MAP_SHARE, mapShareReading, mapListLeft, mapListMany, mapListTitle, mapOnlyList, mapShareDrawn, mapShareHeading, mapShareMessage, mapShareNotReadable, mapShareOwn, mapShareSide, mapSharedList,
   MAP_ALONE, MAP_ASK_OTHER, MAP_ASK_WHOLE, MAP_SAY, mapAsk, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_FAMILY, MAP_LEGEND_TOGETHER, MAP_LEGEND_UNREAD, mapGoesWith,
-  MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_NOT_ASKED, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK,
+  MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_NOT_ASKED, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK, MAP_POST,
   MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_TITLE, MAP_TRY, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
   MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapDeeper, mapFromPaste, mapFromRegistry, mapHeading, mapReadLine, mapWholeRepo, mapListHeading,
   mapAllInFolders, mapFromFolders, mapHeadingApart, mapHeadingEnd, mapListedAs, mapMissing, mapMoreFiles, mapMoreFolders, mapNoFiles, mapNoTools, mapOwnCode, mapOwnPackages, mapPackagesAreTools, mapReadIn, mapPastedHeading, mapReading, mapReadingHeading, mapShowAll, mapUnnamed,
@@ -59,6 +61,8 @@ const VIEWS: readonly View[] = ['yours', 'share', 'whole']
 const EXAMPLES = ['openclaw/openclaw', 'intuition-box/Ontology', 'intuition-box/Atlas', 'vercel/ai-chatbot'] as const
 /** The phone's bottom bar and a little air: what stands lower than this is not in sight. */
 const UNDER_THE_NAV = 84
+/** After a statement: when the tool it was about is looked at again, until the people on it have changed (the indexer takes a moment). */
+const LIT_AFTER_MS = [4_000, 12_000, 30_000, 60_000] as const
 const NO_MARK = { side: null as Side | null, context: '' }
 
 /**
@@ -244,6 +248,25 @@ export function MapPage() {
     if (pasted) void fetchToolsMap(pasted.tools.map((t) => ({ address: t.address, in: t.in ?? 'list', ...(t.via ? { via: t.via } : {}) }))).then((tools) => { if (tools) setPasted((had) => (had?.read === pasted.read ? { ...had, tools } : had)) })
   }
 
+  /** The tool somebody here has just spoken about, while its dialog is still open; and was the map read again since? */
+  const [saidOf, setSaidOf] = useState<string | null>(null)
+  const freshSince = useRef(false)
+  const waits = useRef<Array<ReturnType<typeof setTimeout>>>([])
+  useEffect(() => () => waits.current.forEach(clearTimeout), [])
+  /** A statement went through: that one tool is looked at again a few times, and the map is read once its people have changed. */
+  const justSaid = (tool: MapTool) => {
+    setSaidOf(tool.id)
+    freshSince.current = false
+    waits.current.forEach(clearTimeout)
+    waits.current = LIT_AFTER_MS.map((ms) => setTimeout(async () => {
+      const now = (await fetchToolsMap([{ address: tool.address, in: 'list' }]))?.[0]?.people
+      if (freshSince.current || !now || (tool.people && now.for === tool.people.for && now.against === tool.people.against)) return
+      freshSince.current = true
+      waits.current.forEach(clearTimeout)
+      spokeNow()
+    }, ms))
+  }
+
   // ── What there is to draw ───────────────────────────────────────────────
   const map = q && answer?.q === q ? answer.map : null
   const mapB = w && answerB?.q === w ? answerB.map : null
@@ -359,6 +382,17 @@ export function MapPage() {
   const showPicture = view === 'whole' ? !!wholeTools : view === 'share' ? !!share : listKey ? !!inList : reading || !!center || !!pasted
   const retry = () => { setAnswer(null); setAnswerB(null); setList(null); setWhole((w) => (w === 'unread' ? null : w)); setAgain((n) => n + 1) }
 
+  /** What "Share" gives (lib/map-post.ts): a map somebody else can open. A pasted text's map has none, and the whole map is nobody's. */
+  const post = useMemo(() => {
+    if (view === 'share') return share && sideA && sideB && q && w ? postOfShare({ q, name: nameOf(sideA.center) }, { q: w, name: nameOf(sideB.center) }, share.shared.length) : null
+    if (view !== 'yours' || pasted) return null
+    if (inList && listed) return postOfList(listed)
+    return q && center ? postOfMap(q, nameOf(center), around) : null
+  }, [view, share, sideA, sideB, q, w, pasted, inList, listed, center, around])
+  const askLine = askedTool
+    ? <p className="text-base font-semibold text-white [overflow-wrap:anywhere]" aria-live="polite" data-testid="map-ask-question">{mapAsk(nameOf(askedTool))}</p>
+    : <p className="text-sm font-medium text-white">{MAP_ASK_WHOLE}</p>
+
   const counted = countedOf(around)
   const heading = view === 'whole'
     ? wholeTools ? mapWholeHeading(wholeTools.length, wholeTools.filter(isSpoken).length) : MAP_WHOLE_LOADING
@@ -457,9 +491,9 @@ export function MapPage() {
             </BlockBoundary>
             {!reading && drawn.length > 0 && (
               <div ref={question} className="mt-3 scroll-mt-20" data-testid="map-ask" data-address={askedTool?.address}>
-                {askedTool ? (
+                {post ? <MapShare post={post}>{askLine}</MapShare> : askLine}
+                {askedTool && (
                   <>
-                    <p className="text-base font-semibold text-white [overflow-wrap:anywhere]" aria-live="polite" data-testid="map-ask-question">{mapAsk(nameOf(askedTool))}</p>
                     <div className="mt-2 grid max-w-md grid-cols-2 gap-2">
                       {(['trust', 'against'] as const).map((side) => (
                         <button
@@ -473,7 +507,7 @@ export function MapPage() {
                     </div>
                     <p className="mt-1.5 text-xs text-[#B5BDC6]">{MAP_ASK_OTHER}</p>
                   </>
-                ) : <p className="text-sm font-medium text-white">{MAP_ASK_WHOLE}</p>}
+                )}
               </div>
             )}
             {!reading && <Legend share={view === 'share'} together={scene.lines.length > 0} family={(scene.families?.length ?? 0) > 0} unread={[...known.values()].some((t) => t.people === null)} />}
@@ -483,7 +517,11 @@ export function MapPage() {
           {chosen && !reading && (
             <div ref={panel} tabIndex={-1} className="scroll-mt-20 focus:outline-none lg:sticky lg:top-20">
               <MapPanel
-                key={chosen.id} tool={chosen} mark={mark} onDone={spokeNow} say={say} statement={statement}
+                key={chosen.id} tool={chosen} mark={mark} say={say}
+                onDone={() => { setSaidOf(null); if (!freshSince.current) spokeNow() }} onSaid={() => justSaid(chosen)}
+                // Only once the map shows it: until its light is read, nothing here says that it is lit.
+                after={post && saidOf === chosen.id && isSpoken(chosen) ? <MapShare post={post} label={MAP_POST.litUp} testId="map-share-lit" /> : null}
+                statement={statement}
                 onMark={marked}
                 note={view === 'share' && share?.shared.some((t) => t.id === chosen.id) ? MAP_SHARE.both : kin.length > 0 ? mapGoesWith(kin.map(nameOf)) : null}
                 next={next && next.id !== chosen.id ? next : null} onNext={() => next && pick(next.id, 'picture')}

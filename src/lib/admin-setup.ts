@@ -287,6 +287,14 @@ export function githubLine(answer: SetupAnswer | null): SetupLine {
   return { tone: read ? (read.remaining > 0 ? 'ok' : 'warn') : 'unknown', state: 'set', detail: left }
 }
 
+/** How many times a map was shared, by way (2026-12-30); an older answer has none, and nothing is said. */
+const SHARED_WAYS = [['sheet', 'a phone’s share sheet'], ['x', 'X'], ['telegram', 'Telegram'], ['discord', 'Discord'], ['link', 'the link'], ['picture', 'the picture']] as const
+function sharedWays(shares: unknown): string {
+  const s = shares as Record<string, unknown> | null | undefined
+  if (!s || SHARED_WAYS.some(([way]) => typeof s[way] !== 'number')) return ''
+  return ` Share pressed: ${SHARED_WAYS.reduce((n, [way]) => n + (s[way] as number), 0)} (${SHARED_WAYS.map(([way, name]) => `${name} ${s[way]}`).join(', ')}). Which map, and who, is kept nowhere.`
+}
+
 /** How many times a public repo was put on the map (Etap 16, GET /api/admin/setup/map-asks). Only our own shape is read. */
 export function mapAsksLine(body: unknown): SetupLine {
   const d = (body as { data?: { status?: unknown; repos?: unknown; lists?: unknown; says?: unknown; days?: unknown } } | null)?.data
@@ -298,7 +306,7 @@ export function mapAsksLine(body: unknown): SetupLine {
   const readmes = typeof r === 'number' ? ` READMEs on GitHub that show a map, so far: ${r}.` : r === null && lists ? ' READMEs on GitHub that show a map: couldn’t check.' : ''
   const { presses, started } = d as { presses?: unknown; started?: unknown }
   const asked = typeof presses === 'number' && typeof started === 'number' ? ` Trust or Against pressed under the picture: ${presses}. Trust or Against started from any map: ${started}.` : ''
-  return { tone: 'ok', state: `${d.repos} in the last ${d.days} days`, detail: `Times a public repo was put on the map. Which repo, and who asked, is kept nowhere.${lists}${readmes}${asked}` }
+  return { tone: 'ok', state: `${d.repos} in the last ${d.days} days`, detail: `Times a public repo was put on the map. Which repo, and who asked, is kept nowhere.${lists}${readmes}${asked}${sharedWays((d as { shares?: unknown }).shares)}` }
 }
 
 /** The config check's three numbers (Etap 17, run B, GET /api/admin/setup/config-checks). Only our own shape is read. */

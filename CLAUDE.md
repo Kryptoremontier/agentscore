@@ -853,6 +853,24 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   `POST /api/map/said`): presses of the two buttons, and Trust or Against started from any map. No address, no wallet.
   The harness taps every drawn tool (`everyTapAsks`).
 
+- **Share a map (2026-12-30)**: one button beside the question under the picture (`components/map/MapShare.tsx`), in
+  Yours, "What we share" and a public list. **A pasted text's map has none**, nor has the whole map (`post` in
+  `MapPage.tsx` is null). What it gives is `lib/map-post.ts`, pure: the sentence (`mapPostYours` / `mapPostShare` /
+  `mapPostList` in `people-copy.ts`; the headline's number and how many of exactly those worked, at most
+  `MAP_POST_MAX` characters, no "my", no praise, no "@": a scoped package loses its "@", which on X would call
+  somebody), the map's link and its two pictures. People not read = no word about people. `map-post.test.ts` reads
+  every sentence against the heading, the lights and the README picture's words.
+  On a phone (`pointer: coarse` and `navigator.share`) the system's sheet: picture and text with the link in it, or
+  text and link where the browser takes no picture; the picture is fetched once the button is in sight, because a
+  browser opens its sheet only soon after a tap. Otherwise a menu of plain links: X and Telegram (`share-links.ts`;
+  the documented `t.me/share/url`), two copies, and the picture as a file. No script, no pixel, nothing asked of
+  those hosts before the press.
+  The pictures: `/map/og?…` (1200 x 630) and `&size=tall` (1080 x 1350), one drawing (`mapImageIn`): `uncut` gives a
+  name the room of its widest piece, so none is cut inside a word; the only logo is `gold-mark.ts`.
+  After a person's own statement from a map, the dialog's last step has one line, "Share the map it lit up"
+  (`AttestButton` `after` / `onSaid`), once the map was read again and shows that tool lit; it opens nothing and
+  names no side. Counted: presses by way (`SHARE_WAYS`, `share-<way>` on `POST /api/map/said`), a number and a day.
+
 ## Keeping the promises the pages make (Etap 17, run A)
 
 - **No third party is told about a visit.** `src/lib/wagmi.ts` configures only `injected()`. Coinbase Wallet and

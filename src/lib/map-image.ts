@@ -5,7 +5,7 @@
  */
 
 import { MAP_COLORS, MAP_ICONS, MAP_LINES, WARNED, type MapIconId, type MapLineKind } from './map-icons'
-import { placeAround, placeShare, placeWhole, roughMeasure, type Center, type PlacedGroup, type Places } from './map-layout'
+import { placeAround, placeShare, placeWhole, roughMeasure, type Center, type Measure, type PlacedGroup, type Places } from './map-layout'
 import { controlOf, othersOf, passing, pointsOf, shareLines } from './map-lines'
 import { familyPlaces } from './map-families'
 import type { SceneData } from './map-scene'
@@ -22,13 +22,14 @@ const icon = (id: MapIconId, x: number, y: number, size: number, colour: string)
 
 type Drawn = Pick<SceneData, 'view' | 'center' | 'tools' | 'lines' | 'families' | 'other'>
 
-export function mapImage(data: Drawn & Pick<SceneData, 'nameOfGroup'>, width: number): MapImage {
+export function mapImage(data: Drawn & Pick<SceneData, 'nameOfGroup'>, width: number, shared = false): MapImage {
+  const [measure, uncut, pad]: [Measure, boolean, number] = shared ? [(text) => (roughMeasure(text) * SHARED_TYPE) / 13, true, ROUND] : [roughMeasure, false, 0]
   const both = data.view === 'share' && data.center && data.other
-    ? placeShare(data.center.name, data.other.name, data.tools.filter((t) => !t.only).map((t) => t.name), data.tools.filter((t) => t.only === 'a').length, data.tools.filter((t) => t.only === 'b').length, width, roughMeasure)
+    ? placeShare(data.center.name, data.other.name, data.tools.filter((t) => !t.only).map((t) => t.name), data.tools.filter((t) => t.only === 'a').length, data.tools.filter((t) => t.only === 'b').length, width, measure, uncut)
     : null
   const placed: Pick<Places, 'height' | 'center' | 'nodes'> & { groups: PlacedGroup[]; other?: Center } = both ? { ...both, center: both.centers[0], other: both.centers[1], groups: [] }
-    : data.view === 'whole' ? placeWhole(data.tools, data.nameOfGroup, false, width, roughMeasure)
-    : { ...placeAround(data.center?.name ?? '', data.tools.map((t) => t.name), width, roughMeasure, { ring: data.center === null, families: familyPlaces(data) }), groups: [] }
+    : data.view === 'whole' ? placeWhole(data.tools, data.nameOfGroup, false, width, measure)
+    : { ...placeAround(data.center?.name ?? '', data.tools.map((t) => t.name), width, measure, { ring: data.center === null, families: familyPlaces(data), uncut }), groups: [] }
   const names: MapImage['names'] = []
   const write = (lines: readonly string[], x: number, y: number, strong: boolean) => lines.forEach((text, i) => names.push({ text, x: n(x), y: n(y + i * 15), strong }))
   if (data.center && data.view !== 'whole') write(placed.center.lines, placed.center.x, placed.center.y + placed.center.r + 5, true)
@@ -37,9 +38,27 @@ export function mapImage(data: Drawn & Pick<SceneData, 'nameOfGroup'>, width: nu
   for (const g of placed.groups) write(g.lines, g.x, g.labelY - 12, true)
   return {
     width, height: placed.height, names,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${placed.height}" viewBox="0 0 ${width} ${placed.height}">${marksOf(data, placed, 'g', { width, height: placed.height })}</svg>`,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width + 2 * pad}" height="${placed.height + 2 * pad}" viewBox="${-pad} ${-pad} ${width + 2 * pad} ${placed.height + 2 * pad}">${marksOf(data, placed, 'g', { width, height: placed.height })}</svg>`,
   }
 }
+
+/** The picture that fills a room best: tried at several widths, the one drawn largest is taken. No name is cut inside a word, and names are `SHARED_TYPE` large. */
+export function mapImageIn(data: Drawn & Pick<SceneData, 'nameOfGroup'>, room: { width: number; height: number }): { image: MapImage; scale: number } {
+  let best: { image: MapImage; scale: number } | null = null
+  // Every tool on the list needs a wide picture: in a narrow one its dots are a phone's.
+  for (let width = data.view === 'whole' ? 640 : 340; width <= 820; width += 20) {
+    const image = mapImage(data, width, true)
+    const scale = Math.min(room.width / image.width, room.height / image.height, LARGEST)
+    if (!best || scale > best.scale) best = { image, scale }
+  }
+  return best!
+}
+/** The size of a name in the picture a person shares (13 on the page): it is looked at on a phone, small. */
+export const SHARED_TYPE = 14.5
+/** Room kept round that picture for the light of a tool at its edge. */
+export const ROUND = 48
+/** One tool alone is not drawn as large as the room. */
+const LARGEST = 2.6
 
 /** Everything in the picture but its names, as SVG markup. `glow`: the id of its gradient, one per picture on a page. */
 export function marksOf(data: Drawn, { center, nodes, groups, other }: Pick<Places, 'center' | 'nodes'> & { groups: readonly PlacedGroup[]; other?: Center }, glow: string, size: { width: number; height: number } = { width: Infinity, height: Infinity }): string {

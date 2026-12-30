@@ -115,7 +115,9 @@ describe('Etap 17: nothing leaves on paste, and only ticked addresses leave afte
     const page = readFileSync('src/components/map/MapPage.tsx', 'utf8')
     expect(page).toMatch(/const paste = \(text: string\) => setHanded\(/)
     expect(page).toMatch(/fetchToolsMap\(look\.tools\)/)
-    expect(page.match(/fetchToolsMap\(/g)!.length).toBe(2) // the lookup, and the same addresses again after a statement
+    // Sharing a map (2026-12-30): after a statement that one tool's own public address is looked at again, and nothing else.
+    expect(page.match(/fetchToolsMap\(\[\{ address: tool\.address, in: 'list' \}\]\)/g)).toHaveLength(1)
+    expect(page.match(/fetchToolsMap\(/g)!.length).toBe(3) // that one, the lookup, and the same addresses again after a statement
     expect(page).not.toMatch(/readPasted\(/)
   })
   it('the promise is reworded to what is true', async () => {

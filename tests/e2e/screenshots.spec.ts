@@ -537,9 +537,16 @@ for (const [name, url] of [
   // Run 2: what two share, and a list (the names and the lights; no tick, no score, no judgement: the unit tests read its words).
   ['og-map-share', '/map/og?q=github.com/intuition-box/Atlas&with=github.com/Kryptoremontier/agentscore'],
   ['og-map-list', '/map/og?list=github.com/intuition-box/ARP,npmjs.com/package/viem,pypi.org/project/httpx,github.com/anthropics/skills%3Fskill%3Dpdf,github.com/modelcontextprotocol/servers'],
+  // Sharing a map (2026-12-30): both sizes, one drawing.
+  ['og-map-openclaw', '/map/og?q=github.com/openclaw/openclaw'], ['og-map-openclaw-tall', '/map/og?q=github.com/openclaw/openclaw&size=tall'],
+  ['og-map-viewpoint-tall', '/map/og?q=github.com/omni6nt/viewpoint&size=tall'],
+  ['og-map-two-tall', '/map/og?q=github.com/omni6nt/viewpoint&with=github.com/Kryptoremontier/agentscore&size=tall'],
 ] as const) test(name, async ({ request }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one image, not per viewport')
   const res = await request.get(url, { timeout: 60_000 })
+  // A PNG says its own size in its first bytes.
+  const head = await res.body()
+  expect([head.readUInt32BE(16), head.readUInt32BE(20)]).toEqual(name.endsWith('-tall') ? [1080, 1350] : [1200, 630])
   const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, `${name}.png`)
   const { mkdirSync, writeFileSync } = await import('node:fs')
   mkdirSync(path.dirname(file), { recursive: true })

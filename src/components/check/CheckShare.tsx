@@ -9,6 +9,7 @@
 
 import Link from 'next/link'
 import { SITE_URL } from '@/lib/site'
+import { xPostHref } from '@/lib/share-links'
 import { CHECK_PERMALINK, CHECK_SHARE, checkShareText, builderShareLead, itemShareLead } from '@/lib/people-copy'
 import type { TrustContext } from '@/lib/trust-contexts'
 
@@ -45,12 +46,10 @@ export function shareOnXUrl(
   /** An item's address (Etap 10b): the post asks who used it, and the link is the item's own. */
   address: string | null = null,
 ): string {
-  const q = people === 0 && context
-    ? address
-      ? new URLSearchParams({ text: itemShareLead(address, context.label), url: `${SITE_URL}${itemTrustLink(address, context)}` })
-      : new URLSearchParams({ text: builderShareLead(name, context.label), url: `${SITE_URL}${trustLink(id, context)}` })
-    : new URLSearchParams({ text: checkShareText(name, people), url: `${SITE_URL}${checkPermalink(id)}` })
-  return `https://x.com/intent/post?${q}`
+  if (people !== 0 || !context) return xPostHref(checkShareText(name, people), `${SITE_URL}${checkPermalink(id)}`)
+  return address
+    ? xPostHref(itemShareLead(address, context.label), `${SITE_URL}${itemTrustLink(address, context)}`)
+    : xPostHref(builderShareLead(name, context.label), `${SITE_URL}${trustLink(id, context)}`)
 }
 
 export function CheckShare({ id, name, people }: { id: string; name: string; people: number | null }) {

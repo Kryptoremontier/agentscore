@@ -9,6 +9,9 @@
  * Two more since 2026-12-29: how many times Trust or Against was pressed under the picture (until 2026-12-30: "Say it for viem")
  * (`presses`), and Trust or Against started from any map (`started`). Which tool, and who, is kept nowhere.
  *
+ * And how many times a map was shared, by way (`shares`, 2026-12-30): the phone's sheet, X, Telegram,
+ * Discord, the link, the picture. The way and a day: not which map, not who.
+ *
  * And how many READMEs carry a map (`readmes`): the repos whose picture GitHub's image proxy has asked
  * for, as one set of public repo names (the pictures are kept under the same names). The proxy stands
  * between us and whoever reads a README, so there is nothing about a reader to keep, and nothing is.
@@ -19,13 +22,14 @@
 
 import { GATE_COUNT_TIMEOUT_MS, gateCallStore, isInternalCall } from './gate-calls'
 import { upstashCommandFromEnv } from './snapshot-store'
+import { SHARE_WAYS, type ShareWay } from './map-post'
 
 export const MAP_ASKS_DAYS = 14
 const DAY = 86_400_000
 const KEEP_SECONDS = 45 * 86_400
 /** What is counted: repos put on the map, list links opened, Trust or Against started from a list; Trust or Against under a picture pressed, Trust or Against started from any map (a list too). */
-export type MapCount = 'repos' | 'lists' | 'says' | 'presses' | 'started'
-const NAME: Record<MapCount, string> = { repos: 'map-repos', lists: 'map-lists', says: 'map-list-says', presses: 'map-button', started: 'map-started' }
+export type MapCount = 'repos' | 'lists' | 'says' | 'presses' | 'started' | `share-${ShareWay}`
+const NAME: Record<MapCount, string> = { repos: 'map-repos', lists: 'map-lists', says: 'map-list-says', presses: 'map-button', started: 'map-started', ...(Object.fromEntries(SHARE_WAYS.map((w) => [`share-${w}`, `map-share-${w}`])) as Record<`share-${ShareWay}`, string>) }
 const prefix = (what: MapCount) => `agentscore:${process.env.NEXT_PUBLIC_NETWORK || 'testnet'}:${NAME[what]}:v1`
 export const mapCountDayKey = (what: MapCount, at: number) => `${prefix(what)}:${new Date(at).toISOString().slice(0, 10)}`
 export const mapAskDayKey = (at: number) => mapCountDayKey('repos', at)
@@ -79,11 +83,11 @@ export async function recordReadme(repo: string, headers: Pick<Headers, 'get'> |
   await store.add(name).catch((err) => { told.delete(name); console.warn('[map-asks] readme not counted:', err instanceof Error ? err.message : err) })
 }
 
-/** `lists`, `says` and `readmes` (run 2), then `presses` and `started`, are additions: an older reader of this answer finds `repos` where it was.
+/** `lists`, `says` and `readmes` (run 2), then `presses` and `started`, then `shares`, are additions: an older reader of this answer finds `repos` where it was.
  *  `readmes` is every README so far, not the last 14 days; null when that one could not be read. */
-export type MapAsksRead = { status: 'read'; repos: number; lists: number; says: number; readmes: number | null; days: number; presses: number; started: number } | { status: 'not-connected' } | { status: 'unread' }
+export type MapAsksRead = { status: 'read'; repos: number; lists: number; says: number; readmes: number | null; days: number; presses: number; started: number; shares: Record<ShareWay, number> } | { status: 'not-connected' } | { status: 'unread' }
 
-const COUNTS: readonly MapCount[] = ['repos', 'lists', 'says', 'presses', 'started']
+const COUNTS: readonly MapCount[] = ['repos', 'lists', 'says', 'presses', 'started', ...SHARE_WAYS.map((w) => `share-${w}` as const)]
 
 /** The last 14 UTC days together, today included: one request to the store for all of them. */
 export async function readMapRepos(now: number = Date.now()): Promise<MapAsksRead> {
@@ -92,8 +96,9 @@ export async function readMapRepos(now: number = Date.now()): Promise<MapAsksRea
   try {
     const readmes = readmeStore()?.count().then((n) => (Number.isSafeInteger(n) && n >= 0 ? n : null), () => null) ?? null
     const values = await store.mget(COUNTS.flatMap((what) => Array.from({ length: MAP_ASKS_DAYS }, (_, i) => mapCountDayKey(what, now - i * DAY))))
-    const [repos, lists, says, presses, started] = COUNTS.map((_, c) => values.slice(c * MAP_ASKS_DAYS, (c + 1) * MAP_ASKS_DAYS).reduce((sum: number, v) => sum + (v === null ? 0 : Number(v)), 0))
-    return [repos, lists, says, presses, started].every((n) => Number.isSafeInteger(n) && n >= 0) ? { status: 'read', repos, lists, says, readmes: await readmes, days: MAP_ASKS_DAYS, presses, started } : { status: 'unread' }
+    const sums = COUNTS.map((_, c) => values.slice(c * MAP_ASKS_DAYS, (c + 1) * MAP_ASKS_DAYS).reduce((sum: number, v) => sum + (v === null ? 0 : Number(v)), 0))
+    const [repos, lists, says, presses, started, ...shared] = sums
+    return sums.every((n) => Number.isSafeInteger(n) && n >= 0) ? { status: 'read', repos, lists, says, readmes: await readmes, days: MAP_ASKS_DAYS, presses, started, shares: Object.fromEntries(SHARE_WAYS.map((w, i) => [w, shared[i]])) as Record<ShareWay, number> } : { status: 'unread' }
   } catch {
     return { status: 'unread' }
   }

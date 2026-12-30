@@ -11,12 +11,16 @@ import { onlySideWordsAreGreenOrRed } from './side-colours'
 import { DRAWN_MAX } from '../../src/lib/map-tools'
 import { hostsAsked, onlyOurHosts } from './outside-hosts'
 import { parseItemAddress } from '../../src/lib/item-address'
+import { toolAtomUri } from '../../src/lib/item-address'
 import { LIST_MAX, listHref } from '../../src/lib/map-list'
 import { SHARED_DRAWN_MAX } from '../../src/lib/map-share'
 import { mapShareHref } from '../../src/lib/map-links'
 import { distanceTo } from '../../src/lib/map-lines'
 import { SVG_CACHE, SVG_CACHE_NEUTRAL } from '../../src/lib/map-svg'
 
+/** What a phone's share sheet was handed, by a stand-in for the sheet: a test browser has none. */
+type Handed = { text?: string; url?: string; files: Array<{ name: string; type: string; size: number }> }
+declare global { interface Window { __handed?: Handed[] } }
 interface MapShot {
   name: string
   url: string
@@ -367,6 +371,7 @@ async function pasteLookUp(page: Page) {
 }
 async function pastedStaysHere(page: Page) {
   await drawn(/^Your agent runs \d+ tools\./)(page, '')
+  await expect(page.getByTestId('map-share'), 'a pasted text’s map stays on the person’s screen').toHaveCount(0)
   await expect(page.getByTestId('map-paste-left')).toHaveText('1 address you unticked was not sent, and is not drawn.')
   // Run B (lib/paste-rule.ts): a ticked address is sent to us, and we ask its registry about it, as the sentence
   // beside the ticks said. So its row no longer reads "Not looked up in a registry" (run A's rule, one switch away).
@@ -528,7 +533,161 @@ async function captionBecomesALink(page: Page, project: string) {
   for (const word of [...CAPTION_WORDS, SECRETS.query, SECRETS.key, 'great', 'all five']) expect(everything.includes(word), `"${word}" of the caption left the box`).toBe(false)
 }
 
+// ── Sharing a map (2026-12-30) ────────────────────────────────────────────────
+const tall = (href: string) => `${href}&size=tall`
+const toldOf = new WeakMap<Page, string[]>()
+/** The button stands beside the question under the picture; pressed, the menu is whole on the screen (no sheet in this browser). */
+async function openShareMenu(page: Page) {
+  const told: string[] = []
+  toldOf.set(page, told)
+  page.on('request', (r) => { if (r.url().endsWith('/api/map/said')) told.push(r.postData() ?? '') })
+  const button = page.getByTestId('map-share-open')
+  await expect(button).toHaveText('Share')
+  await expect(page.getByTestId('map-share-menu'), 'never open by itself').toHaveCount(0)
+  await button.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  const [b, q] = [(await button.boundingBox())!, (await page.getByTestId('map-ask-question').boundingBox())!]
+  expect(Math.abs(b.y - q.y), 'beside the question').toBeLessThan(24)
+  await button.click()
+  await page.waitForTimeout(900)
+}
+/** `sentence`: with the map's own numbers in it, read off the page here, never typed. */
+async function shareMenu(page: Page, sentence: string, href: string) {
+  await sound(page)
+  const url = `https://agentscore-gilt.vercel.app${href}`
+  const menu = page.getByTestId('map-share-menu')
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  if (phone(page)) {
+    const [m, nav] = [(await menu.boundingBox())!, (await page.locator('nav.fixed, nav[aria-label="Main"]').last().boundingBox())!]
+    if (nav.y > 400) expect(m.y + m.height, 'not under the bottom bar').toBeLessThanOrEqual(nav.y)
+  }
+  const words = menu.getByTestId('map-share-words')
+  await expect(words).toHaveValue(sentence)
+  await expect(menu.getByTestId('map-share-url')).toHaveText(url)
+  const parts = async (id: string) => { const u = new URL((await menu.getByTestId(id).getAttribute('href'))!); return [u.origin + u.pathname, u.searchParams.get('text'), u.searchParams.get('url')] }
+  expect(await parts('map-share-x')).toEqual(['https://x.com/intent/post', sentence, url])
+  expect(await parts('map-share-telegram')).toEqual(['https://t.me/share/url', sentence, url])
+  // The person's own words are what goes, everywhere.
+  await words.fill('I changed this & that')
+  expect(await parts('map-share-x')).toEqual(['https://x.com/intent/post', 'I changed this & that', url])
+  expect(await parts('map-share-telegram')).toEqual(['https://t.me/share/url', 'I changed this & that', url])
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
+  const copied = async (id: string) => { await menu.getByTestId(id).click(); await expect(menu.getByTestId(id)).toHaveText('Copied'); return page.evaluate(() => navigator.clipboard.readText()) }
+  expect(await copied('map-share-discord')).toBe(`I changed this & that\n${url}`)
+  expect(await copied('map-share-copy-link')).toBe(url)
+  const picture = menu.getByTestId('map-share-picture')
+  await expect(picture).toHaveAttribute('download', /^map-[A-Za-z0-9._-]+\.png$/)
+  const image = `/map/og${href.slice('/map'.length)}`
+  await expect(picture).toHaveAttribute('href', page.viewportSize()!.width < 500 ? tall(image) : image)
+  const file = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), picture.click()]).then(([d]) => d.suggestedFilename())
+  expect(file).toMatch(/^map-.*\.png$/)
+  expect(toldOf.get(page), 'a way each, and nothing about the map').toEqual(['{"from":"share-discord"}', '{"from":"share-link"}', '{"from":"share-picture"}'])
+  await words.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(page.getByTestId('map-share-open')).toBeFocused()
+}
+/** The numbers as the page itself says them. */
+const headingOf = async (page: Page) => (await page.getByTestId('map-heading').textContent()) ?? ''
+async function yoursSentence(page: Page, name: string) {
+  const tools = /runs on (\d+ tools?)\./.exec(await headingOf(page))![1]
+  const rows = await page.getByTestId('map-row-people').allTextContents()
+  const worked = rows.filter((r) => /trusts? it/.test(r)).length
+  const spoken = rows.filter((r) => !/^Nobody has said/.test(r)).length
+  return spoken === 0 ? `${name} runs on ${tools}. Nobody has said if they work. Used one?` : worked === spoken ? `${name} runs on ${tools}. ${worked} worked for someone. What does yours run on?` : null
+}
+/** A stand-in for the phone's sheet. `pictures`: does it take one? */
+const withSheet = (pictures: boolean, state: string) => async (page: Page) => {
+  await page.addInitScript((takes) => {
+    window.__handed = []
+    navigator.canShare = (d) => takes || !d?.files
+    navigator.share = async (d) => { window.__handed!.push({ text: d?.text, url: d?.url, files: (d?.files ?? []).map((f) => ({ name: f.name, type: f.type, size: f.size })) }) }
+  }, pictures)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await ready(page, state)
+  const button = page.getByTestId('map-share-open')
+  await button.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  if (pictures && phone(page)) await page.waitForResponse((r) => r.url().includes('size=tall'), { timeout: 60_000 })
+  await button.click()
+  await page.waitForTimeout(600)
+}
+/** On a phone: the sheet, once, with these. On a computer the menu opens whatever the browser has. */
+const sheetGot = (pictures: boolean, sentence: string, href: string) => async (page: Page) => {
+  if (page.viewportSize()!.width >= 500) { await expect(page.getByTestId('map-share-menu')).toBeVisible(); expect(await page.evaluate(() => window.__handed)).toEqual([]); return }
+  await expect.poll(() => page.evaluate(() => window.__handed!.length)).toBe(1)
+  const [got] = await page.evaluate(() => window.__handed!)
+  const url = `https://agentscore-gilt.vercel.app${href}`
+  if (pictures) {
+    expect(got).toMatchObject({ text: `${sentence}\n${url}`, files: [{ type: 'image/png' }] })
+    expect(got.url).toBeUndefined()
+    expect(got.files[0].size).toBeGreaterThan(20_000)
+  } else expect(got).toEqual({ text: sentence, url, files: [] })
+  await expect(page.getByTestId('map-share-menu')).toHaveCount(0)
+}
+
+/**
+ * The last step after a person's own statement, with a stand-in for the send (nothing signed, nothing on the
+ * chain) and for what the indexer would answer a moment later: the tool lights up, and one line offers the map.
+ */
+const LIT = 'npmjs.com/package/react'
+async function litByMe(page: Page) {
+  let sent = false
+  await installMockWallet(page, { standInSend: true })
+  await page.route('**/api/items/pin', async (route) => {
+    const { address } = route.request().postDataJSON() as { address: string }
+    sent = true
+    await route.fulfill({ json: { success: true, data: { uri: toolAtomUri(`https://${address}`) } } })
+  })
+  const light = (body: unknown): unknown => JSON.parse(JSON.stringify(body), (_, v) => (v && typeof v === 'object' && v.address === LIT && 'people' in v ? { ...v, people: { for: 1, against: 0 } } : v))
+  for (const what of ['**/api/map/tools', '**/api/map/address?*']) await page.route(what, async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: sent ? light(await res.json()) : await res.json() })
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await ready(page, 'repo')
+  await tapNamed(page, LIT)
+  await page.getByTestId(phone(page) ? 'map-ask-trust' : 'map-say-trust').click()
+  await page.getByTestId('map-context').selectOption('AI / Coding')
+  await page.getByTestId('map-statement').getByTestId('attest-cta').click({ timeout: CAP })
+  await page.getByTestId('connect-wallet-modal').getByTestId('connect-here').first().click()
+  await expect(page.getByTestId('trust-cost')).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('trust-dialog').locator('input[type="checkbox"]').check()
+  await page.getByTestId('trust-sign').click()
+  await expect(page.getByTestId('said-success')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('map-share-lit'), 'not before the map shows it lit').toHaveCount(0)
+  await expect(page.getByTestId('map-share-lit')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('map-share-menu'), 'never opened by itself').toHaveCount(0)
+  await page.getByTestId('trust-dialog-body').evaluate((el) => {
+    const p = document.createElement('p')
+    p.textContent = 'Stand-in: the harness answered the send and lit the tool. Nothing was signed and nothing is on the chain.'
+    p.style.cssText = 'margin:8px 0;font-size:12px;color:#B5BDC6'
+    el.append(p)
+  })
+}
+
 export const MAP_SHOTS: MapShot[] = [
+  // Sharing a map: the menu on a computer, and on a phone whose browser has no sheet; then the sheet, with a picture and without.
+  { name: 'map-share-menu', url: map(VIEWPOINT), prepare: async (page) => { await ready(page, 'repo'); await openShareMenu(page) }, firstScreen: true, check: async (page) => {
+    const sentence = await yoursSentence(page, 'viewpoint')
+    expect(sentence).not.toBeNull()
+    await shareMenu(page, sentence!, map(VIEWPOINT))
+  } },
+  { name: 'map-share-menu-two', url: mapShareHref(VIEWPOINT, OURS), prepare: async (page) => { await ready(page, 'share'); await openShareMenu(page) }, firstScreen: true, check: async (page) => {
+    const n = /share (\d+) tools\./.exec(await headingOf(page))![1]
+    await shareMenu(page, `viewpoint and agentscore run on the same ${n} tools.`, mapShareHref(VIEWPOINT, OURS))
+  } },
+  { name: 'map-share-menu-list', url: listHref(FIVE), prepare: async (page) => { await ready(page, 'list'); await openShareMenu(page) }, firstScreen: true, check: async (page) => shareMenu(page, `${await headingOf(page)}.`, listHref(FIVE)) },
+  { name: 'map-share-sheet', url: mapShareHref(VIEWPOINT, OURS), prepare: withSheet(true, 'share'), firstScreen: true, check: async (page) => sheetGot(true, `viewpoint and agentscore run on the same ${/share (\d+) tools\./.exec(await headingOf(page))![1]} tools.`, mapShareHref(VIEWPOINT, OURS))(page) },
+  { name: 'map-share-sheet-no-picture', url: map('github.com/intuition-box/Ontology'), prepare: withSheet(false, 'repo'), firstScreen: true, check: async (page) => {
+    const sentence = await yoursSentence(page, 'Ontology')
+    expect(sentence).not.toBeNull()
+    await sheetGot(false, sentence!, map('github.com/intuition-box/Ontology'))(page)
+  } },
+  { name: 'standin-map-share-lit', url: map(VIEWPOINT), prepare: litByMe, firstScreen: true, check: async (page) => {
+    await expect(page.getByTestId('map-share-lit')).toHaveText('Share the map it lit up')
+    await page.getByTestId('map-share-lit').click()
+    const words = page.getByTestId('trust-dialog').getByTestId('map-share-words')
+    await expect(words).toHaveValue(/^viewpoint runs on \d+ tools\. 2 worked for someone\. What does yours run on\?$/)
+    expect(await words.inputValue(), 'never the side they took').not.toMatch(/trust|against|\bI\b|\bmy\b/i)
+  } },
   { name: 'map-whole', url: map(), prepare: on('whole'), check: async (page) => {
     await sound(page)
     await expect(page.getByTestId('map-heading')).toHaveText(/^\d+ tools people use\. People have spoken about \d+ of them\.$/)

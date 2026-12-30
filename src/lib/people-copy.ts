@@ -2018,6 +2018,41 @@ export const mapShareMessage = (a: string, b: string, names: readonly string[]) 
 export const mapShareTitleOf = (a: string, b: string) => `What ${a} and ${b} share`
 export const mapShareImage = (n: number) => (n === 0 ? 'share no tool that can be read' : `share ${mapToolsCount(n)}`)
 
+// ─── Sharing a map (2026-12-30) ──────────────────────────────────────────────
+/**
+ * The sentence a person posts with a map: a fact read from the map, and one question. Never "my", no
+ * praise, no "@" and no hashtag: a scoped package loses its first "@" here, because on X that would
+ * call somebody. `said` = how many of those `n` tools worked for somebody, and how many did not; null =
+ * who spoke could not be read, and then nothing is said about people. A name too long for the sentence
+ * is left out whole, never cut. The person can change every word before it is posted.
+ */
+export const MAP_POST_MAX = 200
+export interface MapPostSaid { worked: number; didnt: number }
+const postName = (name: string) => name.replace(/@/g, '')
+const fits = (whole: string, without: string) => (whole.length <= MAP_POST_MAX ? whole : without)
+export const mapPostYours = (name: string, n: number, said: MapPostSaid | null) => {
+  const one = n === 1
+  const end = !said ? 'What does yours run on?'
+    : said.worked + said.didnt === 0 ? `Nobody has said if ${one ? 'it works. Used it?' : 'they work. Used one?'}`
+    : `${said.didnt === 0 ? `${said.worked} worked for someone.` : said.worked === 0 ? `${said.didnt} didn’t work for someone.` : `${said.worked} worked for someone, ${said.didnt} didn’t.`} What does yours run on?`
+  return fits(`${postName(name)} runs on ${mapToolsCount(n)}. ${end}`, `${mapToolsCount(n)} on one map. ${end}`)
+}
+export const mapPostShare = (a: string, b: string, n: number) => fits(
+  `${postName(a)} and ${postName(b)} ${n === 0 ? 'share no tool that can be read' : n === 1 ? 'run on one tool in common' : `run on the same ${n} tools`}.`,
+  n === 0 ? 'Two projects that share no tool that can be read.' : n === 1 ? 'Two projects with one tool in common.' : `Two projects that run on the same ${n} tools.`,
+)
+export const mapPostList = (n: number) => `${mapToolsCount(n)} on one map.`
+export const MAP_POST = {
+  button: 'Share',
+  /** The last step after a person's own Trust or Against from a map: it says nothing about the side they took. */
+  litUp: 'Share the map it lit up',
+  drawing: 'Drawing the picture…', ready: 'The picture is ready. Share it',
+  /** The menu. */
+  text: 'Change it as you like. The link goes with it.', textLabel: 'What you say',
+  x: 'Post on X', telegram: 'Telegram', discord: 'Copy for Discord', link: 'Copy the link', picture: 'Save the picture',
+  copied: 'Copied', copyRefused: 'Copy was refused here. Select the text instead.', close: 'Close',
+} as const
+
 // ─── The map in a README (run 2) ─────────────────────────────────────────────
 export const MAP_README = {
   heading: 'Put it in your README',
