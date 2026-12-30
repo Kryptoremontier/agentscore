@@ -3741,9 +3741,9 @@ async function recordChecks(page: Page) {
   expect(await lines.count(), 'the owner\'s test wallet has said something').toBeGreaterThan(0)
   for (const t of await lines.allInnerTexts()) expect(t).toMatch(/(Trust|Against)/)
   for (const t of await page.getByTestId('record-when').allInnerTexts()) expect(t).toMatch(/^since [A-Z][a-z]{2} \d{1,2}, \d{4}/)
-  // Etap 17: this wallet owns AgentScore, and its record says so with a small neutral label. The product's name in it is not a score.
+  // Etap 17: this wallet owns AgentScore, and its record says so with a small neutral label. The product's name in it is not a score, nor is the repo's (said about on 2026-12-30).
   await builderMarkIsNeutral(page.locator('main').first())
-  expect((await page.locator('main').first().innerText()).replace(/builds AgentScore/g, '')).not.toMatch(/tTRUST|\b\d+(st|nd|rd|th) of\b|score/i)
+  expect((await page.locator('main').first().innerText()).replace(/builds AgentScore|[\w.-]+\/agentscore/gi, '')).not.toMatch(/tTRUST|\b\d+(st|nd|rd|th) of\b|score/i)
   // Etap 14h: the first wallet whose statement came to count carries its mark, under its address.
   await firstMarkIs(page.locator('main').first(), 1)
   console.log(`record: ${(await page.getByTestId('record-list').innerText()).replace(/\s+/g, ' ').slice(0, 600)}`)
