@@ -37,6 +37,9 @@ export function wrapName(name: string, max: number, measure: Measure): string[] 
   return lines.map((l) => l.trim()).filter(Boolean)
 }
 
+/** The widest piece of these names that has no mark to break at: with this much room, none is cut inside a word. */
+export const widestPiece = (names: readonly string[], measure: Measure): number => Math.max(0, ...names.flatMap((n) => n.split(/(?<=[-/._ ])/)).map((p) => measure(p)))
+
 /** What a name takes round its baselines, its dark rim included: over the first one, and under the last one. */
 const NAME_UP = 13
 const NAME_DOWN = 5
@@ -173,15 +176,16 @@ function familyUnit(members: readonly number[], sizes: ReadonlyArray<Pick<Box, '
 /**
  * One thing in the middle, its tools around it. `families`: tools that stand side by side
  * (lib/map-families.ts), by their places in `names`; a family takes the place of its first one. `atLeast`: a height it does not go under, so several
- * pictures shown in one place are all the same size. `tight`: as low as it goes: every height is tried
+ * pictures shown in one place are all the same size. `uncut`: a name has the room of its widest piece, so it is broken only at a mark (the picture a person shares). `tight`: as low as it goes: every height is tried
  * with several turns and rings before the picture grows (the home page, worked out on the server).
  */
-export function placeAround(center: string, names: readonly string[], width: number, measure: Measure, { atLeast = 0, tight = false, ring = false, families = [] }: { atLeast?: number; tight?: boolean; ring?: boolean; families?: ReadonlyArray<readonly number[]> } = {}): { height: number; center: Center; nodes: Placed[] } {
+export function placeAround(center: string, names: readonly string[], width: number, measure: Measure, { atLeast = 0, tight = false, ring = false, families = [], uncut = false }: { atLeast?: number; tight?: boolean; ring?: boolean; uncut?: boolean; families?: ReadonlyArray<readonly number[]> } = {}): { height: number; center: Center; nodes: Placed[] } {
   const small = width < SMALL
   const n = names.length
   const cr = small ? 28 : 38
   const r = n === 0 ? 0 : Math.round(Math.max(small ? 15 : 20, Math.min(small ? 22 : 32, (small ? 72 : tight ? 104 : 120) / Math.sqrt(n))))
-  const labelMax = small ? Math.max(76, width / 4 - 8) : tight ? 162 : 128
+  const roomFor = small ? Math.max(76, width / 4 - 8) : tight ? 162 : 128
+  const labelMax = uncut ? Math.max(roomFor, Math.min(widestPiece(names, measure) + 0.5, width * 0.6)) : roomFor
   const nodes = names.map((name) => ({ lines: wrapName(name, labelMax, measure) }))
   const centerLines = wrapName(center, small ? 150 : 220, measure)
   const boxOf = (lines: string[], radius: number, gap: number): Omit<Box, 'x' | 'y' | 'homeX' | 'homeY'> => ({
@@ -242,7 +246,7 @@ const DOT_R = 5
  * shared tools between them, on a wider picture one on each side. Each side's own tools are small
  * dots on two arcs over it, without names. `nodes`: the shared ones, then `ownA` dots, then `ownB`.
  */
-export function placeShare(a: string, b: string, shared: readonly string[], ownA: number, ownB: number, width: number, measure: Measure): { height: number; centers: [Center, Center]; nodes: Placed[] } {
+export function placeShare(a: string, b: string, shared: readonly string[], ownA: number, ownB: number, width: number, measure: Measure, uncut = false): { height: number; centers: [Center, Center]; nodes: Placed[] } {
   const small = width < SMALL
   const m = Math.min(shared.length, SHARED_DRAWN_MAX)
   const cr = small ? 24 : 32
@@ -255,9 +259,10 @@ export function placeShare(a: string, b: string, shared: readonly string[], ownA
   const sideX = small ? width / 2 : Math.max(width * 0.14, unit[0].hw + 8, unit[1].hw + 8)
   const left = small ? 0 : sideX + unit[0].hw + 10
   const regionW = small ? width : Math.max(160, width - 2 * left)
-  const cols = Math.max(1, Math.min(m, small ? 3 : m > 12 ? 3 : m > 5 ? 2 : 1, Math.floor(regionW / 104)))
+  const piece = uncut ? Math.min(widestPiece(shared.slice(0, m), measure) + 0.5, regionW - 12) : 0
+  const cols = Math.max(1, Math.min(m, small ? 3 : m > 12 ? 3 : m > 5 ? 2 : 1, Math.floor(regionW / Math.max(104, piece + 12))))
   const rows = Math.ceil(m / cols)
-  const labelMax = Math.max(76, Math.min(150, regionW / cols - 12))
+  const labelMax = Math.max(76, piece, Math.min(150, regionW / cols - 12))
   const names = shared.slice(0, m).map((name) => wrapName(name, labelMax, measure))
   const sizes = names.map((l) => ({ hw: Math.max(r + 6, Math.max(...l.map(measure), 0) / 2 + (small ? 4 : 7)), up: r + 7, down: r + LABEL_GAP + l.length * LABEL_LINE + 6 }))
   const tallest = sizes.reduce((h, s) => Math.max(h, s.up + s.down), 0)

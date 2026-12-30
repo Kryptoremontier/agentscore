@@ -268,8 +268,8 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'the map, for a list link', file: 'src/lib/map-client.ts', needle: "'/api/map/list'" }],
   },
   {
-    route: '/api/map/said', question: 'Count one Trust or Against started from a map, or one press of the two buttons under its picture (a number, nothing about the visitor)', who: 'The app', group: 'app', kind: 'route',
-    linkedFrom: [{ where: 'the map, when a side is chosen or one of the two buttons under the picture is pressed', file: 'src/lib/map-client.ts', needle: "'/api/map/said'" }],
+    route: '/api/map/said', question: 'Count one Trust or Against started from a map, one press of the two buttons under its picture, or one way a map was shared (a number, nothing about the visitor)', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'the map, when a side is chosen one of the two buttons under the picture is pressed, or the map is shared', file: 'src/lib/map-client.ts', needle: "'/api/map/said'" }],
   },
 
   {

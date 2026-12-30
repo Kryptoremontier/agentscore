@@ -8,7 +8,7 @@
  * looks it up: an atom that exists is used as it is, and nothing is ever said about a typo.
  */
 
-import { useEffect, useState, type Ref } from 'react'
+import { useEffect, useState, type ReactNode, type Ref } from 'react'
 import Link from 'next/link'
 import { AttestButton, type Side } from '@/components/attest/AttestButton'
 import { PeopleBlock } from '@/components/trust/PeopleBlock'
@@ -33,7 +33,10 @@ const CONTEXTS = pickerOrder(null)
 
 export interface MapMark { side: Side; context: string }
 
-export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, pasted = false, note = null, say, statement }: {
+export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, pasted = false, note = null, say, statement, onSaid, after = null }: {
+  /** A statement went through and its dialog is still open. `after`: the page's line in that dialog's last step. */
+  onSaid?: () => void
+  after?: ReactNode
   /** "For what?": the two buttons under the picture bring it into sight. */
   say?: Ref<HTMLLabelElement>
   /** The whole statement with its button: choosing a context brings it into sight. */
@@ -131,7 +134,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
               <span className="rounded-full border border-[#C8963C] px-3 py-1">{context.label}</span>
             </p>
             <p className="mt-2 text-sm" style={{ color: SIDE_COLOR[mark.side] }} data-side-word>{MAP_STATEMENT_SIDE[mark.side]}</p>
-            <SayIt key={tool.id} tool={tool} name={name} side={mark.side} context={context} onDone={onDone} pasted={pasted} />
+            <SayIt key={tool.id} tool={tool} name={name} side={mark.side} context={context} onDone={onDone} onSaid={onSaid} after={after} pasted={pasted} />
           </div>
         )}
       </div>
@@ -145,7 +148,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
 }
 
 /** The button to the dialog, once the address is looked up. An agent of the registry has its atom already. */
-function SayIt({ tool, name, side, context, onDone, pasted }: { tool: MapTool; name: string; side: Side; context: (typeof CONTEXTS)[number]; onDone: () => void; pasted: boolean }) {
+function SayIt({ tool, name, side, context, onDone, onSaid, after, pasted }: { onSaid?: () => void; after: ReactNode; tool: MapTool; name: string; side: Side; context: (typeof CONTEXTS)[number]; onDone: () => void; pasted: boolean }) {
   const [found, setFound] = useState<ToolLookup | null>(null)
   const [again, setAgain] = useState(0)
   // A pasted address that is not on our list: nothing is asked of anyone until the person presses "Look it up".
@@ -172,7 +175,7 @@ function SayIt({ tool, name, side, context, onDone, pasted }: { tool: MapTool; n
     const item = found?.status === 'ready' ? itemOfAddress(found.address) : null
     return (
       <AttestButton
-        className="mt-3" variant="hero" label={MAP_SAY_IT} startSide={side} preselect={context} onDone={onDone}
+        className="mt-3" variant="hero" label={MAP_SAY_IT} startSide={side} preselect={context} onDone={onDone} onSaid={onSaid} after={after}
         agentId={found?.status === 'ready' ? found.id : tool.id} agentName={name}
         item={item ? { address: item.address, atomUri: item.atomUri } : null}
       />

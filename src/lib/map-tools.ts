@@ -67,7 +67,7 @@ const IN_MAIN = /^(?:[^/]+|\.cursor\/mcp\.json|\.vscode\/mcp\.json)$/
 /** The folder of the main folder a repo's file is under; null = the main folder (`.cursor/mcp.json` is the main folder's own). */
 export const folderOf = (file: string): WorkspaceFolder | null => (IN_MAIN.test(file) ? null : file.split('/')[0])
 /** Only the repo's packages name it, not its main folder. */
-const onlyInFolders = (t: Pick<MapTool, 'from'>): boolean => !!t.from?.length && t.from.every((f) => folderOf(f) !== null)
+export const onlyInFolders = (t: Pick<MapTool, 'from'>): boolean => !!t.from?.length && t.from.every((f) => folderOf(f) !== null)
 
 /**
  * The headline's two numbers: what the main folder names, and what only the packages in its folders add.

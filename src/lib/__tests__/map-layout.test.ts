@@ -133,3 +133,25 @@ it('every group has an icon and a colour, and no colour is a green or a red', ()
     expect(r > g * 2 && r > b * 2, `${id} is red`).toBe(false)
   }
 })
+
+describe('the picture a person shares (2026-12-30)', () => {
+  const scoped = ['@modelcontextprotocol/sdk', '@opentelemetry/api', '@agentclientprotocol/sdk', '@anthropic-ai/sdk', ...NAMES].filter((n, i, a) => a.indexOf(n) === i)
+  const piecesOf = (n: string) => n.split(/(?<=[-/._ ])/)
+  /** No line ends inside a word: every line is whole pieces of the name. */
+  const whole = (name: string, lines: readonly string[]) => {
+    expect(lines.join('')).toBe(name)
+    const ends = new Set(piecesOf(name).reduce<number[]>((at, p) => [...at, (at[at.length - 1] ?? 0) + p.length], []))
+    let at = 0
+    for (const l of lines) { at += l.length; expect(ends.has(at), `${name}: ${lines.join(' | ')}`).toBe(true) }
+  }
+  it('no name is cut inside a word, on any width, around one and between two; nothing covers anything', () => {
+    for (const w of [340, 420, 500, 580, 660, 740, 820]) for (const n of [1, 5, 10, 12]) {
+      const p = placeAround('agentscore', scoped.slice(0, n), w, roughMeasure, { uncut: true })
+      p.nodes.forEach((o, i) => whole(scoped[i], o.lines))
+      holds([p.center, ...p.nodes], w, p.height, `${w} px, ${n}`)
+      const s = placeShare('viewpoint', 'agentscore', scoped.slice(0, n), 3, 12, w, roughMeasure, true)
+      s.nodes.slice(0, n).forEach((o, i) => whole(scoped[i], o.lines))
+      holds([...s.centers, ...s.nodes], w, s.height, `two, ${w} px, ${n}`)
+    }
+  })
+})

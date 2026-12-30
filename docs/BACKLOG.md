@@ -153,4 +153,6 @@ When an item is built, delete its line in the same pull request.
   website is not counted, and anyone can send that proxy's name: it is a number for the owner, not a measurement. (Etap 16, run 2)
 - A list link holds addresses only. A list with its maker's name (`&by=`) and a title are run 3's, not built. (Etap 16, run 2)
 - "What we share" compares two things. Three or more on one picture was not asked for and is not built. (Etap 16, run 2)
+- Which apps keep the text beside a picture is each app's own choice: the phone's sheet hands over both, and an app may drop
+  one. Not measured per app. A link preview that X has already drawn for a map stays as it was until X asks again. (Sharing a map, 2026-12-30)
 - `/explore/intuforge` (archive) is wider than a phone's screen (564 px at 390). Found by the phone walk, not changed. (Etap 17, 2026-12-30)

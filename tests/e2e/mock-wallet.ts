@@ -32,6 +32,11 @@ export interface MockWalletOptions {
   failSelectors?: string[]
   /** Etap 9d: pretend a setDepositFixedFee went through (see above). */
   simulateFixedFeeChange?: { before: bigint; after: bigint }
+  /**
+   * 2026-12-30: every send is answered with the made-up hash and reads as gone through (nothing is signed
+   * or sent, and the chain holds nothing of it). Only on a shot named `standin-*`: the dialog's last step.
+   */
+  standInSend?: boolean
   /** Etap 10a: JSON-RPC methods that fail (e.g. `eth_simulateV1`, the trust dialog's two amounts). */
   failMethods?: string[]
   /**
@@ -100,11 +105,11 @@ export async function installMockWallet(page: Page, opts: MockWalletOptions = {}
       window.addEventListener('eip6963:requestProvider', say)
       say()
     }
-  }, { account, chainHex: opts.chainHex ?? CHAIN_HEX, simulate: opts.simulateFixedFeeChange !== undefined, hash: SIMULATED_TX_HASH, announce: opts.announce, refuseFirst: opts.refuseFirst ?? false, answerAfterMs: opts.answerAfterMs ?? 0 })
+  }, { account, chainHex: opts.chainHex ?? CHAIN_HEX, simulate: opts.simulateFixedFeeChange !== undefined || !!opts.standInSend, hash: SIMULATED_TX_HASH, announce: opts.announce, refuseFirst: opts.refuseFirst ?? false, answerAfterMs: opts.answerAfterMs ?? 0 })
 
   await page.route(RPC, async (route: Route) => {
     const body = route.request().postDataJSON() as RpcCall | RpcCall[]
-    if (opts.simulateFixedFeeChange !== undefined) {
+    if (opts.simulateFixedFeeChange !== undefined || opts.standInSend) {
       const calls = Array.isArray(body) ? body : [body]
       if (calls.some((c) => c.method === 'eth_getTransactionReceipt' && String(c.params?.[0]).toLowerCase() === SIMULATED_TX_HASH)) {
         state.sent = true

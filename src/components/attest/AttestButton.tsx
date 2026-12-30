@@ -37,7 +37,7 @@
  * wallet that holds the other side is told to redeem first, and nothing can be signed.
  */
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, type ReactNode } from 'react'
 import { noteSaidAfterCheck } from '@/lib/config-said'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -135,6 +135,10 @@ interface AttestButtonProps {
    * stays for screen readers (it is on the page's People block and in the dialog).
    */
   compact?: boolean
+  /** Called once, when a statement has gone through and the dialog still shows it. */
+  onSaid?: () => void
+  /** One line of the page's own in the last step, over "Done" (the map's "Share the map it lit up"). It opens nothing by itself. */
+  after?: ReactNode
   /** Called when the dialog is closed after a statement went through (the page reads the card again). */
   onDone?: () => void
 }
@@ -166,7 +170,7 @@ export function AttestButton(props: AttestButtonProps) {
   )
 }
 
-function AttestButtonBlock({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, compact = false, startSide = 'trust', onDone }: AttestButtonProps) {
+function AttestButtonBlock({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, compact = false, startSide = 'trust', onDone, onSaid, after = null }: AttestButtonProps) {
   const { isConnected, address, chainId } = useAccount()
   const { data: walletClient } = useWalletClient()
   const publicClient = usePublicClient()
@@ -449,6 +453,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
       setResult({ transactionHash: res.transactionHash, side: signedSide, domain, amount, countsFrom })
       setStatus('success')
       noteSaidAfterCheck() // one number for /admin/setup: a statement after a config check (lib/config-said.ts)
+      onSaid?.()
       requestRefresh(agentId) // the receipt is confirmed: refill what this trust changed (Etap 9d)
     } catch (err) {
       setErrorCode(err instanceof AttestError ? err.code : null)
@@ -613,6 +618,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                       >
                         View transaction on explorer <ExternalLink className="w-3 h-3" />
                       </a>
+                      {after}
                       <button
                         onClick={close}
                         className="block w-full py-2 rounded-xl text-sm font-medium mt-2"

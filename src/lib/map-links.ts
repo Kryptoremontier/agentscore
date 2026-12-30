@@ -16,6 +16,9 @@ export const mapImageHref = (address: string) => `/map/og?q=${readable(address)}
 export const mapShareHref = (a: string, b: string) => `${MAP_HREF}?q=${readable(a)}&with=${readable(b)}`
 export const mapShareImageHref = (a: string, b: string) => `/map/og?q=${readable(a)}&with=${readable(b)}`
 
+/** The same picture for a phone: 1080 x 1350 (sharing a map, 2026-12-30). */
+export const tallImage = (imageHref: string) => `${imageHref}${imageHref.includes('?') ? '&' : '?'}size=tall`
+
 /** Where the site is served: a README on GitHub needs the whole address. */
 export const MAP_SITE = 'https://agentscore-gilt.vercel.app'
 /** A repo's map as a picture (run 2). `repo` is `owner/name` as GitHub spells it. */

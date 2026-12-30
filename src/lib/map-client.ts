@@ -5,6 +5,7 @@
  * the addresses found in one only those the person left ticked are (Etap 17, components/map/MapPaste.tsx).
  */
 
+import type { ShareWay } from './map-post'
 import { decodeFromCache } from './json-codec'
 import type { MapAnswer } from './map-address'
 import type { NamedTool } from './map-read'
@@ -88,4 +89,9 @@ export async function fetchListMap(addresses: readonly string[], again = false, 
 /** A person chose a side for a tool on a map (`list`: on a list's), or pressed one of the two buttons under the picture: counted as a number, and nothing about it is sent. */
 export function tellFromMap(from: 'map' | 'list' | 'button'): void {
   void fetch('/api/map/said', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from }), keepalive: true }).catch(() => {})
+}
+
+/** A map was shared this way (lib/map-post.ts `SHARE_WAYS`): counted as a number, and nothing about the map is sent. */
+export function tellShared(way: ShareWay): void {
+  void fetch('/api/map/said', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: `share-${way}` }), keepalive: true }).catch(() => {})
 }
