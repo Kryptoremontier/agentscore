@@ -1811,7 +1811,12 @@ export const mapHeadingEnd = (n: number, lit: number | null) =>
   lit === null ? 'Couldn’t read who has spoken about them.'
     : lit === 0 ? `Nobody has said if ${n === 1 ? 'it works' : 'they work'}.`
     : n === 1 ? 'Somebody has said if it works.' : `People have spoken about ${lit === n ? 'all' : lit} of them.`
-export const mapHeading = (name: string, n: number, lit: number | null) => `${name} runs on ${mapToolsCount(n)}. ${mapHeadingEnd(n, lit)}`
+/** The finding (Etap 18): one line over the picture; who has said if it works is the line under it. */
+export const mapRuns = (name: string, n: number) => `${name} runs on ${mapToolsCount(n)}.`
+export const mapPastedRuns = (n: number) => `Your agent runs ${mapToolsCount(n)}.`
+export const mapWholeCount = (n: number) => `${mapToolsCount(n)} people use.`
+export const mapWholeEnd = (n: number, lit: number) => (lit === 0 ? 'Nobody has spoken about one yet.' : `People have spoken about ${lit === n ? 'all' : lit} of them.`)
+export const mapHeading = (name: string, n: number, lit: number | null) => `${mapRuns(name, n)} ${mapHeadingEnd(n, lit)}`
 /** "apps", "apps and packages", "apps, packages and services". */
 export const mapFolders = (folders: readonly string[]) => (folders.length < 2 ? folders.join('') : `${folders.slice(0, -1).join(', ')} and ${folders[folders.length - 1]}`)
 /** The main folder's tools are the number; what only the apps, packages or services name is said apart. */
@@ -1819,9 +1824,9 @@ export const mapFolders = (folders: readonly string[]) => (folders.length < 2 ? 
 const MAP_USUAL_FOLDERS: readonly string[] = ['apps', 'packages', 'services', 'lib', 'libs']
 const mapWhere = (folders: readonly string[]) => (folders.every((f) => MAP_USUAL_FOLDERS.includes(f)) ? mapFolders(folders) : `packages in ${mapFolders(folders.map((f) => `${f}/`))}`)
 export const mapAddsMore = (folders: readonly string[], more: number) => `Its ${mapWhere(folders)} add ${more} more.`
-export const mapHeadingApart = (name: string, main: number, folders: readonly string[], more: number) => `${name} runs on ${mapToolsCount(main)}. ${mapAddsMore(folders, more)}`
-export const mapPastedHeading = (n: number, lit: number | null) => `Your agent runs ${mapToolsCount(n)}. ${mapHeadingEnd(n, lit)}`
-export const mapWholeHeading = (n: number, lit: number) => `${mapToolsCount(n)} people use. ${lit === 0 ? 'Nobody has spoken about one yet.' : `People have spoken about ${lit === n ? 'all' : lit} of them.`}`
+export const mapHeadingApart = (name: string, main: number, folders: readonly string[], more: number) => `${mapRuns(name, main)} ${mapAddsMore(folders, more)}`
+export const mapPastedHeading = (n: number, lit: number | null) => `${mapPastedRuns(n)} ${mapHeadingEnd(n, lit)}`
+export const mapWholeHeading = (n: number, lit: number) => `${mapWholeCount(n)} ${mapWholeEnd(n, lit)}`
 export const MAP_THE_LIST = 'the list'
 export const MAP_WHOLE_LOADING = 'Every tool on the list'
 export const mapReading = (what: string) => `Reading ${what}…`
@@ -1914,6 +1919,18 @@ export const MAP_PERSON = 'A person, not a tool. Their public record lists what 
 export const MAP_PERSON_LINK = 'Open their public record'
 export const MAP_WHOLE_UNREAD = 'Couldn’t read the list right now, so the whole map can’t be drawn. This does not mean it is empty.'
 
+/** The rows under the picture (Etap 18): everything the first screen no longer says, one tap away. */
+export const MAP_ROW = {
+  read: 'What was read',
+  legend: 'What the picture means',
+  examples: 'See an example',
+  part: 'a part was not read',
+} as const
+/** The legend in one line, only of what is in this picture; the whole sentences stand in the row "What was read". */
+export const MAP_LEGEND_SHORT = {
+  lit: 'Spoken about', dark: 'Not yet', unread: 'Not read', together: 'Same person', family: 'Go together', back: 'You came from', line: 'Both run on it', dot: 'Only one does', warned: 'A warning',
+} as const
+export const MAP_LEGEND_WARNED = 'A small amber mark: its registry warns about it.'
 // Under the picture.
 export const MAP_LEGEND = [
   { id: 'lit', text: 'Lit: somebody has said if it works.' },

@@ -40,7 +40,9 @@ export function lookOf(found: PasteFound, unticked: ReadonlySet<string>): PasteL
   return { tools, read: { tools: [], own: found.own, unnamed: found.unnamed }, repo: found.repo && tools.length ? found.repo : null, left: found.tools.length - tools.length }
 }
 
-export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 'mt-10 max-w-2xl', level = 'h2', max }: {
+export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 'mt-10 max-w-2xl', level = 'h2', max, bare = false }: {
+  /** In a row of the map (Etap 18): the row has the heading. */
+  bare?: boolean
   /** Looks the ticked addresses up. false = the answer did not come. */
   onLook: (look: PasteLook) => Promise<boolean>
   /** A config typed into the page's one-line field: read here, like a paste. `n` changes with each one. */
@@ -77,6 +79,8 @@ export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 
     if (!handed || handed.n === seen.current) return
     seen.current = handed.n
     read(handed.text)
+    const row = section.current?.closest('details')
+    if (row) row.open = true
     section.current?.scrollIntoView({ block: 'start' })
   }, [handed])
 
@@ -95,8 +99,8 @@ export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 
   const tick = (address: string, on: boolean) => setUnticked((had) => { const next = new Set(had); if (on) next.delete(address); else next.add(address); return next })
 
   return (
-    <section ref={section} className={`${className} scroll-mt-20`} aria-labelledby={`${id}-heading`} data-testid="map-paste" data-step={found ? 'found' : 'empty'}>
-      <Heading id={`${id}-heading`} className="text-lg font-semibold text-white">{w.heading}</Heading>
+    <section ref={section} className={`${className} scroll-mt-20`} aria-labelledby={bare ? undefined : `${id}-heading`} aria-label={bare ? w.heading : undefined} data-testid="map-paste" data-step={found ? 'found' : 'empty'}>
+      {!bare && <Heading id={`${id}-heading`} className="text-lg font-semibold text-white">{w.heading}</Heading>}
       {!found ? (
         <>
           <p className="mt-1 text-sm text-[#B5BDC6]">{w.what}</p>
