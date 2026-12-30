@@ -48,7 +48,7 @@ export function WalletButton() {
     return (
       <Button disabled className="px-3 sm:min-w-[160px] sm:px-6" aria-label="Connect Wallet">
         <Wallet className="mr-2 hidden h-4 w-4 min-[360px]:block" />
-        Connect<span className="hidden sm:inline">&nbsp;Wallet</span>
+        <span>Connect<span className="hidden sm:inline"> Wallet</span></span>
       </Button>
     )
   }
@@ -67,7 +67,7 @@ export function WalletButton() {
       // The one primary style; on a phone it sits in the 390 px header next to search: tighter sides, one word (Etap 18).
       <Button onClick={() => openConnectModal()} className="px-3 sm:px-6" aria-label="Connect Wallet">
         <Wallet className="mr-2 hidden h-4 w-4 min-[360px]:block" />
-        Connect<span className="hidden sm:inline">&nbsp;Wallet</span>
+        <span>Connect<span className="hidden sm:inline"> Wallet</span></span>
       </Button>
     )
   }

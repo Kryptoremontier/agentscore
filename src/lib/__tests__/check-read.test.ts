@@ -13,7 +13,7 @@ import { checkReadOf } from '../check-read'
 import type { CheckCard } from '../check-agent'
 import { CATEGORY_UNREAD, CATEGORY_NONE, CHECK_READ_WRONG, CARD_ROW, CHECK_READ_ATOM_NO, CHECK_READ_ATOM_YES, checkReadReport } from '../people-copy'
 
-const html = (read: Parameters<typeof CheckRead>[0]['read']) => renderToStaticMarkup(createElement(CheckRead, { read, name: 'github.com/acme/tool' }))
+const html = (read: Parameters<typeof CheckRead>[0]['read']) => renderToStaticMarkup(createElement(CheckRead, { read }))
 
 describe('What we read about it', () => {
   it('a declared category: its name, where it was read, its "?"', () => {
