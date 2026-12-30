@@ -2837,7 +2837,9 @@ async function twoSections(page: Page) {
   expect(order, 'people → tools → registry').toEqual(['agents-trusted', 'items-quiet', 'agents-untrusted'])
   await expect(trusted.locator('[data-term-id]')).toHaveCount(n)
   const lines = await trusted.getByTestId('row-people').allInnerTexts()
-  for (const l of lines) expect(l, 'a row says what people say of it').toMatch(/^(Disputed\b.*)?\d+ (person says|people say) it (works|didn’t work)/)
+  for (const l of lines) expect(l, 'a row says what people say of it').toMatch(/^((Disputed\b.*)?\d+ (person says|people say) it (works|didn’t work)|Its builder says it works)/)
+  // Only AgentScore's own row may speak of its builder (2026-12-30).
+  for (const row of await trusted.getByTestId('item-tile').filter({ hasText: 'Its builder says it works' }).all()) await expect(row).toHaveAttribute('data-address', /^github\.com\/kryptoremontier\/agentscore$/i)
   const untrusted = page.getByTestId('agents-untrusted')
   const m = (await untrusted.count()) ? Number(await untrusted.getAttribute('data-count')) : 0
   if (m > 0) {
