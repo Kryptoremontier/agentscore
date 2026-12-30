@@ -50,7 +50,7 @@ describe('on the page', () => {
     expect(MAP_SAY).toEqual({ trust: 'Trust: it worked', against: 'Against: it didn’t' })
     expect(MAP_ASK_OTHER).toBe('Or tap another tool.')
     expect(MAP_ASK_WHOLE).toBe('Tap a tool you’ve used.')
-    const [picture, ask, legend] = [page.indexOf('<MapPicture'), page.indexOf('data-testid="map-ask"'), page.indexOf('<Legend share')]
+    const [picture, ask, legend] = [page.indexOf('<MapPicture'), page.indexOf('data-testid="map-ask"'), page.indexOf('<Legend items')]
     expect(picture).toBeLessThan(ask)
     expect(ask).toBeLessThan(legend)
     expect(page).not.toContain('Say it for')

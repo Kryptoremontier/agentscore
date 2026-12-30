@@ -191,13 +191,16 @@ async function homeDoor(page: Page) {
 const MAP_CONFIG = JSON.stringify({ mcpServers: { old: { command: 'npx', args: ['request'] }, browser: { command: 'npx', args: ['@playwright/mcp@latest'] } } })
 async function mapWarned(page: Page) {
   await expect(page.getByTestId('map-page')).toHaveAttribute('data-state', 'whole', { timeout: CAP })
+  await page.getByTestId('map-paste-row-open').click()
   await page.getByLabel('Your config').fill(MAP_CONFIG)
   await page.getByTestId('map-paste-read').click()
   await page.getByTestId('map-paste-look').click()
   await expect(page.getByTestId('map-page')).toHaveAttribute('data-state', 'pasted', { timeout: CAP * 2 })
-  await expect(page.locator(`[data-testid="map-row"][data-address="${npm('request')}"] [data-testid="registry-mark"]`)).toBeVisible({ timeout: CAP })
+  await expect(page.locator(`[data-testid="map-row"][data-address="${npm('request')}"] [data-testid="registry-mark"]`)).toBeAttached({ timeout: CAP })
 }
 async function mapWarnedChecks(page: Page) {
+  await page.getByTestId('map-all-open').click()
+  await expect(page.getByTestId('map-legend').locator('[data-sign="warned"]')).toHaveText('A warning')
   const warned = page.locator(`[data-testid="map-row"][data-address="${npm('request')}"]`)
   expect(await warned.getByTestId('registry-mark').evaluate((el) => getComputedStyle(el).color)).toBe(AMBER)
   // The tool nothing is flagged about has no mark.

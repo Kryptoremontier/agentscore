@@ -134,6 +134,20 @@ export function drawnOf<T extends Pick<MapTool, 'address' | 'people' | 'warnings
   return out
 }
 
+/**
+ * What a phone's picture has room for (Etap 18): fewer names, each at a size that can be read, so that the
+ * picture and its question stand on the first screen. No number and no list reads it.
+ */
+export const DRAWN_NARROW = 9
+export const SHARED_NARROW = 9
+
+/** The ones in the picture, with the tool a link names always among them: it takes the last place. */
+export function drawnWith<T extends Pick<MapTool, 'address' | 'people' | 'warnings'>>(ordered: readonly T[], max: number, wanted: string | null): T[] {
+  const out = drawnOf(ordered, max)
+  const named = wanted ? ordered.find((t) => t.address.toLowerCase() === wanted) : undefined
+  return !named || out.includes(named) ? out : [...out.slice(0, max - 1), named]
+}
+
 /** Nobody has said if it works. A tool whose people could not be read is not this: it is not known. */
 export const isDark = (t: Pick<MapTool, 'people'>): boolean => t.people !== null && !isSpoken(t)
 

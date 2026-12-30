@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { OWN_DOTS_MAX, SHARED_DRAWN_MAX, placeShare, roughMeasure } from '../map-layout'
-import { PIECES, curveRound, distanceTo, othersOf, passing, pointsOf, shareLines } from '../map-lines'
+import { PIECES, curveRound, distanceTo, keepsClear, othersOf, passing, pointsOf, roundLines, shareLines } from '../map-lines'
 
 /** github.com/omni6nt/viewpoint and github.com/Kryptoremontier/agentscore, as the page read them on 2026-12-29. */
 const SHARED = ['@0xintuition/protocol', 'framer-motion', 'viem', 'react', 'react-dom']
@@ -63,5 +63,30 @@ describe('a line does not run behind another tool', () => {
     const faint = passing(pointsOf(from, to, c), [wall])
     expect(faint).toHaveLength(PIECES)
     expect([faint[0], faint[PIECES / 2], faint[PIECES - 1]]).toEqual([false, true, false])
+  })
+})
+
+describe('"Yours": a line to each tool, round the names (Etap 18)', () => {
+  it('goes round a name that lies on the straight way, and says when it could not', () => {
+    const center = { x: 180, y: 300, r: 28 }
+    const nodes = [{ x: 180, y: 40, r: 18 }, { x: 180, y: 150, r: 18 }]
+    const words = [{ x0: 150, x1: 210, y0: 62, y1: 82 }, { x0: 120, x1: 240, y0: 172, y1: 192 }]
+    const [far, near] = roundLines(center, nodes, words, 360, 340)
+    expect(far.clear).toBe(true)
+    for (const p of pointsOf(center, nodes[0], far)) expect(p.x > 120 && p.x < 240 && p.y > 172 && p.y < 192, 'through the other name').toBe(false)
+    // Its own name is not in its way: the scene rubs the line out under it.
+    expect(near.bend).toBeCloseTo(0.06)
+    // A wall of a name from edge to edge: no curve helps, and none is bent in vain.
+    const [walled] = roundLines(center, [nodes[0], nodes[1]], [words[0], { x0: 0, x1: 360, y0: 172, y1: 192 }], 360, 340)
+    expect(walled).toMatchObject({ clear: false, bend: 0.06 })
+  })
+})
+
+describe('the short line of a family (Etap 18)', () => {
+  const a = { x: 40, y: 40, r: 20 }, b = { x: 200, y: 40, r: 20 }
+  it('is drawn when nothing stands between its two ends', () => { expect(keepsClear(a, b, [{ x: 120, y: 100, r: 20 }], [{ x0: 90, x1: 150, y0: 130, y1: 145 }])).toBe(true) })
+  it('is left out when another tool or a name lies across it', () => {
+    expect(keepsClear(a, b, [{ x: 120, y: 50, r: 20 }], [])).toBe(false)
+    expect(keepsClear(a, b, [], [{ x0: 90, x1: 150, y0: 34, y1: 48 }])).toBe(false)
   })
 })

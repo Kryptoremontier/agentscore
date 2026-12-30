@@ -26,9 +26,11 @@ import { PERSON_NAME_WORDS } from '@/components/check/PersonNameMessage'
 import { MapPicture } from '@/components/map/MapPicture'
 import { MapPanel, type Opens } from '@/components/map/MapPanel'
 import { MapIcon } from '@/components/map/MapIcon'
-import { WarningMark } from '@/components/trust/RegistrySays'
+import { AMBER, WarningMark } from '@/components/trust/RegistrySays'
 import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { MapShare } from '@/components/map/MapShare'
+import { CardRow, CardRows } from '@/components/trust/CardRow'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { MapWay } from '@/components/map/MapWay'
 import { MapReadme } from '@/components/map/MapReadme'
 import { MapListOffer } from '@/components/map/MapListLink'
@@ -37,7 +39,7 @@ import { fetchAddressMap, fetchListMap, fetchToolsMap, fetchWholeMap, tellFromMa
 import { LIST_MAX, listHref, listOfRead, parseList, type ListOffer } from '@/lib/map-list'
 import { drawnShare, sameSide, sharedOf, sideOf, type ShareSide } from '@/lib/map-share'
 import { SIDE_COLOR } from '@/lib/people-block'
-import { DRAWN_MAX, FOLDERS_MAX, askedAbout, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, runsOnReadable, shortName, type MapTool } from '@/lib/map-tools'
+import { DRAWN_MAX, DRAWN_NARROW, FOLDERS_MAX, SHARED_NARROW, askedAbout, countedOf, drawnOf, drawnWith, groupOf, inMapOrder, isSpoken, isWarned, nameOf, runsOnReadable, shortName, type MapTool } from '@/lib/map-tools'
 import { MAP_HREF, MAP_SITE, askedOf, folderLinkOf, fromOf, mapHref, mapShareHref } from '@/lib/map-links'
 import { NO_NOTE, PASTED_ID, historyOf, hrefOfRoot, noteOf, rootWords, wayTo, type Root, type Way } from '@/lib/map-way'
 import { PackageReadings } from '@/components/shared/PackageReadings'
@@ -53,12 +55,12 @@ import type { ItemUnusableReason } from '@/lib/item-address'
 import {
   ITEM_NOBODY, ITEM_NOT_AFFILIATED, ITEM_UNUSABLE, ITEMS_NOT_AFFILIATED, checkPickMore, searchPeopleLine,
   MAP_LEGEND_SHARE, MAP_LIST, MAP_SHARE, mapShareReading, mapListLeft, mapListMany, mapListTitle, mapOnlyList, mapShareDrawn, mapShareHeading, mapShareMessage, mapShareNotReadable, mapShareOwn, mapShareSide, mapSharedList,
-  MAP_ALONE, MAP_ASK_OPEN, MAP_ASK_OTHER, MAP_ASK_WHOLE, MAP_OPEN, mapOpenNothing, mapOpenPassed, mapOpenReading, MAP_SAY, mapAsk, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_FAMILY, MAP_LEGEND_TOGETHER, MAP_LEGEND_UNREAD, mapGoesWith,
+  MAP_ALONE, MAP_ASK_OPEN, MAP_ASK_OTHER, MAP_ASK_WHOLE, MAP_OPEN, mapOpenNothing, mapOpenPassed, mapOpenReading, MAP_SAY, mapAsk, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_FAMILY, MAP_LEGEND_SHORT, MAP_LEGEND_TOGETHER, MAP_LEGEND_UNREAD, MAP_LEGEND_WARNED, MAP_README, MAP_ROW, mapAddsMore, mapPastedRuns, mapRuns, mapWholeCount, mapWholeEnd, mapGoesWith,
   MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_NOT_ASKED, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK, MAP_POST,
-  MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_TITLE, MAP_TRY, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
-  MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapDeeper, mapFromPaste, mapFromRegistry, mapHeading, mapReadLine, mapWholeRepo, mapListHeading,
-  mapAllInFolders, mapFromFolders, mapHeadingApart, mapHeadingEnd, mapListedAs, mapMissing, mapMoreFiles, mapMoreFolders, mapNoFiles, mapNoTools, mapOwnCode, mapOwnPackages, mapPackagesAreTools, mapReadIn, mapPastedHeading, mapReading, mapReadingHeading, mapShowAll, mapUnnamed,
-  mapUnread, mapWholeHeading,
+  MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
+  MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapDeeper, mapFromPaste, mapFromRegistry, mapReadLine, mapWholeRepo, mapListHeading,
+  mapAllInFolders, mapFromFolders, mapHeadingEnd, mapListedAs, mapMissing, mapMoreFiles, mapMoreFolders, mapNoFiles, mapNoTools, mapOwnCode, mapOwnPackages, mapPackagesAreTools, mapReadIn, mapReading, mapReadingHeading, mapShowAll, mapUnnamed,
+  mapUnread,
 } from '@/lib/people-copy'
 
 type View = 'yours' | 'share' | 'whole'
@@ -152,6 +154,9 @@ export function MapPage() {
   const [all, setAll] = useState(false)
   /** Read again: after a failed read, and after a statement went through. */
   const [again, setAgain] = useState(0)
+  /** A phone's picture has room for fewer names, at a size that can be read; the list has every one (Etap 18). */
+  const narrow = useMediaQuery('(max-width: 639px)') === true
+  const wide = useMediaQuery('(min-width: 1024px)') === true
   const panel = useRef<HTMLDivElement>(null)
   /** The question under the picture, and "For what?" in the panel. */
   const question = useRef<HTMLDivElement>(null)
@@ -406,16 +411,18 @@ export function MapPage() {
   const sideB = useMemo(() => sideOf(mapB), [mapB])
   const same = !!q && !!w && (q.toLowerCase() === w.toLowerCase() || (!!sideA && !!sideB && sameSide(sideA.center, sideB.center)))
   const share = useMemo(() => (view === 'share' && sideA && sideB && !same ? sharedOf(sideA, sideB) : null), [view, sideA, sideB, same])
-  const shareDrawn = useMemo(() => (share ? drawnShare(share) : null), [share])
+  const shareDrawn = useMemo(() => (share ? drawnShare(share, narrow ? SHARED_NARROW : undefined) : null), [share, narrow])
   const readingShare = view === 'share' && !!q && !!w && !same && (!map || !mapB)
 
+  /** What the picture draws of one map: the tool a link names is always among them. */
+  const most = narrow ? DRAWN_NARROW : DRAWN_MAX
   const tools = useMemo(() => {
     if (view === 'share') return share ? [...share.shared, ...share.a, ...share.b] : []
     if (view === 'yours') return around
     const seen = new Set<string>(center ? [center.id] : [])
     return [...(wholeTools ?? []), ...(inList ?? drawnOf(around))].filter((t) => !seen.has(t.id) && !!seen.add(t.id))
   }, [view, around, wholeTools, center, share, inList])
-  const drawn = useMemo(() => (view === 'share' ? (shareDrawn ? [...shareDrawn.shared, ...shareDrawn.a, ...shareDrawn.b] : []) : view === 'yours' ? (inList ?? drawnOf(tools)) : tools), [view, tools, shareDrawn, inList])
+  const drawn = useMemo(() => (view === 'share' ? (shareDrawn ? [...shareDrawn.shared, ...shareDrawn.a, ...shareDrawn.b] : []) : view === 'yours' ? (inList ?? drawnWith(tools, most, wanted)) : tools), [view, tools, shareDrawn, inList, most, wanted])
   /** What the list under the picture is about: in "What we share", the tools both run on. */
   const listedRows = view === 'share' ? share?.shared ?? [] : tools
   const firstRows = view === 'share' ? shareDrawn?.shared ?? [] : view === 'yours' ? drawn : tools.slice(0, DRAWN_MAX)
@@ -662,67 +669,93 @@ export function MapPage() {
     : <p className="text-sm font-medium text-white">{MAP_ASK_WHOLE}</p>
 
   const counted = countedOf(around)
-  const heading = view === 'whole'
-    ? wholeTools ? mapWholeHeading(wholeTools.length, wholeTools.filter(isSpoken).length) : MAP_WHOLE_LOADING
-    : view === 'share' ? (!q ? MAP_SHARE.first : !w ? MAP_SHARE.which : same ? MAP_SHARE.same : sideA && sideB && share ? mapShareHeading(nameOf(sideA.center), nameOf(sideB.center), share.shared.length) : mapShareReading(shortName(q), shortName(w)))
-    : listSaid && 'refused' in listSaid ? MAP_YOURS_EMPTY.heading
-    : listed ? mapListTitle(listed.length)
-    : pasted ? mapPastedHeading(around.length, litOf(around))
-    : !q ? MAP_YOURS_EMPTY.heading
-    : center && counted.more > 0 ? mapHeadingApart(nameOf(center), counted.main, counted.folders, counted.more)
-    : center && around.length ? mapHeading(nameOf(center), around.length, litOf(around))
-    : center ? nameOf(center)
-    : map?.status === 'person' ? map.name ?? map.wallet
-    : mapReadingHeading(shortName(q))
+  /** The finding in one line, and who has said if it works in the next. How it was counted is in "What was read". */
+  const [heading, under] = view === 'whole'
+    ? wholeTools ? [mapWholeCount(wholeTools.length), mapWholeEnd(wholeTools.length, wholeTools.filter(isSpoken).length)] : [MAP_WHOLE_LOADING, null]
+    : view === 'share' ? (!q ? [MAP_SHARE.first, null] : !w ? [MAP_SHARE.which, null] : same ? [MAP_SHARE.same, null]
+      : sideA && sideB && share ? [mapShareHeading(nameOf(sideA.center), nameOf(sideB.center), share.shared.length), share.shared.length ? mapHeadingEnd(share.shared.length, litOf(share.shared)) : null]
+      : [mapShareReading(shortName(q), shortName(w)), null])
+    : listSaid && 'refused' in listSaid ? [MAP_YOURS_EMPTY.heading, null]
+    : listed ? [mapListTitle(listed.length), inList ? mapHeadingEnd(inList.length, litOf(inList)) : null]
+    : pasted ? [mapPastedRuns(around.length), mapHeadingEnd(around.length, litOf(around))]
+    : !q ? [MAP_YOURS_EMPTY.heading, null]
+    : center && around.length ? [mapRuns(nameOf(center), counted.main), `${counted.more > 0 ? `${mapAddsMore(counted.folders, counted.more)} ` : ''}${mapHeadingEnd(around.length, litOf(around))}`]
+    : center ? [nameOf(center), map?.status === 'repo' ? mapNoTools(map.found.files) : map?.status === 'package' ? MAP_PACKAGE_NO_TOOLS : null]
+    : map?.status === 'person' ? [map.name ?? map.wallet, null]
+    : [mapReadingHeading(shortName(q)), null]
+
+  const viewSwitch = (
+    <div className="inline-flex max-w-full rounded-full border border-white/15 p-0.5" role="group" aria-label={MAP_VIEWS_LABEL}>
+      {VIEWS.map((v) => (
+        <button
+          key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} data-testid={`map-view-${v}`}
+          className={`min-h-[44px] rounded-full px-3 text-sm font-medium sm:px-4 ${view === v ? 'bg-accent text-[#0B0C0F]' : 'text-[#B5BDC6]'}`}
+        >
+          {MAP_VIEW[v]}
+        </button>
+      ))}
+    </div>
+  )
+
+  /** How the number came to be: one row under the picture. null = there is nothing to say of it. */
+  const wasRead = view === 'share' && !same && !readingShare && sideA && sideB && share
+    ? <ShareNotes a={map!} b={mapB!} sideA={sideA} sideB={sideB} shared={share.shared.length} drawn={shareDrawn!.shared.length} ownA={share.a.length} ownB={share.b.length} />
+    : view !== 'yours' || (listSaid && 'refused' in listSaid) ? null
+    : inList ? <><p data-testid="map-list-order">{MAP_LIST.order}</p>{listSaid && 'left' in listSaid && listSaid.key === listKey && <p data-testid="map-list-left">{mapListLeft(listSaid.left)}</p>}</>
+    : pasted ? <PastedNotes tools={around.length} drawn={drawn.length} read={pasted.read} left={pasted.left} />
+    : map && (map.status === 'repo' || map.status === 'package') ? <ReadNotes map={map} around={around} drawn={drawn.length} /> : null
+  const wholeRepo = map?.status === 'repo' && folder && q && `github.com/${folder.repo}`.toLowerCase() === q.toLowerCase() ? mapWholeRepo(folder.folder, map.found.repo) : null
+
+  /** A part of it could not be read: said on the closed row, because the number may be too low. */
+  const partRead = map?.status === 'repo' && view === 'yours' && !pasted && !listKey && (map.found.unreadFiles.length > 0 || map.found.mainOnly || map.found.listCut) ? MAP_ROW.part : null
+
+  /** What the legend explains: only what this picture has. */
+  const legend: LegendId[] = showPicture ? [
+    ...(drawn.some(isSpoken) ? ['lit' as const] : []),
+    ...(drawn.some((t) => t.people !== null && !isSpoken(t)) ? ['dark' as const] : []),
+    ...(drawn.some((t) => t.people === null) ? ['unread' as const] : []),
+    ...(share && shareDrawn?.shared.length ? ['line' as const] : []),
+    ...(share && shareDrawn && shareDrawn.a.length + shareDrawn.b.length > 0 ? ['dot' as const] : []),
+    ...(scene.lines.length > 0 ? ['together' as const] : []),
+    ...((scene.families?.length ?? 0) > 0 ? ['family' as const] : []),
+    ...(before.length > 0 ? ['back' as const] : []),
+    ...(drawn.some(isWarned) ? ['warned' as const] : []),
+  ] : []
 
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-28 pt-20 sm:px-6 lg:pb-16 lg:pt-24" data-testid="map-page" data-view={view} data-state={state}>
-      <p className="eyebrow eyebrow-slash text-accent">{MAP_TITLE}</p>
-      <h1 ref={headingRef} tabIndex={-1} className="mt-1.5 max-w-4xl focus:outline-none text-2xl font-extrabold leading-display tracking-display text-white [overflow-wrap:anywhere] sm:text-4xl" data-testid="map-heading">{heading}</h1>
-      <PagePurpose className="mt-1 text-sm text-[#B5BDC6]">{MAP_PURPOSE}</PagePurpose>
+    <main className="four-sizes mx-auto max-w-6xl px-4 pb-6 pt-[4.5rem] sm:px-6 lg:pt-24" data-testid="map-page" data-view={view} data-state={state}>
+      <h1 ref={headingRef} tabIndex={-1} className="max-w-4xl focus:outline-none text-[22px] font-extrabold leading-7 tracking-display text-white [overflow-wrap:anywhere] sm:text-[30px] sm:leading-9" data-testid="map-heading">{heading}</h1>
+      <PagePurpose className="mt-1 text-sm text-[#B5BDC6]">{under ?? MAP_PURPOSE}</PagePurpose>
 
-      <form action={MAP_HREF} role="search" className="mt-4 flex max-w-2xl gap-2" data-testid="map-form" onSubmit={(e) => { e.preventDefault(); submit(typed) }}>
-        <label htmlFor="map-q" className="sr-only">{MAP_FIELD_LABEL}</label>
-        <input
-          id="map-q" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={MAP_FIELD_PLACEHOLDER}
-          autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="go"
-          className="h-12 min-w-0 flex-1 rounded-sm border border-white/15 bg-[#0D0F13] px-4 text-base text-white placeholder:text-[#5C6570] focus:border-accent/70 focus:outline-none"
-        />
-        <button type="submit" className="btn-primary h-12 flex-shrink-0 px-5"><span>{MAP_FIELD_BUTTON}<span className="hidden sm:inline">{MAP_FIELD_BUTTON_REST}</span></span></button>
-      </form>
-      {refused && <p className="mt-2 text-sm text-[#B5BDC6]" role="alert" data-testid="map-refused">{ITEM_UNUSABLE[refused]}</p>}
-      {!q && !pasted && !listKey && <p className="mt-1.5 flex flex-wrap items-center gap-x-4 text-sm text-[#7A838D]">
-        {MAP_TRY}:
-        {EXAMPLES.map((e) => (
-          <Link key={e} href={mapHref(`github.com/${e}`)} prefetch={false} onClick={(ev) => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); submit(e) }} className="inline-flex min-h-[36px] items-center text-[#C8963C] hover:underline">{e}</Link>
-        ))}
-      </p>}
-
-      <div className="mt-3 inline-flex rounded-full border border-white/15 p-0.5" role="group" aria-label={MAP_VIEWS_LABEL}>
-        {VIEWS.map((v) => (
-          <button
-            key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} data-testid={`map-view-${v}`}
-            className={`min-h-[40px] rounded-full px-4 text-sm font-medium ${view === v ? 'bg-accent text-[#0B0C0F]' : 'text-[#B5BDC6]'}`}
-          >
-            {MAP_VIEW[v]}
-          </button>
-        ))}
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-4">
+        <form action={MAP_HREF} role="search" className="flex w-full max-w-2xl gap-2 lg:flex-1" data-testid="map-form" onSubmit={(e) => { e.preventDefault(); submit(typed) }}>
+          <label htmlFor="map-q" className="sr-only">{MAP_FIELD_LABEL}</label>
+          <input
+            id="map-q" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={MAP_FIELD_PLACEHOLDER}
+            autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="go"
+            className="h-12 min-w-0 flex-1 rounded-sm border border-white/15 bg-[#0D0F13] px-4 text-base text-white placeholder:text-[#7A838D] focus:border-accent/70 focus:outline-none"
+          />
+          <button type="submit" className="btn-primary h-12 flex-shrink-0 px-5"><span>{MAP_FIELD_BUTTON}<span className="hidden sm:inline">{MAP_FIELD_BUTTON_REST}</span></span></button>
+        </form>
+        {wide && viewSwitch}
       </div>
+      {refused && <p className="mt-2 text-sm text-[#B5BDC6]" role="alert" data-testid="map-refused">{ITEM_UNUSABLE[refused]}</p>}
 
       {view === 'share' && q && (
-        <form className="mt-3 flex max-w-2xl gap-2" data-testid="map-with-form" onSubmit={(e) => { e.preventDefault(); submitWith(typedWith) }}>
+        <form className="mt-2 flex max-w-2xl gap-2" data-testid="map-with-form" onSubmit={(e) => { e.preventDefault(); submitWith(typedWith) }}>
           <label htmlFor="map-with" className="sr-only">{MAP_SHARE.label}</label>
           <input
             id="map-with" value={typedWith} onChange={(e) => setTypedWith(e.target.value)} placeholder={MAP_SHARE.placeholder}
             autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="go"
-            className="h-12 min-w-0 flex-1 rounded-sm border border-white/15 bg-[#0D0F13] px-4 text-base text-white placeholder:text-[#5C6570] focus:border-accent/70 focus:outline-none"
+            className="h-12 min-w-0 flex-1 rounded-sm border border-white/15 bg-[#0D0F13] px-4 text-base text-white placeholder:text-[#7A838D] focus:border-accent/70 focus:outline-none"
           />
           <button type="submit" className="btn-primary h-12 flex-shrink-0 px-5">{MAP_SHARE.button}</button>
         </form>
       )}
       {view === 'share' && refusedWith && <p className="mt-2 text-sm text-[#B5BDC6]" role="alert" data-testid="map-with-refused">{ITEM_UNUSABLE[refusedWith]}</p>}
 
-      <div className="mt-3 text-sm text-[#B5BDC6]" aria-live="polite" data-testid="map-said">
+      {/* Only what a person has to know before the picture: a read that is on its way or failed, or an address that is something else. */}
+      <div className="mt-2 text-sm text-[#B5BDC6] empty:hidden" aria-live="polite" data-testid="map-said">
         {view === 'whole'
           ? whole === 'unread' ? <Said text={MAP_WHOLE_UNREAD} onRetry={retry} /> : whole === null && <p>{mapReading(MAP_THE_LIST)}</p>
           : view === 'share'
@@ -730,29 +763,20 @@ export function MapPage() {
               : !w ? <p>{MAP_SHARE.whichLine}</p>
               : same ? <p data-testid="map-share-same">{MAP_SHARE.sameLine}</p>
               : readingShare ? <p>{mapReading(shortName(!map ? q : w))}</p>
-              : sideA && sideB && share ? <ShareNotes a={map!} b={mapB!} sideA={sideA} sideB={sideB} shared={share.shared.length} drawn={shareDrawn!.shared.length} ownA={share.a.length} ownB={share.b.length} />
+              : share ? null
               // One of the two is not a thing whose tools can be read: what its own read said, under its name.
               : <ShareRefused sides={[{ q, map: map!, side: sideA }, { q: w, map: mapB!, side: sideB }]} onRetry={retry} onAsk={submit} />
           : listSaid && 'refused' in listSaid ? <Said text={listSaid.refused === 'many' ? mapListMany(LIST_MAX) : MAP_LIST.none} />
-          : listKey ? (
-            listTools === 'unread' ? <Said text={MAP_LIST.unread} onRetry={retry} />
-              : !inList ? <p>{mapReading(MAP_LIST.reading)}</p>
-              : (
-                <>
-                  <p data-testid="map-list-order">{MAP_LIST.order}</p>
-                  {listSaid && 'left' in listSaid && listSaid.key === listKey && <p data-testid="map-list-left">{mapListLeft(listSaid.left)}</p>}
-                  <p className="mt-2"><CopyButton text={`${MAP_SITE}${listHref(listed!)}`} label={MAP_LIST.copyLink} copied={MAP_LIST.copied} refused={MAP_LIST.copyRefused} testId="map-list-copy" /></p>
-                </>
-              )
-          )
-          : pasted ? <><PastedNotes tools={around.length} drawn={drawn.length} read={pasted.read} left={pasted.left} />{pasted.offer && <MapListOffer offer={pasted.offer} onMake={(addresses) => window.history.pushState(null, '', listHref(addresses))} />}</>
+          : listKey ? (listTools === 'unread' ? <Said text={MAP_LIST.unread} onRetry={retry} /> : !inList && <p>{mapReading(MAP_LIST.reading)}</p>)
+          : pasted ? null
           : reading ? <p>{mapReading(shortName(q!))}</p>
-          : map ? <AddressNotes map={map} asked={q ?? ''} around={around} drawn={drawn.length} folder={folder && q && `github.com/${folder.repo}`.toLowerCase() === q.toLowerCase() ? folder.folder : null} onRetry={retry} onAsk={submit} />
+          : map ? (wholeRepo ? <p data-testid="map-whole-repo" className="text-white">{wholeRepo}</p> : map.status !== 'repo' && map.status !== 'package' && <AddressSaid map={map} asked={q ?? ''} onRetry={retry} onAsk={submit} />)
           : !q && !refused && <p>{MAP_YOURS_EMPTY.line}</p>}
       </div>
+      {!wide && !showPicture && <div className="mt-4">{viewSwitch}</div>}
 
       {showPicture && (
-        <div className="mt-2 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem]">
+        <div className="mt-2 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
           <div>
             <div ref={pictureBox}>
               {steps.length > 0 && <MapWay steps={steps} open={shortName(q!)} onStep={stepTo} />}
@@ -761,7 +785,7 @@ export function MapPage() {
               </BlockBoundary>
             </div>
             {!reading && drawn.length > 0 && (
-              <div ref={question} className="mt-3 scroll-mt-20" data-testid="map-ask" data-address={askedTool?.address}>
+              <div ref={question} className="mt-2 scroll-mt-20" data-testid="map-ask" data-address={askedTool?.address}>
                 {post ? <MapShare post={post}>{askLine}</MapShare> : askLine}
                 {askedTool && (
                   <>
@@ -785,9 +809,12 @@ export function MapPage() {
                 )}
               </div>
             )}
-            {!reading && <Legend share={view === 'share'} together={scene.lines.length > 0} family={(scene.families?.length ?? 0) > 0} back={before.length > 0} unread={[...known.values()].some((t) => t.people === null)} />}
+            {!reading && <Legend items={legend} />}
             {/* A list is somebody's choice of tools, and says nothing by itself. */}
-            {inList && view === 'yours' && <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="map-list-not-verdict">{MAP_LIST.notVerdict} <span className="text-[#7A838D]">{inList.length === 1 ? ITEM_NOT_AFFILIATED : ITEMS_NOT_AFFILIATED}</span></p>}
+            {inList && view === 'yours' && <p className="mt-4 text-sm text-[#B5BDC6]" data-testid="map-list-not-verdict">{MAP_LIST.notVerdict} <span className="text-[#7A838D]">{inList.length === 1 ? ITEM_NOT_AFFILIATED : ITEMS_NOT_AFFILIATED}</span></p>}
+            {inList && view === 'yours' && <p className="mt-2"><CopyButton text={`${MAP_SITE}${listHref(listed!)}`} label={MAP_LIST.copyLink} copied={MAP_LIST.copied} refused={MAP_LIST.copyRefused} testId="map-list-copy" /></p>}
+            {pasted?.offer && view === 'yours' && <MapListOffer offer={pasted.offer} onMake={(addresses) => { window.history.pushState(null, '', listHref(addresses)); window.scrollTo({ top: 0 }) }} />}
+            {!wide && <div className="mt-4">{viewSwitch}</div>}
           </div>
           {chosen && !reading && (
             <div ref={panel} tabIndex={-1} className="scroll-mt-20 focus:outline-none lg:sticky lg:top-20">
@@ -808,28 +835,41 @@ export function MapPage() {
         </div>
       )}
 
-      {share && sideA && sideB && share.shared.length > 0 && (
-        <ShareMessage a={nameOf(sideA.center)} b={nameOf(sideB.center)} names={share.shared.map(nameOf)} href={`${MAP_SITE}${mapShareHref(q!, w!)}`} />
-      )}
-
-      {!reading && listedRows.length > 0 && (
-        <section className="mt-8" aria-labelledby="map-list-heading">
-          <h2 id="map-list-heading" className="text-lg font-semibold text-white">{view === 'share' ? mapSharedList(listedRows.length) : mapListHeading(listedRows.length)}</h2>
-          <Rows tools={rows} chosen={chosen?.id ?? null} onPick={(id) => pick(id, 'list')} nobody={inList && view === 'yours' ? ITEM_NOBODY : null} />
-          {rows.length < listedRows.length && <button type="button" onClick={() => setAll(true)} className="btn-secondary mt-4 h-11 px-5" data-testid="map-show-all">{mapShowAll(listedRows.length)}</button>}
-          <p className="mt-3 text-xs text-[#7A838D]">{listedRows.length === 1 ? ITEM_NOT_AFFILIATED : ITEMS_NOT_AFFILIATED}</p>
-        </section>
-      )}
-      {share && sideA && sideB && ([[sideA, share.a, 'a'], [sideB, share.b, 'b']] as const).map(([side, own, key]) => own.length > 0 && (
-        <details key={key} className="mt-4" data-testid={`map-only-${key}`}>
-          <summary className="inline-flex min-h-[44px] cursor-pointer items-center text-sm font-semibold text-[#C8963C]">{mapOnlyList(nameOf(side.center), own.length)}</summary>
-          <Rows tools={own} chosen={chosen?.id ?? null} onPick={(id) => pick(id, 'list')} nobody={null} />
-        </details>
-      ))}
-
-      {view === 'yours' && !pasted && !listKey && map?.status === 'repo' && <MapReadme repo={map.found.repo} shown={again} />}
-
-      <MapPaste onLook={lookUp} handed={handed} />
+      {/* Everything else is one tap away, in rows under the picture. */}
+      <CardRows className="mt-6">
+        {!q && !pasted && !listKey && (
+          <CardRow title={MAP_ROW.examples} testId="map-examples" startOpen={view === 'yours'}>
+            {EXAMPLES.map((e) => (
+              <Link key={e} href={mapHref(`github.com/${e}`)} prefetch={false} onClick={(ev) => { if (ev.metaKey || ev.ctrlKey) return; ev.preventDefault(); submit(e) }} className="flex min-h-[44px] w-fit items-center text-sm text-[#E8B84B] hover:underline">{e}</Link>
+            ))}
+          </CardRow>
+        )}
+        {!reading && (wasRead || showPicture) && (
+          <CardRow title={wasRead ? MAP_ROW.read : MAP_ROW.legend} note={partRead} testId="map-read" id="read">
+            {wasRead && <div className="space-y-1 text-sm text-[#B5BDC6]">{wasRead}</div>}
+            {showPicture && <LegendWords items={legend} className={wasRead ? 'mt-4' : ''} />}
+          </CardRow>
+        )}
+        {!reading && listedRows.length > 0 && (
+          <CardRow title={view === 'share' ? mapSharedList(listedRows.length) : mapListHeading(listedRows.length)} testId="map-all">
+            <Rows tools={rows} chosen={chosen?.id ?? null} onPick={(id) => pick(id, 'list')} nobody={inList && view === 'yours' ? ITEM_NOBODY : null} />
+            {rows.length < listedRows.length && <button type="button" onClick={() => setAll(true)} className="btn-secondary mt-4 h-11 px-5" data-testid="map-show-all">{mapShowAll(listedRows.length)}</button>}
+            <p className="mt-2 text-sm text-[#7A838D]">{listedRows.length === 1 ? ITEM_NOT_AFFILIATED : ITEMS_NOT_AFFILIATED}</p>
+          </CardRow>
+        )}
+        {share && sideA && sideB && ([[sideA, share.a, 'a'], [sideB, share.b, 'b']] as const).map(([side, own, key]) => own.length > 0 && (
+          <CardRow key={key} title={mapOnlyList(nameOf(side.center), own.length)} testId={`map-only-${key}`}>
+            <Rows tools={own} chosen={chosen?.id ?? null} onPick={(id) => pick(id, 'list')} nobody={null} />
+          </CardRow>
+        ))}
+        {share && sideA && sideB && share.shared.length > 0 && (
+          <CardRow title={MAP_SHARE.message} testId="map-share-message">
+            <ShareMessage a={nameOf(sideA.center)} b={nameOf(sideB.center)} names={share.shared.map(nameOf)} href={`${MAP_SITE}${mapShareHref(q!, w!)}`} />
+          </CardRow>
+        )}
+        {view === 'yours' && !pasted && !listKey && map?.status === 'repo' && <CardRow title={MAP_README.heading} testId="map-readme"><MapReadme repo={map.found.repo} shown={again} /></CardRow>}
+        <CardRow title={MAP_PASTE.heading} testId="map-paste-row" startOpen={state === 'none'}><MapPaste bare className="max-w-2xl" onLook={lookUp} handed={handed} /></CardRow>
+      </CardRows>
     </main>
   )
 }
@@ -891,7 +931,7 @@ function ShareRefused({ sides, onRetry, onAsk }: { sides: ReadonlyArray<{ q: str
           <p className="font-semibold text-white break-all">{shortName(s.q)}</p>
           {'center' in s.map || s.map.status === 'person'
             ? <p>{mapShareNotReadable('center' in s.map ? nameOf(s.map.center) : shortName(s.q))}</p>
-            : <AddressNotes map={s.map} asked={s.q} around={[]} drawn={0} folder={null} onRetry={onRetry} onAsk={onAsk} />}
+            : <AddressSaid map={s.map} asked={s.q} onRetry={onRetry} onAsk={onAsk} />}
         </div>
       ))}
     </div>
@@ -902,14 +942,13 @@ function ShareRefused({ sides, onRetry, onAsk }: { sides: ReadonlyArray<{ q: str
 function ShareMessage({ a, b, names, href }: { a: string; b: string; names: readonly string[]; href: string }) {
   const text = mapShareMessage(a, b, names)
   return (
-    <section className="mt-8 max-w-2xl" aria-labelledby="map-share-message-heading" data-testid="map-share-message">
-      <h2 id="map-share-message-heading" className="text-lg font-semibold text-white">{MAP_SHARE.message}</h2>
+    <div className="max-w-2xl">
       <p className="mt-2 rounded-lg border border-white/10 bg-[#111318] p-3 text-sm text-[#D7DBE0] [overflow-wrap:anywhere]" data-testid="map-share-text">{text}</p>
       <p className="mt-3 flex flex-wrap gap-2">
         <CopyButton text={text} label={MAP_SHARE.copy} copied={MAP_SHARE.copied} refused={MAP_SHARE.copyRefused} testId="map-share-copy" />
         <CopyButton text={href} label={MAP_SHARE.copyLink} copied={MAP_SHARE.copied} refused={MAP_SHARE.copyRefused} testId="map-share-link" />
       </p>
-    </section>
+    </div>
   )
 }
 
@@ -924,7 +963,7 @@ function Said({ text, note, onRetry }: { text: string; note?: string; onRetry?: 
 }
 
 /** What was read, from where, and what was not: one short line each, only when true. */
-function AddressNotes({ map, asked, around: tools, drawn, folder, onRetry, onAsk }: { map: AddressMap; asked: string; around: readonly MapTool[]; drawn: number; folder: string | null; onRetry: () => void; onAsk: (address: string) => void }) {
+function ReadNotes({ map, around: tools, drawn }: { map: AddressMap; around: readonly MapTool[]; drawn: number }) {
   const around = tools.length
   switch (map.status) {
     case 'repo': {
@@ -932,10 +971,8 @@ function AddressNotes({ map, asked, around: tools, drawn, folder, onRetry, onAsk
       const c = countedOf(tools)
       return (
         <>
-          {folder && <p data-testid="map-whole-repo" className="text-white">{mapWholeRepo(folder, f.repo)}</p>}
           <p data-testid="map-read-line">{mapReadLine(f)}</p>
           {f.deeper > 0 && <p data-testid="map-deeper">{mapDeeper(f.deeper)}</p>}
-          {c.more > 0 && <p data-testid="map-spoken">{mapHeadingEnd(around, litOf(tools))}</p>}
           <p data-testid="map-source">{c.more > 0 ? mapFromFolders(c.main, c.more, c.folders) : around ? mapFromFiles(around, f.files) : mapNoTools(f.files)}{around > drawn && ` ${mapDrawnOf(drawn)}`}</p>
           {f.mainOnly && <p data-testid="map-main-only">{MAP_MAIN_ONLY}</p>}
           {c.allInFolders && <p data-testid="map-all-in-folders">{mapAllInFolders(c.folders)}</p>}
@@ -964,6 +1001,14 @@ function AddressNotes({ map, asked, around: tools, drawn, folder, onRetry, onAsk
           {map.center.address.toLowerCase() !== map.address.toLowerCase() && <p>{mapListedAs(map.address)}</p>}
         </>
       )
+    default: return null
+  }
+}
+
+/** An address that is something else than a repo or a package with tools, or that was not read: what it is, in plain words. */
+function AddressSaid({ map, asked, onRetry, onAsk }: { map: AddressMap; asked: string; onRetry: () => void; onAsk: (address: string) => void }) {
+  switch (map.status) {
+    case 'repo': case 'package': return null
     case 'no-files': return <Said text={mapNoFiles(map.repo)} note={MAP_NO_FILES_NOTE} />
     case 'alone':
       return (
@@ -1036,20 +1081,39 @@ function PastedNotes({ tools, drawn, read, left }: { tools: number; drawn: numbe
   )
 }
 
-function Legend({ unread, share = false, together = false, family = false, back = false }: { unread: boolean; share?: boolean; together?: boolean; family?: boolean; back?: boolean }) {
+type LegendId = keyof typeof MAP_LEGEND_SHORT
+const LONG: Record<LegendId, string> = {
+  lit: MAP_LEGEND[0].text, dark: MAP_LEGEND[1].text, unread: MAP_LEGEND_UNREAD, together: MAP_LEGEND_TOGETHER, family: MAP_LEGEND_FAMILY,
+  back: MAP_OPEN.legend, line: MAP_LEGEND_SHARE[2].text, dot: MAP_LEGEND_SHARE[3].text, warned: MAP_LEGEND_WARNED,
+}
+
+/** How each thing looks in the picture: the lines have the picture's own colours (`MAP_LINES`). */
+function Sign({ id }: { id: LegendId }) {
+  const line = id === 'line' ? MAP_LINES.lit : id === 'together' ? MAP_LINES.together : id === 'family' ? MAP_LINES.family : null
+  if (line) return <span aria-hidden className={`w-4 flex-shrink-0 ${id === 'together' ? 'h-0.5' : 'h-px'}`} style={{ background: line }} />
+  const look: Record<Exclude<LegendId, 'line' | 'together' | 'family'>, string> = {
+    lit: 'h-3 w-3 border border-[#FFD27A] bg-accent shadow-[0_0_10px_#F5A524]', dark: 'h-3 w-3 border border-[#8D8675] bg-[#1b1b24]', unread: 'h-3 w-3 border border-dashed border-[#B5BDC6]',
+    dot: 'h-1.5 w-1.5 border border-[#8D8675] bg-[#1b1b24]', back: 'h-3 w-3 border border-accent bg-[#14110A]', warned: 'h-2 w-2',
+  }
+  return <span aria-hidden className={`flex-shrink-0 rounded-full ${look[id as keyof typeof look]}`} style={id === 'warned' ? { background: AMBER } : undefined} />
+}
+
+/** One line under the picture, only of what is in it (Etap 18). */
+function Legend({ items }: { items: readonly LegendId[] }) {
+  if (items.length === 0) return null
   return (
-    <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#B5BDC6]" data-testid="map-legend">
-      {(share ? MAP_LEGEND_SHARE : MAP_LEGEND).map((l) => (
-        <li key={l.id} className="inline-flex items-center gap-2">
-          <span aria-hidden style={l.id === 'line' ? { background: MAP_LINES.lit } : undefined} className={l.id === 'line' ? 'h-px w-5' : l.id === 'dot' ? 'h-1.5 w-1.5 rounded-full border border-[#8D8675] bg-[#1b1b24]' : `h-3 w-3 rounded-full border ${l.id === 'lit' ? 'border-[#FFD27A] bg-accent shadow-[0_0_10px_#F5A524]' : 'border-[#8D8675] bg-[#1b1b24]'}`} />
-          {l.text}
-        </li>
-      ))}
-      {/* A line is explained only when the picture has one. */}
-      {together && <li className="inline-flex items-center gap-2" data-testid="map-legend-together"><span aria-hidden className="h-0.5 w-5 flex-shrink-0" style={{ background: MAP_LINES.together }} />{MAP_LEGEND_TOGETHER}</li>}
-      {family && <li className="inline-flex items-center gap-2" data-testid="map-legend-family"><span aria-hidden className="h-px w-5 flex-shrink-0" style={{ background: MAP_LINES.family }} />{MAP_LEGEND_FAMILY}</li>}
-      {back && <li className="inline-flex items-center gap-2" data-testid="map-legend-back"><span aria-hidden className="h-3 w-3 flex-shrink-0 rounded-full border border-accent bg-[#14110A]" />{MAP_OPEN.legend}</li>}
-      {unread && <li className="inline-flex items-center gap-2"><span aria-hidden className="h-3 w-3 rounded-full border border-dashed border-[#B5BDC6]" />{MAP_LEGEND_UNREAD}</li>}
+    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#B5BDC6]" data-testid="map-legend">
+      {items.map((id) => <li key={id} className="inline-flex items-center gap-1.5" data-sign={id}><Sign id={id} />{MAP_LEGEND_SHORT[id]}</li>)}
+    </ul>
+  )
+}
+
+/** The same signs with their whole sentences, in the row under the picture. */
+function LegendWords({ items, className = '' }: { items: readonly LegendId[]; className?: string }) {
+  if (items.length === 0) return null
+  return (
+    <ul className={`space-y-1 text-sm text-[#B5BDC6] ${className}`} data-testid="map-legend-words">
+      {items.map((id) => <li key={id} className="flex items-center gap-2" data-sign={id}><Sign id={id} />{LONG[id]}</li>)}
     </ul>
   )
 }

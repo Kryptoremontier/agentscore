@@ -292,6 +292,19 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   The heading is the thing's own name (`shortName`), its kind under it.
 - **The signing dialog** is titled with the short name, so the whole address stands under it (`trust-dialog-address`): a short
   name can fit two things.
+- **The map** (`/map`) answers "What does it stand on, and does it work?": the finding is the h1 (`mapRuns`, 22 px on a phone), who has
+  said it works is the line under it, then the field, the picture, the question, one line of legend (only what is in this
+  picture, `Legend`), then rows: examples · what was read (`map-read`, the read line, what was not read and the legend's
+  words) · all tools · the share message · README · paste. **Under 640 px 9 tools are drawn** (`DRAWN_NARROW`, `SHARED_NARROW`
+  in `map-tools.ts`, the same order; a tool a link names is always drawn, `drawnWith`): the number in the heading, the list
+  and every count stay all of them. The panel has the card's order: name, a warning, people, the question, rows.
+- **The question and both answers are on the first phone screen**: `placeAround`'s `low` (`map-layout.ts`, /map on a phone only) keeps the
+  picture as low as it goes. The middle may stand higher or lower (`MIDDLES`) and a family lies in a wider row. The home page keeps
+  its own placing (its middle has to stand over the bottom nav).
+- **No name crosses a line or another name**: `roundLines` (`map-lines.ts`) bends a line of "Yours" round nodes and names, and
+  the scene clears what is left under a name (`rub`, `map-scene.ts`). A family's short line that would run across another tool or a name is not
+  drawn (`keepsClear`; the panel still says "Goes with"). Names on the map are 14 px. `mapLook().names` is
+  what the harness's `linesKeepClear` measures.
 - **After a signature** the card is read again until the person's own line is on it, and brings it into sight
   (`lib/said-here.ts`: nothing kept past the tab, nothing sent).
 

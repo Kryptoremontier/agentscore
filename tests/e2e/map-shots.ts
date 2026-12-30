@@ -8,7 +8,8 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { installMockWallet } from './mock-wallet'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
-import { DRAWN_MAX } from '../../src/lib/map-tools'
+import { DRAWN_MAX, DRAWN_NARROW, SHARED_NARROW } from '../../src/lib/map-tools'
+import { readable } from './readable'
 import { hostsAsked, onlyOurHosts } from './outside-hosts'
 import { parseItemAddress } from '../../src/lib/item-address'
 import { toolAtomUri } from '../../src/lib/item-address'
@@ -32,7 +33,7 @@ interface MapShot {
 const CAP = 20_000
 const map = (q?: string) => (q ? `/map?q=${encodeURIComponent(q).replace(/%2F/g, '/')}` : '/map')
 
-type Look = { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }>; picked: { id: string; lines: string[]; x0: number; y0: number; x1: number; y1: number } | null; ring: string | null; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
+type Look = { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }>; picked: { id: string; lines: string[]; x0: number; y0: number; x1: number; y1: number } | null; ring: string | null; names: Array<{ id: string; x0: number; y0: number; x1: number; y1: number }>; lines: Array<{ id: string; side: 'a' | 'b'; clear: boolean; points: Array<{ x: number; y: number }> }>; pairs: Array<readonly [string, string]> }
 const look = (page: Page) => page.evaluate(() => (document.querySelector('[data-testid="map-picture"] canvas') as unknown as { mapLook(): Look }).mapLook())
 
 /** The answer has arrived, and nothing in the picture is still on its way. */
@@ -50,12 +51,55 @@ async function sound(page: Page) {
 }
 
 const phone = (page: Page) => page.viewportSize()!.width < 1024
+const narrow = (page: Page) => page.viewportSize()!.width < 640
+/** The finding: the heading, and the line under it that says who has spoken (Etap 18). */
+const finding = async (page: Page) => `${await page.getByTestId('map-heading').textContent()} ${await page.locator('[data-page-purpose]').textContent()}`
+const finds = (page: Page, words: RegExp) => expect.poll(() => finding(page), { timeout: CAP }).toMatch(words)
+/** Everything under the picture stands in rows: opened here, as a person opens them, so that what they say can be read. */
+async function openRows(page: Page) {
+  const rows = page.locator('[data-testid="map-page"] > [data-testid="card-rows"] > details')
+  for (const row of await rows.all()) if (!(await row.evaluate((el) => (el as HTMLDetailsElement).open))) await row.locator('summary').first().click()
+}
+/** The first screen answers one question (Etap 18): the finding, the field, the picture and the question, with both answers, and nothing opened. */
+async function firstScreenAnswers(page: Page, name: string) {
+  expect(await page.locator('[data-testid="map-page"] > [data-testid="card-rows"] > details[open]').count(), 'no row is open by itself').toBe(0)
+  await readable(page, name)
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  const bottom = narrow(page) ? (await page.locator('nav.fixed').last().boundingBox())!.y : page.viewportSize()!.height
+  for (const id of ['map-heading', 'map-form', 'map-picture', 'map-ask-question', ...(narrow(page) ? ['map-ask-trust', 'map-ask-against'] : [])]) {
+    const box = (await page.getByTestId(id).first().boundingBox())!
+    expect(box.y >= 0 && box.y + box.height <= bottom, `${id} is whole on the first screen (${Math.round(box.y + box.height)} of ${Math.round(bottom)})`).toBe(true)
+  }
+  // The legend is one line, and has only what is in this picture.
+  const legend = page.getByTestId('map-legend')
+  const tops = await legend.locator('li').evaluateAll((all) => [...new Set(all.map((li) => Math.round(li.getBoundingClientRect().top)))])
+  expect(tops, 'the legend is one line').toHaveLength(1)
+}
+/** No line of "Yours" runs through a name that is not its own end's, or behind another tool. */
+async function linesKeepClear(page: Page) {
+  const { lines, names, nodes, pairs } = await look(page)
+  expect(lines.length, 'the picture has lines').toBeGreaterThan(0)
+  for (const l of lines) for (const n of names) {
+    if (n.id === l.id || n.id === 'middle') continue
+    const through = l.points.some((p) => p.x > n.x0 && p.x < n.x1 && p.y > n.y0 && p.y < n.y1)
+    expect(l.clear && through, `the line to ${l.id} runs through the name of ${n.id}`).toBe(false)
+  }
+  // The short line of a family crosses no name but its own two ends'.
+  for (const [from, to] of pairs) {
+    const [a, b] = [from, to].map((id) => nodes.find((n) => n.id === id)!)
+    for (const n of names) if (n.id !== from && n.id !== to) for (let i = 0; i <= 20; i++) {
+      const [x, y] = [a.x + ((b.x - a.x) * i) / 20, a.y + ((b.y - a.y) * i) / 20]
+      expect(x > n.x0 + 2 && x < n.x1 - 2 && y > n.y0 + 2 && y < n.y1 - 2, `the family line ${from} ${to} runs through the name of ${n.id}`).toBe(false)
+    }
+  }
+  for (const [i, a] of names.entries()) for (const b of names.slice(i + 1)) expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1, `the names of ${a.id} and ${b.id} cover each other`).toBe(false)
+}
 /** Under the picture, over its legend: one question, about the tool with the ring, which is the panel's too. Answers that tool's address. */
 async function asks(page: Page) {
   const ask = page.getByTestId('map-ask')
   const y = async (l: Locator) => (await l.boundingBox())!.y
   expect(await y(ask), 'it is under the picture').toBeGreaterThan(await y(page.locator('[data-testid="map-picture"] canvas')))
-  expect(await y(ask), 'it is over the legend').toBeLessThan(await y(page.getByText('Dark: nobody has yet.')))
+  expect(await y(ask), 'it is over the legend').toBeLessThan(await y(page.getByTestId('map-legend')))
   await expect(page.getByText(/^Say it for /)).toHaveCount(0)
   if (!(await ask.getByTestId('map-ask-question').count())) {
     await expect(ask).toHaveText('Tap a tool you’ve used.')
@@ -107,7 +151,7 @@ async function answerUnderPicture(page: Page, side: 'trust' | 'against') {
   await page.getByTestId(`map-ask-${side}`).click()
   await expect(page.getByTestId('map-panel')).toHaveAttribute('data-address', address!)
   await expect(page.getByTestId('map-context')).toHaveValue('')
-  await expect(page.getByTestId('registry-says')).toBeVisible({ timeout: CAP })
+  await expect(page.getByTestId('registry-says').first()).toBeAttached({ timeout: CAP })
   await page.waitForTimeout(1_200)
   expect(told.sort(), 'numbers are counted, not which tool').toEqual(['{"from":"button"}', '{"from":"map"}'])
 }
@@ -145,21 +189,24 @@ async function linesGoRound(page: Page) {
 /** `tools`: how many the heading, the picture and the list must agree on; null = the number moves with the repo, only the agreement is checked. */
 const drawn = (heading: RegExp, more?: (page: Page, project: string) => Promise<void>) => async (page: Page, project: string) => {
   await sound(page)
-  await expect(page.getByTestId('map-heading')).toHaveText(heading)
+  await finds(page, heading)
+  await openRows(page)
   // What the main folder names, and what only the apps, packages or services add: the picture and the list have both.
-  const [, main, added] = /(\d+) tools?\.(?: Its [A-Za-z0-9 ,./_-]+ add (\d+) more\.)?/.exec((await page.getByTestId('map-heading').textContent()) ?? '') ?? []
+  const [, main, added] = /(\d+) tools?\.(?: Its [A-Za-z0-9 ,./_-]+ add (\d+) more\.)?/.exec(await finding(page)) ?? []
   const n = Number(main) + Number(added ?? 0)
   // Several packages of one npm scope take one place in the picture (run 1d), so it can have fewer than the list.
   const inPicture = Number(await page.getByTestId('map-picture').getAttribute('data-drawn'))
-  expect(inPicture > 0 && inPicture <= Math.min(n, DRAWN_MAX), `${inPicture} of ${n} drawn`).toBe(true)
+  const most = narrow(page) ? DRAWN_NARROW : DRAWN_MAX
+  expect(inPicture > 0 && inPicture <= Math.min(n, most), `${inPicture} of ${n} drawn`).toBe(true)
   if (inPicture < n) await expect(page.getByTestId('map-source')).toContainText(`${inPicture} ${inPicture === 1 ? 'is' : 'are'} in the picture`)
-  if (n > DRAWN_MAX) await page.getByTestId('map-show-all').click()
+  if (n > inPicture) await page.getByTestId('map-show-all').click()
   await expect(page.getByTestId('map-row')).toHaveCount(n)
   // Etap 17: a repo's number is never bare. The line under the headline says what was read and what was not.
   if ((await page.getByTestId('map-page').getAttribute('data-state')) === 'repo') {
     await expect(page.getByTestId('map-read-line')).toHaveText(/^Read: its main folder.*Dev dependencies and optional extras are not counted\.$/)
   }
   await asks(page)
+  if ((await page.getByTestId('map-page').getAttribute('data-view')) === 'yours') await linesKeepClear(page)
   await more?.(page, project)
 }
 /**
@@ -170,14 +217,21 @@ async function familiesStandTogether(page: Page) {
   const npm = (name: string) => `npmjs.com/package/${name}`
   const idOf = (name: string) => page.locator(`[data-testid="map-row"][data-address="${npm(name)}"]`).evaluate((el) => (el as HTMLElement).dataset.id ?? '')
   const { nodes } = await look(page)
+  let pairs = 0
   for (const [a, b] of [['react-chartjs-2', 'chart.js'], ['graphql-request', 'graphql'], ['wagmi', '@wagmi/connectors']]) {
     const [m, n] = await Promise.all([a, b].map(async (name) => { const id = await idOf(name); return nodes.find((x) => x.id === id)! }))
+    // A phone's picture has nine tools (Etap 18): a pair whose second one is only in the list has no line there.
+    if (narrow(page) && !(m && n)) continue
+    pairs++
     expect(m && n, `${a} and ${b} are drawn`).toBeTruthy()
     for (const o of nodes) if (o !== m && o !== n) expect(distanceTo(o, m, n), `nobody between ${a} and ${b}`).toBeGreaterThan(o.r)
   }
-  await expect(page.getByTestId('map-legend-family')).toHaveText('A short line, side by side: they go together, by what npm says.')
+  expect(pairs, 'pairs in the picture').toBeGreaterThan(0)
+  await expect(page.getByTestId('map-legend').locator('[data-sign="family"]')).toHaveText('Go together')
+  await expect(page.getByTestId('map-legend-words').locator('[data-sign="family"]')).toHaveText('A short line, side by side: they go together, by what npm says.')
   await tapNamed(page, npm('react-chartjs-2'))
   await expect(page.getByTestId('map-panel')).toContainText('Goes with chart.js (npm).')
+  if (narrow(page)) return // viem, named by many, is only in the phone's list
   await tapNamed(page, npm('viem'))
   await expect(page.getByTestId('map-panel')).not.toContainText('Goes with')
 }
@@ -249,6 +303,7 @@ export async function homeMapStill(page: Page) {
 const says = (words: RegExp, more?: (page: Page) => Promise<void>) => async (page: Page) => {
   await sound(page)
   await expect(page.getByTestId('map-said')).toContainText(words)
+  await openRows(page)
   await more?.(page)
 }
 
@@ -295,9 +350,10 @@ async function pickedIsWhole(page: Page, what: string) {
 /** It draws while it is seen and not after it is scrolled away. */
 async function restsOffScreen(page: Page) {
   expect((await look(page)).running, 'on screen it is alive').toBe(true)
-  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  // Since Etap 18 a page can be too short to leave its picture behind on a wide screen: room is lent under it for the check.
+  await page.evaluate(() => { document.body.style.paddingBottom = '100vh'; window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }) })
   await expect.poll(async () => (await look(page)).running).toBe(false)
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await page.evaluate(() => { document.body.style.paddingBottom = ''; window.scrollTo({ top: 0, behavior: 'instant' }) })
 }
 
 // ── The pasted config: fake secrets everywhere a real one keeps them ──────────
@@ -328,6 +384,10 @@ function keep(page: Page): string[] {
   return out
 }
 const paste = (page: Page) => page.getByTestId('map-paste')
+async function openPaste(page: Page) {
+  const row = page.getByTestId('map-paste-row')
+  if (!(await row.evaluate((el) => (el as HTMLDetailsElement).open))) await page.getByTestId('map-paste-row-open').click()
+}
 /** The box as it stands before anything is typed: what it promises is what it does. */
 async function pasteBoxPromise(page: Page) {
   await expect(paste(page)).toHaveAttribute('data-step', 'empty')
@@ -337,6 +397,7 @@ async function pasteBoxPromise(page: Page) {
 /** Step 1: read here. The box is cleared, the addresses are listed with a tick each, and nothing is sent. */
 async function pasteRead(page: Page) {
   const out = keep(page)
+  await openPaste(page)
   await page.getByLabel('Your config').fill(CONFIG)
   const before = out.length
   await page.getByTestId('map-paste-read').click()
@@ -413,17 +474,19 @@ const ATLAS = 'github.com/intuition-box/Atlas'
 const OURS = 'github.com/Kryptoremontier/agentscore'
 const VIEWPOINT = 'github.com/omni6nt/viewpoint'
 const REACT = 'npmjs.com/package/react'
-const sharedRows = (page: Page) => page.locator('section[aria-labelledby="map-list-heading"]').getByTestId('map-row')
+const sharedRows = (page: Page) => page.getByTestId('map-all').getByTestId('map-row')
 
 /** The finding is the heading; the picture, the list and the message for the other side agree with it. */
 const shares = (heading: RegExp, more?: (page: Page) => Promise<void>) => async (page: Page) => {
   await sound(page)
   await expect(page.getByTestId('map-heading')).toHaveText(heading)
+  await openRows(page)
+  const most = narrow(page) ? SHARED_NARROW : SHARED_DRAWN_MAX
   const n = Number(/share (\d+) tools?\./.exec((await page.getByTestId('map-heading').textContent()) ?? '')?.[1] ?? 0)
   const nodes = (await look(page)).nodes
   // Both middles, the shared tools with their names (18 at most), then each side's own as dots.
-  expect(nodes.length, 'both middles are in the picture').toBeGreaterThanOrEqual(2 + Math.min(n, SHARED_DRAWN_MAX))
-  if (n > SHARED_DRAWN_MAX) await expect(page.getByTestId('map-share-drawn')).toContainText(`${SHARED_DRAWN_MAX} of the ${n}`)
+  expect(nodes.length, 'both middles are in the picture').toBeGreaterThanOrEqual(2 + Math.min(n, most))
+  if (n > most) await expect(page.getByTestId('map-share-drawn')).toContainText(`${most} of the ${n}`)
   if (n === 0) {
     await expect(page.getByTestId('map-share-message')).toHaveCount(0)
     await expect(sharedRows(page)).toHaveCount(0)
@@ -477,6 +540,7 @@ const listed = (addresses: readonly string[], more?: (page: Page, project: strin
   const n = addresses.length
   await expect(page.getByTestId('map-heading')).toHaveText(n === 1 ? '1 tool on one map' : `${n} tools on one map`)
   await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === listHref(addresses))
+  await openRows(page)
   // The order is the maker's: the rows stand as the link gives them, and nothing calls it a rank.
   expect(await page.getByTestId('map-row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-address')))).toEqual([...addresses])
   await expect(page.getByTestId('map-list-order')).toHaveText('Under the picture they stand in the order the list gives them.')
@@ -507,6 +571,7 @@ async function pasteCaption(page: Page) {
   sent.set(page, out)
   page.on('request', (r) => { out.push(`${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ''}`) })
   page.on('console', (m) => { out.push(`console ${m.text()}`) })
+  await openPaste(page)
   await page.getByLabel('Your config').fill(CAPTION)
   await page.getByTestId('map-paste-read').click()
   // Etap 17: read here first. The five addresses are listed with a tick each, and nothing has been sent.
@@ -558,7 +623,7 @@ async function shareMenu(page: Page, sentence: string, href: string) {
   const menu = page.getByTestId('map-share-menu')
   await expect(menu).toBeInViewport({ ratio: 1 })
   if (phone(page)) {
-    const [m, nav] = [(await menu.boundingBox())!, (await page.locator('nav.fixed, nav[aria-label="Main"]').last().boundingBox())!]
+    const [m, nav] = [(await menu.boundingBox())!, (await page.locator('nav.fixed').last().boundingBox())!]
     if (nav.y > 400) expect(m.y + m.height, 'not under the bottom bar').toBeLessThanOrEqual(nav.y)
   }
   const words = menu.getByTestId('map-share-words')
@@ -602,11 +667,13 @@ const withSheet = (pictures: boolean, state: string) => async (page: Page) => {
     navigator.canShare = (d) => takes || !d?.files
     navigator.share = async (d) => { window.__handed!.push({ text: d?.text, url: d?.url, files: (d?.files ?? []).map((f) => ({ name: f.name, type: f.type, size: f.size })) }) }
   }, pictures)
+  // Since Etap 18 the button is in sight on a phone's first screen, so its picture can be asked for before the map has settled.
+  const picture = pictures && phone(page) ? page.waitForResponse((r) => r.url().includes('size=tall'), { timeout: 60_000 }) : null
   await page.reload({ waitUntil: 'domcontentloaded' })
   await ready(page, state)
   const button = page.getByTestId('map-share-open')
   await button.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
-  if (pictures && phone(page)) await page.waitForResponse((r) => r.url().includes('size=tall'), { timeout: 60_000 })
+  await picture
   await button.click()
   await page.waitForTimeout(600)
 }
@@ -691,7 +758,7 @@ export const MAP_SHOTS: MapShot[] = [
   } },
   { name: 'map-whole', url: map(), prepare: on('whole'), check: async (page) => {
     await sound(page)
-    await expect(page.getByTestId('map-heading')).toHaveText(/^\d+ tools people use\. People have spoken about \d+ of them\.$/)
+    await finds(page, /^\d+ tools people use\. People have spoken about \d+ of them\.$/)
     await expect(page.getByTestId('map-page')).toHaveAttribute('data-view', 'whole')
     // Before a tap no tool is put forward; after one, the same question as everywhere.
     expect(await asks(page)).toBeNull()
@@ -728,7 +795,7 @@ export const MAP_SHOTS: MapShot[] = [
     await expect(page.getByTestId('map-files')).toContainText('packages/core/package.json')
   }) },
   // A repo whose whole tree GitHub's API answers with about 19 MB: read folder by folder (run 1b).
-  { name: 'map-very-large-repo', url: map('github.com/openclaw/openclaw'), prepare: on('repo'), check: drawn(/^openclaw runs on \d+ tools\. Its packages in [a-z/, ]+ add \d+ more\.$/, async (page) => {
+  { name: 'map-very-large-repo', url: map('github.com/openclaw/openclaw'), prepare: async (page) => { await ready(page, 'repo'); await firstScreenAnswers(page, 'map openclaw') }, check: drawn(/^openclaw runs on \d+ tools\. Its packages in [a-z/, ]+ add \d+ more\. (?:Nobody|People) /, async (page) => {
     // Etap 17: its pnpm-workspace.yaml names packages/*, ui and more; the line says how far the read got.
     await expect(page.getByTestId('map-read-line')).toHaveText(/^Read: its main folder, \d+ packages under packages\/.* Not read: its \d+ other folders \(/)
     await expect(page.getByTestId('map-own-packages')).toHaveText(/^\d+ packages by its own makers \(openclaw\) left out/)
@@ -737,12 +804,12 @@ export const MAP_SHOTS: MapShot[] = [
     await expect(page.getByTestId('map-row').last().getByTestId('map-row-from')).toHaveText(/^In (?:packages|ui)\//)
     expect(await page.locator('[data-testid="map-row"][data-address*="@openclaw/"]').count(), 'its makers’ own packages').toBe(0)
   }) },
-  { name: 'map-apps-apart', url: map('github.com/NousResearch/hermes-agent'), prepare: on('repo'), check: drawn(/^hermes-agent runs on \d+ tools\. Its packages in apps\/[a-z/, -]* add \d+ more\.$/, async (page) => {
+  { name: 'map-apps-apart', url: map('github.com/NousResearch/hermes-agent'), prepare: on('repo'), check: drawn(/^hermes-agent runs on \d+ tools\. Its packages in apps\/[a-z/, -]* add \d+ more\. (?:Nobody|People) /, async (page) => {
     // Etap 17: its pnpm-workspace.yaml also names ui-tui, ui-tui/packages/*, web and tests-js.
     await expect(page.getByTestId('map-read-line')).toHaveText(/^Read: its main folder, \d+ packages under apps\/, 1 package under ui-tui\/packages\/ and its folders /)
   }) },
   // Etap 17: a repo that declares where its packages are (`"workspaces": ["src/*"]`), asked by a link to one of its folders.
-  { name: 'map-declared-workspaces', url: '/map?q=https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem', prepare: on('repo'), check: drawn(/^servers runs on 1 tool\. Its packages in src\/ add \d+ more\.$/, async (page) => {
+  { name: 'map-declared-workspaces', url: '/map?q=https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem', prepare: on('repo'), check: drawn(/^servers runs on 1 tool\. Its packages in src\/ add \d+ more\. (?:Nobody|People) /, async (page) => {
     await expect(page.getByTestId('map-read-line')).toHaveText('Read: its main folder and 7 packages under src/. Not read: its 2 other folders (docs and scripts). Dev dependencies and optional extras are not counted.')
     await expect(page.getByTestId('map-source')).toHaveText(/^1 tool from its main folder, \d+ more from its packages in src\/\./)
     await expect(page.getByTestId('map-whole-repo')).toHaveText('You asked about src/filesystem/ in modelcontextprotocol/servers. This is the map of the whole repo, not of that folder.')
@@ -758,15 +825,21 @@ export const MAP_SHOTS: MapShot[] = [
   { name: 'map-packages-one-tool', url: map('github.com/superagent-ai/grok-cli'), prepare: on('repo'), check: drawn(/^grok-cli runs on \d+ tools\. /, async (page) => { await expect(page.getByTestId('map-packages')).toHaveText(/^\d+ packages, \d+ tools: /) }) },
   { name: 'map-repo-missing', url: map('github.com/agentscore-harness/no-such-repo'), prepare: on('missing'), firstScreen: true, check: says(/^GitHub has no public repo at github\.com\/agentscore-harness\/no-such-repo\. Check the spelling\.$/) },
   { name: 'map-repo-no-files', url: map('github.com/octocat/Hello-World'), prepare: on('no-files'), firstScreen: true, check: says(/octocat\/Hello-World is there, and has none of the files we read\./) },
-  { name: 'map-repo-no-tools', url: map('github.com/vercel/ms'), prepare: on('repo'), firstScreen: true, check: says(/^Read: its main folder\. Not read: its 2 other folders \(assets and src\)\. Dev dependencies and optional extras are not counted\.Its package\.json names no tools\.$/, readme('vercel/ms', /<title>ms names no tools in the files we read<\/title>/)) },
+  { name: 'map-repo-no-tools', url: map('github.com/vercel/ms'), prepare: on('repo'), firstScreen: true, check: async (page) => {
+    await sound(page)
+    await finds(page, /^ms Its package\.json names no tools\.$/)
+    await openRows(page)
+    await expect(page.getByTestId('map-read-line')).toHaveText('Read: its main folder. Not read: its 2 other folders (assets and src). Dev dependencies and optional extras are not counted.')
+    await readme('vercel/ms', /<title>ms names no tools in the files we read<\/title>/)(page)
+  } },
   { name: 'map-github-silent', url: map('github.com/agentscore-harness/not-answering'), prepare: on('unread'), firstScreen: true, check: says(/^GitHub did not answer right now, so there is nothing to draw\. This does not mean it runs on nothing\./, async (page) => { await expect(page.getByTestId('map-retry')).toBeVisible() }) },
   { name: 'map-github-slow', url: map('github.com/agentscore-harness/slow-down'), prepare: on('slow'), firstScreen: true, check: says(/^GitHub asks us to slow down\. Try again in a few minutes\./, async (page) => { await expect(page.getByTestId('map-retry')).toBeVisible() }) },
   // GitHub's listing refused, as at its limit: the main folder's files are read by name (run 1c).
   { name: 'map-main-folder-only', url: map('github.com/huggingface/smolagents'), prepare: on('repo'), check: drawn(/^smolagents runs on \d+ tools\. /, async (page) => { await expect(page.getByTestId('map-main-only')).toHaveText('Only its main folder was read.') }) },
   { name: 'map-tools-in-lib', url: map('github.com/crewAIInc/crewAI'), prepare: on('repo'), check: drawn(/^crewAI runs on \d+ tools\. /, async (page) => { await expect(page.getByTestId('map-all-in-folders')).toHaveText('Its main folder names no tools, so the number counts what is named in its lib folder.'); await readme('crewAIInc/crewAI', /<title>crewAI runs on 40 tools\. /)(page) }) },
-  { name: 'map-npm-package', url: map('npmjs.com/package/@playwright/mcp'), prepare: on('package'), check: drawn(/^playwright-mcp runs on \d+ tools?\. /, async (page) => { await expect(page.getByTestId('map-said')).toContainText(' from npm.') }) },
+  { name: 'map-npm-package', url: map('npmjs.com/package/@playwright/mcp'), prepare: on('package'), check: drawn(/^playwright-mcp runs on \d+ tools?\. /, async (page) => { await expect(page.getByTestId('map-source')).toContainText(' from npm.') }) },
   { name: 'map-pypi-package', url: map('pypi.org/project/httpx'), prepare: on('package'), check: drawn(/^httpx runs on \d+ tools?\. /, async (page) => { await expect(page.getByTestId('map-source')).toHaveText(/ from PyPI\. Dev dependencies and optional extras are not counted\.$/) }) },
-  { name: 'map-package-lists-nothing', url: map('npmjs.com/package/is-number'), prepare: on('package'), firstScreen: true, check: says(/^It lists no tools\.$/) },
+  { name: 'map-package-lists-nothing', url: map('npmjs.com/package/is-number'), prepare: on('package'), firstScreen: true, check: async (page) => { await sound(page); await finds(page, /^is-number It lists no tools\.$/) } },
   { name: 'map-mcp-server', url: map('https://mcp.deepwiki.com/mcp'), prepare: on('alone'), check: says(/so it stands alone here\./) },
   { name: 'map-website', url: map('https://example.com'), prepare: on('alone'), firstScreen: true, check: says(/^What it runs on is not public, so it stands alone here\. Know its repo\? Enter that\.$/) },
   { name: 'map-wallet', url: map('0x139219107C1eBE569f543C581b3B807Cf6740006'), prepare: on('person'), firstScreen: true, check: says(/A person, not a tool\./, async (page) => { await expect(page.getByTestId('map-person').getByRole('link')).toHaveAttribute('href', /^\/profile\/0x139219107C1eBE569f543C581b3B807Cf6740006$/) }) },
@@ -782,7 +855,7 @@ export const MAP_SHOTS: MapShot[] = [
     expect(Object.keys(hostsAsked(page)).filter((h) => /npm|pypi/.test(h))).toEqual([])
   }) },
   // Etap 17: the paste box in its three states. Nothing leaves before "Look these up", and only what is ticked leaves after.
-  { name: 'map-paste-box', url: map(), prepare: on('whole'), target: async (page) => paste(page), check: pasteBoxPromise },
+  { name: 'map-paste-box', url: map(), prepare: async (page) => { await ready(page, 'whole'); await openPaste(page) }, target: async (page) => paste(page), check: pasteBoxPromise },
   { name: 'map-paste-ticks', url: map(), prepare: async (page) => { await ready(page, 'whole'); await pasteRead(page) }, target: async (page) => paste(page), check: pasteTicks },
   { name: 'map-pasted-config', url: map(), prepare: async (page) => { await ready(page, 'whole'); await pasteLookUp(page) }, check: pastedStaysHere },
   // Run 2. What two share: two repos, a repo and a package, nothing in common, the same one twice, one that cannot be compared.
@@ -800,10 +873,10 @@ export const MAP_SHOTS: MapShot[] = [
     // Nobody has picked: the ring, the question and the panel are on the dark tool put forward, not on the first one somebody spoke about.
     const address = await asks(page)
     await expect(page.locator(`[data-testid="map-row"][data-address="${address}"]`).getByTestId('map-row-people')).toHaveText(/^Nobody has said anything /)
-    await page.getByTestId('map-source').evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 72, behavior: 'instant' }))
   }, firstScreen: true, check: async (page) => {
     await sound(page)
-    for (const side of ['trust', 'against']) await expect(page.getByTestId(`map-ask-${side}`), 'on the same screen as the picture').toBeInViewport({ ratio: 1 })
+    await firstScreenAnswers(page, 'map viewpoint')
+    for (const side of ['trust', 'against']) if (phone(page)) await expect(page.getByTestId(`map-ask-${side}`), 'on the same screen as the picture').toBeInViewport({ ratio: 1 })
     if (phone(page)) await expect(page.getByTestId('map-used-it'), 'the panel does not ask a second time').toBeHidden()
     await everyTapAsks(page)
   } },

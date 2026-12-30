@@ -33,6 +33,14 @@ export function WarningMark({ count, className = '' }: { count: number; classNam
   )
 }
 
+const readRegistry = (address: string): Promise<RegistryRead> =>
+  fetch('/api/items/facts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address }) })
+    .then(async (res): Promise<RegistryRead> => {
+      const json = (await res.json().catch(() => null)) as { success?: boolean; data?: RegistryBlock } | null
+      return res.ok && json?.success && json.data ? { status: 'read', block: json.data } : { status: 'failed' }
+    })
+    .catch((): RegistryRead => ({ status: 'failed' }))
+
 /** One address's block, from the app's own route. null = nothing to ask (no address, or `off`). */
 export function useRegistry(address: string | null | undefined, off = false): RegistryRead | null {
   const [read, setRead] = useState<RegistryRead>({ status: 'reading' })
@@ -40,16 +48,25 @@ export function useRegistry(address: string | null | undefined, off = false): Re
     if (!address || off) return
     let cancelled = false
     setRead({ status: 'reading' })
-    fetch('/api/items/facts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address }) })
-      .then(async (res) => {
-        const json = (await res.json().catch(() => null)) as { success?: boolean; data?: RegistryBlock } | null
-        if (cancelled) return
-        setRead(res.ok && json?.success && json.data ? { status: 'read', block: json.data } : { status: 'failed' })
-      })
-      .catch(() => { if (!cancelled) setRead({ status: 'failed' }) })
+    readRegistry(address).then((r) => { if (!cancelled) setRead(r) })
     return () => { cancelled = true }
   }, [address, off])
   return address && !off ? read : null
+}
+
+/** The same for several addresses at once (a listed tool named by its packages): one read each, in the order given. */
+export function useRegistries(addresses: readonly string[]): RegistryRead[] {
+  const key = addresses.join(' ')
+  const [reads, setReads] = useState<ReadonlyMap<string, RegistryRead>>(new Map())
+  useEffect(() => {
+    let cancelled = false
+    setReads(new Map())
+    for (const address of key ? key.split(' ') : []) {
+      readRegistry(address).then((read) => { if (!cancelled) setReads((had) => new Map(had).set(address, read)) })
+    }
+    return () => { cancelled = true }
+  }, [key])
+  return addresses.map((a) => reads.get(a) ?? { status: 'reading' })
 }
 
 export const hasWarnings = (read: RegistryRead | null): boolean => read?.status === 'read' && read.block.warnings.length > 0
@@ -67,7 +84,7 @@ function WarningLine({ text }: { text: string }) {
  * The top of the card when a registry warns (Etap 18): who warns, then its own words, then how many more
  * there are, one tap away. The facts it was read with stand in the card's "What its registry says" row.
  */
-export function RegistryWarns({ read, className = '' }: { read: RegistryRead; className?: string }) {
+export function RegistryWarns({ read, about, className = '' }: { read: RegistryRead; /** Which package it is about, when that is not the name over it. */ about?: string; className?: string }) {
   if (read.status !== 'read' || read.block.warnings.length === 0) return null
   const [first, ...rest] = read.block.warnings
   const text = (w: FactWarning | string) => (typeof w === 'string' ? w : w.text)
@@ -75,6 +92,7 @@ export function RegistryWarns({ read, className = '' }: { read: RegistryRead; cl
     <section className={className} data-testid="registry-warns" aria-live="polite">
       <h2 className="text-[22px] leading-7 font-bold" style={{ color: AMBER }} data-testid="registry-warns-who">{warnsHeading(first, read.block.facts.sources[0])}</h2>
       <p className="mt-1 text-base text-white [overflow-wrap:anywhere]" data-testid="registry-warning">{text(first)}</p>
+      {about && <p className="mt-1 text-sm text-[#B5BDC6] break-all" data-testid="registry-about">{REGISTRY_SAYS.about(about)}</p>}
       {rest.length > 0 && (
         <details className="group/more" data-testid="registry-more-warnings">
           <summary className="flex min-h-[44px] w-fit cursor-pointer select-none list-none items-center text-sm text-[#B5BDC6] underline underline-offset-4 hover:text-white [&::-webkit-details-marker]:hidden">{moreWarnings(rest.length)}</summary>

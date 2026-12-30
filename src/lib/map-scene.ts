@@ -22,7 +22,7 @@
 
 import { SIDE_COLOR } from './people-block'
 import { LABEL_LINE, SMALL, crosses, nameBaseline, nameRect, placeAround, placePicked, placeShare, placeWhole, type Center, type PlacedGroup, type Places, type Rect } from './map-layout'
-import { controlOf, othersOf, passing, pointsOf, shareLines, type ShareLine } from './map-lines'
+import { controlOf, keepsClear, othersOf, passing, pointsOf, roundLines, shareLines, type ShareLine } from './map-lines'
 import { MAP_COLORS, MAP_ICONS, MAP_LINES, WARNED, type MapIconId, type MapLineKind } from './map-icons'
 import { familyPlaces, type Family } from './map-families'
 import type { MapGroupId, SharedLine } from './map-tools'
@@ -81,7 +81,7 @@ export interface Scene {
   resize(): void
   destroy(): void
   /** Where things stand now, in the canvas's own pixels, and whether it is drawing (the harness reads it). */
-  look(): { running: boolean; frames: number; settled: boolean; nodes: Spot[]; picked: (Rect & { id: string; lines: string[] }) | null; ring: string | null; gliding: boolean; plus: { id: string; x: number; y: number } | null; middles: Spot[]; back: Spot[]; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
+  look(): { running: boolean; frames: number; settled: boolean; nodes: Spot[]; picked: (Rect & { id: string; lines: string[] }) | null; ring: string | null; gliding: boolean; plus: { id: string; x: number; y: number } | null; middles: Spot[]; back: Spot[]; names: Array<Rect & { id: string }>; lines: Array<{ id: string; side: 'a' | 'b'; clear: boolean; points: Array<{ x: number; y: number }> }>; pairs: Array<readonly [string, string]> }
 }
 
 const INK = '#08080E'
@@ -114,8 +114,10 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   let groups: PlacedGroup[] = []
   let W = 0
   let H = 0
-  /** "What we share": the curves, bent round every tool they do not go to; `bend` and `along` move to `to`. */
+  /** The curves from the middle (or the two middles), bent round every tool they do not go to; `bend` and `along` move to `to`. */
   let curves = new Map<string, ShareLine & { to: ShareLine }>()
+  /** The pairs of a family whose line would run across another tool or a name: not drawn. */
+  let across = new Set<string>()
   /** Screen pixels per pixel of the picture: 1, unless its places were worked out before. */
   let scale = 1
   let raf = 0
@@ -127,7 +129,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   let onScreen = true
   let drag: { node: Node; sx: number; sy: number; moved: number } | null = null
 
-  const labelFont = (bold: boolean, small = W < SMALL) => `${bold ? 600 : 500} ${data?.placed?.type ?? (small ? 12.5 : 13)}px ${FONT}`
+  const labelFont = (bold: boolean) => `${bold ? 600 : 500} ${data?.placed?.type ?? 14}px ${FONT}`
   const measure = (text: string) => g.measureText(text).width
 
   /** `before`: what was drawn until now, when the picture changes to another one. */
@@ -152,7 +154,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       ? placeShare(data.center.name, data.other.name, data.tools.filter((t) => !t.only).map((t) => t.name), data.tools.filter((t) => t.only === 'a').length, data.tools.filter((t) => t.only === 'b').length, W, measure)
       : null
     const placed = given ? { ...given, groups: [] as PlacedGroup[] } : both ? { ...both, center: both.centers[0], groups: [] as PlacedGroup[] } : data.view !== 'whole'
-      ? { ...placeAround(data.center?.name ?? '', all.map((t) => t.name), W, measure, { ring: data.center === null, families: familyPlaces(data) }), groups: [] as PlacedGroup[] }
+      ? { ...placeAround(data.center?.name ?? '', all.map((t) => t.name), W, measure, { ring: data.center === null, low: W < SMALL, families: familyPlaces(data) }), groups: [] as PlacedGroup[] }
       : placeWhole(data.tools, data.nameOfGroup, data.center !== null, W, measure)
     H = placed.height
     groups = placed.groups
@@ -185,13 +187,29 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     wake()
   }
 
-  /** Bends each line of "What we share" round the tools it does not go to: where they will stand, and again as one is dragged. */
+  /** Bends each line round the tools it does not go to, and in "Yours" round their names: where they will stand, and again as one is dragged. The home page's places come with their lines. */
   function route() {
-    if (!center || !other || !data) { curves = new Map(); return }
+    across = new Set()
+    if (!data || data.view === 'whole' || data.placed) { curves = new Map(); return }
+    // A canvas that was given its size has forgotten its letters: without this the names are measured too narrow, and a line crosses their edges.
+    g.font = labelFont(true)
     const at = nodes.filter((n) => n.ta).sort((a, b) => a.at - b.at)
     const stand = at.map((n) => (drag?.node === n ? { x: n.x, y: n.y, r: n.tr } : { x: n.tx, y: n.ty, r: n.tr }))
+    const words = at.map((n, i) => nameRect(n.lines, stand[i].x, nameBaseline(n.lines.length, stand[i], H), W, measure))
+    const middles = [glide?.middle?.to ?? center, other].filter((c) => c !== null)
+    const middleWords = [center, other].flatMap((c, i) => (c && middles[i] && c.lines.length ? [nameRect(c.lines, middles[i].x, middles[i].y + middles[i].r + 17, W, measure)] : []))
+    for (const f of data.families ?? []) for (const [from, to] of f.lines) {
+      const [a, b] = [at.findIndex((n) => n.id === from), at.findIndex((n) => n.id === to)]
+      if (a < 0 || b < 0) continue
+      const rest = <T,>(all: readonly T[]) => all.filter((_, i) => i !== a && i !== b)
+      if (!keepsClear(stand[a], stand[b], [...middles, ...rest(stand)], [...middleWords, ...rest(words)])) across.add(`${from} ${to}`)
+    }
+    if (!center) { curves = new Map(); return }
     const old = curves
-    curves = new Map(shareLines([center, other], stand, at.map((n) => n.only), W, H).map((to) => {
+    const lines = other
+      ? shareLines([center, other], stand, at.map((n) => n.only), W, H)
+      : roundLines(glide?.middle?.to ?? center, stand, words, W, H)
+    curves = new Map(lines.map((to) => {
       const key = `${to.side}${at[to.node].id}`
       const was = old.get(key)
       return [key, { ...to, bend: was?.bend ?? to.bend, along: was?.along ?? to.along, to }]
@@ -336,6 +354,15 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     })
   }
 
+  /** Takes the lines away under a name, one row of it at a time. */
+  function rub(lines: readonly string[], x: number, y: number) {
+    lines.forEach((line, i) => {
+      const half = measure(line) / 2 + 2
+      const at = Math.max(half, Math.min(W - half, x))
+      g.clearRect(at - half - 2, y + i * LABEL_LINE - 13, 2 * half + 4, LABEL_LINE + 3)
+    })
+  }
+
   /** Does the picked name stand on words of the picture: a group's name, another tool's, or a thing in the middle and its name? */
   function coversWords(at: Rect, whole: boolean): boolean {
     if (whole && groups.some((grp) => crosses(at, nameRect(grp.lines, grp.x, grp.labelY, W, measure)))) return true
@@ -396,9 +423,15 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     // What fades while the picture opens keeps its line to the one it stood round.
     const stoodRound = glide?.was ? nodes.find((n) => n.ta && n.id === glide!.was) ?? null : null
     if (glide) for (const n of nodes) if (!n.ta && n.alpha > 0.05 && stoodRound) wire(stoodRound.x, stoodRound.y, n.x, n.y, 0.06, 'dark', 1, 0.3 * n.alpha, null, t)
+    // The light of the middle. Alone there, it is lit or dark like any other; with tools round it, it is where the light comes from.
+    const light = () => {
+      if (center && other) for (const c of [center, other]) glow(c.x, c.y, c.r * 2 + Math.min(spoken, 9) * 6, 0.32 + c.glow * 0.4)
+      else if (center) glow(center.x, center.y, center.r * 2 + Math.min(spoken, 9) * (whole ? 6 : 12), (nodes.length ? 0.32 : 0) + center.glow * 0.4)
+    }
+    // Over the home page's still picture nothing may differ from it: its light is under its lines, and its lines are whole.
+    if (data.placed) light()
     if (center && other) {
       // Two things: a line from each to what both run on, a thread from each to its own.
-      for (const c of [center, other]) glow(c.x, c.y, c.r * 2 + Math.min(spoken, 9) * 6, 0.32 + c.glow * 0.4)
       const stand = nodes.filter((n) => n.ta)
       for (const n of nodes) {
         if (n.alpha < 0.05 || (glide && !n.ta)) continue
@@ -416,23 +449,31 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
         }
       }
     } else if (center) {
-      // Alone in the middle, it is lit or dark like any other; with tools round it, it is where the light comes from.
-      glow(center.x, center.y, center.r * 2 + Math.min(spoken, 9) * (whole ? 6 : 12), (nodes.length ? 0.32 : 0) + center.glow * 0.4)
       for (const n of nodes) {
         if ((whole && !n.mine) || n.alpha < 0.05 || (glide && !n.ta)) continue
+        const curve = curves.get(`a${n.id}`)
+        const bend = curve?.bend ?? 0.06
         // To where the person came from: a plain thread, never one of the lines to what it runs on.
-        if (n.back) { wire(center.x, center.y, n.x, n.y + lift(n), 0.06, 'thread', 1.6, 0.7 * n.alpha, null, t); continue }
-        wire(center.x, center.y, n.x, n.y + lift(n), 0.06, n.glow > 0.5 ? 'lit' : 'dark', n.glow > 0.5 ? 1.6 : 1, (n.glow > 0.5 ? 0.55 : whole ? 0.14 : 0.3) * n.alpha, n.glow > 0.5 && !whole ? (n.at / 9) % 1 : null, t)
+        if (n.back) { wire(center.x, center.y, n.x, n.y + lift(n), bend, 'thread', 1.6, 0.7 * n.alpha, null, t, curve?.along); continue }
+        wire(center.x, center.y, n.x, n.y + lift(n), bend, n.glow > 0.5 ? 'lit' : 'dark', n.glow > 0.5 ? 1.6 : 1, (n.glow > 0.5 ? 0.55 : whole ? 0.14 : 0.3) * n.alpha, n.glow > 0.5 && !whole ? (n.at / 9) % 1 : null, t, curve?.along)
       }
     }
     for (const f of data.families ?? []) for (const [from, to] of f.lines) {
       const [a, b] = [byId.get(from), byId.get(to)]
-      if (a && b) wire(a.x, a.y + lift(a), b.x, b.y + lift(b), 0, 'family', 1.2, 0.8 * Math.min(a.alpha, b.alpha), null, t)
+      if (a && b && !across.has(`${from} ${to}`)) wire(a.x, a.y + lift(a), b.x, b.y + lift(b), 0, 'family', 1.2, 0.8 * Math.min(a.alpha, b.alpha), null, t)
     }
     data.lines.forEach((l, i) => {
       const [a, b] = [byId.get(l.a), byId.get(l.b)]
       if (a && b) wire(a.x, a.y + lift(a), b.x, b.y + lift(b), i % 2 ? 0.16 : -0.16, 'together', Math.min(1.3 + (l.people - 1) * 0.5, 3), 0.55 * Math.min(a.glow, b.glow), ((i * 7) % 10) / 10, t)
     })
+    if (!data.placed) {
+      // No line runs through a name (Etap 18): what lies under one is rubbed out before anything stands on it.
+      g.font = labelFont(true)
+      if (!whole) for (const c of [center, other]) if (c) rub(c.lines, c.x, c.y + c.r + 17)
+      for (const n of nodes) if (n.alpha >= 0.4) rub(n.lines, n.x, nameBaseline(n.lines.length, n, H))
+      for (const grp of groups) rub(grp.lines, grp.x, grp.labelY)
+      light()
+    }
     if (whole) for (const grp of groups) {
       g.globalAlpha = 0.9
       g.fillStyle = THREAD
@@ -635,10 +676,19 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       plus: (() => { const p = plusAt(); return p && { id: p.id, x: p.x * scale, y: p.y * scale } })(),
       picked: written && { ...written, x0: written.x0 * scale, x1: written.x1 * scale, y0: written.y0 * scale, y1: written.y1 * scale },
       ring: nodes.find((n) => n.ta && n.id === data?.selected)?.id ?? [data?.center, data?.other].find((c) => c && c.id === data?.selected)?.id ?? null,
+      names: (() => {
+        g.font = labelFont(true)
+        const at = (id: string, lines: readonly string[], x: number, y: number) => { const b = nameRect(lines, x, y, W, measure); return { id, x0: b.x0 * scale, x1: b.x1 * scale, y0: b.y0 * scale, y1: b.y1 * scale } }
+        return [
+          ...(data?.view === 'whole' ? [] : [center, other]).flatMap((c) => (c && c.lines.length ? [at('middle', c.lines, c.x, c.y + c.r + 17)] : [])),
+          ...nodes.filter((n) => n.ta && n.lines.length).map((n) => at(n.id, n.lines, n.x, nameBaseline(n.lines.length, n, H))),
+        ]
+      })(),
       lines: nodes.filter((n) => n.ta).flatMap((n) => (['a', 'b'] as const).flatMap((side) => {
         const [c, curve] = [side === 'a' ? center : other, curves.get(`${side}${n.id}`)]
-        return c && curve ? [{ id: n.id, side, points: pointsOf(c, n, curve).map((p) => ({ x: p.x * scale, y: p.y * scale })) }] : []
-      })) }),
+        return c && curve ? [{ id: n.id, side, clear: curve.to.clear, points: pointsOf(c, n, curve).map((p) => ({ x: p.x * scale, y: p.y * scale })) }] : []
+      })),
+      pairs: (data?.families ?? []).flatMap((f) => f.lines.filter(([a, b]) => !across.has(`${a} ${b}`))) }),
     destroy() {
       rest()
       watcher.disconnect()

@@ -47,9 +47,11 @@ describe('the words', () => {
   })
   it('the legend draws its little lines in the picture\'s own colours, each only when the picture has one', () => {
     const page = readFileSync(path.join(__dirname, '../../components/map/MapPage.tsx'), 'utf8')
-    expect(page).toMatch(/\{together && <li[^]*?background: MAP_LINES\.together[^]*?\{MAP_LEGEND_TOGETHER\}/)
-    expect(page).toMatch(/\{family && <li[^]*?background: MAP_LINES\.family[^]*?\{MAP_LEGEND_FAMILY\}/)
-    expect(page).toMatch(/l\.id === 'line' \? \{ background: MAP_LINES\.lit \}/)
+    expect(page).toContain("id === 'line' ? MAP_LINES.lit : id === 'together' ? MAP_LINES.together : id === 'family' ? MAP_LINES.family : null")
+    expect(page).toContain("scene.lines.length > 0 ? ['together' as const]")
+    expect(page).toContain("(scene.families?.length ?? 0) > 0 ? ['family' as const]")
+    // The one line under the picture has the short words, the row under it the whole sentences.
+    expect(page).toContain('together: MAP_LEGEND_TOGETHER, family: MAP_LEGEND_FAMILY')
   })
 })
 

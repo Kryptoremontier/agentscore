@@ -52,7 +52,7 @@ export function sharedOf(a: ShareSide, b: ShareSide): Shared {
 /** The same thing on both sides: there is nothing to compare. */
 export const sameSide = (a: Pick<MapTool, 'id' | 'address'>, b: Pick<MapTool, 'id' | 'address'>): boolean => keysOf(a).some((k) => keysOf(b).includes(k))
 
-/** What the picture shows of a comparison: at most 18 shared tools and 12 dots a side. The lists have all. */
-export function drawnShare(s: Shared): Shared {
-  return { shared: s.shared.slice(0, SHARED_DRAWN_MAX), a: s.a.slice(0, OWN_DOTS_MAX), b: s.b.slice(0, OWN_DOTS_MAX) }
+/** What the picture shows of a comparison: at most 18 shared tools (fewer on a phone) and 12 dots a side. The lists have all. */
+export function drawnShare(s: Shared, most: number = SHARED_DRAWN_MAX): Shared {
+  return { shared: s.shared.slice(0, Math.min(most, SHARED_DRAWN_MAX)), a: s.a.slice(0, OWN_DOTS_MAX), b: s.b.slice(0, OWN_DOTS_MAX) }
 }

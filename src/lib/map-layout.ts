@@ -155,6 +155,16 @@ const scatter = (i: number) => { const x = Math.sin(i * 127.1 + 3) * 43758.5; re
 /** How far out each third of the tools stands, when there are three rings; the first is /map's. */
 const RINGS = [[1, 0.55, 0.78], [1, 0.6, 1], [1, 0.8, 0.5]] as const
 
+/** Where the middle stands, from the top of the picture; the first is tried first at every height. */
+const MIDDLES = [0.5, 0.36, 0.64, 0.5, 0.4, 0.6] as const
+
+/** How many places on the next tool stands in one pass: 1 first, then others that still visit every place. */
+const stride = (pass: number, places: number): number => {
+  const share = (a: number, b: number): number => (b === 0 ? a : share(b, a % b))
+  const ways = [1, 2, 3, 4, 5].filter((s) => share(s, places) === 1)
+  return ways[Math.floor(pass / 3) % ways.length] ?? 1
+}
+
 /** The same for two rings. */
 const TWO_RINGS = [[0.6, 0.98], [0.98, 0.6], [0.8, 1]] as const
 
@@ -168,7 +178,7 @@ const PIECE_MOST = 0.5
 const FAMILY_MAX = 5
 
 /** A family as one thing that takes room: rows of its members, the first one in the middle of a row of three, so that lines are short. */
-function familyUnit(members: readonly number[], sizes: ReadonlyArray<Pick<Box, 'hw' | 'up' | 'down'>>, width: number): Unit {
+function familyUnit(members: readonly number[], sizes: ReadonlyArray<Pick<Box, 'hw' | 'up' | 'down'>>, width: number, low = false): Unit {
   const rowsOf = (cols: number): number[][] => {
     const rows: number[][] = []
     for (let i = 0; i < members.length; i += cols) rows.push(members.slice(i, i + cols))
@@ -176,7 +186,7 @@ function familyUnit(members: readonly number[], sizes: ReadonlyArray<Pick<Box, '
   }
   const wide = (row: readonly number[]) => row.reduce((s, i) => s + 2 * sizes[i].hw, 0)
   let cols = Math.min(members.length === 4 ? 2 : 3, members.length)
-  const most = width * (width < SMALL ? 0.62 : 0.6)
+  const most = width * (low ? 0.8 : width < SMALL ? 0.62 : 0.6)
   while (cols > 1 && Math.max(...rowsOf(cols).map(wide)) > most) cols--
   let rows = rowsOf(cols)
   if (cols === 1 && members.length > 2) {
@@ -205,9 +215,10 @@ function familyUnit(members: readonly number[], sizes: ReadonlyArray<Pick<Box, '
  * One thing in the middle, its tools around it. `families`: tools that stand side by side
  * (lib/map-families.ts), by their places in `names`; a family takes the place of its first one. `atLeast`: a height it does not go under, so several
  * pictures shown in one place are all the same size. `uncut`: a name has the room of its widest piece, so it is broken only at a mark (the picture a person shares). `tight`: as low as it goes: every height is tried
- * with several turns and rings before the picture grows (the home page, worked out on the server).
+ * with several turns and rings before the picture grows (the home page, worked out on the server). `low`: /map on a phone (Etap 18), where
+ * the question under the picture stands on the first screen: the middle may stand higher or lower too, and a family lies in a wider row.
  */
-export function placeAround(center: string, names: readonly string[], width: number, measure: Measure, { atLeast = 0, tight = false, ring = false, families = [], uncut = false }: { atLeast?: number; tight?: boolean; ring?: boolean; uncut?: boolean; families?: ReadonlyArray<readonly number[]> } = {}): { height: number; center: Center; nodes: Placed[] } {
+export function placeAround(center: string, names: readonly string[], width: number, measure: Measure, { atLeast = 0, tight = false, low = false, ring = false, families = [], uncut = false }: { atLeast?: number; tight?: boolean; low?: boolean; ring?: boolean; uncut?: boolean; families?: ReadonlyArray<readonly number[]> } = {}): { height: number; center: Center; nodes: Placed[] } {
   const small = width < SMALL
   const n = names.length
   const cr = small ? 28 : 38
@@ -227,28 +238,33 @@ export function placeAround(center: string, names: readonly string[], width: num
   names.forEach((_, i) => {
     const family = together.find((f) => f.includes(i))
     if (!family) units.push({ ...sizes[i], members: [i], at: [{ x: 0, y: 0 }] })
-    else if (!units.some((u) => u.members.includes(i))) units.push(familyUnit(family, sizes, width))
+    else if (!units.some((u) => u.members.includes(i))) units.push(familyUnit(family, sizes, width, low))
   })
   const places = units.length
   const area = [...(ring ? [] : [middle]), ...units].reduce((s, b) => s + 2 * b.hw * (b.up + b.down), 0)
-  let height = n === 0 ? (small ? 250 : 320) : Math.round(Math.max(ring ? (small ? 260 : 340) : small ? 330 : 440, (area * (tight ? 1.05 : small ? 1.5 : 1.9)) / width))
+  let height = n === 0 ? (small ? 250 : 320) : Math.round(Math.max(ring ? (small ? 260 : 340) : small ? 330 : 440, (area * (low ? 0.9 : tight ? 1.05 : small ? 1.5 : 1.9)) / width))
   height = Math.max(height, atLeast)
   // On a phone, or with one wide scope among them: other turns and rings are tried too before the picture grows.
-  const many = tight || (!uncut && (small || [center, ...names].some((name) => widestPiece([name], measure) > roomFor)))
-  const turns = many ? 12 * RINGS.length : 1
+  const many = tight || low || (!uncut && (small || [center, ...names].some((name) => widestPiece([name], measure) > roomFor)))
+  // A wide name has no room beside the middle on a phone: the middle may stand higher or lower, so more of them fit over or under it.
+  const heights = low && !ring ? MIDDLES : MIDDLES.slice(0, 1)
+  const turns = many ? 12 * RINGS.length * heights.length : 1
   const last = many ? 40 * turns : 12
   for (let tries = 0; ; tries++) {
     const cx = width / 2
-    const cy = height / 2 - 6
+    const cy = height * heights[Math.floor(tries / (12 * RINGS.length)) % heights.length] - 6
     // A ring (a list of tools, Etap 16 run 2) has nothing in the middle: no box is kept free there.
+    // Every other pass goes round in steps of two or three, so two wide names that kept meeting get other neighbours.
+    const step = stride(Math.floor(tries / (12 * RINGS.length)) % heights.length, places)
+    const order = (i: number) => (i * step) % Math.max(1, places)
     const boxes: Box[] = ring ? [] : [{ ...middle, x: cx, y: cy, homeX: cx, homeY: cy, fixed: true }]
     const first = boxes.length
     const rings = ring ? 1 : places > (small ? 14 : tight ? 11 : 18) ? 3 : places > (small ? 7 : 11) ? 2 : 1
     units.forEach((s, i) => {
-      const t = ring ? -Math.PI / 2 + (i * 2 * Math.PI) / places : -Math.PI / 2 + 0.35 + ((i + (many ? (tries % 12) / 12 : 0)) * 2 * Math.PI) / places + (scatter(i) - 0.5) * 0.25
+      const t = ring ? -Math.PI / 2 + (i * 2 * Math.PI) / places : -Math.PI / 2 + 0.35 + ((order(i) + (many ? (tries % 12) / 12 : 0)) * 2 * Math.PI) / places + (scatter(i) - 0.5) * 0.25
       const k = ring ? (places === 1 ? 0 : 0.92) : rings === 3 ? RINGS[many ? Math.floor(tries / 12) % RINGS.length : 0][i % 3] : rings === 2 ? TWO_RINGS[many ? Math.floor(tries / 12) % TWO_RINGS.length : 0][i % 2] : 0.84 + scatter(i + 9) * 0.16
       const x = cx + Math.cos(t) * (cx - s.hw) * k
-      const y = cy + Math.sin(t) * (height / 2 - s.down) * k
+      const y = cy + Math.sin(t) * ((Math.sin(t) < 0 ? cy + 6 : height - cy - 6) - s.down) * k
       boxes.push({ hw: s.hw, up: s.up, down: s.down, x, y, homeX: x, homeY: y })
     })
     if (settle(boxes, width, height, many ? QUICK : PATIENT) || tries === last) {
@@ -262,7 +278,8 @@ export function placeAround(center: string, names: readonly string[], width: num
         }),
       }
     }
-    if ((tries + 1) % turns === 0) height += many ? 12 : 40
+    // A phone works this out itself: bigger steps, so many ways a height cost no more than fewer did.
+    if ((tries + 1) % turns === 0) height += many ? (low ? 28 : 12) : 40
   }
 }
 
