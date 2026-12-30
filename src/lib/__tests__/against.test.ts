@@ -536,9 +536,8 @@ describe('the dialog asks which side', () => {
     expect(dialog.match(/data-testid="used-it-box"/g)).toHaveLength(1)
     expect(dialog).toMatch(/function pickSide\(next: Side\) \{[\s\S]*?setUsedIt\(false\)[\s\S]*?\n  \}/)
   })
-  it('a card that asks for both draws the second button, "Against", with what each means under them', () => {
-    expect(dialog).toMatch(/<button onClick=\{\(\) => openTrigger\('against'\)\} data-testid="against-cta"[^>]*>\s*<ThumbsDown[^>]*\/>\s*\{AGAINST_CTA\}/)
-    expect(copy.AGAINST_CTA).toBe('Against')
+  it('a card that asks for both draws the two answers from one style and one list of words', () => {
+    expect(dialog).toMatch(/\(\['trust', 'against'\] as const\)\.map\(\(on\) => \(\s*<button key=\{on\} type="button" onClick=\{\(\) => openTrigger\(on\)\} [^>]*className=\{SAY_BUTTON\}>\s*\{MAP_SAY\[on\]\}/)
     // Etap 18: the card's pair is the shared one: under the people on a desktop, the bar at the bottom on a phone.
     expect(code('components/check/CheckResultCard.tsx')).toMatch(/<SayPair [\s\S]*<AttestStickyBar /)
     for (const f of ['components/profile/AgentPeople.tsx', 'components/attest/AttestStickyBar.tsx']) expect(code(f).match(/<AttestButton[^>]*\bboth\b/g), f).toHaveLength(1)

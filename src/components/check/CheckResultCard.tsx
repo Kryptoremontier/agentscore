@@ -29,10 +29,11 @@ import { decodeFromCache } from '@/lib/json-codec'
 import { updatedAgoLabel } from '@/lib/agents-page-types'
 import type { CheckCard } from '@/lib/check-agent'
 import {
-  originLabel, builderAsk, checkReadReport, itemAgentReports, CARD_ROW, ROW_UNREAD,
+  originLabel, builderAsk, checkReadReport, reportsRow, runsOnRow, CARD_ROW,
   ADD_NOT_LISTED_YET, ITEM_NOT_AFFILIATED, ITEM_NOBODY_NOTE, ITEM_NOT_LOOKED_UP,
   ARP_REPORT_SOURCE, ARP_REPORT_NOTE, arpReportSentence,
 } from '@/lib/people-copy'
+import { registryAnswer } from '@/lib/registry-facts'
 import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
 import { SEED_BY_ATOM_ID } from '@/lib/seed-items'
 import { contextBySlug } from '@/lib/trust-contexts'
@@ -149,7 +150,7 @@ export function CheckResultCard({ encoded, askSlug = null, lookedUp = true, usag
 
       <CardRows className="mt-6">
         {yourTrust}
-        <CardRow title={registry ? CARD_ROW.registry : CARD_ROW.read} note={registry?.status === 'failed' || (registry?.status === 'read' && registry.block.facts.status === 'unread') ? ROW_UNREAD : null} testId="row-registry">
+        <CardRow title={registry ? CARD_ROW.registry : CARD_ROW.read} answer={registry ? registryAnswer([registry]) : null} testId="row-registry">
           <div className="space-y-4">
             {registry && <RegistrySays read={registry} bare />}
             {read && <CheckRead read={read} />}
@@ -163,9 +164,9 @@ export function CheckResultCard({ encoded, askSlug = null, lookedUp = true, usag
             )}
           </div>
         </CardRow>
-        {card.item && runsOnReadable(card.item.address) && <CardRowLink title={CARD_ROW.runsOn} href={mapHref(card.item.address)} testId="check-map-link" />}
+        {card.item && runsOnReadable(card.item.address) && <CardRowLink title={runsOnRow(registry?.status === 'read' ? registry.block.runsOn ?? null : null)} href={mapHref(card.item.address)} testId="check-map-link" />}
         {item && usage !== undefined && (
-          <CardRow title={CARD_ROW.reports} note={usage === null ? ROW_UNREAD : reports > 0 ? itemAgentReports(usage.worked, usage.failed) : null} testId="row-reports">
+          <CardRow title={reportsRow(usage)} testId="row-reports">
             <p
               className="text-sm text-[#B5BDC6]"
               data-testid="arp-report"

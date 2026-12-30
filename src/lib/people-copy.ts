@@ -304,6 +304,8 @@ export const worksLine = (nFor: number, nAgainst: number) =>
 export const bothSidesOnlyLine = (n: number) => `${people(n)} ${plural(n, 'is', 'are')} on both sides.`
 /** A row of the list (Etap 18): the card's main line without its full stop, and for what. */
 export const rowSays = (nFor: number, nAgainst: number, disputed: boolean) => (disputed ? disputedMain(worksLine(nFor, nAgainst)) : worksLine(nFor, nAgainst)).replace(/\.$/, '')
+/** The same row when the only person who spoke about AgentScore itself is the one who builds it (lib/own-builder.ts). */
+export const ROW_BUILDER_SAYS = 'Its builder says it works'
 export const rowFor = (contexts: readonly string[]) => (contexts.length > 2 ? `for ${contexts[0]} and ${contexts.length - 1} more` : `for ${contexts.join(' and ')}`)
 export const ROW_NOBODY = 'Nobody has said yet'
 export const PEOPLE_UNREAD_MAIN = 'Couldn’t read who has spoken.'
@@ -343,6 +345,8 @@ export const AGENT_ON_CHAIN_ONLY = 'On Intuition, not in our list'
 /** Under an agent's name: what it is, and where it comes from. */
 export const agentKindLine = (origin: string) => `Agent · ${origin}`
 export const ROW_UNREAD = 'couldn’t read'
+/** The row to its map: "Runs on 1 tool" when the number is known (the map's own number), else the row's name. */
+export const runsOnRow = (n: number | null) => (n === null ? CARD_ROW.runsOn : n === 0 ? 'Runs on nothing else' : `Runs on ${n} ${plural(n, 'tool', 'tools')}`)
 /** Over a registry's own words, when there is a warning: who warns. Never our own verdict. */
 export const whoWarns = (who: string) => `${who} warns about this.`
 export const REPOSITORY_WARNS = 'Its repository names another package.'
@@ -733,8 +737,7 @@ export const ITEM_SEARCH_BY_NAME = 'Or search by name.'
 // ── The first statement about an item (Etap 10b, lib/attest-service.ts) ──
 /** The required checkbox in the trust dialog: a declaration, not a proof — and we don't pretend otherwise. */
 export const USED_IT_MYSELF = 'I’ve used this myself.'
-/** The button on an item's card, and what it means, under it. */
-export const ITEM_TRUST_CTA = 'Trust'
+/** What the two answers mean, in the dialog's side picker and on /how. */
 export const ITEM_TRUST_MEANS = 'Trust: it worked for me'
 /** The cost block's first line when the item has no atom yet: the extra signature and its cost, before any wallet window. */
 export const newItemNote = (extra: string) =>
@@ -751,7 +754,6 @@ export const ITEM_PIN_REFUSED = 'We can’t put this address on the list. Nothin
 export const SIDE_QUESTION = 'Did it work for you?'
 /** What each side means, word for word, wherever the two buttons are. */
 export const TRUST_MEANS = ITEM_TRUST_MEANS
-export const AGAINST_CTA = WORDS.against
 export const AGAINST_MEANS = 'Against: it didn’t work for me'
 /** The two headings of the people list, each with what the side means. */
 export const SIDE_HEADING = { trust: TRUST_MEANS, against: AGAINST_MEANS } as const
@@ -843,8 +845,9 @@ export const arpReportLine = (u: { worked: number; failed: number; topReason: st
 export const arpReportSentence = (u: { worked: number; failed: number; topReason: string | null } | null) =>
   `${ARP_REPORT_LABEL}: ${u ? arpReportLine(u) : ARP_REPORT_UNREAD}.`
 
-/** Beside the "Reports from agents" row, when there are any (Etap 18). */
-export const itemAgentReports = (worked: number, failed: number) => `${worked} worked, ${failed} failed`
+/** The card's row about them says its answer: "Reports from agents: none yet". null = the read failed, never "none". */
+export const reportsRow = (u: { worked: number; failed: number } | null) =>
+  `${ARP_REPORT_LABEL}: ${u === null ? ROW_UNREAD : u.worked + u.failed === 0 ? ARP_REPORT_NOTHING : `${u.worked} worked, ${u.failed} failed`}`
 export const ITEM_BUILDER_HEADING = 'Built it? Get its trust link'
 export const ITEM_BUILDER_SEND_NOTE = 'Anyone can copy this link. It does not say who built it.'
 /** The post for an item nobody has said anything about; the link follows it. */

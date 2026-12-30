@@ -5,10 +5,10 @@
 
 import { ChevronRight } from 'lucide-react'
 import { Breakable } from '@/components/shared/Breakable'
-import { ITEM_USED_IT, ROW_NOBODY, SHOWN_KIND_LABEL, rowFor, rowSays } from '@/lib/people-copy'
+import { ITEM_USED_IT, ROW_BUILDER_SAYS, ROW_NOBODY, SHOWN_KIND_LABEL, rowFor, rowSays } from '@/lib/people-copy'
 import type { ShownKind } from '@/lib/shown-kind'
 
-export interface RowPeople { for: number; against: number; contexts: readonly string[]; disputed: boolean }
+export interface RowPeople { for: number; against: number; contexts: readonly string[]; disputed: boolean; /** AgentScore itself, and only the person who builds it has spoken. */ onlyItsBuilder?: boolean }
 
 /** `people`: undefined = on its way, null = the read failed, and then nothing is claimed. */
 export function ListRow({ name, kind, where, category, people, invite = false }: {
@@ -34,7 +34,7 @@ export function ListRow({ name, kind, where, category, people, invite = false }:
         </span>
         <span className="block min-h-[20px] text-sm" data-testid="row-people" data-state={state} data-against={spoken ? people.against : undefined} aria-busy={state === 'loading' || undefined}>
           {state === 'loading' && <span aria-hidden className="inline-block h-2.5 w-24 animate-pulse rounded bg-white/[0.08] align-middle" />}
-          {spoken && <><span className="text-[#E8B84B]">{rowSays(people.for, people.against, people.disputed)}</span>{people.contexts.length > 0 && <span className="text-[#B5BDC6]">{people.against > 0 ? ' · ' : ' '}{rowFor(people.contexts)}</span>}</>}
+          {spoken && <><span className="text-[#E8B84B]">{people.onlyItsBuilder ? ROW_BUILDER_SAYS : rowSays(people.for, people.against, people.disputed)}</span>{people.contexts.length > 0 && <span className="text-[#B5BDC6]">{people.against > 0 ? ' · ' : ' '}{rowFor(people.contexts)}</span>}</>}
           {state === 'none' && (invite ? <span className="text-[#E8B84B]" data-testid="item-tile-invite">{ITEM_USED_IT}</span> : <span className="text-[#B5BDC6]">{ROW_NOBODY}</span>)}
         </span>
       </span>

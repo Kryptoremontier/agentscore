@@ -307,6 +307,29 @@ export function noWarningsLine(facts: Pick<RegistryFacts, 'sources' | 'unread'>)
   return read.length > 0 ? `No warnings from ${listed(read)}.` : null
 }
 
+type RegistryReadLike = { status: 'reading' } | { status: 'failed' } | { status: 'read'; block: { facts: Pick<RegistryFacts, 'status' | 'sources' | 'unread'>; warnings: readonly unknown[] } }
+
+/**
+ * The closed row's answer (2026-12-30), over every page a thing is known by: "2 warnings", "No warnings from
+ * npm, GitHub, OSV", "Couldn’t read OSV", or two of them together. What was not read is always said beside the rest, so
+ * an unread source is never taken for a clean one. Why no warning is not enough stands in the opened row.
+ */
+export function registryAnswer(reads: readonly RegistryReadLike[]): string {
+  if (reads.some((r) => r.status === 'reading')) return 'Reading…'
+  const facts = reads.flatMap((r) => (r.status === 'read' ? [r.block.facts] : []))
+  const warnings = reads.reduce((n, r) => n + (r.status === 'read' ? r.block.warnings.length : 0), 0)
+  const whole = (names: readonly FactsSource[]) => [...new Set(names)]
+  // A source that did not answer for one of the pages is not named as read for any.
+  const missed = whole(facts.flatMap((f) => f.unread))
+  const answered = whole(facts.flatMap((f) => f.sources)).filter((s) => !missed.includes(s))
+  const unread = missed.map((s) => (facts.some((f) => f.sources.includes(s)) ? `part of ${s}` : s))
+  const said = [
+    warnings > 0 ? `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : answered.length > 0 ? `No warnings from ${answered.join(', ')}` : null,
+    unread.length > 0 ? `Couldn’t read ${unread.join(', ')}` : reads.some((r) => r.status === 'failed') || facts.some((f) => f.status === 'unread') ? 'Couldn’t read it right now' : null,
+  ].filter((s): s is string => s !== null)
+  return said.length > 0 ? said.join('. ') : 'No registry to ask'
+}
+
 /** The plain lines under the warnings: what was read, with nothing judged. What was not read is `partLine`'s. */
 export function factLines(facts: RegistryFacts): string[] {
   if (facts.status === 'none' || facts.status === 'unread') return []

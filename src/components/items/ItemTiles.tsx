@@ -4,6 +4,7 @@ import { checkPermalink, itemTrustLink } from '@/components/check/CheckShare'
 import { kindOfItem } from '@/lib/shown-kind'
 import { LIST_ROW, LIST_ROWS, ListRow } from '@/components/agents/ListRow'
 import { ITEM_KIND_LABEL, itemTileName } from '@/lib/people-copy'
+import { onlyItsBuilder } from '@/lib/own-builder'
 import { categoryIn } from '@/lib/item-category'
 import type { LabelsState } from '@/lib/use-labels'
 import { CategoryLabel } from './CategoryLabel'
@@ -44,7 +45,7 @@ export function ItemTiles({ tiles, testId, labels, withCategory = false, columns
             <ListRow
               name={itemTileName(tile.address)} kind={kindOfItem(tile)} where={ITEM_KIND_LABEL[tile.kind]} invite
               category={withCategory ? <CategoryLabel view={labels === undefined ? undefined : categoryIn(labels, tile.id)} inRow /> : null}
-              people={{ for: tile.people, against: tile.against, contexts: tile.contexts, disputed: tile.disputed }}
+              people={{ for: tile.people, against: tile.against, contexts: tile.contexts, disputed: tile.disputed, onlyItsBuilder: onlyItsBuilder(tile) }}
             />
           </Link>
         </li>
