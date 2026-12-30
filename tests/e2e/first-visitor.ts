@@ -19,7 +19,7 @@ const hiddenBy = (el: Locator) => el.evaluate((node) => {
   const r = node.getBoundingClientRect()
   const at = `${Math.round(r.top)} to ${Math.round(r.bottom)} of ${window.innerHeight}`
   if (r.width === 0 || r.height === 0) return 'it is not drawn'
-  if (r.top < 0 || r.bottom > window.innerHeight + 0.5 || r.left < -0.5 || r.right > window.innerWidth + 0.5) return `it is off the screen (${at})`
+  if (r.top < 0 || r.bottom > window.innerHeight + 0.5 || r.left < -0.5 || r.right > document.documentElement.clientWidth + 0.5) return `it is off the screen (${at})`
   for (const fy of [0.02, 0.25, 0.5, 0.75, 0.98]) for (const fx of [0.05, 0.5, 0.95]) {
     const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)
     // A label's gap or a rounded corner answers with what the element stands in; a bar or a dialog is neither inside nor around it.

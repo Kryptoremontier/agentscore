@@ -32,7 +32,7 @@ async function neverSaysSafe(page: Page) {
   expect(/\bsafe\b/i.test(text), 'the word "safe" is on the screen').toBe(false)
 }
 async function fits(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0)
+  expect(await page.evaluate((w) => document.documentElement.scrollWidth - w, page.viewportSize()!.width), 'the page is wider than the screen').toBeLessThanOrEqual(0)
 }
 const says = (page: Page, state: string) => page.locator(`[data-testid="registry-says"][data-state="${state}"]`)
 

@@ -935,7 +935,7 @@ async function landingChecks(page: Page) {
   // Etap 13: under it, the line for someone building an agent.
   await expect(page.getByTestId('story-ask-first')).toHaveText('Building an agent? Make it ask first')
   await expect(page.getByTestId('story-ask-first')).toHaveAttribute('href', '/docs#ask-first')
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  const overflow = await page.evaluate((w) => document.documentElement.scrollWidth - w, page.viewportSize()!.width)
   expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0)
 }
 
@@ -1805,7 +1805,7 @@ async function phoneEndOfPage(page: Page, above?: Locator) {
 
 /** Nothing on the page reaches past the viewport (no sideways scroll). */
 async function pageFitsViewport(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  const overflow = await page.evaluate((w) => document.documentElement.scrollWidth - w, page.viewportSize()!.width)
   expect(overflow, 'page wider than the viewport').toBeLessThanOrEqual(0)
 }
 
@@ -3099,7 +3099,7 @@ async function phoneListOrder(page: Page, project: string) {
   await expect(page.locator('[data-testid="ready-lists"]:visible, [data-testid="browse-rows-tablet"]:visible, select:visible, [role="tablist"]:visible')).toHaveCount(0)
   await expect(page.getByTestId('browse-open')).toHaveText('Filters')
   // Typing in it: the field stays where the person is looking, and its results are right under it.
-  const box = page.getByPlaceholder('Search a name, a platform or an address')
+  const box = page.getByPlaceholder('Search a name or an address')
   await box.scrollIntoViewIfNeeded()
   await box.pressSequentially('luda')
   await expect(page.getByTestId('list-column')).toHaveAttribute('data-filtered', 'yes')
@@ -4056,7 +4056,7 @@ async function dialogFirstScreen(page: Page, project: string) {
 /** The list's own search, typed with something nothing is called. */
 async function listSearchNothing(page: Page) {
   await agentsListReady(page)
-  const box = page.getByPlaceholder('Search a name, a platform or an address')
+  const box = page.getByPlaceholder('Search a name or an address')
   await box.fill('zq-nothing-here-xyz')
   await expect(page.getByTestId('list-filter-none').or(page.getByTestId('agents-search-none')).first()).toBeVisible({ timeout: WAIT_CAP })
 }

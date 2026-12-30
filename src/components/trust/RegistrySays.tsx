@@ -112,7 +112,7 @@ export function RegistrySays({ address, block, read: given, about, folded = fals
           {warnings.map((w) => (
             <li key={w} className="flex items-start gap-2 text-sm" style={{ color: AMBER }} data-testid="registry-warning">
               <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
-              <span className="min-w-0 break-words">{w}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{w}</span>
             </li>
           ))}
         </ul>

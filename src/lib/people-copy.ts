@@ -839,7 +839,7 @@ export const EVALUATOR_LEGEND = {
 export const AGENTS_PAGE_TITLE = 'What people trust'
 export const AGENTS_PAGE_SUB = 'Agents, tools and skills: who used each one, and whether it worked.'
 /** The list's own search. */
-export const AGENTS_SEARCH_PLACEHOLDER = 'Search a name, a platform or an address'
+export const AGENTS_SEARCH_PLACEHOLDER = 'Search a name or an address'
 export const AGENTS_SEARCH_CLEAR = 'Clear the search'
 
 // ─── Footer, /register, profile positions ─────────────────────────────────────

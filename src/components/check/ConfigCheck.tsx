@@ -84,7 +84,7 @@ function Row({ row }: { row: ConfigRow }) {
           {warnings.map((w) => (
             <li key={w.text} className="flex items-start gap-2 text-sm" style={{ color: AMBER }} data-testid="config-row-warning" data-kind={w.kind}>
               <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
-              <span className="min-w-0 break-words">{w.text}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{w.text}</span>
             </li>
           ))}
         </ul>

@@ -40,7 +40,7 @@ const on = (state: string) => (page: Page) => ready(page, state)
 
 /** True of every state: the page is no wider than the screen, one heading, no colour of a side where no side is meant. */
 async function sound(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0)
+  expect(await page.evaluate((w) => document.documentElement.scrollWidth - w, page.viewportSize()!.width), 'the page is wider than the screen').toBeLessThanOrEqual(0)
   await expect(page.locator('h1')).toHaveCount(1)
   await onlySideWordsAreGreenOrRed(page)
 }
