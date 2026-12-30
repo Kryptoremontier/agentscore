@@ -3538,7 +3538,8 @@ async function openSearch(page: Page, opts: { listReadFails?: boolean; query?: s
     await page.keyboard.press('Control+k')
     await expect(modal).toBeVisible({ timeout: 2_000 })
   }).toPass({ timeout: WAIT_CAP * 2 })
-  await expect(page.locator('[data-testid="search-modal"]:not([data-state="loading"])')).toBeVisible({ timeout: WAIT_CAP })
+  // The list's own read: the dev server can be compiling another shot's page meanwhile (10.1 s on 2026-12-30).
+  await expect(page.locator('[data-testid="search-modal"]:not([data-state="loading"])')).toBeVisible({ timeout: WAIT_CAP * 2 })
   if (opts.query) {
     await page.getByTestId('search-input').fill(opts.query)
     await page.waitForTimeout(400) // the 250 ms debounce
