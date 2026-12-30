@@ -6,14 +6,12 @@
  * Mono for eyebrows, the amber accent. Uppercase is CSS, so the words stay words for a screen reader.
  */
 
-import { storyEyebrow } from '@/lib/people-copy'
-
-/** "■ 01 / HOW IT WORKS" — mono, uppercase, the square in the accent. */
-export function StoryEyebrow({ section, children }: { section?: { num: string; label: string }; children?: React.ReactNode }) {
+/** "■ HOW IT WORKS" — mono, uppercase, the square in the accent. */
+export function StoryEyebrow({ section, children }: { section?: { label: string }; children?: React.ReactNode }) {
   return (
     <p className="eyebrow inline-flex items-center gap-2 text-[#B5BDC6]" data-testid="story-eyebrow">
       <span aria-hidden className="inline-block w-2 h-2 bg-accent flex-shrink-0" />
-      {section ? storyEyebrow(section) : children}
+      {section ? section.label : children}
     </p>
   )
 }
@@ -30,14 +28,27 @@ export function AccentBlock({ children }: { children: React.ReactNode }) {
 /** The display headline: Inter Tight, heaviest weight, uppercase, tight. */
 export const DISPLAY = 'font-display font-black uppercase tracking-[-0.035em] leading-[0.95] text-white [text-wrap:balance]'
 
-/** A numbered section: its eyebrow, its heading, its content. `id` is the anchor and the harness's handle. */
-export function StorySection({ id, section, heading, children, className = '' }: {
+/**
+ * A section: its eyebrow, its heading, its content. `id` is the anchor and the harness's handle.
+ * `inside`: it stands in another page's column (/how, /docs), so it brings no width, no ground and smaller type.
+ */
+export function StorySection({ id, section, heading, children, className = '', inside = false }: {
   id: string
-  section: { num: string; label: string }
+  section: { label: string }
+  inside?: boolean
   heading?: React.ReactNode
   children: React.ReactNode
   className?: string
 }) {
+  if (inside) {
+    return (
+      <section id={id} data-section={id} className="scroll-mt-24">
+        <StoryEyebrow section={section} />
+        {heading && <h2 className={`mt-3 text-2xl sm:text-3xl ${DISPLAY}`}>{heading}</h2>}
+        <div className="mt-6">{children}</div>
+      </section>
+    )
+  }
   return (
     <section id={id} data-section={id} className={`relative scroll-mt-20 py-16 sm:py-24 ${className}`}>
       <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">

@@ -1,6 +1,6 @@
 /**
- * The landing's server reads (Etap 8b). The page is rendered on the server and regenerated every
- * LANDING_REVALIDATE_SECONDS (app/page.tsx), so the story costs a visitor no JavaScript and no
+ * The story's server reads (Etap 8b): on the home page until 2026-12-30, now on /how (contexts, story)
+ * and /docs (gate). Each page is rendered on the server and regenerated, so the story costs a visitor no JavaScript and no
  * request of its own. Every read goes through what /agents, /check and the REST/MCP gate already use
  * (shared complete-reads cache); each part says how old it is, and a part whose read failed is
  * `failed` — the section says so, never a placeholder.
@@ -161,18 +161,20 @@ export function resetLandingGateForTests(): void {
   gateKept = null
 }
 
-export async function getLandingData(): Promise<LandingData> {
-  // The gate example is its own read, started with the list: neither waits for the other.
-  const gateRead = gatePartKept()
+/** The live gate answer on /docs. */
+export const getLandingGate = (): Promise<LandingData['gate']> => gatePartKept()
+
+/** What /how shows: the trust contexts, and one agent's trust over time. */
+export async function getLandingData(): Promise<Pick<LandingData, 'contexts' | 'story'>> {
   const list = await readList()
-  if (list.status !== 'ok') return { contexts: { status: 'failed' }, story: { status: 'failed' }, gate: await gateRead }
+  if (list.status !== 'ok') return { contexts: { status: 'failed' }, story: { status: 'failed' } }
   const { payload, view } = list.value
   const contexts = contextsPart(payload, view)
 
   // The story agent: most people; a tie goes to the oldest first trust event.
-  if (!view.attestations) return { contexts, story: { status: 'failed' }, gate: await gateRead }
+  if (!view.attestations) return { contexts, story: { status: 'failed' } }
   const candidates = topByPeople(agentsByPeople(view))
-  if (candidates.length === 0) return { contexts, story: { status: 'none' }, gate: await gateRead }
+  if (candidates.length === 0) return { contexts, story: { status: 'none' } }
   const eventsById = new Map<string, Part<{ events: TrustEvent[]; readAt: string }>>()
   await Promise.all(candidates.map(async (c) => {
     eventsById.set(c.id, await attempt(`trust-events ${c.id}`, async () => {
@@ -188,12 +190,11 @@ export async function getLandingData(): Promise<LandingData> {
   const card = checkCardOf(chosen.id, payload, view)
   const events = eventsById.get(chosen.id)
 
-  const [first, names, gate] = await Promise.all([
+  const [first, names] = await Promise.all([
     attempt('first-trust', () => fetchFirstTrust()),
     events?.status === 'ok'
       ? attempt('person-names', () => resolvePersonNames(events.value.events.filter((e) => !e.ens).map((e) => e.wallet)))
       : Promise.resolve({ status: 'failed' } as const),
-    gateRead,
   ])
 
   const story: LandingData['story'] = card && events?.status === 'ok'
@@ -208,5 +209,5 @@ export async function getLandingData(): Promise<LandingData> {
         },
       }
     : { status: 'failed' }
-  return { contexts, story, gate }
+  return { contexts, story }
 }

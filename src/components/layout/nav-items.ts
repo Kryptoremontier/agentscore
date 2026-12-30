@@ -120,12 +120,11 @@ export const FOOTER_MORE_HEADING = 'More from AgentScore'
 export const ARCHIVE_HREF = '/archive'
 
 /**
- * The footer group (Etap 12): How it works, Trust contexts and the one "Archive" link. The frozen
+ * The footer group (Etap 12): Trust contexts and the one "Archive" link. The frozen
  * sections (Skills, Claims, Evaluators, Leaderboard, IntuForge, Register an agent, Register a skill,
  * Create claim) are on the Archive page, not here.
  */
 export const FOOTER_MORE: ReadonlyArray<{ href: string; label: string }> = [
-  { href: HOW_IT_WORKS_HREF, label: HOW_TITLE },
   { href: '/domains', label: DOMAINS_TITLE },
   { href: ARCHIVE_HREF, label: ARCHIVE_TITLE },
 ]

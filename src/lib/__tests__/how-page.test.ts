@@ -22,7 +22,8 @@ import { resetContractMinimumsCacheForTests, type ContractMinimums } from '../in
 import { GATE_PEOPLE_MAX } from '../trust-gate'
 import { GATE_PAGE_POLL_SECONDS } from '../gate-page'
 import { TRUST_CONTEXTS } from '../trust-contexts'
-import { MORE_NAV, FOOTER_MORE, HOW_IT_WORKS_HREF } from '../../components/layout/nav-items'
+import { MORE_NAV, HOW_IT_WORKS_HREF } from '../../components/layout/nav-items'
+import { FOOTER_COLUMNS } from '../../components/layout/Footer'
 import { HowPageView } from '../../components/how/HowPage'
 
 const SRC = path.join(__dirname, '..', '..')
@@ -61,7 +62,7 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     defaultTrust: 'DEFAULT', vaultFeesMaxPct: 'VAULTPCT', gatePeopleMax: 'GATEMAX' as unknown as number,
     pollSeconds: 'POLL' as unknown as number, fee, categoryCount: 'CATS' as unknown as number,
     contract: fee ? { minDeposit: 'MIN', atomCost: 'ATOM', tripleCost: 'TRIPLE' } : null, firstHundred: 'FIRST' as unknown as number,
-    map: { drawn: 'DRAWN' as unknown as number, files: 'FILES' as unknown as number, hours: 'HOURS' as unknown as number, folders: 'FOLDERS' as unknown as number, fileNames: ['FILE'], declaredIn: ['npm'], pastedAsks: true, folderNames: ['FOLDER'], libNames: ['LIB'] },
+    map: { drawn: 'DRAWN' as unknown as number, hubFrom: 'HUB' as unknown as number, files: 'FILES' as unknown as number, hours: 'HOURS' as unknown as number, folders: 'FOLDERS' as unknown as number, fileNames: ['FILE'], declaredIn: ['npm'], pastedAsks: true, folderNames: ['FOLDER'], libNames: ['LIB'] },
     registry: { newDays: 'NEWDAYS' as unknown as number, advisoryIds: 'ADVISORIES' as unknown as number, configMax: 'CONFIGMAX' as unknown as number },
   })
   it.each([['fee read', { fixed: 'FIXED', pct: 'PCT' }], ['fee not read', null]] as const)('%s', (_, fee) => {
@@ -216,7 +217,7 @@ describe('the page', () => {
   it('server-rendered, regenerated, the fee read live through readHowFee', () => {
     const page = code('app/how/page.tsx')
     expect(page).toMatch(/export const revalidate = \d+/)
-    expect(page).toMatch(/const \[fee, minimums\] = await Promise\.all\(\[readHowFee\(pub\), readHowMinimums\(pub\)\]\)/)
+    expect(page).toMatch(/const \[fee, minimums, data\] = await Promise\.all\(\[readHowFee\(pub\), readHowMinimums\(pub\), getLandingData\(\)\]\)/)
     expect(page).toMatch(/<HowPageView view=\{howView\(fee, minimums\)\} \/>/)
   })
 })
@@ -230,7 +231,7 @@ describe('everything links here', () => {
   it('the menu\'s More, the footer and the landing\'s How it works', () => {
     expect(HOW_IT_WORKS_HREF).toBe('/how')
     expect(MORE_NAV.some((i) => i.href === '/how')).toBe(true)
-    expect(FOOTER_MORE.some((i) => i.href === '/how')).toBe(true)
+    expect(FOOTER_COLUMNS[0].items.some((i) => i.href === '/how')).toBe(true)
     expect(code('components/landing/HowItWorks.tsx')).toMatch(/href=\{HOW_IT_WORKS_HREF\}/)
   })
 })

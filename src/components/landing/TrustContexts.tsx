@@ -1,5 +1,5 @@
 /**
- * 04 / Trust contexts (Etap 8b). Left: the agents people trust for the context with the most
+ * Trust contexts (Etap 8b; on /how since 2026-12-30). Left: the agents people trust for the context with the most
  * distinct people (lib/landing-story.ts featuredContext), each with an initials tile and "N people
  * trust it". Right: the trust contexts, each linking to its ranked list (/domains?context=<slug>).
  * Etap 9, honest emptiness: the landing shows only the contexts someone trusts an agent for, and one
@@ -25,14 +25,14 @@ export const FEATURED_MAX = 5
 
 export function TrustContexts({ contexts }: { contexts: LandingData['contexts'] }) {
   return (
-    <StorySection id="trust-contexts" section={STORY_SECTIONS.contexts} heading={CONTEXTS_HEADING}>
+    <StorySection inside id="trusted-for" section={STORY_SECTIONS.contexts} heading={CONTEXTS_HEADING}>
       <TrustContextsBody contexts={contexts} trustedOnly />
     </StorySection>
   )
 }
 
 /**
- * The featured ranked list and the context grid — the landing's §04 and the /domains overview (Run B).
+ * The featured ranked list and the context grid — /how and the /domains overview (Run B).
  * `trustedOnly` (the landing, Etap 9): only the contexts someone trusts an agent for, then one line
  * for the rest, linking to the full grid on /domains. Without it: all 8, the empty ones saying so.
  */

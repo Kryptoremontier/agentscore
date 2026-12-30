@@ -17,7 +17,7 @@ import {
 import { ARCHIVE_SECTIONS, ARCHIVE_TITLE, WORDS_NOT_ON_AGENT_SCREENS } from '../people-copy'
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const nextConfig = require('../../../next.config.js') as { redirects: () => Promise<Array<{ source: string; destination: string; permanent: boolean; missing?: Array<{ type: string; key: string }> }>> }
-import { Footer } from '../../components/layout/Footer'
+import { Footer, FOOTER_COLUMNS } from '../../components/layout/Footer'
 
 const SRC = path.join(__dirname, '..', '..')
 const code = (f: string) => readFileSync(path.join(SRC, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
@@ -75,12 +75,14 @@ describe('the nav model', () => {
     expect(readMoreOpen(null)).toBeNull()
   })
 
-  it('"More from AgentScore": How it works, Trust contexts and one "Archive" link; no frozen section', () => {
+  it('"More from AgentScore": Trust contexts and one "Archive" link; no frozen section', () => {
     expect(FOOTER_MORE_HEADING).toBe('More from AgentScore')
     expect(FOOTER_MORE.map((i) => [i.label, i.href])).toEqual([
-      ['How it works', HOW_IT_WORKS_HREF], ['Trust contexts', '/domains'], [ARCHIVE_TITLE, ARCHIVE_HREF],
+      ['Trust contexts', '/domains'], [ARCHIVE_TITLE, ARCHIVE_HREF],
     ])
     expect(ARCHIVE_HREF).toBe('/archive')
+    // How it works is in the footer once: under Start (2026-12-30).
+    expect(FOOTER_COLUMNS.flatMap((c) => c.items.map((i): string => i.href)).filter((href) => href === HOW_IT_WORKS_HREF)).toHaveLength(1)
   })
 
   const FROZEN = ['/skills', '/claims', '/explore/intuforge', '/evaluators', '/leaderboard', '/register', '/register?tab=skill', '/claims?create=true']

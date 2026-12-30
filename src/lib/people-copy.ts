@@ -994,27 +994,27 @@ export const AGENTS_TRUSTED_NONE = 'Nobody has spoken in this view yet. Open one
 export const itemTileName = (address: string) => address.replace(/^(?:github\.com|npmjs\.com\/package|pypi\.org\/project)\//, '')
 
 // ─── The landing tells the story (Etap 8b) ────────────────────────────────────
-// Numbered sections, each under a mono eyebrow "■ 0N / …". Headlines are set uppercase by CSS;
+// Sections, each under a mono eyebrow "■ …". Headlines are set uppercase by CSS;
 // the copy keeps sentence case so a screen reader says words, not letters.
 
 /** The hero's headline: one accent word on a solid block. */
 export const STORY_HEADLINE = { before: 'AI agents, trusted by', accent: 'real people', after: '.' } as const
 export const STORY_SUB = 'See what your agent runs on, and who says it works.'
-export const STORY_HOW_LINK = 'How it works'
-/** The section eyebrows, in order: "■ 01 / How it works". */
+/** The section eyebrows: "■ How it works". The home page has the first; the other three are on /how and /docs (2026-12-30). */
 export const STORY_SECTIONS = {
-  how: { num: '01', label: 'How it works' },
-  overTime: { num: '02', label: 'Trust over time' },
-  gate: { num: '03', label: 'Agents ask first' },
-  contexts: { num: '04', label: 'Trust contexts' },
+  how: { label: 'How it works' },
+  overTime: { label: 'Trust over time' },
+  gate: { label: 'Agents ask first' },
+  contexts: { label: 'Trust contexts' },
 } as const
-export const storyEyebrow = (s: { num: string; label: string }) => `${s.num} / ${s.label}`
+/** The one button under the home page's map: to the config box. */
+export const HOME_CONFIG_BUTTON = 'Check your agent’s config'
 
-/** 01 — three steps, one line each. `code` is printed as code. */
+/** Three short steps, one sentence each; the rest is on /how. `code` is printed as code. */
 export const STORY_STEPS = [
-  { num: '01', title: 'Find it', line: 'Any agent: AgentScore or the ERC-8004 registry.' },
-  { num: '02', title: 'Trust it', line: `Choose a trust context and sign. ${TIER_PROMISE}` },
-  { num: '03', title: 'Agents ask', line: 'Before an agent pays or delegates, it asks', code: 'should_i_trust', after: 'and gets yes, no or unknown.' },
+  { num: '01', title: 'Look it up', line: 'Type an address. See what it runs on, and who says it works.' },
+  { num: '02', title: 'Trust it', line: 'Used it? Say if it worked, and for what.' },
+  { num: '03', title: 'Agents ask', line: 'Before an agent uses a tool, it asks', code: 'should_i_trust', after: '' },
 ] as const
 
 /** 02 — one real agent's trust, event by event. */
@@ -1106,7 +1106,7 @@ function gatePeoplePolicyWords(policy: {
 /** 03 — the gate, from a real answer. */
 export const GATE_HEADING = 'Agents ask first.'
 export const GATE_WHY = ['Agents will pay agents.', 'Before they do, they can ask who stands behind the other side.'] as const
-export const GATE_DEVELOPERS = 'For developers'
+export const GATE_FIELDS = 'Every field of an answer'
 export const GATE_UNREAD = 'Couldn’t get a live answer from the gate right now, so no example is shown.'
 export const GATE_CAPTION = 'A live answer from the gate, as it returned it.'
 /** To /gate with the same address and policy: the same answer, read again every few seconds. */
@@ -1119,7 +1119,7 @@ export const CONTEXTS_HEADING = 'What people trust agents for.'
 export const contextsFeatured = (context: string) => `Agents people trust for ${context}`
 export const CONTEXT_EMPTY = { line: 'No one trusts an agent here yet.', cta: 'Be the first.' } as const
 /**
- * The landing's §04 shows only the contexts someone trusts an agent for (Etap 9); the rest are one
+ * /how shows only the contexts someone trusts an agent for (Etap 9); the rest are one
  * line — "N more trust contexts are open. Be the first." — linking to the full grid on /domains.
  */
 export const contextsOpenLine = (open: number, shown: number) =>
@@ -1421,7 +1421,7 @@ export interface HowNumbers {
   /** Etap 14h — how many wallets get the "First …" mark (lib/first-100.ts FIRST_HUNDRED). */
   /** /map: tools drawn, files read at most, hours a reading is kept. */
   /** `fileNames`, `declaredIn`, `folderNames`, `libNames`: what the reader asks for by name (lib/repo-read.ts, map-workspaces.ts, map-tools.ts). */
-  map: { drawn: number; files: number; hours: number; folders: number; fileNames: readonly string[]; declaredIn: readonly MapDeclaredSource[]; pastedAsks: boolean; folderNames: readonly string[]; libNames: readonly string[] }
+  map: { drawn: number; hubFrom: number; files: number; hours: number; folders: number; fileNames: readonly string[]; declaredIn: readonly MapDeclaredSource[]; pastedAsks: boolean; folderNames: readonly string[]; libNames: readonly string[] }
   firstHundred: number
   /** Etap 17, run B — what its registry says (lib/registry-facts.ts): days a first release is "new", advisory ids listed, addresses in one config check. */
   registry: { newDays: number; advisoryIds: number; configMax: number }
@@ -1486,7 +1486,7 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'the-map', group: 'basics', q: 'What is the map?',
-    a: (n) => `One thing in the middle, and what it runs on around it. A tool is lit when somebody has said if it works, and dark when nobody has yet. A gold line between two tools means one thing: the same person said both worked. The picture has at most ${n.map.drawn} of its tools: first the ones people spoke about, then model and agent SDKs, MCP packages and browser tools, then the rest. Packages of one family take one place. The list under it has all of them. The whole map shows every tool on our list, grouped by what each says it does. Being on the map is not a rating.`,
+    a: (n) => `One thing in the middle, and what it runs on around it. A tool is lit when somebody has said if it works, and dark when nobody has yet. A gold line between two tools means one thing: the same person said both worked. A line from the middle is never gold; it is light when its tool is lit. Two tools side by side with a short line go together by what npm says: one names the other among its dependencies, or both are published under one npm scope. A tool that ${n.map.hubFrom} or more of the others name, like viem or react, stands on its own. The picture has at most ${n.map.drawn} of its tools: first the ones people spoke about, then model and agent SDKs, MCP packages and browser tools, then the rest. Packages of one npm scope take one place. The list under it has all of them. The whole map shows every tool on our list, grouped by what each says it does. Being on the map is not a rating.`,
     link: { href: '/map', text: 'The map' },
   },
   {
@@ -1860,8 +1860,13 @@ export const MAP_WHOLE_UNREAD = 'Couldn’t read the list right now, so the whol
 export const MAP_LEGEND = [
   { id: 'lit', text: 'Lit: somebody has said if it works.' },
   { id: 'dark', text: 'Dark: nobody has yet.' },
-  { id: 'line', text: 'A gold line: the same person said both worked.' },
 ] as const
+/** Under the picture when it has such a line. Gold is this and nothing else (`MAP_LINES`, lib/map-icons.ts). */
+export const MAP_LEGEND_TOGETHER = 'A gold line between two tools: the same person said both worked.'
+/** Under the picture when it has a family (lib/map-families.ts). */
+export const MAP_LEGEND_FAMILY = 'A short line, side by side: they go together, by what npm says.'
+/** In the panel: what npm says it goes with. */
+export const mapGoesWith = (names: readonly string[]) => `Goes with ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`} (npm).`
 export const MAP_LEGEND_UNREAD = 'A dashed edge: we couldn’t read who has spoken.'
 export const MAP_PICTURE_FAILED = 'Couldn’t draw the picture. The list below has every tool.'
 export const MAP_YOUR_AGENT = 'Your agent'
@@ -2028,7 +2033,7 @@ export const mapReadmeAlt = (name: string) => `What ${name} runs on`
 export const mapListTitle = (n: number) => (n === 1 ? '1 tool on one map' : `${n} tools on one map`)
 export const MAP_LIST = {
   notVerdict: 'A list is not a verdict. Anyone can make one.',
-  order: 'They stand in the order the list gives them.',
+  order: 'Under the picture they stand in the order the list gives them.',
   reading: 'these tools',
   unread: 'Couldn’t look these tools up right now, so there is nothing to draw. This does not mean nobody has spoken about them.',
   none: 'This link names no tool a list can hold: a public GitHub repo, an npm or PyPI package, or a skill.',

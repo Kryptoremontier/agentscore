@@ -5,7 +5,7 @@
 
 import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
-import { HOW_TITLE, HOW_PURPOSE, HOW_TOC_LABEL } from '@/lib/people-copy'
+import { HOW_TITLE, HOW_PURPOSE, HOW_TOC_LABEL, STORY_SECTIONS } from '@/lib/people-copy'
 import type { HowView } from '@/lib/how-questions'
 import { OpenFromHash } from './OpenFromHash'
 
@@ -22,6 +22,12 @@ export function HowPageView({ view }: { view: HowView }) {
               <a href={`#${g.id}`} className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.03] text-sm text-[#B5BDC6] hover:text-white hover:border-accent/40">
                 {g.title}
               </a>
+            </li>
+          ))}
+          {/* The two live parts under the questions (app/how/page.tsx); 'trust-contexts' is a question's own id. */}
+          {([['trust-over-time', STORY_SECTIONS.overTime.label], ['trusted-for', STORY_SECTIONS.contexts.label]] as const).map(([id, label]) => (
+            <li key={id}>
+              <a href={`#${id}`} className="inline-flex items-center min-h-[36px] px-3 rounded-lg border border-white/10 bg-white/[0.03] text-sm text-[#B5BDC6] hover:text-white hover:border-accent/40">{label}</a>
             </li>
           ))}
         </ul>

@@ -17,6 +17,7 @@ import { TRUST_CONTEXTS } from './trust-contexts'
 import { CATEGORY_IDS } from './item-category'
 import { FIRST_HUNDRED } from './first-100'
 import { DRAWN_MAX, FOLDERS_MAX, LIB_FOLDERS, WORKSPACE_FOLDERS } from './map-tools'
+import { HUB_FROM } from './map-families'
 import { FILES, FILES_MAX } from './repo-read'
 import { WORKSPACE_SOURCES } from './map-workspaces'
 import { PASTED_ASKS_REGISTRIES } from './paste-rule'
@@ -66,7 +67,7 @@ export function howNumbers(fee: FeeNow | null, minimums: ContractMinimums | null
     fee: feeWords(fee),
     categoryCount: CATEGORY_IDS.length,
     firstHundred: FIRST_HUNDRED,
-    map: { drawn: DRAWN_MAX, files: FILES_MAX, hours: SERVER_CACHE_TTL.mapRepo / 3600, folders: FOLDERS_MAX, fileNames: FILES, declaredIn: WORKSPACE_SOURCES, pastedAsks: PASTED_ASKS_REGISTRIES, folderNames: WORKSPACE_FOLDERS, libNames: LIB_FOLDERS },
+    map: { drawn: DRAWN_MAX, hubFrom: HUB_FROM, files: FILES_MAX, hours: SERVER_CACHE_TTL.mapRepo / 3600, folders: FOLDERS_MAX, fileNames: FILES, declaredIn: WORKSPACE_SOURCES, pastedAsks: PASTED_ASKS_REGISTRIES, folderNames: WORKSPACE_FOLDERS, libNames: LIB_FOLDERS },
     registry: { newDays: NEW_RELEASE_DAYS, advisoryIds: ADVISORY_IDS_MAX, configMax: CONFIG_CHECK_MAX },
   }
 }

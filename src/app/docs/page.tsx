@@ -13,7 +13,8 @@ import { INTUITION_HUB_URL } from '@/lib/intuition-links'
 import { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'
 import { GATE_ADDRESS_EXAMPLES } from '@/lib/gate-example'
 import { GATE_FACTS_FIELDS, GATE_FACTS_MEANING, GATE_WARNINGS_MEANING, GATE_NO_WARNING_LINE, GATE_HOLD_MEANING, GATE_DENY_ON_MEANING, GATE_RELATED_FIELDS, GATE_RELATED_MEANING, GATE_BATCH_MEANING, GATE_BATCH_CURL } from '@/lib/gate-docs'
-import { ASK_FIRST_ANCHOR, SIGNAL_NONE_LINE, ASK_FIRST_LINE, ASK_FIRST_LINE_WORDS, SAY_AFTER_LINE, SAY_AFTER_LINE_WORDS, ASK_FIRST_RULE, ASK_FIRST_RULE_WORDS, CLAUDE_CODE_ADD_ALL, GATE_ANSWER_ANCHOR, GATE_ANSWER_FIELDS, GATE_ANSWER_SCHEMA_URL, GATE_CURL, GATE_CURL_WORDS, GATE_SCOPE, MCP_ALL_SERVER_WORDS, MCP_GATE_SERVER_URL, MCP_GATE_SERVER_WORDS, MCP_GATE_TOOLS_LIST_MAX, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_MAX_AGAINST_MEANING, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
+import { LiveGate } from '@/components/docs/LiveGateSlot'
+import { LIVE_GATE_ANCHOR, ASK_FIRST_ANCHOR, SIGNAL_NONE_LINE, ASK_FIRST_LINE, ASK_FIRST_LINE_WORDS, SAY_AFTER_LINE, SAY_AFTER_LINE_WORDS, ASK_FIRST_RULE, ASK_FIRST_RULE_WORDS, CLAUDE_CODE_ADD_ALL, GATE_ANSWER_ANCHOR, GATE_ANSWER_FIELDS, GATE_ANSWER_SCHEMA_URL, GATE_CURL, GATE_CURL_WORDS, GATE_SCOPE, MCP_ALL_SERVER_WORDS, MCP_GATE_SERVER_URL, MCP_GATE_SERVER_WORDS, MCP_GATE_TOOLS_LIST_MAX, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_MAX_AGAINST_MEANING, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { TRUST_ONCHAIN_MAPPING, ESTABLISHED_MAPPING, BACKING_EXPLAINER, TIER_LABEL, DOMAINS_TITLE, DOCS_DOMAINS_ARE_TOPICS } from '@/lib/people-copy'
 import { WHO_COUNTS_MAPPING, DISPUTED_MAPPING, GATE_AREAS_WORDS } from '@/lib/trust-gate'
@@ -1260,7 +1261,7 @@ function TabApiMcp() {
     { name: 'register_agent',     desc: 'Prepares registration data. Signs nothing, sends nothing' },
   ]
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
 
       {/* Trust gate — the answer and the snippet come from lib/gate-example.ts (captured, never hand-typed) */}
       <DocCard className="min-w-0">
@@ -1437,6 +1438,9 @@ function TabApiMcp() {
         </div>
       </DocCard>
 
+      {/* A live answer (2026-12-30: from the home page) */}
+      <DocCard><LiveGate /></DocCard>
+
       {/* REST API */}
       <DocCard>
         <SectionTitle icon={Plug} color="#38B6FF" label="Trust API — REST Endpoints" />
@@ -1447,12 +1451,12 @@ function TabApiMcp() {
         </p>
         <div className="space-y-2">
           {restEndpoints.map(ep => (
-            <div key={ep.path} className="flex items-start gap-3 py-2 border-b border-white/5 last:border-0">
+            <div key={ep.path} className="flex flex-wrap items-start gap-x-3 gap-y-1 sm:flex-nowrap py-2 border-b border-white/5 last:border-0">
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 mt-0.5"
                 style={{ background: 'rgba(56,182,255,0.12)', color: '#38B6FF', border: '1px solid rgba(56,182,255,0.25)' }}>
                 {ep.method}
               </span>
-              <code className="text-[#C8963C] text-xs font-mono shrink-0">{ep.path}</code>
+              <code className="text-[#C8963C] text-xs font-mono min-w-0 [overflow-wrap:anywhere] sm:shrink-0">{ep.path}</code>
               <span className="text-[#6B7480] text-xs">{ep.desc}</span>
             </div>
           ))}
@@ -1658,11 +1662,11 @@ export default function DocsPage() {
 
   const [scrollTo, setScrollTo] = useState<string | null>(null)
 
-  // URL hash support: /docs#evaluators; /docs#ask-first and /docs#gate-answer are blocks inside the API & MCP tab.
+  // URL hash support: /docs#evaluators; /docs#ask-first, /docs#gate-answer and /docs#agents-ask-first are blocks inside the API & MCP tab.
   useEffect(() => {
     const hash = window.location.hash.slice(1)
     if (TABS.some(t => t.id === hash)) setActiveTab(hash)
-    if (hash === ASK_FIRST_ANCHOR || hash === GATE_ANSWER_ANCHOR) { setActiveTab('api'); setScrollTo(hash) }
+    if (hash === ASK_FIRST_ANCHOR || hash === GATE_ANSWER_ANCHOR || hash === LIVE_GATE_ANCHOR) { setActiveTab('api'); setScrollTo(hash) }
   }, [])
 
   // Once that tab is drawn, go to the block.

@@ -2,7 +2,7 @@
  * The lines of "What we share" (Etap 16, run 2): one from each of the two things to every tool both run
  * on, and one to each of its own dots. Pure: the page's canvas and the link preview draw the same ones.
  *
- * A line must not run behind another tool: a gold one that passes behind `react` makes it look lit and
+ * A line must not run behind another tool: one that passes behind `react` makes it look lit and
  * connected (a real phone screenshot, 2026-12-29). So each curve is bent round every node that is not
  * one of its two ends, as little as it takes. Where no curve fits, the line is drawn fainter where it passes.
  */

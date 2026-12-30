@@ -145,8 +145,8 @@ When an item is built, delete its line in the same pull request.
   Only a yanked latest release is. (Etap 17, run B)
 - The config check's three counters (`/admin/setup`) need Upstash; "said something after a check" is counted per
   browser session, so one person in two browsers is two. (Etap 17, run B)
-- The landing's gate example (`landing-data.ts`) still reads people only (`trustGateFor`): no registry block on the
-  home page's section 03. (Etap 17, run B)
+- The live gate example on `/docs` (`landing-data.ts`) still reads people only (`trustGateFor`): no registry block in
+  it. (Etap 17, run B)
 - The README picture needs the snapshot store (Upstash) to outlive a server process: a deployment without it (a
   preview) answers "Not on the map yet" until that process has read the repo's map. (Etap 16, run 2)
 - "READMEs that show a map" counts the repos GitHub's image proxy asked a picture for. A README on GitLab, npm or a

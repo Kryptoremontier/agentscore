@@ -105,7 +105,7 @@ export const SITE_MAP: readonly MapEntry[] = [
   },
   {
     route: '/gate', question: 'What would the gate answer about this, right now?', who: BUILDER, group: 'start', kind: 'page',
-    linkedFrom: [{ where: 'the landing\'s section 03 and every gate link', file: 'src/lib/gate-page.ts', needle: "'/gate" }],
+    linkedFrom: [{ where: 'the live answer on /docs and every gate link', file: 'src/lib/gate-page.ts', needle: "'/gate" }],
   },
   {
     route: '/gate/og', question: 'What does a shared gate link preview as?', who: 'Link previews (chat apps, X)', group: 'page', kind: 'route',

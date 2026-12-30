@@ -60,9 +60,9 @@ describe('the default trust', () => {
 })
 
 describe('the promise, and below the default', () => {
-  it('the line, on the landing (How it works, 02) and on /check (the builder block)', () => {
+  it('the line, on /check (the builder block); the home page\'s steps are short and name no rule (2026-12-30)', () => {
     expect(TIER_PROMISE).toBe('Two people make it Established. Three make it Verified. Each counts after 7 days.')
-    expect(STORY_STEPS[1].line).toContain(TIER_PROMISE)
+    expect(STORY_STEPS[1].line).not.toMatch(/Established|Verified/)
     expect(BUILDER_SEND).toContain(TIER_PROMISE)
   })
   it('the person can still change the amount; below the default the dialog says what that costs', () => {

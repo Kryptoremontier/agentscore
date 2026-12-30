@@ -64,8 +64,8 @@ interface Shot {
   viewport?: { width: number; height: number }
 }
 
-// Etap 8b: the landing's numbered sections, each shot on its own (desktop, phone, and laptop 1280).
-const LANDING_SECTIONS = ['hero', 'how-it-works', 'trust-over-time', 'agents-ask-first', 'trust-contexts', 'closing'] as const
+// The landing's sections (Etap 8b; four since 2026-12-30), each shot on its own (desktop, phone, and laptop 1280).
+const LANDING_SECTIONS = ['hero', 'config-door', 'how-it-works', 'closing'] as const
 const LAPTOP = { width: 1280, height: 800 }
 
 /**
@@ -394,6 +394,8 @@ const SHOTS: Shot[] = [
   { name: 'archive-topics', url: ROUTES.topics, prepare: topicsReady, check: topicsChecks },
   // Etap 14 Run B: the questions people ask, at the top and with one group open from a link.
   { name: 'how', url: ROUTES.how, prepare: howReady, firstScreen: true, check: howChecks },
+  { name: 'how-live-parts', url: '/#trust-over-time', prepare: howLiveReady, firstScreen: true, check: howLiveChecks },
+  { name: 'docs-live-gate', url: '/docs#agents-ask-first', prepare: async (page) => { await page.getByTestId('gate-example').waitFor({ timeout: WAIT_CAP }) }, firstScreen: true, check: docsLiveGate },
   { name: 'how-tiers-open', url: `${ROUTES.how}#tiers`, prepare: howReady, target: async (page) => page.locator('details#who-counts'), check: howGroupOpen },
   // Etap 14 Run B: three empty states, each one sentence and one way forward.
   { name: 'empty-list-search', url: ROUTES.agents, prepare: listSearchNothing, check: emptyListSearchChecks },
@@ -706,8 +708,8 @@ async function navTarget(page: Page): Promise<Locator> {
  * "More" tab, whose sheet starts with For developers. The footer group "More from AgentScore" stays,
  * and its links all go somewhere.
  */
-// Etap 12, one product: the footer group keeps How it works, Trust contexts and one "Archive" link; More is Trust contexts.
-const FOOTER_MORE_LINKS = ['How it works', 'Trust contexts', 'Archive']
+// Etap 12, one product: the footer group keeps Trust contexts and one "Archive" link; More is Trust contexts.
+const FOOTER_MORE_LINKS = ['Trust contexts', 'Archive']
 const NAV_FULL = ['Check before you use', 'The map', 'Trust what you use', 'For developers']
 const NAV_TABS = NAV_FULL.slice(0, 3)
 const NAV_SHORT = ['Check', 'Map', 'Trust']
@@ -847,18 +849,17 @@ async function agentsListReady(page: Page) {
     .first()
     .waitFor({ timeout: WAIT_CAP })
   await expect(page.locator('[data-testid="card-attester-line"][data-state="loading"]')).toHaveCount(0, { timeout: WAIT_CAP })
+  // The list is a streamed block of its own: React listens in it up to half a second after the page says it
+  // is interactive (measured on a slowed CPU), and what is typed in between is lost.
+  await page.waitForFunction(() => {
+    const box = document.querySelector('input[placeholder="Search a name or an address"]')
+    return !box || Object.keys(box).some((k) => k.startsWith('__reactProps'))
+  }, undefined, { timeout: WAIT_CAP })
 }
 
-/**
- * The landing is rendered on the server (Etap 8b): every section is in the HTML. Ready when all six
- * are there and the live parts answered one way or the other — the card, the gate and the contexts
- * each either show data (with its age) or say their read failed; nothing is left loading.
- */
+/** The landing is rendered on the server (Etap 8b): every section is in the HTML. Ready when all are there and the map has settled. */
 async function landingReady(page: Page) {
   for (const id of LANDING_SECTIONS) await page.locator(`[data-section="${id}"]`).waitFor({ timeout: WAIT_CAP })
-  for (const id of ['trust-over-time', 'gate-example', 'trust-contexts']) {
-    await page.getByTestId(id).first().waitFor({ timeout: WAIT_CAP })
-  }
   await homeMapReady(page)
 }
 /** With reduced motion the still picture stays, so nothing is waited for (Etap 16, run 1d). */
@@ -896,10 +897,31 @@ async function landingSection(page: Page, id: string): Promise<Locator> {
   return section
 }
 
-/** Each section has its eyebrow; every live part shows its age or its honest error — never a bare card. */
+/** What the page is made of, and nothing past the screen's side. */
 async function landingChecks(page: Page) {
-  await expect(page.getByTestId('story-eyebrow'), 'hero + 4 numbered eyebrows').toHaveCount(5)
-  await expect(page.getByTestId('story-eyebrow').nth(1)).toHaveText(/01 \/ How it works/i)
+  // One thing per screen (2026-12-30): four blocks, two eyebrows, and under the map one button.
+  expect(await page.locator('main [data-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-section')))).toEqual([...LANDING_SECTIONS])
+  await expect(page.getByTestId('story-eyebrow')).toHaveText([/live on intuition testnet/i, /^how it works$/i])
+  await expect(page.locator('[data-section="hero"] a.btn-secondary, [data-section="hero"] a.btn-primary')).toHaveText(['Check your agent’s config'])
+  const [picture, button] = [(await page.getByTestId('home-map-picture').boundingBox())!, (await page.getByTestId('story-config').boundingBox())!]
+  expect(button.y, 'the button is under the map').toBeGreaterThan(picture.y + picture.height - 1)
+  // The four ways in that stood there are in the footer, with their addresses.
+  expect(await page.getByTestId('footer-start').locator('a').evaluateAll((els) => els.map((e) => [e.textContent, e.getAttribute('href')]))).toEqual([
+    ['Check before you use it', '/check'], ['How it works', '/how'], ['Built an agent? Get your trust link', '/check?builder=1'], ['Building an agent? Make it ask first', '/docs#ask-first'],
+  ])
+  console.log(`landing: ${await page.evaluate(() => document.documentElement.scrollHeight)} px at ${page.viewportSize()!.width} px wide`)
+  const overflow = await page.evaluate((w) => document.documentElement.scrollWidth - w, page.viewportSize()!.width)
+  expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0)
+}
+
+/** On the home page until 2026-12-30: the live card and the contexts on /how, reached by the home page's old anchor. */
+async function howLiveReady(page: Page) {
+  await expect(page, 'the old anchor leads on').toHaveURL(/\/how#trust-over-time$/, { timeout: WAIT_CAP })
+  for (const id of ['trust-over-time', 'trust-contexts']) await page.getByTestId(id).first().waitFor({ timeout: WAIT_CAP })
+  await expect(page.locator('#trust-over-time')).toBeInViewport({ timeout: WAIT_CAP })
+}
+async function howLiveChecks(page: Page) {
+  await expect(page.locator('#trust-over-time h2')).toBeInViewport({ ratio: 1 })
   const card = page.getByTestId('trust-over-time').first()
   if ((await card.getAttribute('data-state')) == null) {
     await expect(card.getByTestId('data-age'), 'the card says how old its data is').toHaveText(/^Updated /)
@@ -909,13 +931,6 @@ async function landingChecks(page: Page) {
     await expect(card.getByTestId('trust-curve')).toHaveCount(events >= 3 ? 1 : 0)
     await expect(card.getByTestId('trust-event')).toHaveCount(Math.min(events, 5))
   }
-  const gate = page.getByTestId('gate-example')
-  if ((await gate.getAttribute('data-state')) === 'ok') {
-    await expect(gate.locator('pre'), 'the answer carries its age').toContainText('"dataAgeSeconds"')
-    await expect(gate.locator('pre')).toContainText('should_i_trust({ address:')
-    await expect(gate.locator('pre'), 'the people behind the answer are in it').toContainText('"people"')
-    await expect(page.getByTestId('gate-example-live')).toHaveAttribute('href', /^\/gate\?q=/)
-  }
   if ((await page.getByTestId('trust-contexts').getAttribute('data-state')) === 'ok') {
     // Etap 9, honest emptiness: only the contexts someone trusts an agent for, then one line for the rest.
     const grid = page.getByTestId('context-grid')
@@ -923,20 +938,27 @@ async function landingChecks(page: Page) {
     const open = Number(await grid.getAttribute('data-open'))
     expect(shown + open, 'shown + open = every trust context of the registry').toBe(TRUST_CONTEXTS.length)
     await expect(page.getByTestId('context-tile'), 'one tile per context someone trusts an agent for').toHaveCount(shown)
-    await expect(page.locator('[data-testid="context-tile"][data-people="0"]'), 'no empty tile on the landing').toHaveCount(0)
+    await expect(page.locator('[data-testid="context-tile"][data-people="0"]'), 'no empty tile here').toHaveCount(0)
     if (open > 0) {
       await expect(page.getByTestId('contexts-open')).toHaveText(new RegExp(`^${open}( more)? trust contexts? (is|are) open\\. Be the first\\.$`))
       await expect(page.getByTestId('contexts-open').locator('a')).toHaveAttribute('href', '/domains')
     }
   }
-  // Etap 9: the second door, under the hero's buttons.
-  await expect(page.getByTestId('story-builder-door')).toHaveText('Built an agent? Get your trust link')
-  await expect(page.getByTestId('story-builder-door')).toHaveAttribute('href', '/check?builder=1')
-  // Etap 13: under it, the line for someone building an agent.
-  await expect(page.getByTestId('story-ask-first')).toHaveText('Building an agent? Make it ask first')
-  await expect(page.getByTestId('story-ask-first')).toHaveAttribute('href', '/docs#ask-first')
-  const overflow = await page.evaluate((w) => document.documentElement.scrollWidth - w, page.viewportSize()!.width)
-  expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0)
+  await pageFitsViewport(page)
+}
+/** The gate's live answer on /docs: its anchor opens the API & MCP tab and brings it into view. */
+async function docsLiveGate(page: Page) {
+  await expect(page.locator('#agents-ask-first h2')).toBeInViewport({ ratio: 1, timeout: WAIT_CAP })
+  const gate = page.getByTestId('gate-example')
+  if ((await gate.getAttribute('data-state')) === 'ok') {
+    await expect(gate.locator('pre'), 'the answer carries its age').toContainText('"dataAgeSeconds"')
+    await expect(gate.locator('pre')).toContainText('should_i_trust({ address:')
+    await expect(gate.locator('pre'), 'the people behind the answer are in it').toContainText('"people"')
+    await expect(page.getByTestId('gate-example-live')).toHaveAttribute('href', /^\/gate\?q=/)
+  }
+  // The way on from it is to the list of an answer's fields, on the same tab.
+  await expect(page.locator('#agents-ask-first a').first()).toHaveAttribute('href', '/docs#gate-answer')
+  await pageFitsViewport(page)
 }
 
 /**
@@ -3935,7 +3957,7 @@ async function howReady(page: Page) {
 /** /how: one h1, one line, six groups listed and closed; every answer has its anchor; the fee said or read. */
 async function howChecks(page: Page) {
   await expect(page.locator('h1')).toHaveText('How it works')
-  await expect(page.getByTestId('how-toc').locator('a')).toHaveCount(6)
+  await expect(page.getByTestId('how-toc').locator('a'), 'six groups and the two live parts').toHaveCount(8)
   await expect(page.getByTestId('how-group')).toHaveCount(6)
   expect(await page.locator('details[data-testid="how-group"][open]').count(), 'groups closed at the top').toBe(0)
   // Etap 14g: "Why did my first Trust cost more?" is answered with the contract's numbers, read for this page.

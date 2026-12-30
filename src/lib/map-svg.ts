@@ -10,7 +10,7 @@
  *   and anybody against, as the list's own read says (lib/map-data.ts), counted apart.
  */
 
-import { MAP_COLORS } from './map-icons'
+import { MAP_COLORS, MAP_LINES } from './map-icons'
 import { decodeCategory } from './item-category'
 import { countedOf, drawnOf, groupOf, inMapOrder, type MapGroupId, type MapTool } from './map-tools'
 
@@ -109,7 +109,7 @@ export function mapSvg(p: SvgPicture): string {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / m
     const k = m > 9 && i % 2 ? 0.62 : 1
     const [x, y] = [n1(X + Math.cos(a) * 150 * k), n1(Y + Math.sin(a) * 72 * k)]
-    lines += `<path d="M${X} ${Y}L${x} ${y}" stroke="${on ? '#f5a524' : '#6b6352'}" stroke-width="${on ? 2 : 1}" opacity="${on ? '.9' : '.5'}"/>`
+    lines += `<path d="M${X} ${Y}L${x} ${y}" stroke="${on ? MAP_LINES.lit : '#6b6a66'}" stroke-width="${on ? 1.6 : 1}" opacity="${on ? '.7' : '.5'}"/>`
     if (on) dots += `<circle class="l" cx="${x}" cy="${y}" r="17" fill="url(#g)" style="animation-delay:${n1(i * 0.31)}s"/>`
     dots += `<circle cx="${x}" cy="${y}" r="${on ? 8 : 6.5}" fill="${MAP_COLORS[group]}" fill-opacity="${on ? 1 : '.45'}" stroke="${on ? '#ffd27a' : '#8d8675'}"/>`
   })

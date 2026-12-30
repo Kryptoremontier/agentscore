@@ -4,6 +4,7 @@
  */
 
 import { decodeCategory } from './item-category'
+import { familiesOf } from './map-families'
 import type { MapIconId } from './map-icons'
 import type { SceneCenter, SceneData, SceneTool } from './map-scene'
 import type { Shared } from './map-share'
@@ -35,11 +36,13 @@ export function sceneOf(view: SceneData['view'], center: MapTool | string | null
     center: center === null ? null : centerOf(center),
     tools: drawn.map((t) => toolOf(t, mine.has(t.id))),
     lines: sharedLines(drawn),
+    // The whole map stands by category: a tool has its place there already.
+    families: view === 'yours' ? familiesOf(drawn) : [],
     nameOfGroup: groupName,
   }
 }
 
-/** Two things and what they share (run 2): `drawn` is what the picture has room for (lib/map-share.ts `drawnShare`). No gold lines here: the lines are from each side to what both run on. */
+/** Two things and what they share (run 2): `drawn` is what the picture has room for (lib/map-share.ts `drawnShare`). No gold line here, and no families: the lines are from each side to what both run on. */
 export function shareSceneOf(a: MapTool, b: MapTool, drawn: Shared): Omit<SceneData, 'selected' | 'mark'> {
   return {
     view: 'share', center: centerOf(a), other: centerOf(b),

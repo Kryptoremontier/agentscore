@@ -62,6 +62,17 @@ export function HomeMap({ maps }: { maps: readonly HomeMapData[] }) {
         <p className="min-h-[1.25rem] text-sm text-[#B5BDC6]" data-testid="home-map-said">{map.said}</p>
       </div>
 
+      <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label={HOME_MAP.chips} data-testid="home-map-chips">
+        {maps.map((m, i) => (
+          <button
+            key={m.address} type="button" aria-pressed={i === at} onClick={() => setAt(i)}
+            className={`min-h-[44px] whitespace-nowrap rounded-full border px-2.5 text-xs font-medium sm:px-4 sm:text-sm ${i === at ? 'border-accent text-accent' : 'border-white/20 text-[#B5BDC6] hover:border-white/50 hover:text-white'}`}
+          >
+            {m.name}
+          </button>
+        ))}
+      </div>
+
       <div className="relative mt-1" data-testid="home-map-picture">
         {(['phone', 'wide'] as const).map((size) => (
           <Still key={size} map={map} size={size} seen={!moving} hrefOf={hrefOf} onOpen={(href) => router.push(href)} />
@@ -74,25 +85,15 @@ export function HomeMap({ maps }: { maps: readonly HomeMapData[] }) {
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label={HOME_MAP.chips} data-testid="home-map-chips">
-        {maps.map((m, i) => (
-          <button
-            key={m.address} type="button" aria-pressed={i === at} onClick={() => setAt(i)}
-            className={`min-h-[44px] whitespace-nowrap rounded-full border px-2.5 text-xs font-medium sm:px-4 sm:text-sm ${i === at ? 'border-accent text-accent' : 'border-white/20 text-[#B5BDC6] hover:border-white/50 hover:text-white'}`}
-          >
-            {m.name}
-          </button>
-        ))}
-        {map.readAt && <DataAge readAt={map.readAt} className="text-xs text-[#7A838D]" />}
-      </div>
       {/* Always there, so that another agent's map moves nothing; empty when there is no number. */}
-      <p className="mt-1 min-h-[24px] text-xs text-[#7A838D]" data-testid="home-map-counted">
+      <p className="mt-1 flex min-h-[24px] flex-wrap items-center gap-x-3 text-xs text-[#7A838D]" data-testid="home-map-counted">
         {map.count !== null && (
-          <>
+          <span>
             {HOME_MAP.counted(map.allInFolders)}{' '}
             <Link href={mapHref(map.address)} className="inline-flex min-h-[24px] items-center text-[#B5BDC6] underline underline-offset-2 hover:text-white">{HOME_MAP.whatWasRead}</Link>
-          </>
+          </span>
         )}
+        {map.readAt && <DataAge readAt={map.readAt} />}
       </p>
     </div>
   )

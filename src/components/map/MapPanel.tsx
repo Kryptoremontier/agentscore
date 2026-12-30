@@ -38,7 +38,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
   say?: Ref<HTMLLabelElement>
   /** The whole statement with its button: choosing a context brings it into sight. */
   statement?: Ref<HTMLDivElement>
-  /** One short line under the address ("Both run on it."); null = none. */
+  /** One short line under the address ("Both run on it.", "Goes with chart.js (npm)."); null = none. */
   note?: string | null
   tool: MapTool
   mark: { side: Side | null; context: string }
@@ -68,7 +68,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
           <h2 className="text-xl font-bold leading-tight text-white break-words" data-testid="map-panel-name">{name}</h2>
           <p className="mt-0.5 text-sm text-[#B5BDC6] break-all">{tool.address}</p>
           <p className="mt-0.5 text-sm text-[#7A838D]">{SHOWN_KIND_LABEL[tool.kind]} · {category}</p>
-          {note && <p className="mt-0.5 text-sm text-[#D8C79A]" data-testid="map-panel-note">{note}</p>}
+          {note && <p className="mt-0.5 text-sm text-[#D8C79A] [overflow-wrap:anywhere]" data-testid="map-panel-note">{note}</p>}
         </div>
       </div>
       <p className="mt-2 flex flex-wrap gap-x-5 text-sm">
