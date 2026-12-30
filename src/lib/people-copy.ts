@@ -1878,6 +1878,8 @@ export const MAP_PEOPLE_UNREAD = 'Couldn’t read who has spoken'
 /** Under the picture, over its legend: the question about the tool that has the ring, whichever it is (2026-12-30). */
 export const mapAsk = (name: string) => `Used ${name}? Did it work?`
 export const MAP_ASK_OTHER = 'Or tap another tool.'
+/** The one with the ring can be opened in place (2026-12-30). */
+export const MAP_ASK_OPEN = 'Tap it again to see what it runs on, or tap another tool.'
 /** The whole map, before a tap: it is nobody's repo, so no tool is put forward. */
 export const MAP_ASK_WHOLE = 'Tap a tool you’ve used.'
 export const MAP_USED_IT = 'Used it? Say if it worked.'
@@ -1896,6 +1898,19 @@ export const MAP_TOOL_UNREAD = 'Couldn’t look this address up right now, so no
 export const MAP_OPEN_CARD = 'Its card'
 export const MAP_RUNS_ON = 'What it runs on'
 export const mapNext = (name: string) => `Next: ${name}`
+
+/** The map opens from the inside (2026-12-30): the way to the open one, and what is said when one does not open. */
+export const MAP_OPEN = {
+  way: 'The way to this map',
+  legend: 'An amber ring: where you came from. A tap goes back.',
+  whole: 'The whole map',
+  notPublic: 'What it runs on is not public.',
+  unread: 'Couldn’t read what it runs on right now.',
+} as const
+export const mapOpenReading = (name: string) => `Reading what ${name} runs on…`
+export const mapOpenNothing = (name: string) => `${name} runs on nothing else.`
+export const mapOpenPassed = (name: string) => `${name} is already on the way to this map.`
+export const mapOpenPair = (a: string, b: string) => `${a} and ${b}`
 
 /**
  * The paste box's promise, sentence by sentence. The box prints them (`MAP_PASTE.privacy`, `.ticked`,

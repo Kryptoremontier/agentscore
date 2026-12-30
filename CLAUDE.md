@@ -871,6 +871,27 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   (`AttestButton` `after` / `onSaid`), once the map was read again and shows that tool lit; it opens nothing and
   names no side. Counted: presses by way (`SHARE_WAYS`, `share-<way>` on `POST /api/map/said`), a number and a day.
 
+- **The map opens from the inside (2026-12-30)**: the tool with the ring opens in place on a second tap (its small "+", the
+  panel's "What it runs on" and Enter do the same); a first tap only chooses. In Yours, "What we share" (both middles), a
+  list and the whole map; a tap on the home page's map leads to /map with that tool chosen, and the next tap opens it.
+  One map is open at a time. `openTool` in `MapPage.tsx`: one `GET /api/map/address` per opening, never ahead, kept while
+  the page is open (`kept`), so Back asks nothing. Nothing opens before there is something to show: 0 tools, a website or
+  MCP URL, a failed read (with its retry) and one already on the way are each a sentence (`MAP_OPEN`) under the question, and
+  the picture stays.
+  **The way** (`lib/map-way.ts`, pure; `MapWay.tsx`): `/map?q=<open>&from=<up to FROM_MAX (4) before it>`, each parsed as `q`
+  is and kept only when it is a repo or a package. A way that began at a pair, a list, the whole map or a pasted text keeps
+  its beginning in the browser's own history entry (`history.state.mapWay`), a pasted text only as "there was one": its
+  tools are never in a link or in the entry. Back, Escape and a tap on the old middle are one step back.
+  **The motion** is `glide` in `map-scene.ts` (`GLIDE_MS`, by time, none with reduced motion): what is in both pictures goes
+  from the one place to the other, the old middle stays as an amber ring joined by a line, the rest fades.
+  Two traps, both measured: React draws Next's new address before our `popstate` listener is called, and may draw a step
+  before its address; so what stood where is remembered (`seen`), `goingTo` holds the view, and nothing is measured
+  until both are drawn (`arrived`, `stepsTaken`). Entries of the way have `scrollRestoration: manual`: the page puts the
+  picture whole under the header itself. `tests/e2e/map-inside.ts` walks it, a picture at every step.
+- **A name breaks at its slash (2026-12-30)**: `roomOf` (`map-layout.ts`) gives one wide scope up to half the picture's width,
+  the middle's name too, and on a phone every height is tried with several turns and rings before the picture grows.
+  A word that has to be cut never leaves fewer than `END_MIN` letters. `map-layout.test.ts` reads the home page's three maps.
+
 ## Keeping the promises the pages make (Etap 17, run A)
 
 - **No third party is told about a visit.** `src/lib/wagmi.ts` configures only `injected()`. Coinbase Wallet and

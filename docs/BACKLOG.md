@@ -155,4 +155,6 @@ When an item is built, delete its line in the same pull request.
 - "What we share" compares two things. Three or more on one picture was not asked for and is not built. (Etap 16, run 2)
 - Which apps keep the text beside a picture is each app's own choice: the phone's sheet hands over both, and an app may drop
   one. Not measured per app. A link preview that X has already drawn for a map stays as it was until X asks again. (Sharing a map, 2026-12-30)
+- A link to a map opened from a pair, a list, the whole map or a pasted text does not say where it began: only repos and
+  packages are in `from=`. The person's own Back knows it. (The map from the inside, 2026-12-30)
 - `/explore/intuforge` (archive) is wider than a phone's screen (564 px at 390). Found by the phone walk, not changed. (Etap 17, 2026-12-30)

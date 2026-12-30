@@ -11,21 +11,25 @@
  *   compared over everything read on each side (lib/map-share.ts).
  * - `?list=<addresses>` (run 2): a list of tools somebody made, as a ring with nothing in the middle
  *   (lib/map-list.ts). The link holds addresses only; the heading is ours.
+ * - The map opens from the inside (2026-12-30): a tap on the chosen tool reads what it runs on, and only when that is
+ *   there does it take the middle. `&from=` is the way to it. What came before (its view, a list, a pasted text, two
+ *   sides) is a note on the browser's own history entry (lib/map-way.ts), so Back is one step back.
  * - The picture is for looking; the list under it has every tool and works with a keyboard.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { PagePurpose } from '@/components/shared/PagePurpose'
 import { BlockBoundary } from '@/components/shared/BlockBoundary'
 import { PERSON_NAME_WORDS } from '@/components/check/PersonNameMessage'
 import { MapPicture } from '@/components/map/MapPicture'
-import { MapPanel } from '@/components/map/MapPanel'
+import { MapPanel, type Opens } from '@/components/map/MapPanel'
 import { MapIcon } from '@/components/map/MapIcon'
 import { WarningMark } from '@/components/trust/RegistrySays'
 import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { MapShare } from '@/components/map/MapShare'
+import { MapWay } from '@/components/map/MapWay'
 import { MapReadme } from '@/components/map/MapReadme'
 import { MapListOffer } from '@/components/map/MapListLink'
 import { CopyButton } from '@/components/shared/CopyButton'
@@ -33,22 +37,23 @@ import { fetchAddressMap, fetchListMap, fetchToolsMap, fetchWholeMap, tellFromMa
 import { LIST_MAX, listHref, listOfRead, parseList, type ListOffer } from '@/lib/map-list'
 import { drawnShare, sameSide, sharedOf, sideOf, type ShareSide } from '@/lib/map-share'
 import { SIDE_COLOR } from '@/lib/people-block'
-import { DRAWN_MAX, FOLDERS_MAX, askedAbout, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, shortName, type MapTool } from '@/lib/map-tools'
-import { MAP_HREF, MAP_SITE, askedOf, folderLinkOf, mapHref, mapShareHref } from '@/lib/map-links'
+import { DRAWN_MAX, FOLDERS_MAX, askedAbout, countedOf, drawnOf, groupOf, inMapOrder, isSpoken, nameOf, runsOnReadable, shortName, type MapTool } from '@/lib/map-tools'
+import { MAP_HREF, MAP_SITE, askedOf, folderLinkOf, fromOf, mapHref, mapShareHref } from '@/lib/map-links'
+import { NO_NOTE, PASTED_ID, historyOf, hrefOfRoot, noteOf, rootWords, wayTo, type Root, type Way } from '@/lib/map-way'
 import { PackageReadings } from '@/components/shared/PackageReadings'
 import { postOfList, postOfMap, postOfShare } from '@/lib/map-post'
 import type { ReadTools } from '@/lib/map-read'
 import { decodeCategory } from '@/lib/item-category'
 import { goesWith } from '@/lib/map-families'
 import { MAP_LINES } from '@/lib/map-icons'
-import { groupName, litOf, sceneOf, shareSceneOf } from '@/lib/map-scene-data'
+import { centerOf, groupName, litOf, sceneOf, shareSceneOf } from '@/lib/map-scene-data'
 import type { SceneData } from '@/lib/map-scene'
 import type { Side } from '@/components/attest/AttestButton'
 import type { ItemUnusableReason } from '@/lib/item-address'
 import {
   ITEM_NOBODY, ITEM_NOT_AFFILIATED, ITEM_UNUSABLE, ITEMS_NOT_AFFILIATED, checkPickMore, searchPeopleLine,
   MAP_LEGEND_SHARE, MAP_LIST, MAP_SHARE, mapShareReading, mapListLeft, mapListMany, mapListTitle, mapOnlyList, mapShareDrawn, mapShareHeading, mapShareMessage, mapShareNotReadable, mapShareOwn, mapShareSide, mapSharedList,
-  MAP_ALONE, MAP_ASK_OTHER, MAP_ASK_WHOLE, MAP_SAY, mapAsk, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_FAMILY, MAP_LEGEND_TOGETHER, MAP_LEGEND_UNREAD, mapGoesWith,
+  MAP_ALONE, MAP_ASK_OPEN, MAP_ASK_OTHER, MAP_ASK_WHOLE, MAP_OPEN, mapOpenNothing, mapOpenPassed, mapOpenReading, MAP_SAY, mapAsk, MAP_BUSY, MAP_CHOOSE, MAP_FIELD_BUTTON, MAP_FIELD_BUTTON_REST, MAP_FIELD_LABEL, MAP_FIELD_PLACEHOLDER, MAP_LEGEND, MAP_LEGEND_FAMILY, MAP_LEGEND_TOGETHER, MAP_LEGEND_UNREAD, mapGoesWith,
   MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_NOT_ASKED, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK, MAP_POST,
   MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_TITLE, MAP_TRY, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
   MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapDeeper, mapFromPaste, mapFromRegistry, mapHeading, mapReadLine, mapWholeRepo, mapListHeading,
@@ -63,6 +68,17 @@ const EXAMPLES = ['openclaw/openclaw', 'intuition-box/Ontology', 'intuition-box/
 const UNDER_THE_NAV = 84
 /** After a statement: when the tool it was about is looked at again, until the people on it have changed (the indexer takes a moment). */
 const LIT_AFTER_MS = [4_000, 12_000, 30_000, 60_000] as const
+/** The browser's own back and forward put a page where it was before anything here is drawn; the server has no window. */
+/** Which map was on the page, what stood in its middle, and where its picture stood in the window. */
+interface Stood { at: string; middle: string | null; top: number | null }
+/** Is the map on the page the one its address names? React can draw a step before Next hands over the new address. */
+const arrived = (drawn: string) => drawn === new URLSearchParams(window.location.search).toString()
+const NOTHING_STOOD: Stood = { at: '', middle: null, top: null }
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+/** A tap on the chosen tool: its tools are being read, or why it did not open. `map`: what its read said. */
+type Opening = { tool: MapTool; status: 'reading' | 'not-public' | 'passed' } | { tool: MapTool; status: 'said'; map: AddressMap }
+/** Read, and there: it can be shown again without asking. */
+const isRead = (map: AddressMap) => map.status !== 'unread' && map.status !== 'slow' && map.status !== 'busy'
 const NO_MARK = { side: null as Side | null, context: '' }
 
 /**
@@ -105,6 +121,9 @@ export function MapPage() {
   const w = askedWith.status === 'ask' ? askedWith.q : null
   /** `&tool=<address>`: the tool a link opens on (the home page's picture). One that is not on this map is passed over. */
   const wanted = params.get('tool')?.toLowerCase() ?? null
+  /** `&from=`: the maps this one was opened from. Only beside one address: two sides and a list are the start of a way, never on it. */
+  const fromRaw = q && !withRaw ? params.get('from') : null
+  const from = useMemo(() => (q ? fromOf(fromRaw, q) : []), [q, fromRaw])
 
   const [typed, setTyped] = useState(q ?? '')
   /** Said here about what was typed; nothing was sent. */
@@ -122,7 +141,11 @@ export function MapPage() {
   /** What a list link said that the page's address no longer holds: it was refused, or entries were left out. */
   const [listSaid, setListSaid] = useState<{ refused: 'many' | 'none' } | { left: number; key: string } | null>(null)
   const [whole, setWhole] = useState<MapTool[] | 'unread' | null>(null)
-  const [view, setView] = useState<View>(listParam !== null ? 'yours' : q && w ? 'share' : raw ? 'yours' : 'whole')
+  const [viewKept, setViewKept] = useState<View>(listParam !== null ? 'yours' : q && w ? 'share' : raw ? 'yours' : 'whole')
+  /** Where a step goes, until both the step and its address are drawn: React may draw one before the other, and the picture must not leave in between. */
+  const goingTo = useRef<Way | null>(null)
+  const view = goingTo.current?.view ?? viewKept
+  const setView = useCallback((to: View | ((had: View) => View)) => { goingTo.current = null; setViewKept(to) }, [])
   const toldSaid = useRef(new Set<string>())
   const [picked, setPicked] = useState<string | null>(null)
   const [mark, setMark] = useState(NO_MARK)
@@ -135,20 +158,45 @@ export function MapPage() {
   const say = useRef<HTMLLabelElement>(null)
   /** The whole statement with its button, once a context is chosen. */
   const statement = useRef<HTMLDivElement>(null)
+  /** Under the question: what a tap on the chosen tool does, or why it did not open. */
+  const answerLine = useRef<HTMLDivElement>(null)
+
+  // ── What was read, kept while the page is open ───────────────────────────
+  /** By address: a step back asks nothing, and a tool opened twice is read once. `fresh`: which round of reads it is from (a statement or a retry starts a new one). */
+  const [kept] = useState(() => new Map<string, { map: AddressMap; fresh: number }>())
+  const [onTheWay] = useState(() => new Map<string, Promise<AddressMap>>())
+  const round = useRef(0)
+  round.current = again
+  const keptMap = (address: string | null) => (address ? kept.get(address.toLowerCase())?.map ?? null : null)
+  const readMap = (address: string, signal?: AbortSignal): Promise<AddressMap> => {
+    const [key, fresh] = [address.toLowerCase(), round.current]
+    const had = kept.get(key)
+    if (had && had.fresh === fresh) return Promise.resolve(had.map)
+    const asking = onTheWay.get(key)
+    if (asking) return asking
+    const read = fetchAddressMap(address, signal).then((map) => {
+      if (isRead(map)) kept.set(key, { map, fresh })
+      return map
+    }).finally(() => { if (onTheWay.get(key) === read) onTheWay.delete(key) })
+    // One that the page may leave is not shared: leaving would fail the other asker too.
+    if (!signal) onTheWay.set(key, read)
+    return read
+  }
 
   // ── The address in the link ─────────────────────────────────────────────
   useEffect(() => {
     if (!q) return
     const leaving = new AbortController()
     let cancelled = false
-    fetchAddressMap(q, leaving.signal).then((map) => { if (!cancelled) setAnswer({ q, map }) })
+    readMap(q, leaving.signal).then((map) => { if (!cancelled) setAnswer({ q, map }) })
     return () => { cancelled = true; leaving.abort() }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `again` = ask again
   }, [q, again])
   useEffect(() => {
     if (!q) return
     setPasted(null)
     // In "What we share" a new first address stays there: the other one is asked for next.
-    setView((v) => (w || v === 'share' ? 'share' : 'yours'))
+    setView((v) => historyOf().view ?? (w || v === 'share' ? 'share' : 'yours'))
     setTyped(q)
     setRefused(null)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new address decides the view; the other side has its own effect
@@ -158,16 +206,21 @@ export function MapPage() {
     if (!w) return
     const leaving = new AbortController()
     let cancelled = false
-    fetchAddressMap(w, leaving.signal).then((map) => { if (!cancelled) setAnswerB({ q: w, map }) })
+    readMap(w, leaving.signal).then((map) => { if (!cancelled) setAnswerB({ q: w, map }) })
     return () => { cancelled = true; leaving.abort() }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `again` = ask again
   }, [w, again])
   useEffect(() => {
     setTypedWith(w ?? '')
     if (w) { setView('share'); setRefusedWith(null) }
-  }, [w])
+  }, [w, setView])
+  const listRead = useRef(0)
   // ── A list link ─────────────────────────────────────────────────────────
   useEffect(() => {
     if (!listed || !listKey) return
+    // Back to a list that is here already: it is not opened a second time.
+    if (list?.key === listKey && Array.isArray(list.tools) && listRead.current === again) return
+    listRead.current = again
     let cancelled = false
     // Read again after a statement: the same list, not another one opened.
     fetchListMap(listed, again > 0).then((tools) => { if (!cancelled) setList((had) => ({ key: listKey, tools: tools ?? (had?.key === listKey && Array.isArray(had.tools) ? had.tools : 'unread') })) })
@@ -187,12 +240,16 @@ export function MapPage() {
     setRefused(null)
     // The link keeps addresses only: anything else that was in it is taken out of the page's address.
     if (listParam !== key) window.history.replaceState(null, '', listHref(p.addresses))
-  }, [listParam])
+  }, [listParam, setView])
   // A link that says more than one address (a query, a user name, a path) is replaced by the address.
   useEffect(() => {
-    if (raw && asked.status !== 'empty' && (raw !== q || withRaw !== (w ?? ''))) window.history.replaceState(null, '', q ? (w ? mapShareHref(q, w) : mapHref(q)) : MAP_HREF)
-  }, [raw, q, asked.status, withRaw, w])
-  useEffect(() => { setPicked(null); setMark(NO_MARK); setAll(false) }, [q, w, listKey, view, pasted?.read])
+    if (raw && asked.status !== 'empty' && (raw !== q || withRaw !== (w ?? '') || (fromRaw !== null && fromRaw !== from.join(',')))) window.history.replaceState(noteOf(historyOf()), '', q ? (w ? mapShareHref(q, w) : mapHref(q, undefined, from)) : MAP_HREF)
+  }, [raw, q, asked.status, withRaw, w, fromRaw, from])
+  /** One more for every step, so that what a step changes is set right even where the address was drawn before it. */
+  const [stepCount, setStepCount] = useState(0)
+  const stepsTaken = useRef(0)
+  // One step along the way keeps the ring on the one just left, where it is in the picture; any other change starts anew.
+  useEffect(() => { setPicked(stepped.current); if (stepCount === stepsTaken.current && arrived(drawnFor.current)) { stepped.current = null; if (!goingTo.current?.view || goingTo.current.view === viewKept) goingTo.current = null } setMark(NO_MARK); setAll(false); setOpening(null); turn.current++ }, [q, w, listKey, view, viewKept, pasted?.read, stepCount])
 
   const needsWhole = view === 'whole'
   useEffect(() => {
@@ -202,7 +259,72 @@ export function MapPage() {
     return () => { cancelled = true }
   }, [needsWhole, again])
 
-  const go = useCallback((address: string, other?: string | null) => { window.history.pushState(null, '', other ? mapShareHref(address, other) : mapHref(address)) }, [])
+  // ── The way: from one open map to the next, and back ────────────────────
+  /** What the browser's entry for this map says of how it was reached (lib/map-way.ts). */
+  const [hereKept, setHere] = useState<Way>(NO_NOTE)
+  const here = goingTo.current ?? hereKept
+  useEffect(() => { setHere(historyOf()) }, [])
+  const [opening, setOpening] = useState<Opening | null>(null)
+  /** Another tool was chosen, or the map changed: an opening that comes later opens nothing. */
+  const turn = useRef(0)
+  /** The one that stood in the middle before a step along the way. */
+  const stepped = useRef<string | null>(null)
+  /** The pasted map a tool was opened from: in this page's memory only, never in the entry. */
+  const pastedBefore = useRef<typeof pasted>(null)
+  /** Where the picture stood in the window before the page changed round it. */
+  const stoodAt = useRef<number | null>(null)
+  const pictureBox = useRef<HTMLDivElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const middleId = useRef<string | null>(null)
+  /** Everything a step changes is changed at once, so the picture is handed one new picture and never a half of one. */
+  const measure = () => {
+    stepped.current = middleId.current
+    stoodAt.current = pictureBox.current?.getBoundingClientRect().top ?? null
+  }
+  const take = (to: Way) => {
+    setStepCount(++stepsTaken.current)
+    setHere(to)
+    if (to.view) setView(to.view)
+    setPasted(to.pasted ? pastedBefore.current : null)
+    setFolder(null)
+    setListSaid(null)
+  }
+  const step = (to: Way) => { measure(); take(to); goingTo.current = to }
+  /** On the way the page itself puts the picture in sight: the browser's own memory of the scroll comes later and would cut its top off. */
+  const ownScroll = () => { window.history.scrollRestoration = 'manual' }
+  useEffect(() => () => { window.history.scrollRestoration = 'auto' }, [])
+  /**
+   * Back is Next's to answer first, and React draws its answer before our listener is called (measured in Chromium, 2026-12-30).
+   * So what stood where is kept as it was last seen: `now` for the map on the page, `was` for the one before it.
+   */
+  const seen = useRef<{ now: Stood; was: Stood }>({ now: NOTHING_STOOD, was: NOTHING_STOOD })
+  const drawnFor = useRef('')
+  drawnFor.current = params.toString()
+  useBeforePaint(() => {
+    const top = pictureBox.current?.getBoundingClientRect().top ?? null
+    const now = { at: drawnFor.current, middle: middleId.current, top }
+    seen.current = seen.current.now.at === now.at ? { now, was: seen.current.was } : { now, was: seen.current.now }
+  })
+  useEffect(() => {
+    const onScroll = () => { seen.current.now = { ...seen.current.now, top: pictureBox.current?.getBoundingClientRect().top ?? null } }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  const onBack = useRef(take)
+  onBack.current = take
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const { now, was } = seen.current
+      const left = arrived(now.at) ? was : now
+      stepped.current = left.middle
+      stoodAt.current = left.top
+      startTransition(() => onBack.current(historyOf(e.state)))
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  const go = useCallback((address: string, other?: string | null) => { setHere(NO_NOTE); window.history.pushState(null, '', other ? mapShareHref(address, other) : mapHref(address)) }, [])
   const submit = (text: string) => {
     const next = askedOf(text)
     setFolder(folderLinkOf(text))
@@ -268,8 +390,8 @@ export function MapPage() {
   }
 
   // ── What there is to draw ───────────────────────────────────────────────
-  const map = q && answer?.q === q ? answer.map : null
-  const mapB = w && answerB?.q === w ? answerB.map : null
+  const map = q && answer?.q === q ? answer.map : keptMap(q)
+  const mapB = w && answerB?.q === w ? answerB.map : keptMap(w)
   const listTools = listKey && list?.key === listKey ? list.tools : null
   /** A list's own tools, in its own order. */
   const inList = Array.isArray(listTools) ? listTools : null
@@ -306,22 +428,68 @@ export function MapPage() {
   const ask = useMemo(() => askedAbout(drawn, view === 'share' ? shareDrawn?.shared : undefined), [drawn, view, shareDrawn])
   // Nobody has picked yet: the one the link names, then that same dark tool; when all are lit, the first one.
   const chosen = (picked && known.get(picked)) || linked || ask || (view === 'share' ? share?.shared[0] ?? null : view === 'whole' ? tools.find(isSpoken) ?? null : tools[0] ?? center)
+  /** The one question under the picture is about the tool with the ring: `chosen`, and nothing else. The whole map puts none forward. */
+  const askedTool = view === 'whole' && !(picked && known.has(picked)) ? null : chosen
   const middleName = center ? nameOf(center) : pasted ? MAP_YOUR_AGENT : q ? shortName(q) : null
 
-  const scene = useMemo((): SceneData => ({
-    ...(view === 'share' && sideA && sideB && shareDrawn
+  // ── The way to the open one ─────────────────────────────────────────────
+  middleId.current = view === 'yours' ? center?.id ?? null : null
+  const onWay = view === 'yours' && !!q && !pasted
+  // A pasted text's map is in this page's memory: after a reload there is nothing to go back to.
+  const root = onWay && here.root && (here.root.kind !== 'pasted' || pastedBefore.current) ? here.root : null
+  const steps = onWay ? [...(root ? [rootWords(root)] : []), ...from.map(shortName)] : []
+  /** Ids and addresses of what is on the way: such a tool is marked, and not opened a second time inside itself. */
+  const passed = useMemo(() => new Set(onWay ? from.flatMap((address) => { const m = keptMap(address); return [address.toLowerCase(), ...(m && 'center' in m ? [m.center.id.toLowerCase(), m.center.address.toLowerCase()] : [])] }) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what is kept of them does not change while this map is open
+    [onWay, from, map])
+  const isPassed = (t: MapTool) => passed.has(t.id.toLowerCase()) || passed.has(t.address.toLowerCase())
+  /**
+   * What stood in the middle before: beside this one only when that map was read here and names it, because a link's
+   * `from` is only somebody's word. Two sides both stay; one of them opened leaves the other.
+   */
+  const before = useMemo(() => {
+    if (!onWay || !center) return []
+    const last = from[from.length - 1]
+    if (!last && root?.kind === 'pasted') return [{ ...centerOf(MAP_YOUR_AGENT), id: PASTED_ID }]
+    const pair = !last && root?.kind === 'share'
+    return (last ? [last] : root?.kind === 'share' ? [root.a, root.b] : []).flatMap((address) => {
+      const m = keptMap(address)
+      return m && 'center' in m && m.center.id !== center.id && (pair || ('tools' in m && m.tools.some((t) => t.id === center.id))) ? [centerOf(m.center)] : []
+    }).filter((c) => !drawn.some((t) => t.id === c.id))
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- what is kept of the one before does not change while this map is open
+  }, [onWay, center, from, root, drawn])
+
+  /** What a tap on the chosen one does. null = it is open already. */
+  const opensOf = (t: MapTool): Opens => {
+    if (view === 'yours' && t.id === center?.id) return null
+    if (isPassed(t)) return 'passed'
+    if (!runsOnReadable(t.address)) return 'not-public'
+    const m = keptMap(t.address)
+    if (opening?.tool.id === t.id && opening.status === 'reading') return 'reading'
+    return m && !('tools' in m && m.tools.length > 0) ? 'nothing' : 'can'
+  }
+  const opens = chosen ? opensOf(chosen) : null
+  const isReading = opens === 'reading'
+
+  const scene = useMemo((): SceneData => {
+    const drawing = view === 'share' && sideA && sideB && shareDrawn
       ? shareSceneOf(sideA.center, sideB.center, shareDrawn)
       // A list has nothing in the middle: it is a ring.
-      : sceneOf(view, inList && view === 'yours' ? null : center ?? middleName, drawn, new Set(around.map((t) => t.id)))),
-    selected: chosen?.id ?? null,
-    mark: chosen && mark.side ? { id: chosen.id, side: mark.side } : null,
-  }), [view, center, middleName, drawn, around, chosen, mark.side, sideA, sideB, shareDrawn, inList])
+      : sceneOf(view, inList && view === 'yours' ? null : center ?? middleName, drawn, new Set(around.map((t) => t.id)))
+    return {
+      ...drawing,
+      center: pasted && view === 'yours' && drawing.center ? { ...drawing.center, id: PASTED_ID } : drawing.center,
+      tools: passed.size ? drawing.tools.map((t, i) => (drawn[i] && (passed.has(t.id.toLowerCase()) || passed.has(drawn[i].address.toLowerCase())) ? { ...t, passed: true as const } : t)) : drawing.tools,
+      back: before,
+      open: askedTool && chosen && (opens === 'can' || opens === 'reading') ? { id: chosen.id, reading: isReading } : null,
+      selected: chosen?.id ?? null,
+      mark: chosen && mark.side ? { id: chosen.id, side: mark.side } : null,
+    }
+  }, [view, center, middleName, drawn, around, chosen, mark.side, sideA, sideB, shareDrawn, inList, pasted, passed, before, opens, isReading, askedTool])
 
   /** What npm says the tool in the panel goes with: only what stands beside it in the picture. */
   const kin = useMemo(() => (view === 'yours' && chosen ? goesWith(chosen, drawn) : []), [view, chosen, drawn])
 
-  /** The one question under the picture is about the tool with the ring: `chosen`, and nothing else. The whole map puts none forward. */
-  const askedTool = view === 'whole' && !picked ? null : chosen
 
   const showPanel = (from: 'picture' | 'list') => {
     requestAnimationFrame(() => {
@@ -343,9 +511,109 @@ export function MapPage() {
       else if (top > window.innerHeight * 0.7) window.scrollBy({ top: top - window.innerHeight * 0.55, behavior: calm ? 'instant' : 'smooth' })
     })
   }
+  /** What was said about the chosen one stands under the question: the page moves by as much as that takes, and the picture stays above it. */
+  const showAnswer = () => {
+    const el = answerLine.current
+    if (!el) return
+    const { top, bottom } = el.getBoundingClientRect()
+    const by = top < 76 ? top - 76 : Math.max(0, bottom + 8 - (window.innerHeight - (window.matchMedia('(min-width: 1024px)').matches ? 0 : UNDER_THE_NAV)))
+    if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+  /**
+   * The chosen tool opens in place. What it runs on is read first, once, while the picture stays as it is; only a map
+   * with something on it takes the middle. The person chose another one meanwhile: nothing opens.
+   */
+  const openTool = (tool: MapTool) => {
+    const does = opensOf(tool)
+    if (does === null || does === 'reading') return
+    const mine = ++turn.current
+    const said = (o: Opening) => { setOpening(o); requestAnimationFrame(showAnswer) }
+    if (does === 'passed' || does === 'not-public') return said({ tool, status: does })
+    const at = askedOf(tool.address)
+    if (at.status !== 'ask') return
+    if (does === 'nothing') return said({ tool, status: 'said', map: keptMap(at.q)! })
+    said({ tool, status: 'reading' })
+    void readMap(at.q).then((found) => {
+      if (turn.current !== mine) return
+      if (!('tools' in found) || found.tools.length === 0) return said({ tool, status: 'said', map: found })
+      const now = view === 'yours' && !pasted && !listKey ? q : null
+      const start: Root | null = now ? here.root : view === 'share' && q && w ? { kind: 'share', a: q, b: w } : view === 'whole' ? { kind: 'whole', q } : pasted ? { kind: 'pasted' } : listed ? { kind: 'list', addresses: listed } : null
+      const next = wayTo(now, from, start, here.depth)
+      if (pasted) pastedBefore.current = pasted
+      // What this entry was is noted on it, so that Back finds it as it stood.
+      window.history.replaceState(noteOf({ ...here, view, pasted: !!pasted }), '')
+      startTransition(() => { step(next.way); ownScroll(); window.history.pushState(noteOf(next.way), '', mapHref(at.q, undefined, next.from)) })
+    })
+  }
+  /** Back to the `i`-th step of the way: the browser's own Back when that step lies behind this entry, else a new entry. */
+  const stepTo = (i: number) => {
+    const far = steps.length - i
+    if (far < 1) return
+    if (here.depth >= far) { window.history.go(-far); return }
+    startTransition(() => {
+      if (root && i === 0) {
+        const way: Way = { view: root.kind === 'share' ? 'share' : root.kind === 'whole' ? 'whole' : 'yours', pasted: root.kind === 'pasted', root: null, depth: 0 }
+        step(way); ownScroll(); window.history.pushState(noteOf(way), '', hrefOfRoot(root))
+      } else {
+        const k = i - (root ? 1 : 0)
+        const way: Way = { view: 'yours', pasted: false, root, depth: 0 }
+        step(way); ownScroll(); window.history.pushState(noteOf(way), '', mapHref(from[k], undefined, from.slice(0, k)))
+      }
+    })
+  }
+  // The page changed round the picture: it stays where it stood in the window, and is then brought whole into sight.
+  useBeforePaint(() => {
+    if (stoodAt.current === null || stepCount !== stepsTaken.current || !arrived(drawnFor.current)) return
+    const box = pictureBox.current
+    if (box) window.scrollBy({ top: box.getBoundingClientRect().top - stoodAt.current, behavior: 'instant' })
+    stoodAt.current = null
+    // A screen reader hears what is open.
+    headingRef.current?.focus({ preventScroll: true })
+    const bring = (behavior: ScrollBehavior) => {
+      const el = pictureBox.current
+      if (!el) return
+      const { top, bottom } = el.getBoundingClientRect()
+      const high = top - 76
+      // As much of it as fits, from the way above it down.
+      const by = high < 0 ? high : Math.min(high, Math.max(0, bottom - (window.innerHeight - UNDER_THE_NAV)))
+      if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior })
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => bring(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')))
+  }, [q, w, listKey, view, pasted, stepCount])
+  // Escape: one step back along the way, when nothing lies over the page and nobody is writing.
+  const back = useRef<(() => void) | null>(null)
+  back.current = steps.length > 0 ? () => stepTo(steps.length - 1) : null
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !back.current) return
+      if (e.target instanceof Element && e.target.closest('input,textarea,select,[role="dialog"]')) return
+      if (document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2)?.closest('.fixed')) return
+      back.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  /** Enter opens the chosen tool, from anywhere on the page that has no use of its own for it. */
+  const enter = useRef<(() => void) | null>(null)
+  enter.current = chosen ? () => openTool(chosen) : null
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || !enter.current) return
+      const on = e.target instanceof Element ? e.target : null
+      if (on?.closest('a,button,input,textarea,select,summary,[role="dialog"]') || (on !== document.body && !on?.closest('main'))) return
+      e.preventDefault()
+      enter.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const pick = (id: string, from: 'picture' | 'list') => {
+    // What stood in the middle before: a tap goes back to it.
+    if (from === 'picture' && before.some((c) => c.id === id)) { back.current?.(); return }
     if (!known.has(id)) return
-    if (id !== chosen?.id) setMark(NO_MARK)
+    if (from === 'picture' && id === askedTool?.id && opensOf(askedTool) !== null) { setPicked(id); openTool(askedTool); return }
+    if (id !== chosen?.id) { setMark(NO_MARK); setOpening(null); turn.current++ }
     setPicked(id)
     showPanel(from)
   }
@@ -410,7 +678,7 @@ export function MapPage() {
   return (
     <main className="mx-auto max-w-6xl px-4 pb-28 pt-20 sm:px-6 lg:pb-16 lg:pt-24" data-testid="map-page" data-view={view} data-state={state}>
       <p className="eyebrow eyebrow-slash text-accent">{MAP_TITLE}</p>
-      <h1 className="mt-1.5 max-w-4xl text-2xl font-extrabold leading-display tracking-display text-white [overflow-wrap:anywhere] sm:text-4xl" data-testid="map-heading">{heading}</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="mt-1.5 max-w-4xl focus:outline-none text-2xl font-extrabold leading-display tracking-display text-white [overflow-wrap:anywhere] sm:text-4xl" data-testid="map-heading">{heading}</h1>
       <PagePurpose className="mt-1 text-sm text-[#B5BDC6]">{MAP_PURPOSE}</PagePurpose>
 
       <form action={MAP_HREF} role="search" className="mt-4 flex max-w-2xl gap-2" data-testid="map-form" onSubmit={(e) => { e.preventDefault(); submit(typed) }}>
@@ -486,9 +754,12 @@ export function MapPage() {
       {showPicture && (
         <div className="mt-2 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21.5rem]">
           <div>
-            <BlockBoundary name="map-picture" line={MAP_PICTURE_FAILED}>
-              <MapPicture data={scene} onPick={(id) => pick(id, 'picture')} />
-            </BlockBoundary>
+            <div ref={pictureBox}>
+              {steps.length > 0 && <MapWay steps={steps} open={shortName(q!)} onStep={stepTo} />}
+              <BlockBoundary name="map-picture" line={MAP_PICTURE_FAILED}>
+                <MapPicture data={scene} onPick={(id) => pick(id, 'picture')} />
+              </BlockBoundary>
+            </div>
             {!reading && drawn.length > 0 && (
               <div ref={question} className="mt-3 scroll-mt-20" data-testid="map-ask" data-address={askedTool?.address}>
                 {post ? <MapShare post={post}>{askLine}</MapShare> : askLine}
@@ -505,12 +776,16 @@ export function MapPage() {
                         </button>
                       ))}
                     </div>
-                    <p className="mt-1.5 text-xs text-[#B5BDC6]">{MAP_ASK_OTHER}</p>
                   </>
+                )}
+                {(askedTool || opening) && (
+                  <div ref={answerLine} className="mt-1.5 text-xs text-[#B5BDC6]" aria-live="polite" data-testid="map-open-said" data-state={opening?.status ?? opens ?? 'open'}>
+                    {opening ? <OpenSaid opening={opening} onRetry={() => openTool(opening.tool)} /> : <p>{opens === 'can' ? MAP_ASK_OPEN : MAP_ASK_OTHER}</p>}
+                  </div>
                 )}
               </div>
             )}
-            {!reading && <Legend share={view === 'share'} together={scene.lines.length > 0} family={(scene.families?.length ?? 0) > 0} unread={[...known.values()].some((t) => t.people === null)} />}
+            {!reading && <Legend share={view === 'share'} together={scene.lines.length > 0} family={(scene.families?.length ?? 0) > 0} back={before.length > 0} unread={[...known.values()].some((t) => t.people === null)} />}
             {/* A list is somebody's choice of tools, and says nothing by itself. */}
             {inList && view === 'yours' && <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="map-list-not-verdict">{MAP_LIST.notVerdict} <span className="text-[#7A838D]">{inList.length === 1 ? ITEM_NOT_AFFILIATED : ITEMS_NOT_AFFILIATED}</span></p>}
           </div>
@@ -525,7 +800,7 @@ export function MapPage() {
                 onMark={marked}
                 note={view === 'share' && share?.shared.some((t) => t.id === chosen.id) ? MAP_SHARE.both : kin.length > 0 ? mapGoesWith(kin.map(nameOf)) : null}
                 next={next && next.id !== chosen.id ? next : null} onNext={() => next && pick(next.id, 'picture')}
-                onExplore={chosen.id === center?.id ? null : () => { setView('yours'); setFolder(null); go(chosen.address); window.scrollTo({ top: 0 }) }}
+                opens={opens} onExplore={() => openTool(chosen)}
                 pasted={!!pasted && view === 'yours'}
               />
             </div>
@@ -731,6 +1006,25 @@ function AddressNotes({ map, asked, around: tools, drawn, folder, onRetry, onAsk
   }
 }
 
+/** Why the chosen tool did not open, or that it is being read: one line under the question, and the picture stays as it was. */
+function OpenSaid({ opening, onRetry }: { opening: Opening; onRetry: () => void }) {
+  const name = nameOf(opening.tool)
+  if (opening.status !== 'said') return <p className="text-sm [overflow-wrap:anywhere]">{opening.status === 'reading' ? mapOpenReading(name) : opening.status === 'passed' ? mapOpenPassed(name) : MAP_OPEN.notPublic}</p>
+  const { map } = opening
+  const again = map.status === 'unread' || map.status === 'slow' || map.status === 'busy'
+  const text = map.status === 'package' ? mapOpenNothing(name)
+    : map.status === 'repo' ? mapNoTools(map.found.files)
+    : map.status === 'no-files' ? mapNoFiles(map.repo)
+    : map.status === 'missing' ? mapMissing(map.host, map.address)
+    : map.status === 'slow' ? MAP_SLOW : map.status === 'busy' ? MAP_BUSY : map.status === 'unread' ? MAP_OPEN.unread : MAP_OPEN.notPublic
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p className="text-sm text-white [overflow-wrap:anywhere]">{text}</p>
+      {again && <button type="button" onClick={onRetry} className="btn-secondary h-11 px-4" data-testid="map-open-retry">{MAP_RETRY}</button>}
+    </div>
+  )
+}
+
 function PastedNotes({ tools, drawn, read, left }: { tools: number; drawn: number; read: ReadTools; left: number }) {
   return (
     <>
@@ -742,7 +1036,7 @@ function PastedNotes({ tools, drawn, read, left }: { tools: number; drawn: numbe
   )
 }
 
-function Legend({ unread, share = false, together = false, family = false }: { unread: boolean; share?: boolean; together?: boolean; family?: boolean }) {
+function Legend({ unread, share = false, together = false, family = false, back = false }: { unread: boolean; share?: boolean; together?: boolean; family?: boolean; back?: boolean }) {
   return (
     <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#B5BDC6]" data-testid="map-legend">
       {(share ? MAP_LEGEND_SHARE : MAP_LEGEND).map((l) => (
@@ -754,6 +1048,7 @@ function Legend({ unread, share = false, together = false, family = false }: { u
       {/* A line is explained only when the picture has one. */}
       {together && <li className="inline-flex items-center gap-2" data-testid="map-legend-together"><span aria-hidden className="h-0.5 w-5 flex-shrink-0" style={{ background: MAP_LINES.together }} />{MAP_LEGEND_TOGETHER}</li>}
       {family && <li className="inline-flex items-center gap-2" data-testid="map-legend-family"><span aria-hidden className="h-px w-5 flex-shrink-0" style={{ background: MAP_LINES.family }} />{MAP_LEGEND_FAMILY}</li>}
+      {back && <li className="inline-flex items-center gap-2" data-testid="map-legend-back"><span aria-hidden className="h-3 w-3 flex-shrink-0 rounded-full border border-accent bg-[#14110A]" />{MAP_OPEN.legend}</li>}
       {unread && <li className="inline-flex items-center gap-2"><span aria-hidden className="h-3 w-3 rounded-full border border-dashed border-[#B5BDC6]" />{MAP_LEGEND_UNREAD}</li>}
     </ul>
   )

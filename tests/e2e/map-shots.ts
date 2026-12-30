@@ -64,7 +64,7 @@ async function asks(page: Page) {
   const panel = page.getByTestId('map-panel')
   const name = await panel.getByTestId('map-panel-name').innerText()
   await expect(ask.getByTestId('map-ask-question')).toHaveText(`Used ${name}? Did it work?`)
-  await expect(ask).toContainText('Or tap another tool.')
+  await expect(ask).toContainText(/[Oo]r tap another tool\./)
   await expect(ask.getByTestId('map-ask-trust')).toHaveText('Trust: it worked')
   await expect(ask.getByTestId('map-ask-against')).toHaveText('Against: it didn’t')
   const address = (await ask.getAttribute('data-address'))!
@@ -81,7 +81,8 @@ async function everyTapAsks(page: Page) {
     await canvas.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     // Where it stands now: a tap makes room for the picked name, and the page may have moved.
     const node = (await look(page)).nodes.find((n) => n.id === id)!
-    await canvas.click({ position: { x: node.x, y: node.y } })
+    // A tap on the tool that has the ring already opens it (map-inside.ts): the first one put forward is not tapped again.
+    if ((await look(page)).ring !== id) await canvas.click({ position: { x: node.x, y: node.y } })
     await expect(page.getByTestId('map-panel')).toHaveAttribute('data-id', id)
     await expect.poll(async () => (await look(page)).ring).toBe(id)
     asked.add((await asks(page))!)
@@ -94,7 +95,7 @@ const tapNamed = async (page: Page, address: string) => {
   const id = await page.locator(`[data-testid="map-row"][data-address="${address}"]`).evaluate((el) => (el as HTMLElement).dataset.id ?? '').catch(() => '')
   const node = (await look(page)).nodes.find((n) => n.id === id)
   if (!node) throw new Error(`not drawn: ${address}`)
-  await page.locator('[data-testid="map-picture"] canvas').click({ position: { x: node.x, y: node.y } })
+  if ((await look(page)).ring !== id) await page.locator('[data-testid="map-picture"] canvas').click({ position: { x: node.x, y: node.y } })
   await expect(page.getByTestId('map-ask')).toHaveAttribute('data-address', address)
   await page.waitForTimeout(900)
 }
@@ -258,8 +259,8 @@ async function tapTool(page: Page, project: string, n: number) {
   const box = (await canvas.boundingBox())!
   const node = (await look(page)).nodes[n]
   const [x, y] = [box.x + node.x, box.y + node.y]
-  if (project === 'mobile') await page.touchscreen.tap(x, y)
-  else await page.mouse.click(x, y)
+  // One that has the ring already is chosen: another tap would open it.
+  if ((await look(page)).ring !== node.id) await (project === 'mobile' ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
   await expect(page.getByTestId('map-panel')).toHaveAttribute('data-id', node.id)
 }
 

@@ -30,7 +30,7 @@ const hiddenBy = (el: Locator) => el.evaluate((node) => {
 })
 
 /** The thing that changed is whole in sight, and stays there. */
-async function inSight(el: Locator, what: string) {
+export async function inSight(el: Locator, what: string) {
   await expect(el, `${what} is on the page`).toBeVisible({ timeout: CAP })
   await expect.poll(() => hiddenBy(el), { timeout: 5_000, message: `${what} is whole in the visible part of the screen` }).toBeNull()
   await el.page().waitForTimeout(1_300)

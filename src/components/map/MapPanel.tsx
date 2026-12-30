@@ -16,7 +16,7 @@ import { RegistrySays } from '@/components/trust/RegistrySays'
 import { MapIcon } from '@/components/map/MapIcon'
 import { fetchTool } from '@/lib/map-client'
 import type { ToolLookup } from '@/lib/map-data'
-import { groupOf, nameOf, runsOnReadable, type MapTool } from '@/lib/map-tools'
+import { groupOf, nameOf, type MapTool } from '@/lib/map-tools'
 import { decodeCategory } from '@/lib/item-category'
 import { itemOfAddress } from '@/lib/item-address'
 import { checkHref } from '@/lib/map-links'
@@ -25,15 +25,18 @@ import { SIDE_COLOR } from '@/lib/people-block'
 import {
   CATEGORY_NAMES, CATEGORY_NONE, CATEGORY_UNREAD, SHOWN_KIND_LABEL, contextWhen,
   MAP_USED_IT, MAP_SAY, MAP_SAY_CHANGE, MAP_FOR_WHAT, MAP_CHOOSE_CONTEXT, MAP_STATEMENT, MAP_STATEMENT_WORD, MAP_STATEMENT_SIDE, MAP_SAY_IT,
-  MAP_LOOKING_UP, MAP_NOT_ASKED, MAP_ASK_FIRST, MAP_TOOL_MISSING, MAP_TOOL_UNREAD, MAP_RETRY, MAP_OPEN_CARD, MAP_RUNS_ON, mapNext,
+  MAP_LOOKING_UP, MAP_NOT_ASKED, MAP_ASK_FIRST, MAP_TOOL_MISSING, MAP_TOOL_UNREAD, MAP_RETRY, MAP_OPEN_CARD, MAP_OPEN, MAP_RUNS_ON, mapNext, mapOpenNothing, mapOpenPassed,
 } from '@/lib/people-copy'
 
 const NOBODY = { trust: [], against: [], bothSides: [] }
 const CONTEXTS = pickerOrder(null)
 
+/** What "What it runs on" does for this tool: opens it, is reading it, or why it cannot. null = it is the open one. */
+export type Opens = 'can' | 'reading' | 'nothing' | 'not-public' | 'passed' | null
+
 export interface MapMark { side: Side; context: string }
 
-export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, pasted = false, note = null, say, statement, onSaid, after = null }: {
+export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onExplore, pasted = false, note = null, say, statement, onSaid, after = null }: {
   /** A statement went through and its dialog is still open. `after`: the page's line in that dialog's last step. */
   onSaid?: () => void
   after?: ReactNode
@@ -51,8 +54,9 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
   /** The next tool nobody has been asked about; null = this is the only one. */
   next: MapTool | null
   onNext: () => void
-  /** Put this tool in the middle; null = it already is, or its list is not public. */
-  onExplore: (() => void) | null
+  opens: Opens
+  /** Put this tool in the middle of the picture. */
+  onExplore: () => void
   /** The map was made from a pasted text: an address that is not on our list is looked up only when the person asks (Etap 17). */
   pasted?: boolean
 }) {
@@ -76,8 +80,11 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, onExplore, 
       </div>
       <p className="mt-2 flex flex-wrap gap-x-5 text-sm">
         <Link href={checkHref(tool)} className="inline-flex min-h-[36px] items-center text-[#C8963C] hover:underline" data-testid="map-open-card">{MAP_OPEN_CARD}</Link>
-        {onExplore && runsOnReadable(tool.address) && (
-          <button type="button" onClick={onExplore} className="inline-flex min-h-[36px] items-center text-[#C8963C] hover:underline" data-testid="map-explore">{MAP_RUNS_ON}</button>
+        {(opens === 'can' || opens === 'reading') && (
+          <button type="button" onClick={onExplore} aria-busy={opens === 'reading'} className="inline-flex min-h-[36px] items-center text-[#C8963C] hover:underline aria-busy:opacity-60" data-testid="map-explore">{MAP_RUNS_ON}</button>
+        )}
+        {(opens === 'not-public' || opens === 'passed' || (opens === 'nothing' && /^(?:npmjs\.com|pypi\.org)\//.test(tool.address))) && (
+          <span className="inline-flex min-h-[36px] items-center text-[#7A838D] [overflow-wrap:anywhere]" data-testid="map-explore-not">{opens === 'not-public' ? MAP_OPEN.notPublic : opens === 'passed' ? mapOpenPassed(name) : mapOpenNothing(name)}</span>
         )}
       </p>
 

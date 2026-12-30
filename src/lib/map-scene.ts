@@ -15,6 +15,9 @@
  * - It draws only while it is on screen in a visible tab. With reduced motion it draws the settled
  *   picture once and then only when something changes.
  * - A finger scrolls the page: only a mouse drags a node. A tap picks.
+ * - The map opens from the inside (2026-12-30): the chosen one that can be opened has a small "+". When the next
+ *   picture has it in the middle, it glides there, its own tools grow out of it, what was in the middle before
+ *   moves aside and stays, and the rest fades; the way back is the same movement turned round.
  */
 
 import { SIDE_COLOR } from './people-block'
@@ -35,6 +38,8 @@ export interface SceneTool {
   warned?: true
   /** "What we share": only this side runs on it, so it is a small dot round that side. Absent = both do (or it is another view). */
   only?: 'a' | 'b'
+  /** It is on the way to the open map: marked, and not opened a second time inside itself. */
+  passed?: true
 }
 
 export interface SceneCenter { id: string; name: string; icon: MapIconId; people: SceneTool['people'] }
@@ -49,6 +54,10 @@ export interface SceneData {
   lines: readonly SharedLine[]
   /** Tools that go together: placed side by side, with a short thin line. Absent = none are known. */
   families?: readonly Family[]
+  /** What stood in the middle before this one was opened: it stays in the picture, and a tap on it goes back. */
+  back?: readonly SceneCenter[]
+  /** The chosen one, when a tap opens it (a small "+"), or while what it runs on is read (it breathes). */
+  open?: { id: string; reading: boolean } | null
   selected: string | null
   /** The side the person has chosen for one tool, before the dialog. */
   mark: { id: string; side: 'trust' | 'against' } | null
@@ -60,7 +69,11 @@ export interface SceneData {
   placed?: Places
 }
 
-interface Node extends SceneTool { x: number; y: number; vx: number; vy: number; r: number; alpha: number; glow: number; tx: number; ty: number; tr: number; ta: number; lines: string[]; at: number }
+interface Node extends SceneTool { back?: MapIconId; x: number; y: number; vx: number; vy: number; r: number; alpha: number; glow: number; tx: number; ty: number; tr: number; ta: number; lines: string[]; at: number }
+
+interface Spot { id: string; x: number; y: number; r: number }
+/** The middle: where it is drawn, and while the picture opens, where it comes from. */
+type Middle = Center & { glow: number }
 
 export interface Scene {
   set(data: SceneData): void
@@ -68,13 +81,17 @@ export interface Scene {
   resize(): void
   destroy(): void
   /** Where things stand now, in the canvas's own pixels, and whether it is drawing (the harness reads it). */
-  look(): { running: boolean; frames: number; settled: boolean; nodes: Array<{ id: string; x: number; y: number; r: number }>; picked: (Rect & { id: string; lines: string[] }) | null; ring: string | null; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
+  look(): { running: boolean; frames: number; settled: boolean; nodes: Spot[]; picked: (Rect & { id: string; lines: string[] }) | null; ring: string | null; gliding: boolean; plus: { id: string; x: number; y: number } | null; middles: Spot[]; back: Spot[]; lines: Array<{ id: string; side: 'a' | 'b'; points: Array<{ x: number; y: number }> }> }
 }
 
 const INK = '#08080E'
 const AMBER = '#F5A524'
 const PALE = '#FFD27A'
 const THREAD = '#8D8675'
+/** How long the picture takes to open from the inside, or to go back. */
+export const GLIDE_MS = 480
+/** How far from the "+" a tap still is on it. */
+const PLUS_R = 8
 
 export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => void, onFirstFrame?: () => void): Scene {
   const g = canvas.getContext('2d')!
@@ -90,8 +107,10 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
 
   let data: SceneData | null = null
   let nodes: Node[] = []
-  let center: (Center & { glow: number }) | null = null
-  let other: (Center & { glow: number }) | null = null
+  let center: Middle | null = null
+  let other: Middle | null = null
+  /** The picture is opening or going back: everything moves from where it stood, by the clock. */
+  let glide: { at: number; nodes: Map<Node, { x: number; y: number; r: number; alpha: number; glow: number }>; middle: { from: { x: number; y: number; r: number }; to: { x: number; y: number; r: number } } | null; was: string | null } | null = null
   let groups: PlacedGroup[] = []
   let W = 0
   let H = 0
@@ -111,7 +130,8 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   const labelFont = (bold: boolean, small = W < SMALL) => `${bold ? 600 : 500} ${data?.placed?.type ?? (small ? 12.5 : 13)}px ${FONT}`
   const measure = (text: string) => g.measureText(text).width
 
-  function place() {
+  /** `before`: what was drawn until now, when the picture changes to another one. */
+  function place(before: SceneData | null = null) {
     if (!data) return
     const onPage = canvas.clientWidth || canvas.parentElement?.clientWidth || 340
     const given = data.placed
@@ -120,26 +140,41 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     g.font = labelFont(true)
     const old = new Map(nodes.map((n) => [n.id, n]))
     const settledAt = given && nodes.length === 0 && frames === 0
+    const backs = given ? [] : data.back ?? []
+    const all = [...data.tools.map((t): SceneTool & { back?: MapIconId } => t), ...backs.map((b) => ({ id: b.id, name: b.name, group: 'none' as const, people: b.people, mine: true, back: b.icon }))]
+    // Where each thing stood, the middles too: what is in both pictures goes from the one place to the other.
+    const stood = new Map<string, { x: number; y: number; r: number; alpha: number; glow: number }>(nodes.filter((n) => n.ta).map((n) => [n.id, n]))
+    if (before) for (const [c, said] of [[center, before.center], [other, before.other]] as const) if (c && said?.id) stood.set(said.id, { ...c, alpha: 1 })
+    const middleWas = data.center?.id && data.center.id !== before?.center?.id ? stood.get(data.center.id) ?? null : null
+    const wentBack = [before?.center, before?.other].some((c) => !!c?.id && c.id !== data!.center?.id && all.some((t) => t.id === c.id))
+    const gliding = !!before && !given && (middleWas !== null || wentBack)
     const both = data.view === 'share' && data.center && data.other
       ? placeShare(data.center.name, data.other.name, data.tools.filter((t) => !t.only).map((t) => t.name), data.tools.filter((t) => t.only === 'a').length, data.tools.filter((t) => t.only === 'b').length, W, measure)
       : null
     const placed = given ? { ...given, groups: [] as PlacedGroup[] } : both ? { ...both, center: both.centers[0], groups: [] as PlacedGroup[] } : data.view !== 'whole'
-      ? { ...placeAround(data.center?.name ?? '', data.tools.map((t) => t.name), W, measure, { ring: data.center === null, families: familyPlaces(data) }), groups: [] as PlacedGroup[] }
+      ? { ...placeAround(data.center?.name ?? '', all.map((t) => t.name), W, measure, { ring: data.center === null, families: familyPlaces(data) }), groups: [] as PlacedGroup[] }
       : placeWhole(data.tools, data.nameOfGroup, data.center !== null, W, measure)
     H = placed.height
     groups = placed.groups
     center = data.center ? { ...placed.center, glow: center?.glow ?? 0 } : null
     other = both && data.other ? { ...both.centers[1], glow: other?.glow ?? 0 } : null
-    const kept = data.tools.map((t, i): Node => {
+    const source = middleWas ?? center ?? { x: W / 2, y: H / 2 }
+    const kept = all.map((t, i): Node => {
       const p = placed.nodes[i]
-      const was = old.get(t.id)
+      const was = gliding ? (stood.has(t.id) ? { vx: 0, vy: 0, ...stood.get(t.id)! } : { x: source.x, y: source.y, vx: 0, vy: 0, r: 0, alpha: 0, glow: 0 }) : old.get(t.id)
       old.delete(t.id)
       const from = was ?? (settledAt ? { x: p.x, y: p.y, vx: 0, vy: 0, r: p.r, alpha: 1, glow: t.people === 'lit' ? 1 : 0 } : null) ?? { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 0, alpha: 0, glow: 0 }
       return { ...t, x: from.x, y: from.y, vx: from.vx, vy: from.vy, r: from.r, alpha: from.alpha, glow: from.glow, tx: p.x, ty: p.y, tr: p.r, ta: 1, lines: p.lines, at: i }
     })
-    // What left the picture fades outward instead of vanishing.
-    const leaving = [...old.values()].filter((n) => n.alpha > 0.05).map((n) => ({ ...n, tx: W / 2 + (n.x - W / 2) * 1.4, ty: H / 2 + (n.y - H / 2) * 1.4, tr: 3, ta: 0, lines: [] }))
+    // What left the picture fades: outward when another picture comes, where it stands when this one opens.
+    const leaving = [...old.values()].filter((n) => n.alpha > 0.05 && !(gliding && n.id === data!.center?.id)).map((n) => ({ ...n, tx: gliding ? n.x : W / 2 + (n.x - W / 2) * 1.4, ty: gliding ? n.y : H / 2 + (n.y - H / 2) * 1.4, tr: 3, ta: 0, lines: [] }))
     nodes = [...leaving, ...kept]
+    glide = null
+    if (gliding) {
+      const to = center && { x: center.x, y: center.y, r: center.r }
+      glide = { at: 0, nodes: new Map(nodes.map((n) => [n, { x: n.x, y: n.y, r: n.r, alpha: n.alpha, glow: n.glow }])), middle: center && to && middleWas ? { from: { x: middleWas.x, y: middleWas.y, r: middleWas.r }, to } : null, was: before?.center?.id || null }
+      if (center && middleWas) { center.x = middleWas.x; center.y = middleWas.y; center.r = middleWas.r; center.glow = middleWas.glow }
+    }
     const d = Math.min(window.devicePixelRatio || 1, 2)
     canvas.style.height = `${H * scale}px`
     canvas.width = Math.round(W * scale * d)
@@ -163,8 +198,39 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     }))
   }
 
+  /** One step of the picture opening: from where each thing stood to its place, soon fast and slow at the end. */
+  function glideStep(dt: number): number {
+    if (!glide) return 0
+    glide.at += dt
+    const u = Math.min(1, glide.at / GLIDE_MS)
+    const e = 1 - Math.pow(1 - u, 3)
+    for (const n of nodes) {
+      const was = glide.nodes.get(n)
+      if (!was) continue
+      n.x = was.x + (n.tx - was.x) * e
+      n.y = was.y + (n.ty - was.y) * e
+      n.r = was.r + (n.tr - was.r) * e
+      n.alpha = was.alpha + (n.ta - was.alpha) * (n.ta ? e : Math.min(1, e * 1.5))
+      n.glow = was.glow + ((n.people === 'lit' && n.ta ? 1 : 0) - was.glow) * e
+      n.vx = n.vy = 0
+    }
+    if (center && glide.middle) {
+      const { from, to } = glide.middle
+      center.x = from.x + (to.x - from.x) * e
+      center.y = from.y + (to.y - from.y) * e
+      center.r = from.r + (to.r - from.r) * e
+    }
+    if (u === 1) { glide = null; nodes = nodes.filter((n) => n.ta > 0) }
+    return 10
+  }
+
   function step(dt: number): number {
     const f = Math.min(dt / 16.7, 2)
+    if (glide) {
+      const ease = 1 - Math.pow(0.9, f)
+      if (center) center.glow += ((data?.center?.people === 'lit' ? 1 : 0) - center.glow) * ease
+      return glideStep(dt)
+    }
     let moving = 0
     if (drag && drag.moved > 5) route()
     if (drag && data) for (const l of data.lines) {
@@ -288,23 +354,54 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
     g.globalAlpha = 1
   }
 
+  /** A thing in the middle, or one that was there before: dark, with an amber edge. */
+  function middleAt(x: number, y: number, r: number, said: Pick<SceneCenter, 'id' | 'icon' | 'people'>, alpha: number, edge: number) {
+    const chosen = data?.selected === said.id
+    g.globalAlpha = alpha
+    g.fillStyle = '#14110A'
+    g.beginPath()
+    g.arc(x, y, r, 0, 7)
+    g.fill()
+    g.lineWidth = chosen ? edge + 1 : edge
+    g.strokeStyle = data?.mark?.id === said.id ? SIDE_COLOR[data.mark.side] : chosen ? '#FFFFFF' : AMBER
+    if (said.people === 'unread') g.setLineDash([4, 4])
+    g.stroke()
+    g.setLineDash([])
+    if (r > 7) icon(said.icon, x, y, r * 1.05, PALE)
+  }
+
+  /** Where the small "+" of the chosen one is: on its lower right, inside the picture. null = a tap on it opens nothing. */
+  function plusAt(): { id: string; x: number; y: number } | null {
+    const open = data?.open
+    if (!open || open.reading || glide) return null
+    const at = data!.center?.id === open.id ? center : data!.other?.id === open.id ? other : nodes.find((n) => n.ta && n.id === open.id)
+    if (!at) return null
+    const d = Math.max(at.r * 0.74, at.r - 3)
+    return { id: open.id, x: Math.min(W - PLUS_R - 2, at.x + d), y: Math.min(H - PLUS_R - 2, at.y + d * 0.72) }
+  }
+
   function paint(t: number) {
     if (!data) return
     g.clearRect(0, 0, W, H)
     const whole = data.view === 'whole'
     const byId = new Map(nodes.map((n) => [n.id, n]))
     const lift = (n: Node) => (still.matches || drag?.node === n ? 0 : Math.sin(t / 1500 + n.at) * 1.6)
-    const spoken = nodes.reduce((s, n) => s + (n.ta ? n.glow : 0), 0)
+    const spoken = nodes.reduce((s, n) => s + (n.ta && !n.back ? n.glow : 0), 0)
+    // The one being read breathes; nothing else in the picture changes while it is.
+    const breath = (id: string) => (data?.open?.reading && data.open.id === id && !still.matches ? 1 + Math.sin(t / 210) * 0.12 : 1)
 
     if (whole) for (const grp of groups) {
       for (const n of nodes) if (n.group === grp.id && n.alpha > 0.05) wire(grp.x, grp.y, n.x, n.y + lift(n), 0.12, 'thread', 1, 0.3 * n.alpha, null, t)
     }
+    // What fades while the picture opens keeps its line to the one it stood round.
+    const stoodRound = glide?.was ? nodes.find((n) => n.ta && n.id === glide!.was) ?? null : null
+    if (glide) for (const n of nodes) if (!n.ta && n.alpha > 0.05 && stoodRound) wire(stoodRound.x, stoodRound.y, n.x, n.y, 0.06, 'dark', 1, 0.3 * n.alpha, null, t)
     if (center && other) {
       // Two things: a line from each to what both run on, a thread from each to its own.
       for (const c of [center, other]) glow(c.x, c.y, c.r * 2 + Math.min(spoken, 9) * 6, 0.32 + c.glow * 0.4)
       const stand = nodes.filter((n) => n.ta)
       for (const n of nodes) {
-        if (n.alpha < 0.05) continue
+        if (n.alpha < 0.05 || (glide && !n.ta)) continue
         const y = n.y + lift(n)
         for (const side of ['a', 'b'] as const) {
           if (n.only && n.only !== side) continue
@@ -322,7 +419,9 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       // Alone in the middle, it is lit or dark like any other; with tools round it, it is where the light comes from.
       glow(center.x, center.y, center.r * 2 + Math.min(spoken, 9) * (whole ? 6 : 12), (nodes.length ? 0.32 : 0) + center.glow * 0.4)
       for (const n of nodes) {
-        if ((whole && !n.mine) || n.alpha < 0.05) continue
+        if ((whole && !n.mine) || n.alpha < 0.05 || (glide && !n.ta)) continue
+        // To where the person came from: a plain thread, never one of the lines to what it runs on.
+        if (n.back) { wire(center.x, center.y, n.x, n.y + lift(n), 0.06, 'thread', 1.6, 0.7 * n.alpha, null, t); continue }
         wire(center.x, center.y, n.x, n.y + lift(n), 0.06, n.glow > 0.5 ? 'lit' : 'dark', n.glow > 0.5 ? 1.6 : 1, (n.glow > 0.5 ? 0.55 : whole ? 0.14 : 0.3) * n.alpha, n.glow > 0.5 && !whole ? (n.at / 9) % 1 : null, t)
       }
     }
@@ -344,7 +443,8 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
 
     for (const n of nodes) {
       if (n.alpha < 0.03) continue
-      const [x, y, r] = [n.x, n.y + lift(n), n.r * (1 + n.glow * 0.12)]
+      const [x, y, r] = [n.x, n.y + lift(n), n.r * (1 + (n.back ? 0 : n.glow * 0.12)) * breath(n.id)]
+      if (n.back) { middleAt(x, y, r, { id: n.id, icon: n.back, people: n.people }, n.alpha, 1.5); continue }
       const chosen = n.id === data.selected
       const side = data.mark?.id === n.id ? data.mark.side : null
       if (n.glow > 0.02) glow(x, y, r * 2.7, 0.6 * n.glow)
@@ -365,6 +465,14 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       if (n.people === 'unread') g.setLineDash([3, 3])
       g.stroke()
       g.setLineDash([])
+      if (n.passed && !side) {
+        // On the way to this map: a second, amber ring.
+        g.lineWidth = 1.5
+        g.strokeStyle = AMBER
+        g.beginPath()
+        g.arc(x, y, r + 4, 0, 7)
+        g.stroke()
+      }
       if (side) {
         g.lineWidth = 1.5
         g.strokeStyle = '#FFFFFF'
@@ -390,23 +498,13 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
 
     for (const [c, said] of [[center, data.center], [other, data.other ?? null]] as const) {
       if (!c || !said) continue
-      g.globalAlpha = 1
-      g.fillStyle = '#14110A'
-      g.beginPath()
-      g.arc(c.x, c.y, c.r, 0, 7)
-      g.fill()
-      g.lineWidth = data.selected === said.id ? 3 : 2
-      g.strokeStyle = data.mark?.id === said.id ? SIDE_COLOR[data.mark.side] : data.selected === said.id ? '#FFFFFF' : AMBER
-      if (said.people === 'unread') g.setLineDash([4, 4])
-      g.stroke()
-      g.setLineDash([])
-      icon(said.icon, c.x, c.y, c.r * 1.05, PALE)
+      middleAt(c.x, c.y, c.r * breath(said.id), said, 1, 2)
       if (!whole) label(c.lines, c.x, c.y + c.r + 17, PALE, true, W)
     }
     for (const n of nodes) {
       if (n.alpha < 0.4 || !n.lines.length) continue
       g.globalAlpha = n.alpha
-      label(n.lines, n.x, nameBaseline(n.lines.length, n, H), '#F4F1EA', false, W)
+      label(n.lines, n.x, nameBaseline(n.lines.length, n, H), n.back ? PALE : '#F4F1EA', false, W)
     }
     g.globalAlpha = 1
     for (const grp of groups) label(grp.lines, grp.x, grp.labelY, '#D8C79A', true, W)
@@ -419,6 +517,23 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
       written = { ...name.rect, id: picked.id, lines: name.lines }
       if (coversWords(name.rect, whole)) plate(name.rect)
       label(name.lines, name.x, name.y, '#FFFFFF', true, W)
+    }
+    const plus = plusAt()
+    if (plus) {
+      g.globalAlpha = 1
+      g.fillStyle = '#FFFFFF'
+      g.strokeStyle = INK
+      g.lineWidth = 2
+      g.beginPath()
+      g.arc(plus.x, plus.y, PLUS_R, 0, 7)
+      g.fill()
+      g.stroke()
+      g.beginPath()
+      g.moveTo(plus.x - 4, plus.y)
+      g.lineTo(plus.x + 4, plus.y)
+      g.moveTo(plus.x, plus.y - 4)
+      g.lineTo(plus.x, plus.y + 4)
+      g.stroke()
     }
     if (frames++ === 0) onFirstFrame?.()
   }
@@ -450,6 +565,9 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   function under(e: PointerEvent): { x: number; y: number; node: Node | null; id: string | null } {
     const box = canvas.getBoundingClientRect()
     const [x, y] = [(e.clientX - box.left) / scale, (e.clientY - box.top) / scale]
+    // The "+" is over its node's edge, where another one may be nearer. A finger on another one means that one.
+    const plus = plusAt()
+    if (plus && Math.hypot(plus.x - x, plus.y - y) <= PLUS_R + 4 && !nodes.some((n) => n.ta && n.id !== plus.id && Math.hypot(n.x - x, n.y - y) <= n.r)) return { x, y, node: null, id: plus.id }
     let node: Node | null = null
     let near = 16
     for (const n of nodes) if (n.ta) { const d = Math.hypot(n.x - x, n.y - y) - n.r; if (d < near) { near = d; node = n } }
@@ -496,22 +614,27 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (id: string) => v
   canvas.addEventListener('pointerup', up)
   canvas.addEventListener('pointercancel', up)
 
+  const spotOf = (n: Spot): Spot => ({ id: n.id, x: n.x * scale, y: n.y * scale, r: n.r * scale })
+
   return {
     set(next) {
       const before = data
       data = next
       const same = before && before.view === next.view && before.placed === next.placed && before.center?.id === next.center?.id && before.center?.name === next.center?.name
         && before.other?.id === next.other?.id && before.other?.name === next.other?.name
-        && before.tools.length === next.tools.length && JSON.stringify(before.families ?? []) === JSON.stringify(next.families ?? []) && before.tools.every((t, i) => t.id === next.tools[i].id && t.name === next.tools[i].name && t.group === next.tools[i].group && t.mine === next.tools[i].mine && t.only === next.tools[i].only)
-      if (!same) return place()
+        && before.tools.length === next.tools.length && JSON.stringify(before.families ?? []) === JSON.stringify(next.families ?? []) && (before.back ?? []).map((b) => b.id).join() === (next.back ?? []).map((b) => b.id).join() && before.tools.every((t, i) => t.id === next.tools[i].id && t.name === next.tools[i].name && t.group === next.tools[i].group && t.mine === next.tools[i].mine && t.only === next.tools[i].only)
+      if (!same) return place(before)
       const news = new Map(next.tools.map((t) => [t.id, t]))
-      for (const n of nodes) { const t = news.get(n.id); if (t) { n.people = t.people; n.warned = t.warned } }
+      for (const n of nodes) { const t = news.get(n.id); if (t) { n.people = t.people; n.warned = t.warned; n.passed = t.passed } }
       wake()
     },
     resize() { if (Math.abs((canvas.parentElement?.clientWidth ?? W * scale) - W * scale) > 0.5) place() },
-    look: () => ({ running: raf !== 0, frames, settled, nodes: nodes.filter((n) => n.ta).map((n) => ({ id: n.id, x: n.x * scale, y: n.y * scale, r: n.r * scale })),
+    look: () => ({ running: raf !== 0, frames, settled, nodes: nodes.filter((n) => n.ta && !n.back).map(spotOf),
+      gliding: glide !== null, back: nodes.filter((n) => n.ta && n.back).map(spotOf),
+      middles: ([[center, data?.center], [other, data?.other]] as const).flatMap(([c, said]) => (c && said ? [spotOf({ id: said.id, x: c.x, y: c.y, r: c.r })] : [])),
+      plus: (() => { const p = plusAt(); return p && { id: p.id, x: p.x * scale, y: p.y * scale } })(),
       picked: written && { ...written, x0: written.x0 * scale, x1: written.x1 * scale, y0: written.y0 * scale, y1: written.y1 * scale },
-      ring: nodes.find((n) => n.ta && n.id === data?.selected)?.id ?? null,
+      ring: nodes.find((n) => n.ta && n.id === data?.selected)?.id ?? [data?.center, data?.other].find((c) => c && c.id === data?.selected)?.id ?? null,
       lines: nodes.filter((n) => n.ta).flatMap((n) => (['a', 'b'] as const).flatMap((side) => {
         const [c, curve] = [side === 'a' ? center : other, curves.get(`${side}${n.id}`)]
         return c && curve ? [{ id: n.id, side, points: pointsOf(c, n, curve).map((p) => ({ x: p.x * scale, y: p.y * scale })) }] : []

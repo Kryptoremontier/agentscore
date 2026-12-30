@@ -25,10 +25,10 @@ export function Hero({ maps }: { maps: readonly HomeMapData[] }) {
 
       {/* pt clears the fixed header (64px). One column of `minmax(0, 1fr)`: no child's widest line can widen the column
           past the screen (two buttons side by side once did, on a phone whose letters are wider: 16 px left, 4 px right). */}
-      <div className="relative z-10 mx-auto grid w-full max-w-6xl grid-cols-1 gap-x-10 px-4 pb-14 pt-20 sm:px-6 sm:pt-24 lg:px-8 xl:grid-cols-2">
+      <div className="relative z-10 mx-auto grid w-full max-w-6xl grid-cols-1 gap-x-10 px-4 pb-14 pt-[4.5rem] sm:px-6 sm:pt-24 lg:px-8 xl:grid-cols-2">
         <div className="xl:self-center">
           <StoryEyebrow>{LIVE_ON_TESTNET}</StoryEyebrow>
-          <h1 className={`mt-3 text-[2.05rem] sm:mt-5 sm:text-6xl xl:text-[4.1rem] ${DISPLAY}`} data-testid="story-headline">
+          <h1 className={`mt-2 text-[2.05rem] sm:mt-5 sm:text-6xl xl:text-[4.1rem] ${DISPLAY}`} data-testid="story-headline">
             {STORY_HEADLINE.before} <AccentBlock>{STORY_HEADLINE.accent}</AccentBlock>{STORY_HEADLINE.after}
           </h1>
           <p className="mt-3 text-base leading-snug text-slate-300 sm:mt-6 sm:text-xl" data-page-purpose>{STORY_SUB}</p>
