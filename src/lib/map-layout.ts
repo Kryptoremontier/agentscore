@@ -17,6 +17,9 @@ const LABEL_GAP = 6
 /** Under this width the picture is a phone's. */
 export const SMALL = 520
 
+/** The fewest letters a cut word leaves on its last line. */
+const END_MIN = 4
+
 /** A name on as many lines as it takes, none wider than `max`. Nothing is left out. */
 export function wrapName(name: string, max: number, measure: Measure): string[] {
   const parts = name.split(/(?<=[-/._ ])/)
@@ -28,6 +31,8 @@ export function wrapName(name: string, max: number, measure: Measure): string[] 
     while (measure(part) > max && part.length > 1) {
       let n = part.length - 1
       while (n > 1 && measure(part.slice(0, n)) > max) n--
+      // Cut inside a word all the same: never one that leaves two or three letters alone on a line.
+      if (part.length - n < END_MIN && part.length >= 2 * END_MIN) n = part.length - END_MIN
       lines.push(part.slice(0, n))
       part = part.slice(n)
     }
@@ -39,6 +44,12 @@ export function wrapName(name: string, max: number, measure: Measure): string[] 
 
 /** The widest piece of these names that has no mark to break at: with this much room, none is cut inside a word. */
 export const widestPiece = (names: readonly string[], measure: Measure): number => Math.max(0, ...names.flatMap((n) => n.split(/(?<=[-/._ ])/)).map((p) => measure(p)))
+
+/**
+ * The room of one name: `max`, or as much as its widest piece asks for, up to `most`. So a name whose scope is a
+ * little too wide (`@modelcontextprotocol/`) is broken at its slash, never inside a word, and only that name is wider.
+ */
+export const roomOf = (name: string, max: number, most: number, measure: Measure): number => Math.max(max, Math.min(widestPiece([name], measure) + 0.5, most))
 
 /** What a name takes round its baselines, its dark rim included: over the first one, and under the last one. */
 const NAME_UP = 13
@@ -144,8 +155,14 @@ const scatter = (i: number) => { const x = Math.sin(i * 127.1 + 3) * 43758.5; re
 /** How far out each third of the tools stands, when there are three rings; the first is /map's. */
 const RINGS = [[1, 0.55, 0.78], [1, 0.6, 1], [1, 0.8, 0.5]] as const
 
+/** The same for two rings. */
+const TWO_RINGS = [[0.6, 0.98], [0.98, 0.6], [0.8, 1]] as const
+
 /** What stands in one place round the middle: a tool, or a family side by side. `at`: its members' places from the unit's own middle. */
 interface Unit { members: readonly number[]; at: Array<{ x: number; y: number }>; hw: number; up: number; down: number }
+
+/** The most of the picture's width one name's widest piece may take. */
+const PIECE_MOST = 0.5
 
 /** How many of one family stand as one block. */
 const FAMILY_MAX = 5
@@ -159,11 +176,22 @@ function familyUnit(members: readonly number[], sizes: ReadonlyArray<Pick<Box, '
   }
   const wide = (row: readonly number[]) => row.reduce((s, i) => s + 2 * sizes[i].hw, 0)
   let cols = Math.min(members.length === 4 ? 2 : 3, members.length)
-  while (cols > 1 && Math.max(...rowsOf(cols).map(wide)) > width * (width < SMALL ? 0.62 : 0.6)) cols--
+  const most = width * (width < SMALL ? 0.62 : 0.6)
+  while (cols > 1 && Math.max(...rowsOf(cols).map(wide)) > most) cols--
+  let rows = rowsOf(cols)
+  if (cols === 1 && members.length > 2) {
+    // One wide name does not put them all under each other: each goes in the first row that has room.
+    rows = []
+    for (const i of members) {
+      const row = rows.find((r) => r.length < 3 && wide([...r, i]) <= most)
+      if (row) row.push(i)
+      else rows.push([i])
+    }
+  }
   const at = new Map<number, { x: number; y: number }>()
   let y = 0
   let hw = 0
-  for (const row of rowsOf(cols)) {
+  for (const row of rows) {
     let x = -wide(row) / 2
     hw = Math.max(hw, -x)
     const up = Math.max(...row.map((i) => sizes[i].up))
@@ -186,8 +214,8 @@ export function placeAround(center: string, names: readonly string[], width: num
   const r = n === 0 ? 0 : Math.round(Math.max(small ? 15 : 20, Math.min(small ? 22 : 32, (small ? 72 : tight ? 104 : 120) / Math.sqrt(n))))
   const roomFor = small ? Math.max(76, width / 4 - 8) : tight ? 162 : 128
   const labelMax = uncut ? Math.max(roomFor, Math.min(widestPiece(names, measure) + 0.5, width * 0.6)) : roomFor
-  const nodes = names.map((name) => ({ lines: wrapName(name, labelMax, measure) }))
-  const centerLines = wrapName(center, small ? 150 : 220, measure)
+  const nodes = names.map((name) => ({ lines: wrapName(name, roomOf(name, labelMax, width * PIECE_MOST, measure), measure) }))
+  const centerLines = wrapName(center, roomOf(center, small ? 150 : 220, width * PIECE_MOST, measure), measure)
   const boxOf = (lines: string[], radius: number, gap: number): Omit<Box, 'x' | 'y' | 'homeX' | 'homeY'> => ({
     hw: Math.max(radius + 6, Math.max(...lines.map(measure), 0) / 2 + gap), up: radius + 7, down: radius + LABEL_GAP + lines.length * LABEL_LINE + 6,
   })
@@ -205,8 +233,10 @@ export function placeAround(center: string, names: readonly string[], width: num
   const area = [...(ring ? [] : [middle]), ...units].reduce((s, b) => s + 2 * b.hw * (b.up + b.down), 0)
   let height = n === 0 ? (small ? 250 : 320) : Math.round(Math.max(ring ? (small ? 260 : 340) : small ? 330 : 440, (area * (tight ? 1.05 : small ? 1.5 : 1.9)) / width))
   height = Math.max(height, atLeast)
-  const turns = tight ? 12 * RINGS.length : 1
-  const last = tight ? 40 * turns : 12
+  // On a phone, or with one wide scope among them: other turns and rings are tried too before the picture grows.
+  const many = tight || (!uncut && (small || [center, ...names].some((name) => widestPiece([name], measure) > roomFor)))
+  const turns = many ? 12 * RINGS.length : 1
+  const last = many ? 40 * turns : 12
   for (let tries = 0; ; tries++) {
     const cx = width / 2
     const cy = height / 2 - 6
@@ -215,13 +245,13 @@ export function placeAround(center: string, names: readonly string[], width: num
     const first = boxes.length
     const rings = ring ? 1 : places > (small ? 14 : tight ? 11 : 18) ? 3 : places > (small ? 7 : 11) ? 2 : 1
     units.forEach((s, i) => {
-      const t = ring ? -Math.PI / 2 + (i * 2 * Math.PI) / places : -Math.PI / 2 + 0.35 + ((i + (tight ? (tries % 12) / 12 : 0)) * 2 * Math.PI) / places + (scatter(i) - 0.5) * 0.25
-      const k = ring ? (places === 1 ? 0 : 0.92) : rings === 3 ? RINGS[tight ? Math.floor(tries / 12) % RINGS.length : 0][i % 3] : rings === 2 ? (i % 2 ? 0.98 : 0.6) : 0.84 + scatter(i + 9) * 0.16
+      const t = ring ? -Math.PI / 2 + (i * 2 * Math.PI) / places : -Math.PI / 2 + 0.35 + ((i + (many ? (tries % 12) / 12 : 0)) * 2 * Math.PI) / places + (scatter(i) - 0.5) * 0.25
+      const k = ring ? (places === 1 ? 0 : 0.92) : rings === 3 ? RINGS[many ? Math.floor(tries / 12) % RINGS.length : 0][i % 3] : rings === 2 ? TWO_RINGS[many ? Math.floor(tries / 12) % TWO_RINGS.length : 0][i % 2] : 0.84 + scatter(i + 9) * 0.16
       const x = cx + Math.cos(t) * (cx - s.hw) * k
       const y = cy + Math.sin(t) * (height / 2 - s.down) * k
       boxes.push({ hw: s.hw, up: s.up, down: s.down, x, y, homeX: x, homeY: y })
     })
-    if (settle(boxes, width, height, tight ? QUICK : PATIENT) || tries === last) {
+    if (settle(boxes, width, height, many ? QUICK : PATIENT) || tries === last) {
       return {
         height,
         center: { x: cx, y: cy, r: cr, lines: ring ? [] : centerLines, shown: !ring },
@@ -232,7 +262,7 @@ export function placeAround(center: string, names: readonly string[], width: num
         }),
       }
     }
-    if ((tries + 1) % turns === 0) height += tight ? 12 : 40
+    if ((tries + 1) % turns === 0) height += many ? 12 : 40
   }
 }
 
@@ -251,7 +281,7 @@ export function placeShare(a: string, b: string, shared: readonly string[], ownA
   const m = Math.min(shared.length, SHARED_DRAWN_MAX)
   const cr = small ? 24 : 32
   const reach = cr + 28 + DOT_R + 4 // how far the dots stand over a middle
-  const lines = [a, b].map((name) => wrapName(name, small ? 150 : 170, measure))
+  const lines = [a, b].map((name) => wrapName(name, roomOf(name, small ? 150 : 170, width * PIECE_MOST, measure), measure))
   const unit = lines.map((l) => ({ hw: Math.max(reach, Math.max(...l.map(measure), 0) / 2 + 6), up: reach, down: cr + LABEL_GAP + l.length * LABEL_LINE + 8 }))
   const r = m > 12 ? 15 : m > 6 ? 17 : 20
 
@@ -263,7 +293,8 @@ export function placeShare(a: string, b: string, shared: readonly string[], ownA
   const cols = Math.max(1, Math.min(m, small ? 3 : m > 12 ? 3 : m > 5 ? 2 : 1, Math.floor(regionW / Math.max(104, piece + 12))))
   const rows = Math.ceil(m / cols)
   const labelMax = Math.max(76, piece, Math.min(150, regionW / cols - 12))
-  const names = shared.slice(0, m).map((name) => wrapName(name, labelMax, measure))
+  // One wide scope is given its room, and its neighbours move: the columns stay.
+  const names = shared.slice(0, m).map((name) => wrapName(name, roomOf(name, labelMax, Math.min(regionW, 170), measure), measure))
   const sizes = names.map((l) => ({ hw: Math.max(r + 6, Math.max(...l.map(measure), 0) / 2 + (small ? 4 : 7)), up: r + 7, down: r + LABEL_GAP + l.length * LABEL_LINE + 6 }))
   const tallest = sizes.reduce((h, s) => Math.max(h, s.up + s.down), 0)
   const unitH = Math.max(unit[0].up + unit[0].down, unit[1].up + unit[1].down)

@@ -57,7 +57,7 @@ describe('on the page', () => {
   })
   it('one tool for the ring, the question and the panel; the whole map asks only after a tap', () => {
     expect(page).toContain('const chosen = (picked && known.get(picked)) || linked || ask || (')
-    expect(page).toContain("const askedTool = view === 'whole' && !picked ? null : chosen")
+    expect(page).toContain("const askedTool = view === 'whole' && !(picked && known.has(picked)) ? null : chosen")
     expect(page).toContain('selected: chosen?.id ?? null')
     expect(page).toContain('mapAsk(nameOf(askedTool))')
     expect(page).toContain('key={chosen.id} tool={chosen}')

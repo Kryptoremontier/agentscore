@@ -27,7 +27,7 @@ export const HOME_MAPS = [
 /** The two pictures' own widths; each is scaled to its place. The phone's is a phone's column, 390 less its margins. */
 export const HOME_WIDTHS = { phone: 358, wide: 520 } as const
 /** The names' size in each picture, and how wide a letter of Inter is there, on the wide side (`roughMeasure`, scaled). */
-export const HOME_TYPE = { phone: 12, wide: 13 } as const
+export const HOME_TYPE = { phone: 11.5, wide: 13 } as const
 const measureAt = (size: keyof typeof HOME_TYPE): Measure => (text) => text.length * 7.2 * (HOME_TYPE[size] / 13)
 export type HomeSize = keyof typeof HOME_WIDTHS
 

@@ -24,7 +24,8 @@ const middleIcon = (t: MapTool): MapIconId => {
   return /^(?:github\.com|npmjs\.com|pypi\.org|hub\.docker\.com)\//.test(t.address) ? 'coding' : 'web'
 }
 
-const centerOf = (center: MapTool | string): SceneCenter => (typeof center === 'string'
+/** A thing in the middle, or one that was there before. */
+export const centerOf = (center: MapTool | string): SceneCenter => (typeof center === 'string'
   ? { id: '', name: center, icon: 'agent', people: 'dark' }
   : { id: center.id, name: nameOf(center), icon: middleIcon(center), people: peopleState(center) })
 const toolOf = (t: MapTool, mine: boolean): SceneTool => ({ id: t.id, name: nameOf(t), group: groupOf(decodeCategory(t.category)), people: peopleState(t), mine, ...(isWarned(t) ? { warned: true as const } : {}) })

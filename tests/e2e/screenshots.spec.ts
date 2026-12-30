@@ -34,6 +34,7 @@ import { onlySideWordsAreGreenOrRed } from './side-colours'
 import { MAP_SHOTS, SVG_PICTURES, homeMapActs, homeMapReady, homeMapStill } from './map-shots'
 import { REGISTRY_SHOTS } from './registry-shots'
 import { WALKS } from './first-visitor'
+import { INSIDE } from './map-inside'
 import { onlyOurHosts, watchHosts } from './outside-hosts'
 
 const REPO_ROOT = path.resolve(__dirname, '../..')
@@ -496,6 +497,21 @@ test.describe('walks', () => {
     let n = 0
     await walk.run(page, async (step) => {
       const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, 'mobile', `${walk.name}-${String(++n).padStart(2, '0')}-${step}.png`)
+      await page.screenshot({ path: file, timeout: SHOT_CAP })
+      testInfo.annotations.push({ type: 'screenshot', description: path.relative(REPO_ROOT, file) })
+    })
+  })
+})
+
+/** The map opens from the inside (2026-12-30): a tap at a time, a picture at every step, on a phone and on a computer (map-inside.ts). */
+test.describe('inside', () => {
+  test.use({ deviceScaleFactor: 2 }) // the owner looks at these
+  for (const walk of INSIDE) test(walk.name, async ({ page }, testInfo) => {
+    watchHosts(page)
+    await paceIndexer(page)
+    let n = 0
+    await walk.run(page, async (step) => {
+      const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, testInfo.project.name, `${walk.name}-${String(++n).padStart(2, '0')}-${step}.png`)
       await page.screenshot({ path: file, timeout: SHOT_CAP })
       testInfo.annotations.push({ type: 'screenshot', description: path.relative(REPO_ROOT, file) })
     })

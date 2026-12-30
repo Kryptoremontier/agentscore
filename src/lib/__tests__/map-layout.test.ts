@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { LABEL_LINE, OWN_DOTS_MAX, SHARED_DRAWN_MAX, placeAround, placeShare, placeWhole, roughMeasure, wrapName } from '../map-layout'
 import { MAP_COLORS, MAP_ICONS } from '../map-icons'
+import { HOME_TYPE, HOME_WIDTHS } from '../map-home'
 import type { MapGroupId } from '../map-tools'
 
 const NAMES = ['@radix-ui/react-dropdown-menu', 'viem', '@modelcontextprotocol/sdk', 'class-variance-authority', '@tanstack/react-query', 'wagmi', 'next', 'framer-motion',
@@ -153,5 +154,35 @@ describe('the picture a person shares (2026-12-30)', () => {
       s.nodes.slice(0, n).forEach((o, i) => whole(scoped[i], o.lines))
       holds([...s.centers, ...s.nodes], w, s.height, `two, ${w} px, ${n}`)
     }
+  })
+})
+
+describe('a scope is broken at its slash (2026-12-30)', () => {
+  // What the home page's three maps drew on 2026-12-30.
+  const HOME = [
+    ['openai', '@anthropic-ai/sdk', '@google/genai', '@agentclientprotocol/sdk', '@modelcontextprotocol/sdk', 'chrome-devtools-mcp', 'playwright-core', '@earendil-works/pi-tui', '@opentelemetry/api', '@babel/generator', '@clack/core', '@grammyjs/transformer-throttler', '@homebridge/ciao', '@lydell/node-pty', '@mozilla/readability', '@resvg/resvg-js'],
+    ['@anthropic-ai/claude-agent-sdk', '@modelcontextprotocol/sdk', '@actions/core', '@octokit/graphql', 'node-fetch', 'shell-quote', 'zod'],
+    ['openai', '@modelcontextprotocol/server', 'browser-harness', '@playwright/test', 'fire', 'tomli-w', 'ruamel-yaml', 'ruamel-yaml-clib', 'requests', 'js-yaml', 'semver', 'certifi', 'truststore', 'python-dotenv', 'httpx', 'rich'],
+  ]
+  const scopeWhole = (name: string, lines: readonly string[], where: string) => {
+    const scope = /^@[^/]+\//.exec(name)?.[0]
+    // The scope's own marks may break it ("@earendil-" / "works/"); a letter never stands apart from its word.
+    if (scope) expect(name.startsWith(scope) && lines.slice(0, -1).every((_, i) => /[-/._]$/.test(lines.slice(0, i + 1).join(''))), `${where}: ${lines.join(' | ')}`).toBe(true)
+  }
+  it('on the home page\'s three maps, at both sizes', () => {
+    for (const size of ['phone', 'wide'] as const) for (const names of HOME) {
+      const p = placeAround('OpenClaw', names, HOME_WIDTHS[size], (text) => (text.length * 7.2 * HOME_TYPE[size]) / 13, { tight: true })
+      p.nodes.forEach((n, i) => scopeWhole(names[i], n.lines, size))
+    }
+  })
+  it('on /map and between two sides, on any width', () => {
+    for (const w of WIDTHS) for (const names of HOME) {
+      placeAround('x', names, w, roughMeasure).nodes.forEach((n, i) => scopeWhole(names[i], n.lines, `${w}`))
+      placeShare('viewpoint', 'agentscore', names, 3, 3, w, roughMeasure).nodes.slice(0, names.length).forEach((n, i) => scopeWhole(names[i], n.lines, `two, ${w}`))
+    }
+  })
+  it('a word that has to be cut never leaves two or three letters alone', () => {
+    expect(wrapName('@modelcontextprotocol/sdk', 140, roughMeasure)[0]).toBe('@modelcontextproto')
+    for (const w of [60, 76, 100, 128]) for (const l of wrapName('opentelemetryexporterotlpprotohttp', w, roughMeasure)) expect(l.length).toBeGreaterThanOrEqual(4)
   })
 })

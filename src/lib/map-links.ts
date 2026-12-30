@@ -2,12 +2,18 @@
 
 import { ensNameOf, parseItemAddress } from './item-address'
 import type { ItemUnusableReason } from './item-address'
+import { runsOnReadable } from './map-tools'
 
 const readable = (value: string) => encodeURIComponent(value).replace(/%2F/gi, '/')
 
 export const MAP_HREF = '/map'
-/** The map of one address: the link a person sends. `tool`: opened on that one of its tools. */
-export const mapHref = (address: string, tool?: string) => `${MAP_HREF}?q=${readable(address)}${tool ? `&tool=${readable(tool)}` : ''}`
+/**
+ * The map of one address: the link a person sends. `tool`: opened on that one of its tools. `from`: the maps it was
+ * opened from, the oldest first (the map opens from the inside, 2026-12-30).
+ */
+export const mapHref = (address: string, tool?: string, from: readonly string[] = []) => `${MAP_HREF}?q=${readable(address)}${tool ? `&tool=${readable(tool)}` : ''}${from.length ? `&from=${from.map(readable).join(',')}` : ''}`
+/** How many maps a link remembers before the open one. */
+export const FROM_MAX = 4
 /** A tool's card; an agent of the registry has its own. */
 export const checkHref = (t: { id: string; address: string; name: string | null }) => (t.name ? `/check/${t.id}` : `/check?q=${encodeURIComponent(t.address)}`)
 /** The link preview of one address's map. */
@@ -55,4 +61,23 @@ export function folderLinkOf(raw: string): { repo: string; folder: string } | nu
   const parts = m[4].split('/').filter(Boolean)
   const folder = (m[3].toLowerCase() === 'blob' ? parts.slice(0, -1) : parts).join('/')
   return folder && folder.length <= 120 && parts.every((x) => /^[A-Za-z0-9._@+~-]+$/.test(x) && x !== '..' && x !== '.') ? { repo: `${m[1]}/${m[2]}`, folder } : null
+}
+
+/**
+ * The way to the open map, as the link has it: each entry read as `q` is. One that is no address, or whose own map
+ * could not have led anywhere (what it runs on is not public), is dropped, so no word somebody wrote is on the page. The
+ * open one itself and a second time the same one are not part of the way; past `FROM_MAX` the nearest ones stay.
+ */
+export function fromOf(raw: string | null, q: string): string[] {
+  const seen = new Set([q.toLowerCase()])
+  const way: string[] = []
+  // The nearest is last, so it is read first.
+  for (const entry of (raw ?? '').split(',').slice(-4 * FROM_MAX).reverse()) {
+    const asked = askedOf(entry)
+    if (asked.status !== 'ask' || !runsOnReadable(asked.q) || seen.has(asked.q.toLowerCase())) continue
+    seen.add(asked.q.toLowerCase())
+    way.unshift(asked.q)
+    if (way.length === FROM_MAX) break
+  }
+  return way
 }
