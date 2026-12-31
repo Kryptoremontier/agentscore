@@ -15,6 +15,7 @@ import { AttestButton, type Side } from '@/components/attest/AttestButton'
 import { PeopleBlock, PeopleRecord } from '@/components/trust/PeopleBlock'
 import { RegistrySays, RegistryWarns, hasWarnings, useRegistries } from '@/components/trust/RegistrySays'
 import { CARD_ROW_CLASS, CardRow, CardRowLink, CardRows } from '@/components/trust/CardRow'
+import { SAY_BUTTON } from '@/components/trust/say-button'
 import { Breakable, nameSize } from '@/components/shared/Breakable'
 import { MapIcon } from '@/components/map/MapIcon'
 import { fetchTool } from '@/lib/map-client'
@@ -25,8 +26,9 @@ import { itemOfAddress } from '@/lib/item-address'
 import { checkHref } from '@/lib/map-links'
 import { pickerOrder } from '@/lib/trust-contexts'
 import { SIDE_COLOR } from '@/lib/people-block'
+import { registryAnswer } from '@/lib/registry-facts'
 import {
-  CARD_ROW, ROW_UNREAD, CATEGORY_NAMES, CATEGORY_NONE, CATEGORY_UNREAD, SHOWN_KIND_LABEL, contextWhen,
+  CARD_ROW, runsOnRow, CATEGORY_NAMES, CATEGORY_NONE, CATEGORY_UNREAD, SHOWN_KIND_LABEL, contextWhen,
   MAP_USED_IT, MAP_SAY, MAP_SAY_CHANGE, MAP_FOR_WHAT, MAP_CHOOSE_CONTEXT, MAP_STATEMENT, MAP_STATEMENT_WORD, MAP_STATEMENT_SIDE, MAP_SAY_IT,
   MAP_LOOKING_UP, MAP_NOT_ASKED, MAP_ASK_FIRST, MAP_TOOL_MISSING, MAP_TOOL_UNREAD, MAP_RETRY, MAP_OPEN_CARD, MAP_OPEN, mapNext, mapOpenNothing, mapOpenPassed,
 } from '@/lib/people-copy'
@@ -39,7 +41,7 @@ export type Opens = 'can' | 'reading' | 'nothing' | 'not-public' | 'passed' | nu
 
 export interface MapMark { side: Side; context: string }
 
-export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onExplore, pasted = false, note = null, say, statement, onSaid, after = null }: {
+export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onExplore, runsOn = null, pasted = false, note = null, say, statement, onSaid, after = null }: {
   /** A statement went through and its dialog is still open. `after`: the page's line in that dialog's last step. */
   onSaid?: () => void
   after?: ReactNode
@@ -60,6 +62,8 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onEx
   opens: Opens
   /** Put this tool in the middle of the picture. */
   onExplore: () => void
+  /** How many tools its map has, when that map was opened in this visit; null = it was not. */
+  runsOn?: number | null
   /** The map was made from a pasted text: an address that is not on our list is looked up only when the person asks (Etap 17). */
   pasted?: boolean
 }) {
@@ -74,6 +78,9 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onEx
   const reads = useRegistries(pages)
   const about = (i: number) => (tool.via?.length ? pages[i] : undefined)
   const warned = reads.some(hasWarnings)
+  // On how many tools it runs, when that is known: from its map if it was opened, else from the read of its own registry page.
+  const own = reads[pages.indexOf(tool.address)]
+  const known = runsOn ?? (own?.status === 'read' ? own.block.runsOn ?? null : null)
   const sides = tool.sides ?? NOBODY
   const spoken = tool.people !== null && sides.trust.length + sides.against.length + sides.bothSides.length > 0
   const cannotOpen = opens === 'not-public' ? MAP_OPEN.notPublic : opens === 'passed' ? mapOpenPassed(name) : opens === 'nothing' && /^(?:npmjs\.com|pypi\.org)\//.test(tool.address) ? mapOpenNothing(name) : null
@@ -103,7 +110,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onEx
             <button
               key={side} type="button" aria-pressed={mark.side === side} data-testid={`map-say-${side}`} data-side-word
               onClick={() => onMark({ ...mark, side: mark.side === side ? null : side })}
-              className={`min-h-[44px] rounded-sm border border-white/20 px-2 text-sm font-semibold text-white ${mark.side === side ? '' : 'hidden lg:block'}`}
+              className={`${SAY_BUTTON} ${mark.side === side ? '' : 'hidden lg:block'}`}
               style={mark.side === side ? { borderColor: SIDE_COLOR[side], color: SIDE_COLOR[side], background: `${SIDE_COLOR[side]}1c` } : undefined}
             >
               {MAP_SAY[side]}
@@ -146,13 +153,13 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onEx
       </div>
       <CardRows className="mt-4">
         {pages.length > 0 && (
-          <CardRow title={CARD_ROW.registry} note={reads.some((r) => r.status === 'failed' || (r.status === 'read' && r.block.facts.status === 'unread')) ? ROW_UNREAD : null} testId="map-row-registry">
+          <CardRow title={CARD_ROW.registry} answer={registryAnswer(reads)} testId="map-row-registry">
             <div className="space-y-4">{reads.map((read, i) => <RegistrySays key={pages[i]} read={read} about={about(i)} bare />)}</div>
           </CardRow>
         )}
         {(opens === 'can' || opens === 'reading') && (
           <button type="button" onClick={onExplore} aria-busy={opens === 'reading'} className={`${CARD_ROW_CLASS} aria-busy:opacity-60`} data-testid="map-explore">
-            <span className="min-w-0">{CARD_ROW.runsOn}</span>
+            <span className="min-w-0">{runsOnRow(known)}</span>
             <ChevronRight aria-hidden className="h-5 w-5 flex-shrink-0 text-[#7A838D]" />
           </button>
         )}

@@ -18,7 +18,7 @@ import { agentTierOf, statementSides, summarizeAttesters, summarizeAgainst } fro
 import type { ItemSubject } from '@/lib/attest-service'
 import type { CanonicalDomainDef } from '@/lib/canonical-domains'
 import { clearSaid, saidLately, showOwnLine } from '@/lib/said-here'
-import { ITEM_TRUST_CTA, mapAsk } from '@/lib/people-copy'
+import { mapAsk } from '@/lib/people-copy'
 import { PeopleBlock, PeopleRecord } from '@/components/trust/PeopleBlock'
 import { AttestButton } from '@/components/attest/AttestButton'
 import { useMediaQuery, DESKTOP_QUERY } from '@/hooks/useMediaQuery'
@@ -30,7 +30,7 @@ export function SayPair({ agentId, agentName, item, preselect, onDone }: { agent
   return (
     <div className="mt-6" data-testid="people-say">
       <p className="mb-2 text-base font-medium text-white [overflow-wrap:anywhere]" data-testid="say-ask">{mapAsk(agentName)}</p>
-      <AttestButton agentId={agentId} agentName={agentName} item={item} preselect={preselect} onDone={onDone} variant="inline" label={ITEM_TRUST_CTA} both className="max-w-md" />
+      <AttestButton agentId={agentId} agentName={agentName} item={item} preselect={preselect} onDone={onDone} variant="inline" both className="max-w-md" />
     </div>
   )
 }

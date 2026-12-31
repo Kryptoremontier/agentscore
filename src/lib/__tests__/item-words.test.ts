@@ -68,10 +68,10 @@ describe('the words', () => {
     // Etap 18: the question names the tool, over the two buttons, on a desktop and on a phone.
     for (const f of ['components/profile/AgentPeople.tsx', 'components/attest/AttestStickyBar.tsx']) expect(code(f), f).toMatch(/\{mapAsk\(agentName\)\}<\/p>\s*<AttestButton /)
     expect(copy.mapAsk('react')).toBe('Used react? Did it work?')
-    // What Trust means, and since Etap 11 what Against means, sit under the two buttons the card asks for (`both`).
+    // The two buttons say what they mean themselves (`MAP_SAY`); the dialog's side picker says it in full.
     const buttons = code('components/attest/AttestButton.tsx')
-    expect(buttons).toMatch(/data-testid="item-trust-means">\{TRUST_MEANS\}/)
-    expect(buttons).toMatch(/data-testid="against-means">\{AGAINST_MEANS\}/)
+    expect(buttons).toMatch(/\{MAP_SAY\[on\]\}/)
+    expect(buttons).toMatch(/\['trust', TRUST_MEANS, /)
     expect(copy.TRUST_MEANS).toBe(copy.ITEM_TRUST_MEANS)
     expect(copy.AGAINST_MEANS).toBe('Against: it didn’t work for me')
     // Name and address only: the card draws no picture for an item.

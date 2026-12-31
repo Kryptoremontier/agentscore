@@ -35,7 +35,7 @@ import {
   GATE_PAGE_PAUSED, GATE_PAGE_PEOPLE, GATE_PAGE_POLICY, GATE_PAGE_POLICY_NOTE, GATE_PAGE_YOUR_PEOPLE,
   gatePageAge, gatePageCountsFrom, gatePageEvery, gatePageFailedAt, gatePageMore, gatePageSince, gatePolicyWords,
   SIDE_LABEL, DISPUTED_LABEL,
-  ITEM_NOT_AFFILIATED, ITEM_TRUST_CTA, ITEM_USED_IT, PAGE_PURPOSE,
+  ITEM_NOT_AFFILIATED, ITEM_USED_IT, PAGE_PURPOSE,
 } from '@/lib/people-copy'
 import { PagePurpose } from '@/components/shared/PagePurpose'
 
@@ -233,14 +233,13 @@ export function GateLive({ q, policyQuery, policy, initial }: {
                 variant="hero"
                 preselect={preselect}
                 item={{ address: item.address, atomUri: item.atomUri }}
-                label={ITEM_TRUST_CTA}
                 both
                 onDone={() => void read()}
               />
               <p className="mt-3 text-xs text-[#7A838D]" data-testid="not-affiliated">{ITEM_NOT_AFFILIATED}</p>
             </>
           ) : (
-            <AttestButton agentId={answer.agentId!} agentName={subject.name} variant="hero" preselect={preselect} label={ITEM_TRUST_CTA} both onDone={() => void read()} />
+            <AttestButton agentId={answer.agentId!} agentName={subject.name} variant="hero" preselect={preselect} both onDone={() => void read()} />
           )}
         </div>
       )}

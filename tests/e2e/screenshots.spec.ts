@@ -642,7 +642,7 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   await expect(page.getByTestId('gate-scope')).toContainText('no market data and no signals')
   // Both answers (Etap 11): Trust, and Against.
   await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(2)
-  await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against')
+  await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against: it didn’t')
   await expect(page.getByTestId('gate-usage')).toContainText('Reports from agents: ')
   await expect(page.getByTestId('gate-usage-source')).toHaveText('Source: ARP')
   // People, never money: no amount beside a person or in the policy. (The reason is the gate's own sentence;
@@ -661,7 +661,7 @@ async function gateNobody(page: Page) {
   await expect(page.getByTestId('gate-person')).toHaveCount(0)
   // Both answers (Etap 11): Trust, and Against.
   await expect(page.getByTestId('gate-trust').getByRole('button')).toHaveCount(2)
-  await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against')
+  await expect(page.getByTestId('gate-trust').getByTestId('against-cta')).toHaveText('Against: it didn’t')
   await expect(page.getByTestId('not-affiliated')).toBeVisible()
   await pageFitsViewport(page)
   await phoneEndOfPage(page, page.getByTestId('gate-form').getByRole('button'))
@@ -722,6 +722,7 @@ async function arpReportChecks(page: Page) {
   await expect(report).toHaveAttribute('data-state', /^(some|nothing)$/)
   await expect(report.getByTestId('arp-link')).toHaveText('Source: ARP')
   await expect(report.getByTestId('arp-link')).toHaveAttribute('href', 'https://arp.intuition.box')
+  await expect(card.getByTestId('row-reports-open')).toHaveText(/^Reports from agents: (\d+ worked, \d+ failed|none yet)$/)
   await expect(report.getByTestId('arp-report-line')).toHaveText(/^Reports from agents: (\d+ worked · \d+ failed( · most common reason: [a-z-]+)?|none yet)\.$/)
   await expect(report).toContainText('It does not count as people.')
   await pageFitsViewport(page)
@@ -1296,14 +1297,18 @@ async function readableCardChecks(page: Page, project: string) {
   await expect(card.getByTestId('check-origin')).toHaveText('npm package')
   await expect(card.getByTestId('people-line')).toHaveText(/^\d+ (person says|people say) it works\./)
   await rowsClosed(card)
+  // A row says its answer (2026-12-30), not only its name.
+  await expect(card.getByTestId('row-registry-answer')).toHaveText(/^(No warnings from [\w, ]+|\d+ warnings?|Couldn’t read .+)$/, { timeout: WAIT_CAP })
+  await expect(card.getByTestId('check-map-link')).toHaveText('Runs on 1 tool')
   expect((await card.locator('[data-testid="card-rows"] > details > summary, [data-testid="card-rows"] > a, [data-testid="card-rows"] > button').allInnerTexts()).map((t) => t.split('\n')[0].trim())).toEqual([
-    'What its registry says', 'What it runs on', 'Reports from agents', 'Every event so far', 'Built it? Link and badge', 'Something is wrong here',
+    'What its registry says', 'Runs on 1 tool', 'Reports from agents: none yet', 'Every event so far', 'Built it? Link and badge', 'Something is wrong here',
   ])
   await cardFirstScreen(page, card, project)
   const m = await readable(page, `card graphql-request (${project})`)
   if (project === 'mobile') {
     expect(m.height, 'at most 1,600 px in all').toBeLessThanOrEqual(1_600)
-    expect(m.firstScreenWords, 'at most 60 words on the first screen').toBeLessThanOrEqual(60)
+    // 60 until 2026-12-30; the answers on the rows and the two buttons' whole words are the 12 more.
+    expect(m.firstScreenWords, 'at most 72 words on the first screen').toBeLessThanOrEqual(72)
   }
   await pageFitsViewport(page)
   await phoneEndOfPage(page)
@@ -1343,7 +1348,7 @@ async function itemCardChecks(page: Page, address: string, atom: boolean) {
   await openRows(card)
   await expect(card.getByTestId('item-link')).toHaveAttribute('href', `https://${address}`)
   await expect(page.getByTestId('say-ask').or(page.getByTestId('say-bar-ask'))).toHaveText(`Used ${address.split('/').pop()}? Did it work?`)
-  await expect(card.getByTestId('item-trust-means').or(card.getByTestId('attest-cta')).first()).toBeVisible()
+  await expect(card.getByTestId('attest-cta').first()).toBeVisible()
   await expect(card.getByTestId('not-affiliated')).toHaveText('AgentScore is not affiliated with this tool or its makers.')
   expect(await card.locator('img:not([data-testid="badge-preview"]), svg image').count(), 'no logo, no brand asset on an item card').toBe(0)
   const text = (await card.innerText()).replace(/\s+/g, ' ')
@@ -1673,8 +1678,7 @@ async function standInBothSides(page: Page) {
   await expect(against.getByTestId('counts-from')).toHaveCount(0)
   // Both answers are on the card, each in its own words.
   await expect(card.getByTestId('attest-cta').first()).toBeVisible()
-  await expect(card.getByTestId('against-cta').first()).toHaveText('Against')
-  await expect(card.getByTestId('against-means').first()).toHaveText('Against: it didn’t work for me')
+  await sidesWeighTheSame(page)
   // People first: the amount is one small line per trust context, never next to a name and never larger than a count.
   for (const row of await card.getByTestId('side-person').allInnerTexts()) expect(row, 'no amount by a name').not.toMatch(/tTRUST|\$\d/)
   await expect(card.getByTestId('people-amount')).toHaveText(/^Trust: [\d.]+ tTRUST put in · Against: [\d.]+ tTRUST put in/)
@@ -2833,7 +2837,9 @@ async function twoSections(page: Page) {
   expect(order, 'people → tools → registry').toEqual(['agents-trusted', 'items-quiet', 'agents-untrusted'])
   await expect(trusted.locator('[data-term-id]')).toHaveCount(n)
   const lines = await trusted.getByTestId('row-people').allInnerTexts()
-  for (const l of lines) expect(l, 'a row says what people say of it').toMatch(/^(Disputed\b.*)?\d+ (person says|people say) it (works|didn’t work)/)
+  for (const l of lines) expect(l, 'a row says what people say of it').toMatch(/^((Disputed\b.*)?\d+ (person says|people say) it (works|didn’t work)|Its builder says it works)/)
+  // Only AgentScore's own row may speak of its builder (2026-12-30).
+  for (const row of await trusted.getByTestId('item-tile').filter({ hasText: 'Its builder says it works' }).all()) await expect(row).toHaveAttribute('data-address', /^github\.com\/kryptoremontier\/agentscore$/i)
   const untrusted = page.getByTestId('agents-untrusted')
   const m = (await untrusted.count()) ? Number(await untrusted.getAttribute('data-count')) : 0
   if (m > 0) {
@@ -2865,6 +2871,20 @@ async function oneAttestCta(page: Page) {
   await expect(ctas.first(), 'the one attest CTA is visible').toBeVisible()
 }
 
+/** We never push a side: the two answers have the map's words, one look and one size (2026-12-30). */
+async function sidesWeighTheSame(page: Page) {
+  const [trust, against] = [page.getByTestId('attest-cta').first(), page.getByTestId('against-cta').first()]
+  await expect(trust).toHaveText('Trust: it worked')
+  await expect(against).toHaveText('Against: it didn’t')
+  const look = (el: Element) => {
+    const s = getComputedStyle(el)
+    const r = el.getBoundingClientRect()
+    return [s.color, s.backgroundColor, s.borderColor, s.borderWidth, s.fontSize, s.fontWeight, s.boxShadow, Math.round(r.width), Math.round(r.height), Math.round(r.top)].join(' | ')
+  }
+  await page.mouse.move(0, 0)
+  await expect.poll(async () => (await trust.evaluate(look)) === (await against.evaluate(look)), { message: 'Trust and Against look the same' }).toBe(true)
+}
+
 /**
  * Etap 12f: on an agent page and the modal the pair is Trust and Against — under the people on
  * desktop, in the bar at the bottom on a phone ("Used X? Did it work?" first, an opaque ground, standing on the nav).
@@ -2872,8 +2892,7 @@ async function oneAttestCta(page: Page) {
 async function sayPair(page: Page, project: string) {
   const against = page.locator('[data-testid="against-cta"]')
   await expect(against, 'Against CTAs in the DOM').toHaveCount(1)
-  await expect(page.getByTestId('attest-cta')).toHaveText('Trust')
-  await expect(against).toHaveText('Against')
+  await sidesWeighTheSame(page)
   if (project === 'mobile') {
     const bar = page.getByTestId('say-bar')
     await expect(bar.getByTestId('say-bar-ask')).toHaveText(/^Used .+\? Did it work\?$/)

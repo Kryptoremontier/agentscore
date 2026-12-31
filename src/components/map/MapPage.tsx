@@ -30,6 +30,7 @@ import { AMBER, WarningMark } from '@/components/trust/RegistrySays'
 import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { MapShare } from '@/components/map/MapShare'
 import { CardRow, CardRows } from '@/components/trust/CardRow'
+import { SAY_BUTTON } from '@/components/trust/say-button'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { MapWay } from '@/components/map/MapWay'
 import { MapReadme } from '@/components/map/MapReadme'
@@ -793,7 +794,7 @@ export function MapPage() {
                       {(['trust', 'against'] as const).map((side) => (
                         <button
                           key={side} type="button" aria-pressed={mark.side === side} onClick={() => sayFor(side)} data-testid={`map-ask-${side}`} data-side-word
-                          className="min-h-[44px] rounded-sm border border-white/30 bg-white/[0.05] px-2 text-sm font-semibold text-white"
+                          className={SAY_BUTTON}
                           style={mark.side === side ? { borderColor: SIDE_COLOR[side], color: SIDE_COLOR[side], background: `${SIDE_COLOR[side]}1c` } : undefined}
                         >
                           {MAP_SAY[side]}
@@ -827,7 +828,7 @@ export function MapPage() {
                 onMark={marked}
                 note={view === 'share' && share?.shared.some((t) => t.id === chosen.id) ? MAP_SHARE.both : kin.length > 0 ? mapGoesWith(kin.map(nameOf)) : null}
                 next={next && next.id !== chosen.id ? next : null} onNext={() => next && pick(next.id, 'picture')}
-                opens={opens} onExplore={() => openTool(chosen)}
+                opens={opens} onExplore={() => openTool(chosen)} runsOn={mainOf(keptMap(chosen.address))}
                 pasted={!!pasted && view === 'yours'}
               />
             </div>
@@ -900,6 +901,9 @@ function Rows({ tools, chosen, onPick, nobody }: { tools: readonly MapTool[]; ch
     </ul>
   )
 }
+
+/** The number in the heading of a map that was opened; null = it was not, or it names none. */
+const mainOf = (map: AddressMap | null): number | null => (map && 'tools' in map && map.tools.length > 0 ? countedOf(map.tools).main : null)
 
 /** Where a side's number was read: its files, its folders, or its registry. Two sources are never one sentence. */
 function sourceOf(map: AddressMap, tools: readonly MapTool[]): string {

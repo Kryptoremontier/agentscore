@@ -80,6 +80,7 @@ import { shownBalance } from '@/lib/shown-balance'
 import { requestRefresh } from '@/lib/refresh-client'
 import { useConnectModal } from '@/components/wallet/ConnectModal'
 import { ContextIcon } from '@/components/trust/ContextIcon'
+import { SAY_BUTTON } from '@/components/trust/say-button'
 import { SIDE_COLOR } from '@/lib/people-block'
 import { BlockBoundary } from '@/components/shared/BlockBoundary'
 import { TRUST_BUTTONS_UNREAD, contextWhen } from '@/lib/people-copy'
@@ -87,7 +88,7 @@ import {
   VOUCH_CTA, vouchFor, connectToVouch, VOUCH_WRONG_NETWORK, VOUCH_AREA_LABEL, VOUCH_PICK_AREA, vouchIn,
   firstVouchNote, VOUCH_SUCCESS, VOUCH_INDEXING, VOUCHED_FOR, VOUCHED_FOR_CONTEXT, NEED_TTRUST, trustBelowDefault,
   youCountFrom, behindIt, TRUST_AMOUNT_LABEL, COST_ROW, COST_ROWS_TOGGLE, USED_IT_MYSELF, newItemNote,
-  SIDE_QUESTION, TRUST_MEANS, AGAINST_CTA, AGAINST_MEANS, againstTitle, connectToAgainst, againstIn,
+  SIDE_QUESTION, MAP_SAY, TRUST_MEANS, AGAINST_MEANS, againstTitle, connectToAgainst, againstIn,
   AGAINST_SUCCESS, AGAINST_READBACK, youCountAgainstFrom, YOU_TRUST_REDEEM_FIRST, YOU_ARE_AGAINST_REDEEM_FIRST,
   ONE_SIDE_WHERE, ONE_SIDE_OPEN, SIDE_UNREAD, SIDE_RETRY, firstAgainstNote, signaturesHeading, AGAINST_SIGNATURE,
   againstNetLine, againstTotalLine, AGAINST_OPENING_ROW, trustBelowMinimum, creationPaidOnce,
@@ -123,18 +124,13 @@ interface AttestButtonProps {
   item?: ItemSubject | null
   /** Etap 16 — the side the one trigger opens on, when the person has already chosen it (/map's panel). The dialog still offers both. */
   startSide?: Side
-  /** The trigger's label; the default is "Trust this agent". */
+  /** The one trigger's label; the default is "Trust this agent". With `both` the words are the map's (`MAP_SAY`). */
   label?: string
   /**
-   * Etap 11 — also draw the second button, "Against", next to the trigger, with what each of the
-   * two means under them. The dialog itself always offers both sides, with or without this.
+   * Etap 11 — both answers side by side, in one style and with the map's words: "Trust: it worked",
+   * "Against: it didn’t" (`SAY_BUTTON`, `MAP_SAY`). The dialog itself always offers both sides.
    */
   both?: boolean
-  /**
-   * Etap 12f — with `both`, in the phone's bar at the bottom: the two buttons only; what each means
-   * stays for screen readers (it is on the page's People block and in the dialog).
-   */
-  compact?: boolean
   /** Called once, when a statement has gone through and the dialog still shows it. */
   onSaid?: () => void
   /** One line of the page's own in the last step, over "Done" (the map's "Share the map it lit up"). It opens nothing by itself. */
@@ -170,7 +166,7 @@ export function AttestButton(props: AttestButtonProps) {
   )
 }
 
-function AttestButtonBlock({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, compact = false, startSide = 'trust', onDone, onSaid, after = null }: AttestButtonProps) {
+function AttestButtonBlock({ agentId, agentName, className, variant = 'card', preselect = null, item = null, label, both = false, startSide = 'trust', onDone, onSaid, after = null }: AttestButtonProps) {
   const { isConnected, address, chainId } = useAccount()
   const { data: walletClient } = useWalletClient()
   const publicClient = usePublicClient()
@@ -497,20 +493,13 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
     <div className={className}>
       {both ? (
         <>
-          {/* Two answers to "did it work for you?", side by side; what each means is under them, word for word. */}
+          {/* Two answers to "did it work for you?", side by side: one style and the map's words, so neither side is pushed. */}
           <div className="grid grid-cols-2 gap-2" data-testid="say-buttons">
-            <button onClick={() => openTrigger('trust')} data-testid="attest-cta" className="btn-primary w-full md:text-base">
-              <Award className="w-4 h-4" />
-              {label ?? VOUCH_CTA}
-            </button>
-            <button onClick={() => openTrigger('against')} data-testid="against-cta" aria-label={againstTitle(agentName)} className="btn-secondary w-full md:text-base">
-              <ThumbsDown className="w-4 h-4" />
-              {AGAINST_CTA}
-            </button>
-          </div>
-          <div className={compact ? 'sr-only' : 'mt-2 grid grid-cols-2 gap-2 text-xs text-[#7A838D]'}>
-            <p data-testid="item-trust-means">{TRUST_MEANS}</p>
-            <p data-testid="against-means">{AGAINST_MEANS}</p>
+            {(['trust', 'against'] as const).map((on) => (
+              <button key={on} type="button" onClick={() => openTrigger(on)} data-testid={on === 'trust' ? 'attest-cta' : 'against-cta'} className={SAY_BUTTON}>
+                {MAP_SAY[on]}
+              </button>
+            ))}
           </div>
         </>
       ) : (

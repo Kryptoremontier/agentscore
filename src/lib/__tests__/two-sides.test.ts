@@ -252,7 +252,7 @@ describe('an item: the card, the tile', () => {
     expect(rowSays(tiles[0].people, tiles[0].against, tiles[0].disputed)).toBe('Disputed. 3 people say it works. 2 say it didn’t')
     expect(rowSays(tiles[1].people, tiles[1].against, tiles[1].disputed)).toBe('1 person says it didn’t work')
     const src = readFileSync(join(SRC, 'components/items/ItemTiles.tsx'), 'utf8')
-    expect(src).toContain('people={{ for: tile.people, against: tile.against, contexts: tile.contexts, disputed: tile.disputed }}')
+    expect(src).toContain('people={{ for: tile.people, against: tile.against, contexts: tile.contexts, disputed: tile.disputed, onlyItsBuilder: onlyItsBuilder(tile) }}')
   })
 })
 

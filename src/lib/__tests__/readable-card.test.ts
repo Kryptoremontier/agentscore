@@ -118,7 +118,7 @@ describe('the same order on every card', () => {
   }
   it('/check: a warning, the people, then the rows in the brief\'s order', () => {
     const card = code('components/check/CheckResultCard.tsx')
-    order(card.slice(card.indexOf('return (\n    <article')), ['<RegistryWarns', '<PeopleBlock', '<CardRows', 'CARD_ROW.registry', 'CARD_ROW.runsOn', 'CARD_ROW.reports', 'CARD_ROW.events', 'CARD_ROW.builder', 'CARD_ROW.wrong'])
+    order(card.slice(card.indexOf('return (\n    <article')), ['<RegistryWarns', '<PeopleBlock', '<CardRows', 'CARD_ROW.registry', 'runsOnRow(', 'reportsRow(usage)', 'CARD_ROW.events', 'CARD_ROW.builder', 'CARD_ROW.wrong'])
   })
   it('an agent\'s page and the modal: the people, then the same rows', () => {
     const rows = ['<AgentPeople', '<CardRows', '<YourTrust', 'CARD_ROW.about', 'CARD_ROW.events', 'CARD_ROW.problems', 'CARD_ROW.backing', 'CARD_ROW.details', 'CARD_ROW.builder', 'CARD_ROW.wrong']

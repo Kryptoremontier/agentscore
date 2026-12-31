@@ -22,8 +22,10 @@ export function CardRows({ children, className = '' }: { children: ReactNode; cl
   return <div className={`divide-y divide-white/[0.08] border-y border-white/[0.08] ${className}`} data-testid="card-rows">{children}</div>
 }
 
-export function CardRow({ title, note = null, testId, id, startOpen = false, children }: {
+export function CardRow({ title, answer = null, note = null, testId, id, startOpen = false, children }: {
   title: string
+  /** What the row's content says, in a few words: then the title is the small line over it, and the answer is what is read. */
+  answer?: string | null
   /** A few words beside the title, only when they are news: a failed read, a count of reports. */
   note?: string | null
   testId: string
@@ -48,7 +50,12 @@ export function CardRow({ title, note = null, testId, id, startOpen = false, chi
   return (
     <details ref={ref} id={id} open={startOpen || undefined} className="group/row scroll-mt-24" data-testid={testId}>
       <summary className={`${CARD_ROW_CLASS} cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden`} data-testid={`${testId}-open`}>
-        <span className="min-w-0">{title}</span>
+        {answer ? (
+          <span className="min-w-0">
+            <span className="block text-sm text-[#B5BDC6]">{title}</span>
+            <span className="block [overflow-wrap:anywhere]" data-testid={`${testId}-answer`} aria-live="polite">{answer}</span>
+          </span>
+        ) : <span className="min-w-0">{title}</span>}
         <span className="flex flex-shrink-0 items-center gap-2 text-sm text-[#B5BDC6]">
           {note}
           <ChevronRight aria-hidden className={`${ARROW} transition-transform group-open/row:rotate-90 motion-reduce:transition-none`} />

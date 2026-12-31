@@ -52,6 +52,8 @@ export interface ItemTile extends ListedItem {
   againstPending: number
   /** Etap 11 — Disputed by the tier rule (then `tier` is `unverified`). */
   disputed: boolean
+  /** The wallet of the one person who has said anything about it, when that is one person and they are for it; null otherwise. */
+  onlyPerson: string | null
   /** Etap 14c — the first and the newest statement still standing (either side), epoch ms; null = none. */
   firstSaidAt: number | null
   lastSaidAt: number | null
@@ -67,6 +69,7 @@ export function itemTilesOf(read: ItemsRead, now: number = Date.now()): ItemTile
     return {
       ...item, people: summary.length, counted: tier.attesters, pending: tier.attestersPending, contexts: withPeopleFor(entries).map((e) => e.domain.label), tier: tier.tier,
       against: against.length, againstCounted: tier.against, againstPending: tier.againstPending, disputed: tier.disputed,
+      onlyPerson: summary.length === 1 && against.length === 0 && entries.every((e) => (e.bothSides?.length ?? 0) === 0) ? summary[0].wallet : null,
       firstSaidAt: times.first, lastSaidAt: times.last,
     }
   })

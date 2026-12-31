@@ -16,7 +16,7 @@ import { factLines, noWarningsLine, partLine, REGISTRY_SAYS, sourcesLine, type F
 import type { GateRelated } from '@/lib/gate-facts'
 import { REPOSITORY_WARNS, moreWarnings, searchPeopleLine, whoSaysNew, whoWarns } from '@/lib/people-copy'
 
-export interface RegistryBlock { facts: RegistryFacts; warnings: ReadonlyArray<FactWarning | string>; related: GateRelated | null }
+export interface RegistryBlock { facts: RegistryFacts; warnings: ReadonlyArray<FactWarning | string>; related: GateRelated | null; /** On how many tools it runs, when that is known (lib/map-runs-on.ts); only the app's own route says it. */ runsOn?: number | null }
 
 export type RegistryRead = { status: 'reading' } | { status: 'failed' } | { status: 'read'; block: RegistryBlock }
 

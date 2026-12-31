@@ -249,8 +249,11 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   statement and on its counter-triple over every curve (`TRUST_CURVES`). A wallet on the other side is told to
   redeem first (`other-side` block) and is offered nothing to sign: on the Trust path too. A failed read
   (`side-unread`) signs nothing.
-- **Both answers are on every card** (`AttestButton both`): `attest-cta` and `against-cta`, each with what it
-  means (`TRUST_MEANS`, `AGAINST_MEANS`). Who said what is the People block (Etap 12f, below).
+- **Both answers are on every card and weigh the same (2026-12-30)**: `AttestButton both` draws `attest-cta` and
+  `against-cta` from one list, with the map's words (`MAP_SAY`: "Trust: it worked", "Against: it didn’t") and one style,
+  `SAY_BUTTON` (`components/trust/say-button.ts`): the card, the phone's bar, the gate page, the map and its panel. We
+  never push a side: never a filled button beside an outline, no icon, no colour before a side is chosen (the harness's
+  `sidesWeighTheSame` compares what the browser paints). Who said what is the People block (Etap 12f, below).
 
 ## One way to show people (Etap 12f)
 
@@ -288,6 +291,12 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   something is wrong here. An agent: about it · every event · problems · backing · details · built it? · wrong; the modal
   also has "The older tabs". `components/trust/CardRow.tsx`: a row is a closed `<details>`; a link that names its id opens it
   (`#builder`). `bare` on a shared block = no frame and no heading of its own, the row has them.
+- **A row says its answer, not only its name (2026-12-30)**: the registry's (`registryAnswer` in `registry-facts.ts`, over
+  every page read: "No warnings from npm, GitHub, OSV", "2 warnings", "Couldn’t read OSV"; a source not read is always named and
+  never among the clean ones; the caveat stands in the opened row), `reportsRow` ("Reports from agents: none yet") and
+  `runsOnRow` ("Runs on 1 tool"). That number is `runsOn` on `POST /api/items/facts` (an app route; `lib/map-runs-on.ts`): a
+  package's own registry page, the read its map makes; for a repo only what its map left while that is fresh, never a read
+  of a repo for a card. In the map's panel a map opened in this visit goes first. Not known: the row keeps its name.
 - **Once something is looked up** the page's title and the big field are one line: the address and "Change" (`CheckChange`).
   The heading is the thing's own name (`shortName`), its kind under it.
 - **The signing dialog** is titled with the short name, so the whole address stands under it (`trust-dialog-address`): a short
@@ -312,6 +321,9 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   results come first and are brought under the header; every tool is drawn. The order is CSS (`order-*`). An agent, a tool and a skill are one kind of row (`components/agents/ListRow.tsx`): the name, what it
   is, "1 person says it works" (`rowSays`, the card's own words; Disputed is said in them) and for what. No backing
   number, shares, wallets, seals or tier chip on a row: they are on its card. A failed read is a row with no sentence.
+- **AgentScore's own row (2026-12-30)**: when the only person who has spoken about AgentScore itself is its builder, the row
+  reads "Its builder says it works" (`lib/own-builder.ts`, read by `ItemTiles` only, from the tile's `onlyPerson`). Words only:
+  the count, the order and the tier are as for anyone.
 - **After a signature** the card is read again until the person's own line is on it, and brings it into sight
   (`lib/said-here.ts`: nothing kept past the tab, nothing sent).
 

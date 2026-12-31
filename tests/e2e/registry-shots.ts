@@ -49,6 +49,7 @@ async function holdCard(page: Page) {
   const people = page.getByTestId('people-block').first()
   await expect(people).toBeVisible()
   expect((await top.boundingBox())!.y, 'the warning is above the people').toBeLessThan((await people.boundingBox())!.y)
+  await expect(page.getByTestId('row-registry-answer')).toHaveText(/^\d+ warnings?/)
   await page.getByTestId('row-registry-open').click()
   await expect(says(page, 'warnings')).toBeVisible()
   await expect(says(page, 'warnings').getByTestId('registry-no-warning')).toHaveCount(0)

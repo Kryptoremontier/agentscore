@@ -57,7 +57,7 @@ describe('one primary attest CTA per page', () => {
     expect(bar).toMatch(/const desktop = useMediaQuery\(DESKTOP_QUERY\)\n\s*if \(desktop !== false\) return null/)
     // The desktop slot is under the people, the same pair on every card (Etap 18).
     const people = read('components/profile/AgentPeople.tsx')
-    expect(people).toMatch(/if \(desktop !== true\) return null\n\s*return \(\n\s*<div[^>]*>\n\s*<p[^>]*>\{mapAsk\(agentName\)\}<\/p>\n\s*<AttestButton [^>]*label=\{ITEM_TRUST_CTA\} both /)
+    expect(people).toMatch(/if \(desktop !== true\) return null\n\s*return \(\n\s*<div[^>]*>\n\s*<p[^>]*>\{mapAsk\(agentName\)\}<\/p>\n\s*<AttestButton [^>]*\bboth /)
     // No CSS-only hiding of an attest CTA left (that keeps two in the DOM).
     for (const f of ['components/attest/AttestStickyBar.tsx', 'components/profile/AgentPeople.tsx', 'components/trust/PeopleBlock.tsx']) {
       expect(read(f), f).not.toMatch(/md:hidden|hidden md:/)
@@ -67,7 +67,7 @@ describe('one primary attest CTA per page', () => {
   it('the phone\'s bar (Etap 12f, 18): "Used react? Did it work?", then Trust and Against; an opaque ground, on the bottom nav', () => {
     const bar = read('components/attest/AttestStickyBar.tsx')
     expect(bar).toMatch(/\{mapAsk\(agentName\)\}/)
-    expect(bar).toMatch(/<AttestButton [^>]*label=\{ITEM_TRUST_CTA\} both compact /)
+    expect(bar).toMatch(/<AttestButton [^>]*\bboth \/>/)
     expect(bar).toMatch(/style=\{\{ bottom: 'var\(--bottom-nav-height\)', background: SAY_BAR_GROUND \}\}/)
     expect(bar).toMatch(/export const SAY_BAR_GROUND = '#[0-9A-Fa-f]{6}'/) // six hex digits: no alpha, nothing shows through
     expect(code('components/attest/AttestStickyBar.tsx')).not.toMatch(/rgba\(|backdrop-filter|backdropFilter|8B5CF6|139,92,246/)

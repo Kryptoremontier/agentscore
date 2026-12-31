@@ -15,7 +15,7 @@
 import { useEffect, useRef } from 'react'
 import { AttestButton } from './AttestButton'
 import { useMediaQuery, DESKTOP_QUERY } from '@/hooks/useMediaQuery'
-import { ITEM_TRUST_CTA, mapAsk } from '@/lib/people-copy'
+import { mapAsk } from '@/lib/people-copy'
 import type { ItemSubject } from '@/lib/attest-service'
 import type { CanonicalDomainDef } from '@/lib/canonical-domains'
 
@@ -59,7 +59,7 @@ function SayBar({ agentId, agentName, item, preselect, onDone }: AttestStickyBar
       data-testid="say-bar"
     >
       <p className="mb-2 text-base font-medium leading-5 text-white [overflow-wrap:anywhere]" data-testid="say-bar-ask">{mapAsk(agentName)}</p>
-      <AttestButton agentId={agentId} agentName={agentName} item={item} preselect={preselect} onDone={onDone} variant="bar" label={ITEM_TRUST_CTA} both compact />
+      <AttestButton agentId={agentId} agentName={agentName} item={item} preselect={preselect} onDone={onDone} variant="bar" both />
     </div>
   )
 }
