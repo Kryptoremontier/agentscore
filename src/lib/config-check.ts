@@ -61,7 +61,7 @@ const n = (count: number, one: string, many: string) => `${count} ${count === 1 
 /** Every word of the door and of the list. */
 export const CONFIG_CHECK = {
   heading: 'Check your agent’s config before you turn it on.',
-  what: 'Paste .mcp.json, claude_desktop_config.json or Cursor’s mcp.json. You get one list, worst first: what each server’s registry warns about, then who has used it.',
+  what: 'Paste .mcp.json, claude_desktop_config.json or Cursor’s mcp.json. You get one list, worst first.',
   look: 'Check these',
   unread: 'Couldn’t check them right now. Nothing else was sent. Try again in a minute.',
   /** Under the home page's door: the same box on its own page, beside the one-address check. */

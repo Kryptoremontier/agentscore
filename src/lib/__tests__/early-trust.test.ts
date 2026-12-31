@@ -142,7 +142,7 @@ describe('the dialog: two amounts, or no number', () => {
   it('read: the rule, the person\'s place, and both amounts with Intuition\'s words', () => {
     const html = lines(ok, 4)
     expect(html).toContain('You’d be the 4th person. ')
-    expect(html).toContain('Rewards of being early: if more people trust it after you, your Trust can grow. If people before you redeem, it shrinks.')
+    expect(html).toContain('Rewards of being early: if more people follow, your Trust can grow. If earlier people redeem, it shrinks.')
     expect(html).toMatch(/data-testid="early-right-away">.*If you redeem right away.*0\.0392 tTRUST/)
     expect(html).toMatch(/data-testid="early-after-others">.*If everyone before you redeems first.*0\.0325 tTRUST/)
   })

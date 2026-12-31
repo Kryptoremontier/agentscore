@@ -417,7 +417,7 @@ async function pasteTicks(page: Page) {
   await expect(page.getByTestId('map-paste-promise')).toHaveText('Only the addresses you see ticked here leave the page.')
   await expect(page.getByTestId('map-paste-look')).toHaveText('Look these up')
   // Where the ticked ones go is said before the button (run B): to us, and on to the registries.
-  await expect(page.getByTestId('map-paste-where')).toHaveText('They go to AgentScore, which looks up who has spoken about them and asks npm, PyPI, GitHub and OSV what they say about each.')
+  await expect(page.getByTestId('map-paste-where')).toHaveText('They go to AgentScore, which reads who spoke about them. It asks npm, PyPI, GitHub and OSV about each.')
   // No request before the click: nothing to our own API, and no address or secret in anything that did go out.
   const since = nothingSentYet.get(page)!
   expect(since.filter((r) => /\/api\//.test(r)), 'a request to our API before "Look these up"').toEqual([])

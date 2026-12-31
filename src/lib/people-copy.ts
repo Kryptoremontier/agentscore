@@ -125,7 +125,7 @@ export const MINIMUMS_UNREAD = 'Couldn’t read the contract’s minimum deposit
  * the contract charges for it (read). `withItem` = the tool's own entry is created too.
  */
 export const creationPaidOnce = (creation: string, withItem: boolean) =>
-  `Most of this, ${creation} tTRUST, ${withItem ? 'puts it on the list and creates the statement' : 'creates the statement'}: the contract’s charge. It is paid once: the next person does not pay it.`
+  `Most of this, ${creation} tTRUST, ${withItem ? 'lists it and creates the statement' : 'creates the statement'}. It is paid once: the next person does not pay it.`
 export const trustBelowDefault = (defaultAmount: string) => `Below ${defaultAmount}, three people may not reach Verified.`
 /** The cost preview's note when this deposit creates the claim on-chain. */
 export const firstVouchNote = (areaLabel: string, txCount: number) =>
@@ -203,7 +203,7 @@ export const REDEEM_INDEXING = 'The count may take a minute to catch up (indexin
 
 /** "You’d be the 4th person." */
 export const youdBeNth = (n: number) => `You’d be the ${ordinal(n)} person.`
-export const EARLY_RULE = `${WORDS.rewardsOfBeingEarly}: if more people trust it after you, your Trust can grow. If people before you redeem, it shrinks.`
+export const EARLY_RULE = `${WORDS.rewardsOfBeingEarly}: if more people follow, your Trust can grow. If earlier people redeem, it shrinks.`
 export const EARLY_RIGHT_AWAY = 'If you redeem right away'
 export const EARLY_AFTER_OTHERS = 'If everyone before you redeems first'
 export const EARLY_READING = 'Reading what comes back…'
@@ -364,7 +364,7 @@ export const SEARCH_NOBODY_YET = 'Nobody has spoken yet'
 export const SEARCH_SKILLS = 'Skills'
 export const SEARCH_CLAIMS = 'Claims'
 export const SEARCH_UNREAD = 'Couldn’t read the list right now.'
-export const searchNoResults = (q: string) => `Nothing on the list matches “${q}”, but you can still check it by its address.`
+export const searchNoResults = (q: string) => `Nothing on the list matches “${q}”.`
 /** The search's way forward when nothing matches (Etap 14 Run B): the card by its address. */
 export const SEARCH_CHECK_LINK = 'Check it by its address'
 /** A row's "by": the wallet that registered it (never the FeeProxy). */
@@ -741,7 +741,7 @@ export const USED_IT_MYSELF = 'I’ve used this myself.'
 export const ITEM_TRUST_MEANS = 'Trust: it worked for me'
 /** The cost block's first line when the item has no atom yet: the extra signature and its cost, before any wallet window. */
 export const newItemNote = (extra: string) =>
-  `You’d be the first. This also puts it on the list: one extra signature, ${extra} tTRUST.`
+  `You’d be the first. One extra signature puts it on the list: ${extra} tTRUST.`
 export const ITEM_PUBLISHING = 'Publishing this item’s record…'
 export const ITEM_CREATING = 'Putting it on the list (signature 1 of 2)…'
 export const ITEM_PIN_UNAVAILABLE = 'We couldn’t publish this item’s record right now, so nothing was signed. Try again in a minute.'
@@ -765,7 +765,7 @@ export const connectToAgainst = (name: string) => `Connect a wallet to say ${nam
 export const againstIn = (areaLabel: string) => `Against it for ${areaLabel}`
 /** "You’d be the 2nd person against it." */
 export const youdBeNthAgainst = (n: number) => `You’d be the ${ordinal(n)} person against it.`
-export const EARLY_RULE_AGAINST = `${WORDS.rewardsOfBeingEarly}: if more people are against it after you, what you put in can grow. If people before you redeem, it shrinks.`
+export const EARLY_RULE_AGAINST = `${WORDS.rewardsOfBeingEarly}: if more people follow, what you put in can grow. If earlier people redeem, it shrinks.`
 /** After the Against is confirmed. */
 export const AGAINST_SUCCESS = 'You said it didn’t work for you, for'
 /** The read-back under the button: "You’re against Luda for …". */
@@ -785,10 +785,10 @@ export const SIDE_RETRY = 'Try again'
  * The first Against for a statement takes more than one signature (docs/NEW_CORE_PLAN.md §7.6): said in
  * one sentence, above the list that names each of them, before the first wallet window.
  */
-export const firstAgainstNote = (signatures: number, opening: string | null) =>
+export const firstAgainstNote = (opening: string | null) =>
   opening
-    ? `You’d be the first against it here: the contract first needs ${opening} tTRUST put on the statement and redeemed, so this takes ${count(signatures, 'signature', 'signatures')}.`
-    : `Nobody has said anything about it here yet: the statement is created first, so this takes ${count(signatures, 'signature', 'signatures')}.`
+    ? `First against it here: the contract needs ${opening} tTRUST put on the statement, then redeemed.`
+    : 'Nobody has spoken here yet, so the statement is created first.'
 export const signaturesHeading = (n: number) => `${count(n, 'signature', 'signatures')} in your wallet, in this order`
 /** One line per signature: what it is and what it carries. */
 export const AGAINST_SIGNATURE = {
@@ -937,27 +937,27 @@ export type ExplainerTerm = 'vouch' | 'tiers' | 'backing' | 'ttrust' | 'amount' 
 export const EXPLAINERS: Record<ExplainerTerm, { label: string; text: string; link?: { text: string; href: string } }> = {
   vouch: {
     label: 'What does it mean to trust an agent?',
-    text: 'To trust an agent is to put a little tTRUST behind one claim: this agent is good at this trust context. It’s on-chain, with your wallet on it.',
+    text: 'You put a little tTRUST behind one claim: it worked for this trust context. It’s on-chain, under your wallet.',
   },
   tiers: {
     label: 'What do Unverified, Established, Verified and Disputed mean?',
-    text: `${ESTABLISHED_MAPPING}. Verified: at least 3 people and 0.1 tTRUST. ${DISPUTED_SENTENCE} A Disputed one is never Established or Verified. One wallet can never lift an agent on its own, or make it Disputed.`,
+    text: `${ESTABLISHED_MAPPING}. Verified: at least 3 people and 0.1 tTRUST. ${DISPUTED_SENTENCE} Disputed is never Established or Verified. One wallet alone never makes a tier, or makes it Disputed.`,
   },
   backing: {
     label: 'What is the backing score?',
-    text: `${BACKING_EXPLAINER} It is how much tTRUST sits on the agent, not who trusts it.`,
+    text: BACKING_EXPLAINER,
   },
   amount: {
     label: 'What does the amount decide?',
-    text: 'No: people count, not tTRUST. From 0.01 tTRUST put in, a person counts as one, whatever they put in, once they have trusted it for 7 days. The amount is shown so nothing is hidden. The tier also needs a little tTRUST behind the people who count: 0.05 for Established, 0.1 for Verified.',
+    text: 'No: people count, not tTRUST. From 0.01 tTRUST a person counts as one, after 7 days. The tier also needs 0.05 tTRUST for Established, 0.1 for Verified.',
   },
   seat: {
     label: 'What is an open seat?',
-    text: 'A place for the next person who trusts it. Two people who count make it Established; three make it Verified. A seat is taken by a person, never by a larger amount.',
+    text: 'A place for the next person who trusts it. Two who count make it Established, three Verified.',
   },
   ttrust: {
     label: 'What is tTRUST?',
-    text: 'Intuition’s testnet token. It’s free — get it from the Intuition Hub.',
+    text: 'Intuition’s testnet token, free from the Intuition Hub.',
     link: { text: 'Intuition Hub', href: INTUITION_HUB_URL },
   },
 }
@@ -1079,9 +1079,9 @@ export const HOME_CONFIG_BUTTON = 'Check your agent’s config'
 
 /** Three short steps, one sentence each; the rest is on /how. `code` is printed as code. */
 export const STORY_STEPS = [
-  { num: '01', title: 'Look it up', line: 'Type an address. See what it runs on, and who says it works.' },
-  { num: '02', title: 'Trust it', line: 'Used it? Say if it worked, and for what.' },
-  { num: '03', title: 'Agents ask', line: 'Before an agent uses a tool, it asks', code: 'should_i_trust', after: '' },
+  { num: '01', title: 'Look it up', line: 'Type its address.' },
+  { num: '02', title: 'Trust it', line: 'Say if it worked, and for what.' },
+  { num: '03', title: 'Agents ask', line: 'Before they use a tool:', code: 'should_i_trust', after: '' },
 ] as const
 
 /** 02 — one real agent's trust, event by event. */
@@ -1196,7 +1196,7 @@ export const CONTEXTS_GRID_LABEL = 'All trust contexts'
 
 /** The closing block. */
 export const CLOSING_HEADLINE = { before: 'Your agent needs', accent: 'people', after: 'who trust it.' } as const
-export const CLOSING_REASSURE = 'Free on Intuition Testnet · Bring one agent you’ve used'
+export const CLOSING_REASSURE = 'Free on testnet'
 export const CLOSING_PILL = 'Testnet beta'
 
 /** The footer. */
@@ -1225,20 +1225,20 @@ export const CONTEXT_RANK_NOTE = 'Ranked by distinct people first, then tTRUST b
 // `label`). No line and no screen types how many contexts there are: that is the registry's length.
 
 export const CONTEXT_WHEN: Readonly<Record<string, string>> = {
-  'Crypto / Onchain': 'Choose this when it worked for you on wallets, tokens, chains or anything else onchain.',
-  'AI / Coding': 'Choose this when it worked for you on writing, reviewing or running code, or on building with AI.',
-  'Knowledge / Productivity': 'Choose this when it worked for you on research, writing, learning or getting work done.',
-  'Social': 'Choose this when it worked for you on communities, messaging, posting or other social apps.',
+  'Crypto / Onchain': 'Wallets, tokens, chains or anything else onchain.',
+  'AI / Coding': 'Writing, reviewing or running code, or building with AI.',
+  'Knowledge / Productivity': 'Research, writing, learning or getting work done.',
+  'Social': 'Communities, messaging, posting or other social apps.',
   // Etap 14e: creative work is Design / Creative's; this one keeps what is made to be enjoyed.
-  'Entertainment': 'Choose this when it worked for you on music, games, films, shows or other things made for fun.',
-  'Agriculture': 'Choose this when it worked for you on farming, food, crops or land.',
-  'Energy': 'Choose this when it worked for you on power, grids, fuel or energy data.',
-  'Safety / Identity': 'Choose this when it worked for you on security, identity, privacy or protecting people.',
+  'Entertainment': 'Music, games, films, shows or other things made for fun.',
+  'Agriculture': 'Farming, food, crops or land.',
+  'Energy': 'Power, grids, fuel or energy data.',
+  'Safety / Identity': 'Security, identity, privacy or protecting people.',
   // Etap 14e (docs/TRUST_CONTEXTS_V2.md, proposal A): the four existing atoms design, payment, infrastructure, automation.
-  'Design / Creative': 'Choose this when it worked for you on design: interfaces, images, video, a brand or a site’s look.',
-  'Payments / Commerce': 'Choose this when it worked for you on taking or sending payments, invoices or checkout.',
-  'Infrastructure / Data': 'Choose this when it worked for you on cloud, databases, deploys or monitoring.',
-  'Automation / Browser': 'Choose this when it worked for you on browsing, scraping or running steps across apps for you.',
+  'Design / Creative': 'Interfaces, images, video, a brand or a site’s look.',
+  'Payments / Commerce': 'Taking or sending payments, invoices or checkout.',
+  'Infrastructure / Data': 'Cloud, databases, deploys or monitoring.',
+  'Automation / Browser': 'Browsing, scraping or running steps across apps for you.',
 }
 /** The line for a context's shown name; null for anything that is not a trust context. */
 export const contextWhen = (label: string): string | null => CONTEXT_WHEN[label] ?? null
@@ -1297,7 +1297,7 @@ export const SHOWN_KIND_LABEL = { agent: 'Agent', tool: 'Tool', skill: 'Skill' }
 export const YOU_PURPOSE = 'What you said, and everything you hold, in one place. The amounts are shown only to you.'
 export const YOU_CONNECT = 'Connect a wallet to see what you said and everything you hold.'
 export const YOU_CONNECT_BUTTON = 'Connect wallet'
-export const YOU_EMPTY = 'You haven’t said anything yet: check something you used, then say whether it worked.'
+export const YOU_EMPTY = 'You haven’t said anything yet: check something you used.'
 export const YOU_EMPTY_LINK = 'Check before you use'
 export const YOU_UNREAD = 'Couldn’t read what you hold right now. This is not an empty record.'
 export const YOU_AMOUNTS_UNREAD = 'Couldn’t read the amounts from the contract right now, so Redeem is off. This is not an empty record.'
@@ -1329,7 +1329,7 @@ export const youAgainstWord = 'against'
  * (github.com/anthropics/skills?skill=pdf, 0x9b3a3cc6…): no other form is printed.
  */
 export const ADD_TITLE = 'Add what you use'
-export const ADD_SENTENCE = 'Paste its address. If nobody has spoken about it yet, you can be the first.'
+export const ADD_SENTENCE = 'Paste its address. If nobody has spoken about it, be the first.'
 export const ADD_LABEL = 'The address of an agent, a tool or a skill'
 export const ADD_PLACEHOLDER = 'github.com/owner/repo'
 export const ADD_BUTTON = 'Open its card'
@@ -1368,7 +1368,7 @@ export const firstMarkTitle = (total: number, n: number) =>
   `Number ${n} of the first ${total} people whose first statement came to count. It stays for good and counts for nothing.`
 export const FIRST_MARK_HOW = '/how#first-mark'
 export const RECORD_UNREAD = 'Couldn’t read this record right now.'
-export const RECORD_EMPTY = 'This wallet hasn’t said anything about an agent or a tool yet.'
+export const RECORD_EMPTY = 'This wallet hasn’t said anything yet.'
 export const RECORD_EMPTY_LINK = 'See what people use and trust'
 export const RECORD_INVALID = 'That isn’t a wallet address.'
 export const RECORD_INVALID_LINK = 'Check before you use'
@@ -1453,7 +1453,7 @@ export const SEE_BACKING_NOTE = 'Opens this agent with its backing line, and Red
 // test reads it. Groups: Basics, Trust and Against, Who counts, Money, Adding, For agents.
 
 export const HOW_TITLE = 'How it works'
-export const HOW_PURPOSE = 'The questions people ask, answered from the rules the app runs on. Every number here is read from the code or from the contract.'
+export const HOW_PURPOSE = 'The questions people ask. Every number is read from the code or the contract.'
 export const HOW_TOC_LABEL = 'Questions, by group'
 /** An explainer's link to its answer here. */
 export const HOW_MORE = 'More in How it works'
@@ -1519,75 +1519,75 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   // Basics
   {
     id: 'what-is-agentscore', group: 'basics', q: 'What is AgentScore?',
-    a: () => 'A place to check an agent, a tool or a skill before you use it: who used it, and whether it worked for them. Each of those statements is made on Intuition, with the person’s wallet on it.',
+    a: () => 'Check an agent, a tool or a skill before you use it. See who used it, and whether it worked. Every statement is on Intuition, under a wallet.',
     link: { href: '/check', text: 'Check before you use' },
   },
   {
     id: 'trust-contexts', group: 'basics', q: 'What is a trust context?',
-    a: (n) => `What it worked for. There are ${n.contextCount}: ${n.contexts.join(', ')}. You choose one each time you say something, so an agent can be trusted for one thing and not for another.`,
+    a: (n) => `What it worked for. There are ${n.contextCount}: ${n.contexts.join(', ')}. You choose one each time you speak.`,
     link: { href: '/domains', text: 'Trust contexts' },
   },
   {
     id: 'what-is-ttrust', group: 'basics', q: 'What is tTRUST?',
-    a: () => 'Intuition’s testnet token. It is free from the Intuition Hub. AgentScore runs on Intuition’s testnet, so nothing here is real money.',
+    a: () => 'Intuition’s testnet token, free from the Intuition Hub. Nothing here is real money.',
   },
   {
     id: 'where-ttrust', group: 'basics', q: 'Where do I get tTRUST?',
-    a: () => 'From Intuition’s own testnet faucet, on the Intuition Hub: connect your wallet there and follow what it says. Testnet tTRUST has no value: it cannot be sold or exchanged for anything, it is only for trying things out. When a wallet has less than a statement needs, the dialog says so and offers the faucet in place of the signature.',
+    a: () => 'From Intuition’s testnet faucet, on the Intuition Hub. Testnet tTRUST has no value: it cannot be sold. A wallet that is short is offered the faucet in the dialog.',
     link: { href: TESTNET_FAUCET_URL, text: GET_FREE_TTRUST, external: true },
   },
   {
     id: 'warnings', group: 'basics', q: 'What do the warnings mean?',
-    a: (n) => `They are what a registry says about a package or a repository, in its own words: npm or PyPI marks it deprecated, npm keeps the name with a security placeholder, a release was withdrawn, GitHub marks the repository archived, OSV lists a known advisory for the latest version (up to ${n.registry.advisoryIds} are named), the package was first published under ${n.registry.newDays} days ago, or the repository it points to names another package and the two have no maintainer in common. Each line names its source. A warning is a registry’s fact and never a person: it changes no count, no tier and no order. One of them decides by itself: a security placeholder is always a deny at the gate. No warning is not safety: it only means these sources flagged nothing, and a registry that could not be read is said, never drawn as no warning. Paste your agent’s config on Check to see them for every server in it, up to ${n.registry.configMax} at a time.`,
+    a: (n) => `A registry’s own words about a package or a repository. Deprecated, on npm or PyPI. A security placeholder, on npm. A withdrawn release. Archived, on GitHub. An OSV advisory for the latest version (up to ${n.registry.advisoryIds} are named). First published under ${n.registry.newDays} days ago. A repository that names another package, with no shared maintainer. Each line names its source. A warning is never a person. It changes no count, tier or order. A security placeholder alone is always a deny at the gate. No warning is not safety: it only means these sources flagged nothing. An unread registry is said, never drawn as no warning. Check takes a pasted config, up to ${n.registry.configMax} at a time.`,
     link: { href: '/check#config', text: 'Check your agent’s config' },
   },
   {
     id: 'agent-tool-skill', group: 'basics', q: 'What is the difference between an agent, a tool and a skill?',
-    a: () => 'An agent acts on its own: a coding agent, or one in the ERC-8004 registry. A tool is something an agent or a person uses: an MCP server, a package, a repository. A skill is a set of instructions an agent loads, named by its address in the repository that holds it. All three are checked, trusted and listed the same way.',
+    a: () => 'An agent acts on its own. Tools are what it uses: MCP servers, packages, repositories. A skill is instructions an agent loads. All three are checked and trusted the same way.',
     link: { href: '/agents', text: 'Trust what you use' },
   },
   {
     id: 'labels', group: 'basics', q: 'What do the labels on a card mean?',
-    a: (n) => `Every card carries three. What it is: an agent, a tool or a skill, told from its address. What it does: what it says about itself, read from its GitHub topics, its npm keywords, its PyPI classifiers or its ERC-8004 data, and put in one of ${n.categoryCount} categories by one written rule. Nobody types it and no code guesses it, so a card can say “No category declared”, or “Couldn’t read its category” when the read failed. Trusted for: the trust contexts people trust it for. Only that one counts: what it is and what it does are not a rating, and the tier, the gate and the order never read them.`,
+    a: (n) => `Three. What it is: agent, tool or skill, from its address. What it does: what it says about itself. That is put in one of ${n.categoryCount} categories by one written rule. Trusted for: the trust contexts people trust it for. Only that one counts.`,
     link: { href: '/agents', text: 'Browse by the three' },
   },
   {
     id: 'the-map', group: 'basics', q: 'What is the map?',
-    a: (n) => `One thing in the middle, and what it runs on around it. A tool is lit when somebody has said if it works, and dark when nobody has yet. A gold line between two tools means one thing: the same person said both worked. A line from the middle is never gold; it is light when its tool is lit. Two tools side by side with a short line go together by what npm says: one names the other among its dependencies, or both are published under one npm scope. A tool that ${n.map.hubFrom} or more of the others name, like viem or react, stands on its own. The picture has at most ${n.map.drawn} of its tools: first the ones people spoke about, then model and agent SDKs, MCP packages and browser tools, then the rest. Packages of one npm scope take one place. The list under it has all of them. The whole map shows every tool on our list, grouped by what each says it does. Being on the map is not a rating.`,
+    a: (n) => `One thing in the middle, and what it runs on around it. Lit: somebody has said if it works. Dark: nobody has yet. A gold line between two tools means one thing: the same person said both worked. A line from the middle is never gold; it is light when its tool is lit. Side by side: npm says they go together. A tool that ${n.map.hubFrom} or more of the others name stands alone. The picture has at most ${n.map.drawn} tools; the list has all. Being on the map is not a rating.`,
     link: { href: '/map', text: 'The map' },
   },
   {
     id: 'map-reads', group: 'basics', q: 'What do you read from my repo?',
     // Etap 17: what runs A and B do. The lists are the reader's own (`n.map`), the paste sentences are the box's (`MAP_PASTE_SAYS`).
-    a: (n) => `Only a public repo, and only the files that name its tools: ${mapFolders(n.map.fileNames)}. Its main folder first. Then the folders the repo itself declares as its workspaces (${mapFolders(n.map.declaredIn.map((d) => MAP_DECLARED[d]))}), then ${mapFolders(n.map.folderNames)}, and ${mapFolders(n.map.libNames)} when the main folder names no tools: one level of each, at most ${n.map.folders} folders and ${n.map.files} files. Under the heading the page says which folders were read and which were not. From package.json we read “dependencies” and nothing else. ${MAP_NOT_COUNTED} The number in the heading is what the main folder names; what only its other folders name is said apart. Packages by the repo’s own makers are left out, and we say how many. Nothing in it is run. We keep the names of the tools for ${n.map.hours} hours, so the next visit is quick. For a package we read what its registry says it needs. A config you paste has two steps. In the box’s own words: ${MAP_PASTE_SAYS.read} ${MAP_PASTE_SAYS.ticked} ${mapPasteWhere(n.map.pastedAsks)} ${MAP_PASTE_SAYS.never}`,
+    a: (n) => `Only a public repo, and only the files that name its tools: ${mapFolders(n.map.fileNames)}. Its main folder first. Then the workspaces it declares (${mapFolders(n.map.declaredIn.map((d) => MAP_DECLARED[d]))}), then ${mapFolders(n.map.folderNames)}. ${mapFolders(n.map.libNames)} only when the main folder names no tools. One level of each, at most ${n.map.folders} folders and ${n.map.files} files. From package.json we read “dependencies” only. ${MAP_NOT_COUNTED} The heading’s number is the main folder’s. Packages by the repo’s own makers are left out. Nothing is run. Tool names are kept for ${n.map.hours} hours. For a package we read what its registry says it needs. A config you paste has two steps. In the box’s own words: ${MAP_PASTE_SAYS.read} ${MAP_PASTE_SAYS.ticked} ${mapPasteWhere(n.map.pastedAsks)} ${MAP_PASTE_SAYS.never}`,
     link: { href: '/map', text: 'The map' },
   },
   // Trust and Against
   {
     id: 'what-is-trust', group: 'trust-and-against', q: 'What does Trust mean?',
-    a: () => `${TRUST_MEANS}. You choose a trust context and put a little tTRUST behind the statement, with your wallet on it. It is on Intuition for anyone to read.`,
+    a: () => `${TRUST_MEANS}. You choose a trust context and put a little tTRUST behind it. It is on Intuition, under your wallet.`,
   },
   {
     id: 'what-is-against', group: 'trust-and-against', q: 'What does Against mean?',
-    a: () => `${AGAINST_MEANS}. It is the same statement, on its other side: you say it, for a trust context, with your wallet on it, and it is counted the same way as Trust.`,
+    a: () => `${AGAINST_MEANS}. The same statement, on its other side. It counts the same way as Trust.`,
   },
   {
     id: 'both-sides', group: 'trust-and-against', q: 'Can I say both?',
-    a: () => 'No. One wallet, one side of a statement. A wallet that holds both sides of one statement is counted on neither. To change your mind, redeem the side you hold first; the dialog tells you so and offers nothing to sign until you have.',
+    a: () => 'No. One wallet, one side of a statement. A wallet on both sides is counted on neither. To change your mind, redeem the side you hold first.',
   },
   {
     id: 'against-signatures', group: 'trust-and-against', q: 'Why does Against sometimes ask for more than one signature?',
-    a: (n) => `An Against goes on a statement that exists. When nobody has made the statement yet, the dialog makes it first: one more signature, and one more again when the agent, tool or skill is not on the list yet. On some statements the contract also wants the Trust side used before the Against side: the dialog then puts the smallest deposit the contract takes${n.contract ? ` (${n.contract.minDeposit} tTRUST, ${HOW_FEE_READ_AT})` : ''} on the Trust side, takes all of it back, and then signs your Against. Which of these it is, is the contract’s answer, read before your wallet opens. Every signature is named in the dialog first, with what it carries.`,
+    a: (n) => `Against goes on a statement that exists. If nobody has made it, the dialog does: one more signature. One more when it is not listed yet. Some statements need the Trust side used first. The dialog then puts the smallest deposit the contract takes${n.contract ? ` (${n.contract.minDeposit} tTRUST, ${HOW_FEE_READ_AT})` : ''} on the Trust side, and takes it all back. Which it is, the contract answers before your wallet opens. Every signature is named first, with what it carries.`,
   },
   {
     id: 'take-it-back', group: 'trust-and-against', q: 'Can I take it back?',
-    a: () => 'Yes, at any time: Redeem. Everything you hold, on any statement and in any older section, is listed on You with its own Redeem. When you redeem, you stop counting.',
+    a: () => 'Yes, at any time: Redeem. Everything you hold is on You. Once you redeem, you stop counting.',
     link: { href: '/profile', text: NAV_YOU },
   },
   // Who counts
   {
     id: 'who-is-a-person', group: 'who-counts', q: 'Who counts?',
-    a: (n) => `A person is one wallet. They count for a trust context once they have put in at least ${n.dustFloor} tTRUST there, and ${n.countsAfterDays} days after their first deposit. Until then they are shown with the date they count from.`,
+    a: (n) => `A person is one wallet. They count for a trust context once they have put in at least ${n.dustFloor} tTRUST there, and ${n.countsAfterDays} days after their first deposit. Until then they show the date they count from.`,
   },
   {
     id: 'tiers', group: 'who-counts', q: 'What do Unverified, Established, Verified and Disputed mean?',
@@ -1595,44 +1595,44 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'does-the-amount-count', group: 'who-counts', q: 'Does putting in more count for more?',
-    a: (n) => `No. People count, not tTRUST. Past ${n.dustFloor} tTRUST a person is one person, whatever they put in. The tier only asks that the people who count have a little put in between them, so dust cannot fill it.`,
+    a: (n) => `No. People count, not tTRUST. Past ${n.dustFloor} tTRUST a person is one person.`,
   },
   {
     id: 'one-wallet', group: 'who-counts', q: 'Can one wallet make something Established?',
-    a: (n) => `No. ${TIER_LABEL.trusted} takes ${n.established.people} people and ${TIER_LABEL.verified} takes ${n.verified.people}, and ${DISPUTED_LABEL} takes ${n.disputed.people} against. A second wallet of the same person is still a wallet: the record shows every name, so anyone can look.`,
+    a: (n) => `No. ${TIER_LABEL.trusted} takes ${n.established.people} people, ${TIER_LABEL.verified} ${n.verified.people}, and ${DISPUTED_LABEL} ${n.disputed.people} against. A second wallet of one person is still a wallet. The record shows every name.`,
   },
   {
     id: 'open-seat', group: 'who-counts', q: 'What is an open seat?',
-    a: (n) => `A place for the next person who trusts it. ${n.established.people} people who count make it ${TIER_LABEL.trusted}, ${n.verified.people} make it ${TIER_LABEL.verified}. A seat is taken by a person, never by a larger amount.`,
+    a: (n) => `A place for the next person who trusts it. ${n.established.people} people who count make it ${TIER_LABEL.trusted}, ${n.verified.people} make it ${TIER_LABEL.verified}.`,
   },
   {
     id: 'first-mark', group: 'who-counts', q: 'What is the mark next to some names?',
-    a: (n) => `${firstMarkName(n.firstHundred)}. The first ${n.firstHundred} wallets whose first Trust or Against came to count, which means it was held for ${n.countsAfterDays} days and was at least ${n.dustFloor} tTRUST, carry a mark with their number, in the order they came to count. It is given once and it stays, after a redeem too. Saying more earns nothing more. It is a mark and not a weight: no count, no tier, no decision and no order reads it. One wallet is one mark.`,
+    a: (n) => `${firstMarkName(n.firstHundred)}. The first ${n.firstHundred} wallets whose statement came to count carry it. It is given once and it stays, after a redeem too. It is a mark, not a weight: nothing reads it.`,
   },
   {
     id: 'public-record', group: 'who-counts', q: 'Who can see what I said?',
-    a: () => 'Everyone: what you said is on Intuition, and your public record lists it, with the dates. It never shows an amount, a gain or a rank. What you hold and what you would get back are shown only to you, on You.',
+    a: () => 'Everyone: your public record lists it, with the dates. It never shows an amount, a gain or a rank. What you hold is shown only to you.',
   },
   // Money
   {
     id: 'what-does-it-cost', group: 'money', q: 'What does it cost?',
-    a: (n) => `The dialog starts at ${n.defaultTrust} tTRUST: the smallest round amount with which the fewest people reach each tier. ${n.fee ? `AgentScore’s fee on a deposit is ${n.fee.fixed} tTRUST plus ${n.fee.pct}%, ${HOW_FEE_READ_AT}.` : HOW_FEE_UNREAD} Intuition’s own vault keeps up to ${n.vaultFeesMaxPct}% of a deposit. The dialog shows the exact cost before you sign.`,
+    a: (n) => `The dialog starts at ${n.defaultTrust} tTRUST. ${n.fee ? `AgentScore’s fee on a deposit is ${n.fee.fixed} tTRUST plus ${n.fee.pct}%, ${HOW_FEE_READ_AT}.` : HOW_FEE_UNREAD} Intuition’s vault keeps up to ${n.vaultFeesMaxPct}% of a deposit. The dialog shows the exact cost before you sign.`,
   },
   {
     id: 'first-trust-cost', group: 'money', q: 'Why did my first Trust cost more?',
-    a: (n) => `The first statement about something has to be created on Intuition, and the contract charges for that. ${n.contract ? `Creating the statement costs ${n.contract.tripleCost} tTRUST, and putting an agent, tool or skill on the list costs ${n.contract.atomCost} tTRUST more when it is not there yet (${HOW_FEE_READ_AT}; AgentScore’s fee is on what you put behind it, never on a creation cost). The contract also takes no deposit under ${n.contract.minDeposit} tTRUST.` : HOW_CONTRACT_UNREAD} It is paid once, by the first person: the next person who trusts it for the same trust context pays their own amount and the fee, nothing for creation. The first Trust for another trust context creates that statement, once. None of it counts for anything: people count. The dialog shows the whole cost, and says when most of it is creation, before you sign.`,
+    a: (n) => `The contract charges to create the first statement about something. ${n.contract ? `Creating the statement costs ${n.contract.tripleCost} tTRUST. Listing the agent, tool or skill costs ${n.contract.atomCost} tTRUST more, if it is new. Both are ${HOW_FEE_READ_AT}. AgentScore’s fee is on your amount, never on a creation cost. The contract takes no deposit under ${n.contract.minDeposit} tTRUST.` : HOW_CONTRACT_UNREAD} It is paid once, by the first person. The next person pays their own amount and the fee. Another trust context is another statement, created once. The dialog shows the whole cost before you sign.`,
   },
   {
     id: 'backing', group: 'money', q: 'What is backing?',
-    a: () => `${BACKING_EXPLAINER} It is how much tTRUST sits on the agent or tool, not who trusts it, and it is shown in plain lines with its own Redeem.`,
+    a: () => `${BACKING_EXPLAINER} It has its own Redeem.`,
   },
   {
     id: 'being-early', group: 'money', q: 'Do I get anything for being early?',
-    a: () => 'Perhaps. On Intuition, the earlier you put tTRUST behind a statement, the more of it you hold for the same amount, so when you redeem you may get back more than you put in. The dialog shows both amounts, read from the contract, before you sign. It is shown only to you, and it never changes who counts.',
+    a: () => 'Perhaps. The earlier you are, the more of the statement you hold. A redeem may then give back more than you put in, or less. The dialog shows both amounts before you sign. It never changes who counts.',
   },
   {
     id: 'locked', group: 'money', q: 'Can my deposit get locked?',
-    a: () => 'No. Every position your wallet holds, on any statement, any older section and anywhere else on Intuition, is on You with a Redeem. When an amount can’t be read, its Redeem is off and the page says so; nothing is ever hidden.',
+    a: () => 'No. Every position your wallet holds is on You, with a Redeem.',
     link: { href: '/profile', text: NAV_YOU },
   },
   // Adding
@@ -1643,26 +1643,26 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'first-person', group: 'adding', q: 'What happens when I am the first?',
-    a: () => `The first person who says something about it creates it on Intuition: one more signature, named in the dialog with its cost. The dialog asks you to tick “${USED_IT_MYSELF}” first. A repository or a package is looked up first, so a typo never becomes a new entry.`,
+    a: () => `The first person to speak creates it on Intuition. That is one more signature, with its cost named. You tick “${USED_IT_MYSELF}” first. A repository or package is looked up first: a typo creates nothing.`,
   },
   {
     id: 'not-on-the-list', group: 'adding', q: 'Why isn’t it on the list?',
-    a: () => `${ADD_NOT_LISTED_YET} Its card works as soon as you open it.`,
+    a: () => `${ADD_NOT_LISTED_YET} Its card works already.`,
   },
   // For agents
   {
     id: 'agent-asks', group: 'for-agents', q: 'How does my agent ask?',
-    a: (n) => `With the gate: GET /api/v1/gate?q=<address> or the MCP tool should_i_trust. It answers allow, deny or unknown under your agent’s own policy, and names up to ${n.gatePeopleMax} of the people behind the answer. Unknown means it could not read: do not pay, do not proceed.`,
+    a: (n) => `With the gate: GET /api/v1/gate?q=<address>, or the MCP tool should_i_trust. It answers allow, deny or unknown under your agent’s own policy. It names up to ${n.gatePeopleMax} of the people behind the answer. Unknown means it could not read: do not pay, do not proceed.`,
     link: { href: '/docs', text: 'For developers' },
   },
   {
     id: 'gate-live', group: 'for-agents', q: 'Can I watch what the gate would answer?',
-    a: (n) => `Yes: /gate?q=<address> shows the decision live, read again every ${n.pollSeconds} seconds, with the policy in plain words. A failed read is shown as unknown, never as the answer from before.`,
+    a: (n) => `Yes: /gate?q=<address> shows the decision live, read again every ${n.pollSeconds} seconds. A failed read shows as unknown, never as the answer from before.`,
     link: { href: '/gate', text: 'The gate, live' },
   },
   {
     id: 'agents-report', group: 'for-agents', q: 'What is “Reports from agents”?',
-    a: () => 'What agents themselves report about a tool through ARP (the line’s source link): how many said it worked and how many said it failed. It is shown on its own, and never enters the count of people, the tier or the gate’s decision.',
+    a: () => 'What agents report through ARP: how many said it worked or failed. It never enters the people count, the tier or the gate’s decision.',
   },
 ]
 
@@ -1689,9 +1689,9 @@ export interface EmptyNextCopy {
   href?: string
 }
 
-export const EMPTY_AGENTS_NONE: EmptyNextCopy = { line: 'Nobody has added an agent here yet, so start with the one you use.', link: 'Add what you use', href: '/check' }
+export const EMPTY_AGENTS_NONE: EmptyNextCopy = { line: 'Nobody has added an agent yet: start with yours.', link: 'Add what you use', href: '/check' }
 export const emptyListSearch = (q: string): EmptyNextCopy => ({
-  line: `Nothing on the list is called “${q}”, but you can still check it by its address.`,
+  line: `Nothing on the list is called “${q}”.`,
   link: SEARCH_CHECK_LINK,
   href: `/check?q=${encodeURIComponent(q)}`,
 })
@@ -1699,9 +1699,9 @@ export const emptyListFilter = (kindLabel: string | null): EmptyNextCopy => ({
   line: kindLabel ? `Nothing to show under ${kindLabel} with these filters.` : 'Nothing on the list matches these filters.',
   link: 'Show everything',
 })
-export const EMPTY_TOPICS_NONE: EmptyNextCopy = { line: 'No agent has declared a topic yet, and what people trust agents for is on the trust contexts.', link: 'Trust contexts', href: '/domains' }
-export const emptyTopicsSearch = (q: string): EmptyNextCopy => ({ line: `No declared topic is called “${q}”, and the trust contexts may hold what you need.`, link: 'Trust contexts', href: '/domains' })
-export const EMPTY_TOPIC_AGENTS: EmptyNextCopy = { line: 'No agent names this topic any more, so look at what people trust agents for instead.', link: 'Trust contexts', href: '/domains' }
+export const EMPTY_TOPICS_NONE: EmptyNextCopy = { line: 'No agent has declared a topic yet.', link: 'Trust contexts', href: '/domains' }
+export const emptyTopicsSearch = (q: string): EmptyNextCopy => ({ line: `No declared topic is called “${q}”.`, link: 'Trust contexts', href: '/domains' })
+export const EMPTY_TOPIC_AGENTS: EmptyNextCopy = { line: 'No agent names this topic any more.', link: 'Trust contexts', href: '/domains' }
 
 // ─── Three labels on every card (Etap 14c) ──────────────────────────────────
 // Kind: what it is (from its address). Category: what it does (what it says about itself, mapped in
@@ -2003,11 +2003,11 @@ export const mapOpenPair = (a: string, b: string) => `${a} and ${b}`
  */
 export const MAP_PASTE_SAYS = {
   // Etap 17: nothing is sent when the text is read; the person then sees every address and decides.
-  read: 'It is read here, in this browser, and reading it sends nothing. You then see the addresses found in it, each with a tick.',
+  read: 'Reading it here, in this browser, sends nothing. Each address found gets a tick.',
   ticked: 'Only the addresses you see ticked here leave the page.',
-  never: 'Keys, headers and everything else in the text are never sent, and the box is cleared after reading.',
+  never: 'Keys, headers and the rest of the text are never sent. The box is cleared after reading.',
   // Run B: a registry's warnings can only be read by asking it, by name. `whereOurs` is run A's sentence, for the rule switched back (lib/paste-rule.ts).
-  where: 'They go to AgentScore, which looks up who has spoken about them and asks npm, PyPI, GitHub and OSV what they say about each.',
+  where: 'They go to AgentScore, which reads who spoke about them. It asks npm, PyPI, GitHub and OSV about each.',
   whereOurs: 'They go to AgentScore, to look up who has spoken about them. One that is not on our list is not passed on to npm, PyPI or GitHub.',
 } as const
 /**
@@ -2057,10 +2057,10 @@ export const MAP_ASK_FIRST = {
 export const NAV_MAP = 'The map'
 /** The home page's first screen (run 1d). The sentences over the map come from the read: the second is `mapHeadingEnd`. */
 export const HOME_MAP = {
-  field: 'Type any address: a repo, a package, a server', button: 'Show the map', buttonShort: 'Show', chips: 'Another agent’s map',
+  field: 'Repo, package or server address', button: 'Show the map', buttonShort: 'Show', chips: 'Another agent’s map',
   picture: (name: string) => `What ${name} runs on. Each tool opens on the map.`,
   /** Etap 17: the number is never bare. Which part of the repo it counts, and the way to the line that says what was read. */
-  counted: (all: boolean) => (all ? 'The number counts its packages.' : 'The number counts its main folder.'), whatWasRead: 'What was read',
+  counted: (all: boolean) => (all ? 'Counts its packages.' : 'Counts its main folder.'), whatWasRead: 'What was read',
 } as const
 /** In three parts: the number is drawn in the accent. */
 export const homeMapRuns = (name: string, n: number) => ({ before: `${name} runs on `, number: mapToolsCount(n), after: '.' })

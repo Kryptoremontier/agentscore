@@ -71,11 +71,11 @@ const items: ItemsRead = {
 }
 
 describe('one line per context: when to choose it', () => {
-  it('each context has its line, every line different, every line the same opening', () => {
+  it('each context has its line, every line different, every line a short list of what it covers', () => {
     expect(TRUST_CONTEXTS.length).toBeGreaterThanOrEqual(8)
     const lines = TRUST_CONTEXTS.map((c) => contextWhen(c.label))
     for (const [i, l] of lines.entries()) {
-      expect(l, TRUST_CONTEXTS[i].label).toMatch(/^Choose this when it worked for you on .+\.$/)
+      expect(l, TRUST_CONTEXTS[i].label).toMatch(/^[A-Z][^.]+\.$/)
       for (const w of WORDS_NOT_ON_AGENT_SCREENS) expect(l!.toLowerCase(), w).not.toContain(w.toLowerCase())
     }
     expect(new Set(lines).size).toBe(TRUST_CONTEXTS.length)

@@ -340,14 +340,14 @@ describe('every signature and the whole cost, before the first wallet window', (
   })
   it('the dialog prints them: one sentence, the list by name, what is gone in the end', () => {
     const dialog = code('components/attest/AttestButton.tsx')
-    expect(dialog).toMatch(/againstCost\.signatures\.length > 1 && \(\s*<div[^>]*data-testid="against-signatures" data-signatures=\{againstCost\.signatures\.length\}>\s*<p[^>]*data-testid="first-against-note">\{firstAgainstNote\(againstCost\.signatures\.length, openingAmount\)\}<\/p>/)
+    expect(dialog).toMatch(/againstCost\.signatures\.length > 1 && \(\s*<div[^>]*data-testid="against-signatures" data-signatures=\{againstCost\.signatures\.length\}>\s*<p[^>]*data-testid="first-against-note">\{firstAgainstNote\(openingAmount\)\}<\/p>/)
     expect(dialog).toMatch(/const openingAmount = againstCost && againstCost\.openingWei > 0n \? formatEther\(againstCost\.openingWei\) : null/)
     expect(dialog).toMatch(/<li key=\{i\} data-testid="against-signature" data-kind=\{sig\.kind\}/)
     expect(dialog).toMatch(/data-testid="against-net"[^>]*>\s*\{againstCost\.backWei > 0n\s*\? againstNetLine\(costAmount\(againstCost\.totalWei\), backAmount\(againstCost\.backWei\), costAmount\(againstCost\.netWei\)\)\s*: againstTotalLine\(costAmount\(againstCost\.totalWei\)\)\}/)
     // The opening amount is a parameter: the sentence prints what the contract's minimum is.
-    expect(copy.firstAgainstNote(3, '0.01')).toBe('You’d be the first against it here: the contract first needs 0.01 tTRUST put on the statement and redeemed, so this takes 3 signatures.')
-    expect(copy.firstAgainstNote(2, null)).toBe('Nobody has said anything about it here yet: the statement is created first, so this takes 2 signatures.')
-    for (const note of [copy.firstAgainstNote(3, '0.01'), copy.firstAgainstNote(2, null)]) expect(note.replace('0.01', 'X').match(/[.!?](\s|$)/g)).toHaveLength(1) // one sentence
+    expect(copy.firstAgainstNote('0.01')).toBe('First against it here: the contract needs 0.01 tTRUST put on the statement, then redeemed.')
+    expect(copy.firstAgainstNote(null)).toBe('Nobody has spoken here yet, so the statement is created first.')
+    for (const note of [copy.firstAgainstNote('0.01'), copy.firstAgainstNote(null)]) expect(note.replace('0.01', 'X').match(/[.!?](\s|$)/g)).toHaveLength(1) // one sentence
     expect(copy.AGAINST_SIGNATURE.open_side(costAmount(parseEther('0.001025')), '0.001')).toBe('Put 0.001 tTRUST on the statement: 0.001025 tTRUST')
     expect(copy.AGAINST_SIGNATURE.create_statement('0.1125', '0.01')).toBe('Create the statement with 0.01 tTRUST on it: 0.1125 tTRUST')
     expect(copy.AGAINST_SIGNATURE.create_statement('0.1025', null)).toBe('Create the statement: 0.1025 tTRUST')
