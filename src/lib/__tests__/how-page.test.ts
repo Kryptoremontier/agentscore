@@ -88,7 +88,7 @@ describe('no number is typed: each comes from its rule or from the contract', ()
     const q = HOW_QUESTIONS.find((x) => x.id === 'warnings')!
     expect(q).toMatchObject({ group: 'basics', q: 'What do the warnings mean?', link: { href: '/check#config' } })
     const a = answer('warnings')
-    expect(a).toContain(`first published under ${NEW_RELEASE_DAYS} days ago`)
+    expect(a).toContain(`First published under ${NEW_RELEASE_DAYS} days ago`)
     expect(a).toContain(`up to ${ADVISORY_IDS_MAX} are named`)
     expect(a).toContain(`up to ${CONFIG_CHECK_MAX} at a time`)
     expect(a).toContain(NO_WARNING_LINE.replace(/\.$/, ''))

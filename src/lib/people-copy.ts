@@ -941,7 +941,7 @@ export const EXPLAINERS: Record<ExplainerTerm, { label: string; text: string; li
   },
   tiers: {
     label: 'What do Unverified, Established, Verified and Disputed mean?',
-    text: `${ESTABLISHED_MAPPING}. Verified: at least 3 people and 0.1 tTRUST. ${DISPUTED_SENTENCE} Disputed is never Established or Verified. One wallet alone changes nothing.`,
+    text: `${ESTABLISHED_MAPPING}. Verified: at least 3 people and 0.1 tTRUST. ${DISPUTED_SENTENCE} Disputed is never Established or Verified. One wallet alone never makes a tier, or makes it Disputed.`,
   },
   backing: {
     label: 'What is the backing score?',
@@ -1538,7 +1538,7 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'warnings', group: 'basics', q: 'What do the warnings mean?',
-    a: (n) => `A registry’s own words about a package or a repository. Deprecated, on npm or PyPI. A security placeholder, on npm. A withdrawn release. Archived, on GitHub. An OSV advisory for the latest version (up to ${n.registry.advisoryIds} are named). It was first published under ${n.registry.newDays} days ago. Its repository names another package, with no shared maintainer. Each line names its source. A warning is never a person. It changes no count, tier or order. A security placeholder alone is always a deny at the gate. No warning is not safety: it only means these sources flagged nothing. An unread registry is said, never drawn as no warning. Check takes a pasted config, up to ${n.registry.configMax} at a time.`,
+    a: (n) => `A registry’s own words about a package or a repository. Deprecated, on npm or PyPI. A security placeholder, on npm. A withdrawn release. Archived, on GitHub. An OSV advisory for the latest version (up to ${n.registry.advisoryIds} are named). First published under ${n.registry.newDays} days ago. A repository that names another package, with no shared maintainer. Each line names its source. A warning is never a person. It changes no count, tier or order. A security placeholder alone is always a deny at the gate. No warning is not safety: it only means these sources flagged nothing. An unread registry is said, never drawn as no warning. Check takes a pasted config, up to ${n.registry.configMax} at a time.`,
     link: { href: '/check#config', text: 'Check your agent’s config' },
   },
   {
@@ -1628,7 +1628,7 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'being-early', group: 'money', q: 'Do I get anything for being early?',
-    a: () => 'Perhaps. The earlier you are, the more of the statement you hold. A redeem may then give back more than you put in. The dialog shows both amounts before you sign. It never changes who counts.',
+    a: () => 'Perhaps. The earlier you are, the more of the statement you hold. A redeem may then give back more than you put in, or less. The dialog shows both amounts before you sign. It never changes who counts.',
   },
   {
     id: 'locked', group: 'money', q: 'Can my deposit get locked?',
