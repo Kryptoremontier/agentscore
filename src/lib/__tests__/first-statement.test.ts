@@ -244,7 +244,7 @@ describe('the dialog', () => {
   })
 
   it('a new item: the cost block names the extra signature and its cost', () => {
-    expect(newItemNote('0.0010')).toBe('You’d be the first. This also puts it on the list: one extra signature, 0.0010 tTRUST.')
+    expect(newItemNote('0.0010')).toBe('You’d be the first. One extra signature puts it on the list: 0.0010 tTRUST.')
     expect(dialog).toMatch(/preview\.newItemWei > 0n \?[\s\S]{0,260}newItemNote\(fmt\(preview\.newItemWei\)\)/)
     for (const word of WORDS_NOT_ON_AGENT_SCREENS) expect(newItemNote('0.0010').toLowerCase()).not.toContain(word)
   })

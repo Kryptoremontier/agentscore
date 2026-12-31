@@ -1167,7 +1167,7 @@ async function domainsGridChecks(page: Page) {
     // Etap 14 Run B: each context says when to choose it, and how many people, agents, tools and skills.
     const whens = (await page.getByTestId('context-when').allInnerTexts()).map((t) => t.trim())
     expect(whens, 'one line per context').toHaveLength(TRUST_CONTEXTS.length)
-    for (const w of whens) expect(w).toMatch(/^Choose this when it worked for you on .+\.$/)
+    for (const w of whens) expect(w).toMatch(/^[A-Z][^.]+\.$/)
     const kinds = (await page.getByTestId('context-kinds').allInnerTexts()).map((t) => t.trim())
     for (const k of kinds) expect(k).toMatch(/^(\d+ (person|people)( · \d+ (agents?|tools?|skills?))+|Nobody has spoken here yet\. Be the first\.)$/)
     // Etap 14c: the contexts with people first, most people first; the quiet ones after them, muted.
@@ -1193,7 +1193,7 @@ async function contextRankingReady(page: Page) {
 }
 async function contextRankingChecks(page: Page) {
   await expect(page.getByTestId('context-headline')).toHaveText(/^What people trust for (.+)\.$/)
-  await expect(page.getByTestId('context-when')).toHaveText(/^Choose this when it worked for you on .+\.$/)
+  await expect(page.getByTestId('context-when')).toHaveText(/^[A-Z][^.]+\.$/)
   const state = await page.getByTestId('context-ranking').getAttribute('data-state')
   if (state !== 'failed') await expect(page.getByTestId('context-stats')).toHaveText(/^\d+ (person|people)( · \d+ (agents?|tools?|skills?))* · Updated /)
   if (state === 'ok') {
@@ -1217,7 +1217,7 @@ async function contextRankingChecks(page: Page) {
  */
 async function newContextPageChecks(page: Page) {
   await expect(page.getByTestId('context-headline')).toHaveText('What people trust for Payments / Commerce.')
-  await expect(page.getByTestId('context-when')).toHaveText('Choose this when it worked for you on taking or sending payments, invoices or checkout.')
+  await expect(page.getByTestId('context-when')).toHaveText('Taking or sending payments, invoices or checkout.')
   const ranking = page.getByTestId('context-ranking')
   const state = await ranking.getAttribute('data-state')
   expect(['empty', 'ok'], 'the read answered').toContain(state)
@@ -1550,8 +1550,8 @@ async function firstAgainstChecks(page: Page, expected: 'contract' | 'new-item')
   expect(shapes.map((k) => k.join()), 'the signatures the contract asks for').toContain(kinds.join())
   const small = '\\d+\\.\\d{1,6}'
   await expect(page.getByTestId('first-against-note')).toHaveText(opening
-    ? new RegExp(`^You’d be the first against it here: the contract first needs ${small} tTRUST put on the statement and redeemed, so this takes ${signatures} signatures\\.$`)
-    : `Nobody has said anything about it here yet: the statement is created first, so this takes ${signatures} signatures.`)
+    ? new RegExp(`^First against it here: the contract needs ${small} tTRUST put on the statement, then redeemed\\.$`)
+    : 'Nobody has spoken here yet, so the statement is created first.')
   await expect(list).toContainText(`${signatures} signatures in your wallet, in this order`)
   // At most 6 decimals: what goes out is rounded up, what comes back is rounded down (AttestCost.tsx).
   const amount = '\\d+\\.\\d{1,6}'
@@ -1763,7 +1763,7 @@ async function standInGateMaxAgainst(page: Page) {
 async function newItemDialogChecks(page: Page) {
   const dialog = await itemTrustDialog(page)
   const note = page.getByTestId('new-item-note')
-  await expect(note).toHaveText(/^You’d be the first\. This also puts it on the list: one extra signature, [\d.]+ tTRUST\.$/)
+  await expect(note).toHaveText(/^You’d be the first\. One extra signature puts it on the list: [\d.]+ tTRUST\.$/)
   expect(Number(await note.getAttribute('data-signatures')), 'signatures the person will be asked for').toBeGreaterThanOrEqual(2)
   // Etap 14g: creating is most of the total here, and one sentence says it is paid once.
   await expect(page.getByTestId('creation-paid-once')).toHaveText(/^Most of this, [\d.]+ tTRUST, puts it on the list and creates the statement: the contract’s charge\. It is paid once: the next person does not pay it\.$/)
@@ -2155,7 +2155,7 @@ async function trustDialogDefault(page: Page) {
 async function trustDialogTwoAmounts(page: Page) {
   const early = page.getByTestId('early-trust')
   await expect(early).toHaveAttribute('data-state', 'ok', { timeout: 30_000 })
-  await expect(page.getByTestId('early-rule')).toContainText('Rewards of being early: if more people trust it after you, your Trust can grow. If people before you redeem, it shrinks.')
+  await expect(page.getByTestId('early-rule')).toContainText('Rewards of being early: if more people follow, your Trust can grow. If earlier people redeem, it shrinks.')
   await expect(page.getByTestId('early-right-away')).toHaveText(/^If you redeem right away\s*\d+\.\d{4} tTRUST$/)
   await expect(page.getByTestId('early-after-others')).toHaveText(/^If everyone before you redeems first\s*\d+\.\d{4} tTRUST$/)
   await tickUsedIt(page)
@@ -3820,7 +3820,7 @@ async function youEvaluatorChecks(page: Page) {
 async function youEmptyChecks(page: Page) {
   await onePurposeLine(page)
   const empty = page.getByTestId('you-empty')
-  await expect(empty).toContainText('You haven’t said anything yet: check something you used, then say whether it worked.')
+  await expect(empty).toContainText('You haven’t said anything yet: check something you used.')
   await expect(empty.getByTestId('you-empty-check')).toHaveAttribute('href', '/check')
   await expect(page.getByTestId('low-on-ttrust')).toHaveCount(0) // Etap 14j: the harness account holds 1 tTRUST: no line
   await expect(page.getByTestId('you-row')).toHaveCount(0)
@@ -4005,7 +4005,7 @@ async function kindListChecks(page: Page, kind: 'agent' | 'tool' | 'skill') {
 async function addWhatYouUseChecks(page: Page) {
   const add = page.getByTestId('add-what-you-use')
   await expect(add.locator('h2')).toHaveText('Add what you use')
-  await expect(add).toContainText('Paste its address. If nobody has spoken about it yet, you can be the first.')
+  await expect(add).toContainText('Paste its address. If nobody has spoken about it, be the first.')
   await expect(add.getByTestId('add-form')).toHaveAttribute('action', '/check')
   await expect(add.getByTestId('add-line')).toHaveCount(3)
   await expect(add.locator('[data-kind="skill"]')).toContainText('github.com/anthropics/skills?skill=pdf')
@@ -4116,7 +4116,7 @@ async function pickerChecks(page: Page, project: string) {
   await expect(page.getByTestId('context-option-waiting')).toHaveCount(0)
   // Each option carries its line (title); the chosen one's is printed under the grid.
   const whens = await options.evaluateAll((els) => els.map((el) => el.getAttribute('title') ?? ''))
-  for (const w of whens) expect(w).toMatch(/^Choose this when it worked for you on .+\.$/)
+  for (const w of whens) expect(w).toMatch(/^[A-Z][^.]+\.$/)
   expect(new Set(whens).size).toBe(TRUST_CONTEXTS.length)
   // Names only: an option's text is its context's shown name, nothing else.
   const names = (await options.allInnerTexts()).map((t) => t.trim())
@@ -4143,7 +4143,7 @@ async function newContextDialogChecks(page: Page, project: string) {
   await expect(chosen).toHaveCount(1)
   await expect(chosen).toHaveText('Payments / Commerce')
   await expect(chosen).toHaveAttribute('data-context', 'Payments / Commerce')
-  await expect(page.getByTestId('context-option-when')).toHaveText('Choose this when it worked for you on taking or sending payments, invoices or checkout.')
+  await expect(page.getByTestId('context-option-when')).toHaveText('Taking or sending payments, invoices or checkout.')
   await dialogFirstScreen(page, project)
   // Etap 14g: creating the statement is most of this total, and one sentence says it is paid once.
   await expect(page.getByTestId('creation-paid-once')).toHaveText(/^Most of this, [\d.]+ tTRUST, creates the statement: the contract’s charge\. It is paid once: the next person does not pay it\.$/)
@@ -4219,7 +4219,7 @@ async function emptyListSearchChecks(page: Page) {
 async function emptySearchChecks(page: Page) {
   const none = page.getByTestId('search-none')
   await expect(none).toBeVisible()
-  await expect(none).toContainText('Nothing on the list matches “zq-nothing-here-xyz”, but you can still check it by its address.')
+  await expect(none).toContainText('Nothing on the list matches “zq-nothing-here-xyz”.')
   await expect(none.getByTestId('search-check-link')).toHaveText('Check it by its address →')
 }
 async function emptyRecordChecks(page: Page) {

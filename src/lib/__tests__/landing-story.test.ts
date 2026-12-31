@@ -165,13 +165,13 @@ describe('the copy (from the spec)', () => {
   })
   it('three short steps, one or two short sentences each — should_i_trust printed as code', () => {
     expect(STORY_STEPS.map((s) => `${s.num} ${s.title}`)).toEqual(['01 Look it up', '02 Trust it', '03 Agents ask'])
-    expect(STORY_STEPS[0].line).toBe('Type an address. See what it runs on, and who says it works.')
-    expect(STORY_STEPS[1].line).toBe('Used it? Say if it worked, and for what.')
-    expect(`${STORY_STEPS[2].line} ${STORY_STEPS[2].code}`).toBe('Before an agent uses a tool, it asks should_i_trust')
+    expect(STORY_STEPS[0].line).toBe('Type its address.')
+    expect(STORY_STEPS[1].line).toBe('Say if it worked, and for what.')
+    expect(`${STORY_STEPS[2].line} ${STORY_STEPS[2].code}`).toBe('Before they use a tool: should_i_trust')
   })
   it('closing block and footer', () => {
     expect(`${CLOSING_HEADLINE.before} ${CLOSING_HEADLINE.accent} ${CLOSING_HEADLINE.after}`.toUpperCase()).toBe('YOUR AGENT NEEDS PEOPLE WHO TRUST IT.')
-    expect(CLOSING_REASSURE).toBe('Free on Intuition Testnet · Bring one agent you’ve used')
+    expect(CLOSING_REASSURE).toBe('Free on testnet')
     expect(CLOSING_PILL.toUpperCase()).toBe('TESTNET BETA')
     expect(FOOTER_BRAND).toBe('Built on Intuition.')
     const footer = read('components/layout/Footer.tsx')

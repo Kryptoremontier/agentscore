@@ -119,7 +119,7 @@ async function ticks(page: Page) {
   await expect(box(page).getByTestId('map-paste-tick')).toHaveCount(6)
   await expect(box(page).getByTestId('map-paste-look')).toHaveText('Check these')
   // The sentence beside the ticks says where the ticked ones go (run B): to us, and on to the registries.
-  await expect(box(page).getByTestId('map-paste-where')).toHaveText('They go to AgentScore, which looks up who has spoken about them and asks npm, PyPI, GitHub and OSV what they say about each.')
+  await expect(box(page).getByTestId('map-paste-where')).toHaveText('They go to AgentScore, which reads who spoke about them. It asks npm, PyPI, GitHub and OSV about each.')
   const since = beforeLook.get(page)!
   expect(since.filter((r) => /\/api\//.test(r)), 'a request to our API before "Check these"').toEqual([])
   for (const r of since) for (const word of ['playwright', 'loadsh', 'crossenv', 'example-corp', 'context7', 'FAKEcheck']) expect(r.includes(word), `"${word}" left the page before "Check these": ${r.slice(0, 160)}`).toBe(false)

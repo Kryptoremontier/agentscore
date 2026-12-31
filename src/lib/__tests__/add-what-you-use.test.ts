@@ -28,7 +28,7 @@ const PDF_SKILL_ATOM = {
 describe('the words', () => {
   it('are these', () => {
     expect(copy.ADD_TITLE).toBe('Add what you use')
-    expect(copy.ADD_SENTENCE).toBe('Paste its address. If nobody has spoken about it yet, you can be the first.')
+    expect(copy.ADD_SENTENCE).toBe('Paste its address. If nobody has spoken about it, be the first.')
     expect(copy.ADD_LINES.map((l) => `${l.label}: ${l.line}`)).toEqual([
       'Agent: its repository, its website or its ERC-8004 id.',
       'Tool: the MCP server’s URL, its npm or PyPI package, or its repository.',

@@ -757,7 +757,7 @@ function AttestButtonBlock({ agentId, agentName, className, variant = 'card', pr
                           {/* The first Against on a statement: one sentence, then every signature by name, with what it carries. */}
                           {againstCost && againstCost.signatures.length > 1 && (
                             <div className="pb-1 space-y-1.5" data-testid="against-signatures" data-signatures={againstCost.signatures.length}>
-                              <p className="text-[11px] leading-snug" style={{ color: '#F59E0B' }} data-testid="first-against-note">{firstAgainstNote(againstCost.signatures.length, openingAmount)}</p>
+                              <p className="text-[11px] leading-snug" style={{ color: '#F59E0B' }} data-testid="first-against-note">{firstAgainstNote(openingAmount)}</p>
                               <p className="text-[11px] text-white">{signaturesHeading(againstCost.signatures.length)}</p>
                               <ol className="list-decimal pl-4 space-y-0.5 text-[11px]" style={{ color: 'rgba(255,255,255,0.75)' }}>
                                 {againstCost.signatures.map((sig, i) => (
