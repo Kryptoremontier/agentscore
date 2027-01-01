@@ -83,7 +83,7 @@ function FirstCard({ encoded }: { encoded: unknown }) {
         </div>
         <article className="mt-2 rounded-2xl border border-[#C8963C]/25 bg-[#111318]/90 p-4 sm:p-6" data-testid="agent-first-card">
           <h1 className={`${nameSize(card.name)} font-extrabold tracking-display leading-tight text-white [overflow-wrap:anywhere]`}><Breakable text={card.name} /></h1>
-          <p className="mt-1 text-sm text-[#B5BDC6]">{card.origin === 'item' ? AGENT_ON_CHAIN_ONLY : agentKindLine(ORIGIN_LABEL[card.origin])}</p>
+          <p className="mt-1 text-sm text-[#B5BDC6]" data-page-purpose>{card.origin === 'item' ? AGENT_ON_CHAIN_ONLY : agentKindLine(ORIGIN_LABEL[card.origin])}</p>
           <PeopleBlock
             framed={false} more={false} you={null} sides={card.sides}
             count={read ? { for: card.attesters!.length, against: card.against!.length } : null}

@@ -264,7 +264,7 @@ export function ensNameOf(raw: string | null | undefined): string | null {
  * person could have paid for that atom (Etap 19 A). Recognised by what cannot be a website:
  *  - `io.github.<owner>/<name>`, with or without a scheme;
  *  - a name that starts with `com.` and has no scheme (`com.microsoft/azure`);
- *  - a host whose last label is no top-level domain (`ai.smithery/server`, `app.linear/linear`).
+ *  - a host whose last label is no top-level domain, without a scheme (`ai.smithery/server`, `app.linear/linear`).
  * `app.zerion.io/swap` is a page and stays one. Resolving the name is run C's work: until then it is refused.
  */
 export function mcpRegistryNameOf(raw: string | null | undefined): string | null {
@@ -272,7 +272,7 @@ export function mcpRegistryNameOf(raw: string | null | undefined): string | null
   if (!m) return null
   const host = m[2].toLowerCase()
   const last = host.slice(host.lastIndexOf('.') + 1)
-  const named = /^io\.github\.[a-z0-9-]+$/.test(host) || (!m[1] && host.startsWith('com.')) || !isTld(last)
+  const named = /^io\.github\.[a-z0-9-]+$/.test(host) || (!m[1] && (host.startsWith('com.') || !isTld(last)))
   // A machine's own name (`printer.local/x`) has its own refusal.
   return named && !/^\d+$/.test(last) && !/^(?:local|localhost|internal)$/.test(last) ? `${m[2]}/${m[3]}` : null
 }

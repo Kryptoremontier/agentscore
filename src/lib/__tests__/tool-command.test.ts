@@ -85,6 +85,6 @@ describe('a bare name: the addresses it can mean', () => {
 describe('a name in the MCP registry is no website', () => {
   it('io.github.…/…, com.…/… are recognised and no atom is derived; real sites still are', () => {
     for (const n of ['io.github.github/github-mcp-server', 'com.example/server', 'io.github.someone/x']) expect(parseItemAddress(n), n).toMatchObject({ status: 'unusable', reason: 'mcp-registry-name' })
-    for (const ok of ['mcp.linear.app', 'example.com', 'someone.github.io/page', 'github.com/owner/repo']) expect(parseItemAddress(ok).status, ok).toBe('item')
+    for (const ok of ['mcp.linear.app', 'https://app.addedlater/page', 'example.com', 'someone.github.io/page', 'github.com/owner/repo']) expect(parseItemAddress(ok).status, ok).toBe('item')
   })
 })

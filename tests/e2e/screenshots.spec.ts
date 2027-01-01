@@ -3357,10 +3357,10 @@ async function redirectedTo(page: Page, url: RegExp, scrolledTo?: string) {
 /** /archive: every frozen section, one line and one link each; the footer's one "Archive" link opens it. */
 async function archiveChecks(page: Page) {
   const rows = page.getByTestId('archive-section')
-  await expect(rows).toHaveCount(8)
+  await expect(rows).toHaveCount(9)
   const names = await rows.locator('p.font-semibold').allInnerTexts()
-  expect(names).toEqual(['Skills', 'Declared topics', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent or a skill'])
-  for (let i = 0; i < 8; i++) await expect(rows.nth(i).locator('a')).toHaveCount(1)
+  expect(names).toEqual(['Skills', 'Declared topics', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Older documentation', 'Register an agent or a skill'])
+  for (let i = 0; i < 9; i++) await expect(rows.nth(i).locator('a')).toHaveCount(1)
   await expect(page.getByTestId('footer-more').getByRole('link', { name: 'Archive', exact: true })).toHaveAttribute('href', '/archive')
   await pageFitsViewport(page)
 }
@@ -4084,8 +4084,8 @@ const PURPOSE_PAGES = [
 // Etap 19 A: what a robot and an agent read, without a browser.
 test('robot-files', async ({ request }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'no screen: once')
-  test.setTimeout(WAIT_CAP * 4)
-  const get = async (url: string) => { const r = await request.get(url, { headers: { 'X-AgentScore-Internal': '1' } }); return { status: r.status(), type: r.headers()['content-type'] ?? '', robots: r.headers()['x-robots-tag'] ?? null, text: await r.text() } }
+  test.setTimeout(WAIT_CAP * 18) // ten routes, most compiled here for the first time
+  const get = async (url: string) => { const r = await request.get(url, { timeout: WAIT_CAP * 6, headers: { 'X-AgentScore-Internal': '1' } }); return { status: r.status(), type: r.headers()['content-type'] ?? '', robots: r.headers()['x-robots-tag'] ?? null, text: await r.text() } }
   const robots = await get('/robots.txt')
   expect([robots.status, robots.type]).toEqual([200, 'text/plain; charset=utf-8'])
   const map = await get('/sitemap.xml')
