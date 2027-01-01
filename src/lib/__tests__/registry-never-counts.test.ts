@@ -124,7 +124,7 @@ describe('no rule reads what a registry says', () => {
   })
   it('the facts\' own rule is pure: it imports no reader, no cache and nothing that counts', () => {
     const imports = [...readFileSync(path.join(SRC, 'lib/registry-facts.ts'), 'utf8').matchAll(/from\s*'([^']+)'/g)].map((m) => m[1]).sort()
-    expect(imports).toEqual(['./item-address', './registry-docs'])
+    expect(imports).toEqual(['./item-address', './registry-docs', './version-written'])
     const reached = reach('lib/registry-facts.ts')
     for (const f of ['lib/agent-tier.ts', 'lib/trust-gate.ts', 'lib/attestation-reader.ts', 'lib/people-headline.ts']) expect(reached.has(f), f).toBe(false)
   })

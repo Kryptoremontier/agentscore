@@ -78,7 +78,7 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
               usage={usage}
               warnings={warnings}
               read={read}
-              versionNamed={typeof searchParams?.v === 'string' && /^[\w.+!-]{1,60}$/.test(searchParams.v) ? searchParams.v : null}
+              versionNamed={typeof searchParams?.v === 'string' && searchParams.v ? (searchParams.v.length > 200 ? `${searchParams.v.slice(0, 200)}…` : searchParams.v) : null}
               // Your trust (Etap 9c): the connected wallet's trust in this agent, and taking it back.
               yourTrust={<CheckYourTrust agentId={found.id} />}
               events={story === null || (story.status === 'ok' && story.events.length === 0) ? null

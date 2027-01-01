@@ -89,7 +89,7 @@ describe('no rule and no public answer reads the map', () => {
   }
   it('what the gate reads a command with is pure: addresses in, an address out', () => {
     const reached = reach('lib/tool-command.ts')
-    expect([...reached].sort()).toEqual(['lib/category-ids.ts', 'lib/item-address.ts', 'lib/map-read.ts', 'lib/package-readings.ts', 'lib/package-seeds.ts', 'lib/seed-items.ts', 'lib/tlds.ts', 'lib/tool-command.ts'])
+    expect([...reached].sort()).toEqual(['lib/category-ids.ts', 'lib/item-address.ts', 'lib/map-read.ts', 'lib/package-readings.ts', 'lib/package-seeds.ts', 'lib/seed-items.ts', 'lib/shell-line.ts', 'lib/tlds.ts', 'lib/tool-command.ts', 'lib/version-written.ts'])
     for (const f of reached) expect(readFileSync(path.join(SRC, f), 'utf8'), f).not.toMatch(/\bfetch\(|graphql|process\.env|console\./)
   })
   it('and the map counts with the list\'s own readers', () => {

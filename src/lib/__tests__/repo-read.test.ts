@@ -285,7 +285,7 @@ describe('a package: what its registry says it lists', () => {
   const PYPI = 'https://pypi.org/pypi/acme-tool/json'
   it('npm: the latest version\'s dependencies, nothing else, and only npm is asked', async () => {
     const g = github({ [NPM]: { body: { version: '2.0.0', dependencies: { zod: '4', '@types/node': '22' }, devDependencies: { vitest: '4' }, peerDependencies: { react: '19' } } } })
-    expect(await readPackage('npm', '@acme/tool', g.impl)).toEqual({ status: 'read', address: 'npmjs.com/package/@acme/tool', tools: [{ address: 'npmjs.com/package/zod', in: 'package' }], packages: { names: 1, tools: 1 } })
+    expect(await readPackage('npm', '@acme/tool', g.impl)).toEqual({ status: 'read', address: 'npmjs.com/package/@acme/tool', tools: [{ address: 'npmjs.com/package/zod', in: 'package', versions: { 'npmjs.com/package/zod': '4' } }], packages: { names: 1, tools: 1 } })
     expect(g.asked.map((a) => [a.url, a.auth, a.redirect])).toEqual([[NPM, null, 'manual']])
   })
   it('PyPI: what it requires, without the optional extras', async () => {

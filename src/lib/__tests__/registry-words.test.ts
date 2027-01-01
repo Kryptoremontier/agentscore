@@ -51,7 +51,7 @@ describe('the word "safe" is on no screen and in no answer', () => {
   })
   it('no sentence the registries\' recorded answers make has it: the warnings, the lines under them, the reasons', async () => {
     const said: string[] = [SECURITY_HOLD_REASON, NO_WARNING_LINE, FACTS_UNREAD_LINE, FACTS_NONE_LINE, JSON.stringify(REGISTRY_SAYS), JSON.stringify(CONFIG_CHECK),
-      CONFIG_CHECK.summary(3, 0), CONFIG_CHECK.summary(3, 1), CONFIG_CHECK.summary(1, 1), CONFIG_CHECK.summary(2, 2), CONFIG_CHECK.unreadSome(2), CONFIG_CHECK.left(1), CONFIG_CHECK.partOf('x')]
+      CONFIG_CHECK.summary(3, 0, 0), CONFIG_CHECK.summary(3, 1, 0), CONFIG_CHECK.summary(1, 1, 0), CONFIG_CHECK.summary(2, 2, 0), CONFIG_CHECK.unreadSome(2), CONFIG_CHECK.left(1), CONFIG_CHECK.partOf('x')]
     for (const name of ['crossenv', 'loadsh', 'lodash', '@modelcontextprotocol/server-github', 'request', '@playwright/mcp']) {
       const { facts, warnings } = await factsOfAddress(npm(name), true, deps(), NOW)
       said.push(...warnings.map((w) => w.text), ...factLines(facts))

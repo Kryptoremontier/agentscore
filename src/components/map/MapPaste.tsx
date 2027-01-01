@@ -16,28 +16,39 @@
 import { useEffect, useRef, useState } from 'react'
 import { MAP_PASTE, mapPasteWhere } from '@/lib/people-copy'
 import { PASTED_ASKS_REGISTRIES } from '@/lib/paste-rule'
-import { readPasted, type NamedTool, type ReadTools } from '@/lib/map-read'
+import { NOTHING_READ, readPasted, type NamedTool, type ReadTools } from '@/lib/map-read'
+import { NotRead } from './NotRead'
 
 /** The words a second door may change (the config check on /check and on the home page): the rest is the box's own. */
 export interface PasteWords { heading: string; what: string; look: string; unread: string }
 
+type NotReadOf = Pick<PasteFound, 'unread' | 'beside'>
 /** What the browser found in the text: the tools named, or one repo's address. */
-export interface PasteFound { tools: NamedTool[]; own: number; unnamed: number; /** Servers installed from a URL: no address to look up. */ web: number; repo: string | null }
+export interface PasteFound {
+  tools: NamedTool[]; own: number; unnamed: number
+  /** Servers installed from a URL: no address to look up. */
+  web: number
+  repo: string | null
+  /** The entries that could not be read in full, by their names in the text, and a package file's own, dev and optional ones (Etap 20 A2). */
+  unread?: string[]; beside?: number
+}
 /** What the person left ticked, to look up. `left`: how many they unticked. */
 export interface PasteLook { tools: NamedTool[]; read: ReadTools; repo: string | null; left: number }
 
 /** The first step, pure: what a text names. null = nothing with a public address (`own`: how much of it is the person's own code). */
-export function foundInPaste(text: string): PasteFound | { nothing: true; own: number; web: number } {
+export function foundInPaste(text: string): PasteFound | ({ nothing: true; own: number; web: number } & NotReadOf) {
   const p = readPasted(text)
+  const { unread, beside } = p.kind === 'repo' ? NOTHING_READ : p.read
+  const rest: NotReadOf = { ...(unread ? { unread } : {}), ...(beside ? { beside } : {}) }
   if (p.kind === 'repo') return { tools: [{ address: `github.com/${p.repo}`, in: 'list' }], own: 0, unnamed: 0, web: 0, repo: p.repo }
-  if (p.kind === 'nothing') return { nothing: true, own: p.read.own, web: p.read.web ?? 0 }
-  return { tools: p.read.tools, own: p.read.own, unnamed: p.read.unnamed, web: p.read.web ?? 0, repo: null }
+  if (p.kind === 'nothing') return { nothing: true, own: p.read.own, web: p.read.web ?? 0, ...rest }
+  return { tools: p.read.tools, own: p.read.own, unnamed: p.read.unnamed, web: p.read.web ?? 0, repo: null, ...rest }
 }
 
 /** The second step, pure: of what was found, only what is still ticked. */
 export function lookOf(found: PasteFound, unticked: ReadonlySet<string>): PasteLook {
   const tools = found.tools.filter((t) => !unticked.has(t.address))
-  return { tools, read: { tools: [], own: found.own, unnamed: found.unnamed, ...(found.web > 0 ? { web: found.web } : {}) }, repo: found.repo && tools.length ? found.repo : null, left: found.tools.length - tools.length }
+  return { tools, read: { tools: [], own: found.own, unnamed: found.unnamed, ...(found.web > 0 ? { web: found.web } : {}), ...(found.unread ? { unread: found.unread } : {}), ...(found.beside ? { beside: found.beside } : {}) }, repo: found.repo && tools.length ? found.repo : null, left: found.tools.length - tools.length }
 }
 
 export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 'mt-10 max-w-2xl', level = 'h2', max, bare = false }: {
@@ -62,6 +73,8 @@ export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 
   const [found, setFound] = useState<PasteFound | null>(null)
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
   const [said, setSaid] = useState<string | null>(null)
+  /** Of a text with no address in it: what was there and not read. */
+  const [rest, setRest] = useState<(NotReadOf & { own: number }) | null>(null)
   const [busy, setBusy] = useState(false)
   const section = useRef<HTMLElement>(null)
 
@@ -70,7 +83,8 @@ export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 
     setText('')
     const f = foundInPaste(given)
     setUnticked(new Set())
-    if ('nothing' in f) { setFound(null); setSaid(f.web > 0 ? MAP_PASTE.web(f.web) : f.own > 0 ? MAP_PASTE.own(f.own) : MAP_PASTE.nothing); return }
+    setRest('nothing' in f && (f.unread || f.beside) ? f : null)
+    if ('nothing' in f) { setFound(null); setSaid(f.web > 0 ? MAP_PASTE.web(f.web) : f.unread || f.beside ? MAP_PASTE.noAddress : f.own > 0 ? MAP_PASTE.own(f.own) : MAP_PASTE.nothing); return }
     setFound(f)
     setSaid(null)
   }
@@ -124,6 +138,7 @@ export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 
           <p className="text-sm text-white" data-testid="map-paste-count">{MAP_PASTE.found(found.tools.length)}</p>
           {found.repo && <p className="mt-1 text-sm text-[#B5BDC6]">{MAP_PASTE.repo}</p>}
           {found.web > 0 && <p className="mt-1 text-sm text-[#B5BDC6]" data-testid="map-paste-web">{MAP_PASTE.web(found.web)}</p>}
+          <NotRead of={found} className="mt-3" />
           <ul className="mt-3">
             {found.tools.map((t) => (
               <li key={t.address} className="border-t border-white/[0.08]">
@@ -150,6 +165,7 @@ export function MapPaste({ onLook, handed, words, id = 'map-paste', className = 
         </div>
       )}
       <p className="mt-2 text-sm text-[#B5BDC6]" aria-live="polite" data-testid="map-paste-said">{said}</p>
+      {rest && <NotRead of={rest} className="mt-2" />}
     </section>
   )
 }

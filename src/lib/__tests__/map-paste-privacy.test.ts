@@ -56,7 +56,7 @@ describe('nothing private leaves the box', () => {
   it('and the tools are still found (the test above is not passing on nothing)', () => {
     const p = readPasted(TEXTS['a Claude config'])
     expect(p.kind === 'tools' && p.read.tools.map((t) => t.address)).toEqual([
-      'github.com/microsoft/playwright-mcp', 'mcp.example.dev', 'hub.docker.com/r/acme/tool', 'mcp.other.dev', 'github.com/modelcontextprotocol/servers',
+      'github.com/microsoft/playwright-mcp', 'mcp.example.dev', 'hub.docker.com/r/acme/tool', 'mcp.other.dev', 'npmjs.com/package/mcp-remote', 'github.com/modelcontextprotocol/servers',
     ])
   })
 })
@@ -156,7 +156,7 @@ describe('a link to a pasted list holds only what was shown', () => {
       expect(offer?.status, name).toBe('no')
     }
     const config = readPasted(TEXTS['a Claude config'])
-    expect(config.kind === 'tools' && listOfRead(config.read)).toEqual({ status: 'no', why: 'config', count: 5 })
+    expect(config.kind === 'tools' && listOfRead(config.read)).toEqual({ status: 'no', why: 'config', count: 6 })
     // A plain list that names a server's host or a website gets none either.
     const hosts = readPasted('github.com/vercel/ai\nhttps://mcp.example.dev/mcp')
     expect(hosts.kind === 'tools' && listOfRead(hosts.read)).toEqual({ status: 'no', why: 'other', count: 2 })

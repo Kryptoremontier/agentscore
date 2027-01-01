@@ -36,7 +36,8 @@ describe('a command names its tool through a runner', () => {
     expect(cmd('uvx mcp-server-git --repository /home/me/work')).toEqual({ address: 'github.com/modelcontextprotocol/servers', via: 'pypi.org/project/mcp-server-git' })
     // A package that is its own address has no second page; a server's host and an image name no package.
     expect(cmd('npx -y exa-mcp-server')).toEqual({ address: 'npmjs.com/package/exa-mcp-server' })
-    expect(cmd('npx -y mcp-remote https://mcp.sentry.dev/mcp')).toEqual({ address: 'github.com/getsentry/sentry-mcp' })
+    // The bridge is a package that runs too: it is a question of its own, beside the server (Etap 20 A2).
+    expect(cmd('npx -y mcp-remote@0.1.2 https://mcp.sentry.dev/mcp')).toEqual({ address: 'github.com/getsentry/sentry-mcp', more: [{ address: 'npmjs.com/package/mcp-remote', version: '0.1.2' }] })
     expect(cmd('docker run -i --rm -e GITHUB_TOKEN ghcr.io/github/github-mcp-server:latest')).toEqual({ address: 'github.com/github/github-mcp-server' })
   })
   it('two servers of one listed tool are one tool with both pages, at most VIA_MAX of them', () => {
@@ -78,7 +79,7 @@ describe('the config files', () => {
   const servers = { notion: { command: 'npx', args: ['-y', '@notionhq/notion-mcp-server'] }, mine: { command: 'node', args: ['x.js'] }, odd: { command: 'thing' } }
   it('reads every client\'s name for the table, nested or not', () => {
     for (const config of [{ mcpServers: servers }, { servers }, { mcp: { servers } }, { projects: { '/home/me': { mcpServers: servers } } }, { context_servers: servers }, servers]) {
-      expect(readMcpConfig(JSON.stringify(config))).toEqual({ tools: [{ address: 'github.com/makenotion/notion-mcp-server', in: 'mcp', via: ['npmjs.com/package/@notionhq/notion-mcp-server'] }], own: 1, unnamed: 1 })
+      expect(readMcpConfig(JSON.stringify(config))).toEqual({ tools: [{ address: 'github.com/makenotion/notion-mcp-server', in: 'mcp', via: ['npmjs.com/package/@notionhq/notion-mcp-server'] }], own: 1, unnamed: 1, unread: ['odd'] })
     }
   })
   it('reads opencode\'s one-list command and its remote servers', () => {

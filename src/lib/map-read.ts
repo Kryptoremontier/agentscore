@@ -17,6 +17,8 @@
 
 import { itemOfAddress, parseItemAddress } from './item-address'
 import { addressOfPackage, pageOfPackage, seedOfPackage } from './package-seeds'
+import { lineRunsInside, runsInside, shellParts, shellWords } from './shell-line'
+import { versionsTogether } from './version-written'
 
 /** Where a tool was named. `mcp` = an MCP server entry, `package` = a dependency, `list` = a line that is an address. */
 export type NamedIn = 'mcp' | 'package' | 'list'
@@ -33,8 +35,9 @@ export interface NamedTool {
    */
   via?: string[]
   /**
-   * The version a file or a command names, by package page (a tool can be several packages): an exact one, or a tag
-   * other than `latest` (Etap 20 A). Shown beside the address, never part of it or of the atom. Out of a person's own
+   * The version a file or a command names, by package page (a tool can be several packages), as it is written: an exact
+   * one, a range, or a tag other than `latest` (Etap 20 A, A2). Two places that write two: both (lib/version-written.ts).
+   * Shown beside the address when the latest does not satisfy it, never part of it or of the atom. Out of a person's own
    * text it stays in the browser, like everything that is not an address (lib/map-client.ts `sentOf`).
    */
   versions?: Record<string, string>
@@ -51,6 +54,14 @@ export interface ReadTools {
   unnamed: number
   /** MCP servers installed from a file on the web: no registry stands behind them. Left out when there are none. */
   web?: number
+  /**
+   * The names of the entries counted in `unnamed` (Etap 20 A2), the server's own name in the config, '' for a line that has
+   * none: nothing that was not read in full is silent. For the person's own screen and for nothing else: a name is in
+   * no request, no address and no log.
+   */
+  unread?: string[]
+  /** Of a pasted package file: the packages it lists that this page does not check, its own, dev and optional ones. */
+  beside?: number
 }
 
 export const NOTHING_READ: ReadTools = { tools: [], own: 0, unnamed: 0 }
@@ -63,16 +74,21 @@ export function joinRead(parts: readonly ReadTools[]): ReadTools {
     const had = byAddress.get(key)
     const via = [...new Set([...(had?.via ?? []), ...(t.via ?? [])])].slice(0, VIA_MAX)
     const kept = !had || (had.in !== 'mcp' && t.in === 'mcp') ? t : had
-    // The first file that names a version is the one said (the main folder's goes first).
+    // Every version written for a page is kept: the one that was not checked must not hide behind another.
     const versions = { ...t.versions, ...had?.versions }
+    for (const page of Object.keys(t.versions ?? {})) versions[page] = versionsTogether(had?.versions?.[page], t.versions![page])
     byAddress.set(key, { ...kept, ...(via.length ? { via } : {}), ...(Object.keys(versions).length ? { versions } : {}) })
   }
   const web = parts.reduce((n, p) => n + (p.web ?? 0), 0)
+  const beside = parts.reduce((n, p) => n + (p.beside ?? 0), 0)
+  const unread = parts.flatMap((p) => p.unread ?? [])
   return {
     tools: [...byAddress.values()],
     own: parts.reduce((n, p) => n + p.own, 0),
     unnamed: parts.reduce((n, p) => n + p.unnamed, 0),
     ...(web > 0 ? { web } : {}),
+    ...(unread.length > 0 ? { unread } : {}),
+    ...(beside > 0 ? { beside } : {}),
   }
 }
 
@@ -179,24 +195,20 @@ export type Named = {
   address: string
   via?: string
   /**
-   * The version the command asks for, when it is one (`@1.0.1`, `==1.0`) or a tag other than `latest` (`@next`): what a
-   * registry says about the latest is then not about it. Beside the address, never part of it; a range is none.
+   * What the command writes after the name, unless it is `latest`: `1.0.1`, `1.0`, `^1.0.0`, `next`, `<1.5`. What a registry
+   * says about the latest is about it only when the latest satisfies it (lib/version-written.ts). Of a repository: the
+   * branch, tag or commit. Beside the address, never part of it.
    */
   version?: string
   /** What the same command installs beside it (`npx -p a -p b`, `uvx --with b a`): each is a question of its own. */
   more?: Named[]
 } | 'own' | 'url' | 'unnamed'
 
-/** One npm version, written whole. `1.2`, `^1.2.3` and `latest` can each be several, so they name none. */
-export const NPM_EXACT = /^[v=]*\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/
-/** One PyPI version: a number first, and no wildcard. */
-export const PYPI_EXACT = /^v?\d[0-9A-Za-z.!+_-]*$/
-/** An npm tag (`next`, `beta`): a word, where a range starts with a number or a sign. `x` and `v1.x` are ranges. */
-const NPM_TAG = /^(?!latest$|x$|x\.|v\d)[a-z][\w.-]*$/i
-/** The one version of an npm package that `given` names: an exact one, or a tag other than `latest`; null = a range, `latest` or nothing. */
-export const npmVersionNamed = (given: string | null | undefined): string | null => (given && (NPM_EXACT.test(given) || NPM_TAG.test(given)) ? given : null)
-/** The same for PyPI, which has no tags. */
-export const pypiVersionNamed = (given: string | null | undefined): string | null => (given && PYPI_EXACT.test(given) ? given : null)
+/** What is written after a name, or null: nothing, or `latest`. */
+export const versionGiven = (given: string | null | undefined): string | null => {
+  const v = (given ?? '').trim()
+  return v === '' || /^latest$/i.test(v) ? null : v
+}
 const versioned = (n: Named, version: string | null): Named => (typeof n === 'object' && version ? { ...n, version } : n)
 
 /** A package's tool: the listed tool it belongs to (then `via` is the package's own page), or its own page. */
@@ -227,12 +239,15 @@ export function addressOfServer(raw: string): Named {
   return parsed.status === 'item' ? { address: parsed.item.address } : 'unnamed'
 }
 
-/** A GitHub repository named by a git URL or npm's shorthand; null = it names none. */
-function addressOfGit(raw: string): string | null {
-  const m = /^(?:git\+)?(?:https?:\/\/|ssh:\/\/git@|git:\/\/|git@)?github(?:\.com[/:]|:)([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:[@#/?].*)?$/.exec(raw.trim())
+/** A GitHub repository named by a git URL or npm's shorthand, with the branch, tag, commit or file it asks for; null = it names none. */
+function addressOfGit(raw: string): { address: string; version?: string } | null {
+  const m = /^(?:git\+)?(?:https?:\/\/|ssh:\/\/git@|git:\/\/|git@)?github(?:\.com[/:]|:)([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:([@#/?].*))?$/.exec(raw.trim())
   if (!m) return null
   const parsed = parseItemAddress(`github.com/${m[1]}/${m[2]}`)
-  return parsed.status === 'item' ? parsed.item.address : null
+  if (parsed.status !== 'item') return null
+  // pip: `@v1#egg=x`. npm: `#v1`. A query may be a token: it is never kept.
+  const ref = (m[3] ?? '').replace(/\?.*$/, '').replace(/#(?:egg|subdirectory)=.*$/, '').replace(/^[@#/]+/, '').replace(/^archive\/(?:refs\/(?:tags|heads)\/)?|^releases\/download\//, '').replace(/\.(?:tgz|tar\.gz|zip|whl)$/, '')
+  return { address: parsed.item.address, ...(ref && !/[\s=]/.test(ref) ? { version: ref } : {}) }
 }
 
 /** What npm reads as a folder or a package file of the machine it runs on. */
@@ -248,14 +263,14 @@ const FROM_WEB = /:\/\/|^(?:git@|gitlab:|bitbucket:|gist:)/i
  */
 export function addressOfNpmSpec(spec: string): Named {
   const git = addressOfGit(spec) ?? (GITHUB_SHORT.test(spec) ? addressOfGit(`github:${spec}`) : null)
-  if (git) return { address: git }
+  if (git) return git
   if (LOCAL_SPEC.test(spec)) return 'own'
   const alias = /^npm:(.+)$/i.exec(spec)?.[1]
   if (alias) return addressOfNpmSpec(alias)
-  const m = /^(@[^/@\s]+\/[^/@\s]+|[^/@\s:]+)(?:@([^\s]*))?$/.exec(spec)
+  const m = /^(@[^/@\s]+\/[^/@\s]+|[^/@\s:]+)(?:@(.*))?$/.exec(spec)
   if (!m) return FROM_WEB.test(spec) ? 'url' : 'unnamed'
   const after = m[2] ?? ''
-  return /[:/]/.test(after) || LOCAL_SPEC.test(after) ? addressOfNpmSpec(after) : versioned(namedPackage('npm', m[1]), npmVersionNamed(after))
+  return /[:/]/.test(after) || LOCAL_SPEC.test(after) ? addressOfNpmSpec(after) : versioned(namedPackage('npm', m[1]), versionGiven(after))
 }
 
 /** `name[extra]==1.0`, `name@1.0`, `git+https://github.com/o/r` → the project. */
@@ -263,24 +278,26 @@ function addressOfPySpec(spec: string): Named {
   // `name @ git+https://github.com/o/r` installs the repository.
   const from = /^[\w.-]+(?:\[[^\]]*\])?\s*@\s*(\S+:\/\/\S+)/.exec(spec)?.[1] ?? spec
   const git = addressOfGit(from)
-  if (git) return { address: git }
+  if (git) return git
   if (/^[./~]|^(?:git\+)?file:|^[a-z]:\\/i.test(from)) return 'own'
   if (from.includes('://')) return 'url'
-  const name = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?:\[[^\]]*\])?\s*(?:$|[=<>!~;@\s])/.exec(spec)?.[1]
-  // `==1.0` and uv's `@1.0` are one version; `==1.*` and `>=1` are not.
-  const version = /^[^=<>!~;@\s]+\s*(?:={2,3}|@)\s*([^\s,;]+)/.exec(spec)?.[1]
-  return name ? versioned(namedPackage('pypi', name), pypiVersionNamed(version)) : 'unnamed'
+  const name = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?:\[[^\]]*\])?\s*(?:$|[=<>!~;@\s(])/.exec(spec)?.[1]
+  if (!name) return 'unnamed'
+  // After the name, its extras and a marker: `==1.0` and uv's `@1.0` are one version, everything else stands as written.
+  const after = spec.slice(name.length).replace(/^\[[^\]]*\]/, '').split(';')[0].replace(/^\s*\((.*)\)\s*$/, '$1').replace(/\s+/g, '')
+  return versioned(namedPackage('pypi', name), versionGiven(/^(?:={2,3}|@)([^,]*)$/.exec(after)?.[1] ?? after))
 }
 
 function addressOfImage(image: string): Named {
   const name = image.replace(/@sha256:.*$/, '').replace(/:[^/:]*$/, '').toLowerCase().replace(/^docker\.io\//, '')
+  const tag = versionGiven(/@(sha256:.*)$/.exec(image)?.[1] ?? /:([^/:]*)$/.exec(image)?.[1])
   const listed = seedOfPackage('image', name)
-  if (listed) return { address: listed }
+  if (listed) return versioned({ address: listed }, tag)
   // Docker Hub's two forms: `owner/image`, and an official image with no owner.
   const hub = /^[a-z0-9_-]+\/[a-z0-9._-]+$/.test(name) ? `r/${name}` : /^[a-z0-9_-]+$/.test(name) ? `_/${name}` : null
   if (!hub) return 'unnamed'
   const parsed = parseItemAddress(`hub.docker.com/${hub}`)
-  return parsed.status === 'item' ? { address: parsed.item.address } : 'unnamed'
+  return parsed.status === 'item' ? versioned({ address: parsed.item.address }, tag) : 'unnamed'
 }
 
 /** What may stand between a runner and the package: flags with no value, and flags whose next argument is a value. */
@@ -365,8 +382,11 @@ export function addressOfCommand(command: string, args: readonly string[] = []):
   if (npx) {
     const pkg = firstNamed(npx, NPX)
     if (!pkg) return 'unnamed'
-    // A bridge to a hosted server: the tool is the server, not the bridge.
-    if (/^mcp-remote(?:@|$)/.test(pkg.value)) return pkg.rest[0] ? addressOfServer(pkg.rest[0]) : 'unnamed'
+    // A bridge to a hosted server: the tool is the server. The bridge is a package that runs too, so it is named beside it.
+    if (/^mcp-remote(?:@|$)/.test(pkg.value)) {
+      const server = pkg.rest[0] ? addressOfServer(pkg.rest[0]) : 'unnamed'
+      return typeof server === 'object' ? withBeside(server, [pkg.value, ...pkg.beside], addressOfNpmSpec) : server
+    }
     return withBeside(addressOfNpmSpec(pkg.value), pkg.beside, addressOfNpmSpec)
   }
   const uvx = name === 'uvx' ? rest
@@ -381,28 +401,87 @@ export function addressOfCommand(command: string, args: readonly string[] = []):
     const image = firstNamed(rest.slice(sub === 'run' ? 1 : 2), DOCKER)
     return image ? addressOfImage(image.value) : 'unnamed'
   }
-  return LOCAL_RUNNERS.has(name) || /[\\/]/.test(head ?? '') ? 'own' : 'unnamed'
+  return (LOCAL_RUNNERS.has(name) || SHELLS.has(name) || /[\\/]/.test(head ?? '')) && runsOwnFile(name, head ?? '', rest) ? 'own' : 'unnamed'
 }
 
-function addressOfEntry(entry: Record<string, unknown>): Named {
-  const url = [entry.url, entry.serverUrl, entry.httpUrl].find((u): u is string => typeof u === 'string')
-  if (url) return addressOfServer(url)
-  // `command` is a word with `args`, or (opencode) the whole line as a list.
-  if (Array.isArray(entry.command)) { const [c, ...a] = strings(entry.command); return c ? addressOfCommand(c, a) : 'unnamed' }
-  return typeof entry.command === 'string' ? addressOfCommand(entry.command, strings(entry.args)) : 'unnamed'
+/** Programs that run what they are given: a file of the machine, or a command that stands in their arguments. */
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'ksh', 'pwsh', 'powershell', 'cmd'])
+const WRAPPERS = new Set(['env', 'sudo', 'nohup', 'time', 'timeout', 'nice', 'xargs', 'exec', 'watch'])
+/**
+ * Is it a file of the person's own machine, and nothing beside it (Etap 20 A2)? Code written in the command (`bash -c`,
+ * `node -e`), a package it fetches first (`uv run --with x`, `deno run npm:x`, `npm install x`) and a command behind a wrapper
+ * are not: we cannot say what those run.
+ */
+function runsOwnFile(name: string, head: string, args: readonly string[]): boolean {
+  if (/\s-/.test(head) || WRAPPERS.has(name)) return false
+  const plain = args.findIndex((a) => !a.startsWith('-'))
+  const flags = plain < 0 ? args : args.slice(0, plain)
+  const words = args.filter((a) => !a.startsWith('-'))
+  if (SHELLS.has(name)) return flags.length === 0 && words.length > 0
+  if (!LOCAL_RUNNERS.has(name)) return true
+  if (flags.some((f) => /^-(?:e|c|p|pe)$|^--(?:eval|print)\b/.test(f))) return false
+  if (args.some((a) => /^--(?:with|from|with-requirements|with-editable|package)(?:=|$)/.test(a))) return false
+  if (/^(?:npm|pnpm|yarn|bun|cargo|go|poetry|uv)$/.test(name) && /^(?:i|add|install|get|ci|tool|pip|dlx|exec|x|create|init)$/.test(words[0] ?? '')) return false
+  if (/^(?:python3?|py)$/.test(name) && flags.includes('-m') && /^(?:pip|pipx|uv)$/.test(words[0] ?? '')) return false
+  // What it is told to run: a file, not an address somewhere else.
+  const file = (words[0] === 'run' ? words[1] : words[0]) ?? ''
+  return !/^(?:npm|jsr):|:\/\//.test(file) && !(name === 'go' && file.includes('@'))
 }
 
-function readEntries(entries: readonly Record<string, unknown>[]): ReadTools {
-  // A command that installs several packages names several: each is looked up, none is hidden behind the first.
-  const named = entries.map(addressOfEntry).flatMap((n) => (typeof n === 'object' && n.more ? [n, ...n.more] : [n]))
-  const web = named.filter((n) => n === 'url').length
-  return {
-    // Two servers of one listed tool are one tool; joinRead keeps each one's package page in `via`.
-    tools: named.filter((n): n is Exclude<Named, string> => typeof n === 'object').map((n) => toolFrom(n, 'mcp')),
-    own: named.filter((n) => n === 'own').length,
-    unnamed: named.filter((n) => n === 'unnamed').length,
-    ...(web > 0 ? { web } : {}),
+/** An entry's command, whole: nothing between its words was left out. null = there is something in it we do not read. */
+function commandOfEntry(entry: Record<string, unknown>): string[] | null {
+  const list = Array.isArray(entry.command) ? [...entry.command, ...(Array.isArray(entry.args) ? entry.args : [])] : [entry.command, ...(Array.isArray(entry.args) ? entry.args : [])]
+  if (entry.args !== undefined && !Array.isArray(entry.args)) return null
+  if (list.some((w) => typeof w !== 'string' && typeof w !== 'number' && typeof w !== 'boolean')) return null
+  let words = list.map(String)
+  // The whole line in one string, or its start: `"command": "npx -y viem"`.
+  if (/\s/.test(words[0].trim()) && runnerAt(shellWords(words[0])) === 0) {
+    if (shellParts(words[0]).length > 1) return null
+    words = [...shellWords(words[0]), ...words.slice(1)]
   }
+  return words.some((w) => runsInside(w) || /^(?:&&?|\|\|?|;|>>?|<)$/.test(w) || /[\r\n]/.test(w)) ? null : words
+}
+
+/** One MCP server entry → its tool, read the same way in a config and in a `claude mcp add-json` line. */
+export function addressOfEntry(entry: Record<string, unknown>): Named {
+  const urls = [entry.url, entry.serverUrl, entry.httpUrl].filter((u): u is string => typeof u === 'string')
+  // `command` is a word with `args`, or (opencode) the whole line as a list.
+  const hasCommand = typeof entry.command === 'string' ? entry.command.trim() !== '' : Array.isArray(entry.command) && entry.command.length > 0
+  // Both, or two different servers: which one runs is the client's choice, and we do not know it.
+  if (urls.length && (hasCommand || new Set(urls).size > 1)) return 'unnamed'
+  if (urls.length) return addressOfServer(urls[0])
+  const words = hasCommand ? commandOfEntry(entry) : null
+  return words ? addressOfCommand(words[0], words.slice(1)) : 'unnamed'
+}
+
+/** The machine the config is on, by any of its names. An address with a port somewhere else is not that. */
+const OWN_MACHINE = /^(?:localhost|.+\.localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1?\]|host\.docker\.internal)$/
+function onOwnMachine(entry: Record<string, unknown>): boolean {
+  const url = [entry.url, entry.serverUrl, entry.httpUrl].find((u): u is string => typeof u === 'string')
+  if (url === undefined) return true
+  try { return OWN_MACHINE.test(new URL(url.trim()).hostname.toLowerCase()) } catch { return false }
+}
+
+/** An entry as a config names it. `null`: something stands where an entry should, and it is not one. */
+type Entry = readonly [name: string, entry: Record<string, unknown> | null]
+
+function readEntries(entries: readonly Entry[]): ReadTools {
+  return joinRead(entries.map(([name, entry]) => {
+    const first = entry ? addressOfEntry(entry) : 'unnamed'
+    // A command that installs several packages names several: each is looked up, none is hidden behind the first.
+    const named = typeof first === 'object' && first.more ? [first, ...first.more] : [first]
+    const own = named.filter((n) => n === 'own').length
+    const elsewhere = own > 0 && entry !== null && !onOwnMachine(entry) ? own : 0
+    const web = named.filter((n) => n === 'url').length
+    const unnamed = named.filter((n) => n === 'unnamed').length + elsewhere
+    return {
+      // Two servers of one listed tool are one tool; joinRead keeps each one's package page in `via`.
+      tools: named.filter((n): n is Exclude<Named, string> => typeof n === 'object').map((n) => toolFrom(n, 'mcp')),
+      own: own - elsewhere, unnamed,
+      ...(web > 0 ? { web } : {}),
+      ...(unnamed > 0 ? { unread: [name] } : {}),
+    }
+  }))
 }
 
 // ─── The files ────────────────────────────────────────────────────────────────
@@ -411,24 +490,33 @@ function readEntries(entries: readonly Record<string, unknown>[]): ReadTools {
 const SERVER_TABLES = ['mcpServers', 'servers', 'mcp', 'context_servers']
 const looksLikeEntry = (v: unknown) => { const e = record(v); return !!e && (typeof e.url === 'string' || typeof e.serverUrl === 'string' || typeof e.httpUrl === 'string' || typeof e.command === 'string' || Array.isArray(e.command)) }
 
-/** Every server entry in a parsed config, wherever its client keeps the table (settings files nest it). */
-function serverEntries(root: unknown): Record<string, unknown>[] {
-  const found: Record<string, unknown>[] = []
+/** Every server entry in a parsed config with its name, wherever its client keeps the table (settings files nest it). */
+function serverEntries(root: unknown): Entry[] {
+  const found: Entry[] = []
+  // In a table of servers everything is a server: what does not look like one is an entry we could not read.
+  const entriesOf = (table: Record<string, unknown>): Entry[] => Object.entries(table).map(([name, v]) => [name, looksLikeEntry(v) ? record(v) : null] as const)
   const walk = (v: unknown, depth: number) => {
     const node = record(v)
-    if (!node || depth > 4) return
+    if (!node || depth > 6) return
     for (const [key, child] of Object.entries(node)) {
+      // A list of servers, each with its name in it (Continue).
+      if (SERVER_TABLES.includes(key) && Array.isArray(child) && child.some(looksLikeEntry)) {
+        found.push(...child.map((v): Entry => [String(record(v)?.name ?? ''), looksLikeEntry(v) ? record(v) : null]))
+        continue
+      }
       const table = record(child)
       if (!table) continue
-      const entries = SERVER_TABLES.includes(key) ? Object.values(table).filter(looksLikeEntry) : []
-      if (entries.length) found.push(...entries as Record<string, unknown>[])
+      const values = Object.values(table)
+      const isTable = SERVER_TABLES.includes(key) && (values.some(looksLikeEntry) || (key === 'mcpServers' && values.length > 0))
+      if (isTable) found.push(...entriesOf(table))
       else walk(table, depth + 1)
     }
   }
   walk(root, 0)
-  // The table on its own, without its name: `{ "notion": { "url": … } }`.
+  // The table on its own, without its name: `{ "notion": { "url": … } }`; or one entry and nothing around it.
   const bare = record(root)
-  if (!found.length && bare && Object.values(bare).length > 0 && Object.values(bare).every(looksLikeEntry)) found.push(...Object.values(bare) as Record<string, unknown>[])
+  if (!found.length && bare && bare.command !== undefined && looksLikeEntry(bare)) found.push(['', bare])
+  else if (!found.length && bare && Object.values(bare).every(record) && Object.values(bare).some(looksLikeEntry)) found.push(...entriesOf(bare))
   return found
 }
 
@@ -476,20 +564,24 @@ export function readPackageJson(text: string, ledger?: PackageLedger): ReadTools
   const root = record(parseJsonc(text))
   if (!root) return null
   const tools: NamedTool[] = []
+  // A pasted file (no ledger) says what of it is not looked up; a repo's map has its own words for that.
+  const unread: string[] = []
+  let [web, beside] = [0, ledger ? 0 : ['devDependencies', 'optionalDependencies', 'peerDependencies'].reduce((n, k) => n + Object.keys(record(root[k]) ?? {}).length, 0)]
   for (const [name, version] of Object.entries(record(root.dependencies) ?? {})) {
     const v = typeof version === 'string' ? version.trim() : ''
-    if (name.startsWith('@types/')) continue
+    if (name.startsWith('@types/')) { beside++; continue }
     // `"react": "npm:preact@10"` installs preact; `github:owner/repo` installs the repository.
     const alias = /^npm:(.+)$/.exec(v)?.[1]
-    if (ledger?.workspace.has(name) || /^(?:workspace|file|link|portal|catalog:workspace):/.test(v) || (ledger?.scope && (alias ?? name).toLowerCase().startsWith(`@${ledger.scope}/`))) { ledger?.own.add(name.toLowerCase()); continue }
+    if (ledger?.workspace.has(name) || /^(?:workspace|file|link|portal|catalog:workspace):/.test(v) || (ledger?.scope && (alias ?? name).toLowerCase().startsWith(`@${ledger.scope}/`))) { ledger?.own.add(name.toLowerCase()); beside++; continue }
     const git = addressOfGit(v) ?? (GITHUB_SHORT.test(v) ? addressOfGit(`github:${v}`) : null)
     // A tarball or a repository somewhere else: the name says nothing about what is installed.
-    if (!git && v.includes('://')) continue
-    const named: Named = git ? { address: git } : addressOfNpmSpec(alias ?? (npmVersionNamed(v) ? `${name}@${v}` : name))
-    if (typeof named !== 'object') continue
+    if (!git && v.includes('://')) { web++; continue }
+    const named: Named = git ?? (alias ? addressOfNpmSpec(alias) : versioned(addressOfNpmSpec(name), versionGiven(v)))
+    if (typeof named !== 'object') { unread.push(name); continue }
     tools.push(toolFrom(named, 'package'))
     keepName(ledger, named.address, git ? named.address : (alias ?? name).replace(/(?!^)@.*$/, ''))
   }
+  if (!ledger) return { tools, own: 0, unnamed: unread.length, ...(web ? { web } : {}), ...(unread.length ? { unread } : {}), ...(beside ? { beside } : {}) }
   return { ...NOTHING_READ, tools }
 }
 
@@ -533,8 +625,15 @@ export function readPyproject(text: string, ledger?: PackageLedger): ReadTools {
 
 /** A config in TOML (Codex): `[mcp_servers.<name>]` tables. */
 function readTomlServers(text: string): ReadTools {
-  const entries = [...parseTomlTables(text)].filter(([name]) => /^mcp_servers\.[^.]+$/.test(name)).map(([, t]) => Object.fromEntries(t))
-  return readEntries(entries)
+  const tables = [...parseTomlTables(text)].filter(([name]) => name.startsWith('mcp_servers'))
+  return readEntries(tables.flatMap(([name, t]): Entry[] => {
+    const given = name.slice('mcp_servers.'.length)
+    // `[mcp_servers]` with a server written in one line, which we do not read.
+    if (name === 'mcp_servers') return [...t.keys()].map((k) => [k.split('.')[0], null])
+    if (!given.includes('.')) return [[given, Object.fromEntries(t)]]
+    // `[mcp_servers.x.env]` belongs to x. A name with a dot in it is a server we cannot tell apart from that.
+    return /\.(?:env|headers|http_headers|env_http_headers|tools)(?:\.|$)/.test(name) || !(t.has('command') || t.has('url')) ? [] : [[given, null]]
+  }))
 }
 
 // ─── What a person pastes ─────────────────────────────────────────────────────
@@ -570,14 +669,30 @@ export const isLocalCommand = (words: readonly string[]): boolean =>
 export const runnerAt = (words: readonly string[]): number =>
   words.findIndex((w, i) => RUNNERS.test(baseName(w)) || RUNNERS_OF_TWO.test(`${baseName(w)} ${words[i + 1] ?? ''}`))
 
+/** A line that runs or installs something, or names a package in a registry's own short form: never a line of words. */
+const ADDS_SERVER = /^(?:\$\s+)?[a-z][\w.-]*\s+mcp\s+add(?:-json)?\s/i
+const INSTALLS = /^(?:\$\s+|sudo\s+)*(?:(?:npm|pnpm|yarn|bun|cargo|go|gem|brew|uv|poetry|pip3?)\s+(?:i|add|install|get|ci|tool|pip|create)|(?:\S*\/)?(?:ba|z|da|k|fi)?sh\s+-\w*c|curl\b.*\|\s*(?:ba|z)?sh)\b/i
+const SHORT_FORM = /^(?:@[a-z0-9~][\w.~-]*\/[a-z0-9~][\w.~-]*(?:@\S*)?|[a-z0-9][\w.-]*(?:\[[^\]]*\])?\s*(?:==|>=|<=|~=)\s*\d\S*|[a-z0-9][\w.-]*@(?:npm:\S+|[v^~<>=]*\d\S*))$/i
+
 function readLines(text: string): ReadTools {
   const parts: ReadTools[] = []
-  for (const line of text.split(/\r?\n/)) {
-    const words = line.trim().replace(/^[-*•]\s+/, '').split(/[\s,]+/).filter(Boolean)
+  const notRead: Entry = ['', null]
+  for (const raw of text.replace(/\\\r?\n/g, ' ').split(/\r?\n/)) {
+    // A list's sign, and the marks a page puts around a command: they are not the shell's own.
+    const line = raw.trim().replace(/^[-*•]\s+/, '').replace(/^`+([^`]*)`+$/, '$1')
+    const words = line.split(/[\s,]+/).filter(Boolean)
     // A command to run or to add a server (`claude mcp add x -- npx -y <package>`): read from its runner on.
-    const at = runnerAt(words)
-    if (at >= 0) { parts.push(readEntries([{ command: words[at], args: words.slice(at + 1) }])); continue }
-    parts.push({ ...NOTHING_READ, tools: words.map(addressOfToken).filter((a): a is string => a !== null).map((address) => ({ address, in: 'list' })) })
+    const command = shellWords(line)
+    const at = runnerAt(command)
+    if (at >= 0) {
+      // Another command beside it or inside it was not read, so the line was not.
+      const whole = shellParts(line).length <= 1 && !lineRunsInside(line)
+      parts.push(readEntries([whole ? ['', { command: command[at], args: command.slice(at + 1) }] : notRead]))
+      continue
+    }
+    const tools = words.map(addressOfToken).filter((a): a is string => a !== null).map((address) => ({ address, in: 'list' as const }))
+    if (ADDS_SERVER.test(line) ? tools.length === 0 : INSTALLS.test(line) || SHORT_FORM.test(line) || runnerAt(words.map((w) => w.replace(/^[`"'(]+/, ''))) >= 0) parts.push(readEntries([notRead]))
+    else parts.push({ ...NOTHING_READ, tools, own: tools.length === 0 && isLocalCommand(command) ? 1 : 0 })
   }
   return joinRead(parts)
 }
@@ -593,7 +708,7 @@ export function readPasted(text: string): Pasted {
   if (config !== undefined) read = joinRead([readEntries(serverEntries(config)), readPackageJson(trimmed) ?? NOTHING_READ])
   // JSON that does not parse is not read as lines: a broken config is full of things that are not addresses.
   else if (/^[{[]/.test(trimmed) && !/^\[[\w.-]+/.test(trimmed)) read = NOTHING_READ
-  else if (/^\s*\[mcp_servers\./m.test(text)) read = joinRead([readTomlServers(text)])
+  else if (/^\s*\[mcp_servers[.\]]/m.test(text)) read = joinRead([readTomlServers(text)])
   else read = readLines(text)
   return read.tools.length ? { kind: 'tools', read } : { kind: 'nothing', read }
 }

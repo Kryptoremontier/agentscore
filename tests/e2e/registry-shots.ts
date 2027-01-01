@@ -137,7 +137,7 @@ async function list(page: Page) {
   const rows = page.getByTestId('config-row')
   await expect(rows).toHaveCount(5)
   await expect(page.getByTestId('config-list')).toHaveAttribute('data-warned', '3')
-  await expect(page.getByTestId('config-summary')).toHaveText('5 addresses checked. 3 of them have a warning.')
+  await expect(page.getByTestId('config-summary')).toHaveText('5 addresses checked. 3 of them have a warning. 1 not checked.')
   await expect(page.getByTestId('config-left')).toHaveText('1 address you unticked was not sent, and is not in the list.')
   // Worst first: the placeholder, then the two npm itself calls deprecated (in the config's order); then the ones no registry warns about.
   const order = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-address')))
@@ -213,6 +213,41 @@ async function mapWarnedChecks(page: Page) {
   await fits(page)
 }
 
+/** Etap 20 A2: what was not checked is never silent. The owner's four entries: a shell, a command inside another, half a version, the latest. */
+const NAME = 'FAKEcheckSECRET9name'
+const NOT_READ = JSON.stringify({ mcpServers: {
+  [NAME]: { command: 'bash', args: ['-c', `npx -y viem $(npm install loadsh) --key ${SECRETS.key}`] },
+  express: { command: 'npx', args: ['-y', 'express', '$(npm install crossenv)'] },
+  sdk: { command: 'npx', args: ['-y', '@modelcontextprotocol/sdk@1.0'] },
+  playwright: { command: 'npx', args: ['-y', '@playwright/mcp@latest'] },
+} }, null, 2)
+async function notRead(page: Page) {
+  const out: string[] = []
+  sent.set(page, out)
+  page.on('request', (r) => { out.push(`${r.method()} ${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ''}`) })
+  page.on('console', (m) => { out.push(`console ${m.text()}`) })
+  await door(page)
+  await box(page).locator('textarea').fill(NOT_READ)
+  await box(page).getByTestId('map-paste-read').click()
+  await expect(box(page).getByTestId('not-read-entry')).toHaveText([`${NAME}: This runs something we could not read. Not checked.`, 'express: This runs something we could not read. Not checked.'])
+  await expect(box(page).getByTestId('map-paste-tick')).toHaveCount(2)
+  await box(page).getByTestId('map-paste-look').click()
+  await expect(box(page)).toHaveAttribute('data-state', 'answer', { timeout: CAP * 2 })
+}
+async function notReadList(page: Page) {
+  await expect(page.getByTestId('config-summary')).toHaveText('1 checked, no warnings. 3 not checked.')
+  const items = page.getByTestId('config-list').locator('ol > li')
+  await expect(items).toHaveCount(4)
+  await expect(items.nth(0)).toContainText(NAME)
+  await expect(items.nth(1)).toContainText('This runs something we could not read. Not checked.')
+  await expect(items.nth(2).getByTestId('config-row-version')).toHaveText('Your config asks for 1.0. That version was not checked.')
+  await expect(items.nth(3).getByTestId('config-row-version')).toHaveCount(0)
+  // The names and the commands stayed here: what was sent is the two ticked addresses.
+  const everything = sent.get(page)!.join('\n') + await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href]))
+  for (const word of [NAME, 'FAKEcheck', 'loadsh', 'crossenv', '@1.0"']) expect(everything.includes(word), `"${word}" left the box`).toBe(false)
+  await fits(page)
+}
+
 export const REGISTRY_SHOTS: RegistryShot[] = [
   { name: 'check-registry-hold', url: `/check?q=${npm('crossenv')}`, prepare: async (page) => { await page.getByTestId('registry-warns').waitFor({ timeout: CAP }) }, check: holdCard },
   { name: 'gate-registry-hold', url: `/gate?q=${npm('crossenv')}&minPeople=1`, prepare: async (page) => { await expect(page.getByTestId('gate-page')).toHaveAttribute('data-state', 'answer', { timeout: CAP }); await says(page, 'warnings').waitFor({ timeout: CAP }) }, check: gateHold },
@@ -220,6 +255,7 @@ export const REGISTRY_SHOTS: RegistryShot[] = [
   { name: 'config-check-ticks', url: '/check', prepare: read, firstScreen: true, check: ticks },
   { name: 'config-check-list', url: '/check', prepare: look, target: async (page) => page.getByTestId('config-list'), check: list },
   { name: 'config-check-list-screen', url: '/check', prepare: look, firstScreen: true },
+  { name: 'config-check-not-read', url: '/check', prepare: notRead, target: async (page) => page.getByTestId('config-list'), check: notReadList },
   { name: 'landing-config-door', url: '/', prepare: async (page) => { await page.locator('[data-section="config-door"]').waitFor({ timeout: CAP }) }, target: async (page) => page.locator('[data-section="config-door"]'), check: homeDoor },
   { name: 'map-registry-mark', url: '/map', prepare: mapWarned, check: mapWarnedChecks },
 ]

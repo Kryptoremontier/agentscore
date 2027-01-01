@@ -382,7 +382,7 @@ function toolsOf(read: ReadonlyArray<{ path: string; text: string }>, spelled: s
 
 /** One repo, kept 6 hours when it was read whole. The key is lowercased: GitHub folds case. */
 export const loadRepo = completeReadCache(
-  'map-repo-6', // renamed when the answer changes shape (runs 1b, 1c, Etap 17: 4 was used while it was being built; 6 keeps the versions named, Etap 20 A): an older kept one is never read
+  'map-repo-7', // renamed when the answer changes shape (runs 1b, 1c, Etap 17: 4 was used while it was being built; 6 keeps the versions named, Etap 20 A; 7 the ranges too, A2): an older kept one is never read
   async (key: string) => {
     const [owner, name] = key.split('/')
     const value = await readRepo(owner, name)
@@ -429,7 +429,7 @@ export async function readPackage(host: PackageHost, name: string, fetchImpl: Fe
 
 /** One package, kept as long as a repo. The key is `npm:<name>` or `pypi:<name>`. */
 export const loadPackage = completeReadCache(
-  'map-package-3', // 3 keeps the versions named (Etap 20 A)
+  'map-package-4', // 3 keeps the versions named (Etap 20 A), 4 the ranges too (A2)
   async (key: string) => {
     const at = key.indexOf(':')
     const value = await readPackage(key.slice(0, at) as PackageHost, key.slice(at + 1))

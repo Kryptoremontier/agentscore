@@ -2116,6 +2116,12 @@ export const MAP_PASTE = {
   nothing: 'No tools found in that text, and the box has been cleared. Paste the whole file, or one address per line.',
   own: (n: number) => `Only your own code found in that text (${n}), and nothing with a public address. The box has been cleared.`,
   web: (n: number) => `${n === 1 ? '1 server comes' : `${n} servers come`} from a URL. No registry stands behind ${n === 1 ? 'it' : 'them'}, so there is nothing to look up.`,
+  /** Etap 20 A2: what was not read in full is never silent. The server's name is the person's own text: it is shown here and sent nowhere. */
+  notRead: 'This runs something we could not read. Not checked.',
+  aLine: 'A line in your text',
+  ownServers: (n: number) => `${n === 1 ? '1 server runs' : `${n} servers run`} from your own computer. Not checked.`,
+  beside: (n: number) => `${n === 1 ? '1 package' : `${n} packages`} in that file ${n === 1 ? 'is' : 'are'} its own, dev or optional. Not checked.`,
+  noAddress: 'Nothing with a public address found in that text. The box has been cleared.',
   found: (n: number) => `${n === 1 ? '1 address' : `${n} addresses`} found in your text. Nothing has left this page yet.`,
   ticked: MAP_PASTE_SAYS.ticked,
   where: MAP_PASTE_SAYS.where,

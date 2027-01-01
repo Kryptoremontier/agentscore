@@ -37,7 +37,8 @@ export const isUnread = (status: FactsStatus): boolean => status === 'unread' ||
  * Where a row stands, worst first:
  *   0  a registry warns about it, the heaviest warning first (a security placeholder before all);
  *   1  people are against it, most first;
- *   2  its registry could not be read, or who has spoken could not be;
+ *   2  its registry could not be read, the config asks for a version the latest does not satisfy, or who has spoken
+ *      could not be read; the entries that were not read in full stand before these (`notReadAt`);
  *   3  nobody has said anything about it;
  *   4  people trust it, fewest first.
  * Equals keep the order they were found in.
@@ -47,13 +48,33 @@ function placeOf(row: ConfigRow): [number, number] {
   if (worst > 0) return [0, -worst]
   const people = row.tool.people
   if (people && people.against > 0) return [1, -people.against]
-  if (!people || isUnread(row.facts.status)) return [2, 0]
+  if (!people || isUnread(row.facts.status) || otherVersionLine(row.facts)) return [2, 0]
   if (people.for === 0) return [3, 0]
   return [4, people.for]
 }
 
 export function worstFirst<T extends ConfigRow>(rows: readonly T[]): T[] {
   return rows.map((row, i) => ({ row, i, p: placeOf(row) })).sort((a, b) => a.p[0] - b.p[0] || a.p[1] - b.p[1] || a.i - b.i).map((x) => x.row)
+}
+
+/** Where the entries that could not be read in full stand in the list (Etap 20 A2): under what is known to be wrong, above everything else. */
+export const notReadAt = (rows: readonly ConfigRow[]): number => {
+  const at = rows.findIndex((row) => placeOf(row)[0] > 1)
+  return at < 0 ? rows.length : at
+}
+
+/** Of the rows, how many were checked: a registry answered in full, about the version the config asks for; or it warns. */
+export const checkedOf = (rows: readonly ConfigRow[]): number =>
+  rows.filter((row) => hasWarning(row) || (row.facts.status === 'read' && !otherVersionLine(row.facts))).length
+
+/**
+ * The numbers the list says: how many were checked, how many of them warn, and everything of the text that was not checked:
+ * rows with no full answer, entries not read, servers of the person's own computer or from a URL, packages left out, and
+ * the addresses unticked.
+ */
+export function countsOf(rows: readonly ConfigRow[], rest: { unread: readonly string[]; own: number; web: number; beside: number; left: number }) {
+  const checked = checkedOf(rows)
+  return { checked, warned: rows.filter(hasWarning).length, notChecked: rows.length - checked + rest.unread.length + rest.own + rest.web + rest.beside + rest.left }
 }
 
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
@@ -67,10 +88,15 @@ export const CONFIG_CHECK = {
   /** Under the home page's door: the same box on its own page, beside the one-address check. */
   onCheck: 'Or check one address',
   listHeading: 'Your config, worst first',
-  /** "3 of 10 have a warning." Never "the rest are fine": the line under the list says what no warning means. */
-  summary: (total: number, warned: number) =>
-    warned === 0 ? `${n(total, 'address', 'addresses')} checked. No registry warns about ${total === 1 ? 'it' : 'any of them'}.`
-      : `${n(total, 'address', 'addresses')} checked. ${warned === total ? (total === 1 ? 'Its registry warns about it' : 'A registry warns about every one') : `${warned} of them ${warned === 1 ? 'has' : 'have'} a warning`}.`,
+  /**
+   * "3 of 10 have a warning." Never "the rest are fine": the line under the list says what no warning means. "No registry
+   * warns about any of them" only when nothing of the config was left unchecked (Etap 20 A2); else the two numbers.
+   */
+  summary: (checked: number, warned: number, notChecked: number) => {
+    const rest = notChecked > 0 ? ` ${notChecked} not checked.` : ''
+    if (warned === 0) return notChecked > 0 ? `${checked} checked${checked > 0 ? ', no warnings' : ''}.${rest}` : `${n(checked, 'address', 'addresses')} checked. No registry warns about ${checked === 1 ? 'it' : 'any of them'}.`
+    return `${n(checked, 'address', 'addresses')} checked. ${warned === checked ? (checked === 1 ? 'Its registry warns about it' : 'A registry warns about every one') : `${warned} of them ${warned === 1 ? 'has' : 'have'} a warning`}.${rest}`
+  },
   unreadSome: (count: number) => `${n(count, 'registry answer', 'registry answers')} could not be read. That is not “no warnings”.`,
   left: (count: number) => `${count === 1 ? '1 address you unticked was' : `${count} addresses you unticked were`} not sent, and ${count === 1 ? 'is' : 'are'} not in the list.`,
   noWarning: NO_WARNING_LINE,

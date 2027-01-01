@@ -784,7 +784,7 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   read (`from`). Nothing in the main folder: all count, and the page says so. An npm scope equal to the repo's owner
   (letter case folded) and packages linked from inside are its makers' own: left out, with how many. Several
   packages of one listed tool: "20 packages, 17 tools". A change of the kept answer's shape renames its cache key
-  (`map-repo-5`).
+  (`map-repo-7`).
 - **`lib` and `libs`** (run 1c) are looked into only when the main folder names no tools (crewAI, langgraph). A project
   that one of the repo's own `pyproject.toml` files declares is its makers' own, like an npm package linked from inside.
 - **GitHub refuses** (run 1c; without a token 60 requests an hour for an address the server shares): the main folder's
@@ -1153,9 +1153,8 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   registry warn about it?". It is decided in `warningsDecision` (`gate-facts.ts`) on registry facts only: `deny` on a
   placeholder, deprecated, archived or an advisory; `unknown` when it was not checked; else `allow`, whose
   reason always names a source that was read and never says "safe". **Not checked** = a source of one of those did not answer,
-  no registry stands behind it (a website, an MCP URL, a Docker image, an agent: `NOTHING_CHECKED_REASON`), or the ask names an
-  exact version other than the latest (`versionNamedIn`, `tool-command.ts`; beside the address, never part of it or of the atom; a
-  range or a tag names none). `unearned-allow.test.ts` fails on an allow with no source read. A 400 beside `minTier`, `minPeople`, `minPeopleITrust`; `maxPeopleAgainst`
+  no registry stands behind it (a website, an MCP URL, a Docker image, an agent: `NOTHING_CHECKED_REASON`), or the ask writes a
+  version, a range or a tag the latest does not satisfy (`versionNamedIn`, `tool-command.ts`; beside the address, never part of it or of the atom). `unearned-allow.test.ts` fails on an allow with no source read. A 400 beside `minTier`, `minPeople`, `minPeopleITrust`; `maxPeopleAgainst`
   may go with it and a Disputed item is still `deny`. `trust-gate.ts` reads no registry: under this policy its own answer is
   `unknown` until the facts are beside it, so a surface that skipped them can never answer `allow`.
 - **The default policy's decision never changes because of a warning; its reason names the first one** ("… Warning: Deprecated.
@@ -1191,7 +1190,7 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   older exact one. In a config each package of one command is a row of its own, and a package from a URL is counted and said (`web`),
   never an address. Under the people policies the first package is answered about, as before.
 - **"No warnings" is always about the latest version** (`noWarningsFrom`, `registry-facts.ts`): `facts.version` is the one the registries were
-  asked about, `facts.versionNamed` the one the caller's command or a dependency list named (an exact version or a tag; a range is none).
+  asked about, `facts.versionNamed` the one the caller's command or a dependency list wrote (since A2 a range too, when the latest does not satisfy it).
   A named version that is not the latest gets its own sentence (`otherVersionLine`), on the card, the map's row, the config's row. The
   version stands beside the address (`versions` on a read tool, `v=` on `/check/<atom>`), never in it or in the atom. Out of a pasted text it
   never leaves the browser: `sentOf` drops it, `withVersions` puts it beside the answer.
@@ -1209,6 +1208,24 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
   at most `FEEDBACK_MAX`, a limited length, never an IP address. No store: `GET /api/feedback/status` says so before a person writes, and the
   form links to GitHub's issues. The wallet's address goes with a report only when ticked. **Names of repositories whose README shows a map
   leave 12 months after they were last seen** (`readmeStoreOn`, `map-asks.ts`).
+
+## What was not checked is never silent (Etap 20 A2)
+
+- **The rule: no `allow` and no "no warnings" while a package, a command or a version in the input was not checked.** Every door reads with
+  the same files: `shell-line.ts` (a line's words and commands), `map-read.ts` (a config), `tool-command.ts` (one ask), `version-written.ts`
+  (versions). Tests: `unearned-allow.test.ts` (REST, batch, MCP, /gate), `etap-20a2.test.ts` (the config check and the box, over every pair of entries).
+- **A command inside another makes the line several commands**, whatever it runs (`runsInside`: `$(`, `<(`, `>(`, `=(`, a backtick, in quotes or not;
+  `docker run -v $(pwd):/data …` too).
+- **What is written after a name is kept as written** (`1.0`, `^1`, `<1.5`, `next`; a git ref; an image's tag) and compared by
+  `notTheLatest(address, written, latest)`: npm's ranges and PEP 440. What cannot be told is not satisfied. npm reads `^0.0.1` as 0.0.1 alone.
+  `version-written.test.ts` compares the npm side with the `semver` package. Two entries with two versions of one package: both are kept (`versionsTogether`).
+  A form asks with the version's page (`pageToAsk`: `…/v/^1.0.0`, `…/releases/tag/v1`), so it is never lost on the way.
+- **A config entry not read in full is a row by its own name** (`ReadTools.unread`, `NotRead.tsx`, the list's `config-row-not-read`), above the clean ones and
+  under the warnings; nothing of it is looked up. The name is the person's text: on their screen only, in no request (a test and the shots look for it).
+  `own` is only a file of their machine (`runsOwnFile`, `onOwnMachine`): `bash -c`, `node -e`, `uv run --with`, `/usr/bin/env` are not that.
+- **The list's sentence** is `CONFIG_CHECK.summary(checked, warned, notChecked)` from `countsOf`: "No registry warns about any of them" only with
+  nothing left unchecked, else "2 checked, no warnings. 1 not checked."
+- `mcp-remote` is a package that runs beside the server it leads to, so it is a question of its own.
 
 ## REST API (`/api/v1`)
 

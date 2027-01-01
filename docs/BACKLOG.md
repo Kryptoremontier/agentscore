@@ -157,3 +157,6 @@ When an item is built, delete its line in the same pull request.
   one. Not measured per app. A link preview that X has already drawn for a map stays as it was until X asks again. (Sharing a map, 2026-12-30)
 - A link to a map opened from a pair, a list, the whole map or a pasted text does not say where it began: only repos and
   packages are in `from=`. The person's own Back knows it. (The map from the inside, 2026-12-30)
+- A command or a config can point npm or PyPI at another registry through its environment (`npm_config_registry`, `UV_INDEX_URL`).
+  We ask the public registries and do not say so; a flag (`--registry`) is already "not read". (Etap 20 A2)
+- Checking the very version a command asks for, instead of saying that it was not checked. (Etap 20 A)
