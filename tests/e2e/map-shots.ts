@@ -359,7 +359,7 @@ async function restsOffScreen(page: Page) {
 // ── The pasted config: fake secrets everywhere a real one keeps them ──────────
 const SECRETS = {
   key: 'sk-live-FAKEshotsSECRET1', header: 'Bearer-FAKEshotsSECRET2', path: 'FAKEshotsSECRET3path', query: 'FAKEshotsSECRET4query', pass: 'FAKEshotsSECRET5pass',
-  arg: 'FAKEshotsSECRET6arg', folder: '/Users/me/FAKEshotsSECRET7', env: 'FAKESHOTSSECRET8_ENV', server: 'FAKEshotsSECRET9server',
+  arg: 'FAKEshotsSECRET6arg', folder: '/Users/me/FAKEshotsSECRET7', env: 'FAKESHOTSSECRET8_ENV', server: 'FAKEshotsSECRET9server', shell: 'FAKEshotsSECRET10name',
 }
 /** Two names that look private (Etap 17): the first is unticked before anything is sent, the second is left ticked. */
 const UNTICKED = 'npmjs.com/package/@example-corp-private/secret-tool'
@@ -372,6 +372,8 @@ const CONFIG = JSON.stringify({ mcpServers: {
   mine: { command: `${SECRETS.folder}/bin/server`, args: [SECRETS.arg] },
   inHouse: { command: 'npx', args: ['-y', '@example-corp-private/secret-tool', '--token', SECRETS.arg] },
   inHouseToo: { command: 'npx', args: ['-y', '@other-private/thing'] },
+  // Not read in full (Etap 20 A2): said by its name, on this screen only.
+  [SECRETS.shell]: { command: 'bash', args: ['-c', `npx -y viem ${SECRETS.arg}`] },
 } }, null, 2)
 
 /** Everything the page sends, says and keeps, from before the text is in the box. */
@@ -435,6 +437,8 @@ async function pastedStaysHere(page: Page) {
   await drawn(/^Your agent runs \d+ tools\./)(page, '')
   await expect(page.getByTestId('map-share'), 'a pasted text’s map stays on the person’s screen').toHaveCount(0)
   await expect(page.getByTestId('map-paste-left')).toHaveText('1 address you unticked was not sent, and is not drawn.')
+  await expect(page.getByTestId('not-read-entry')).toHaveText(`${SECRETS.shell}: This runs something we could not read. Not checked.`)
+  await expect(page.getByTestId('not-read-own')).toHaveText('1 server runs from your own computer. Not checked.')
   // Run B (lib/paste-rule.ts): a ticked address is sent to us, and we ask its registry about it, as the sentence
   // beside the ticks said. So its row no longer reads "Not looked up in a registry" (run A's rule, one switch away).
   await expect(page.locator(`[data-testid="map-row"][data-address="${TICKED_UNLISTED}"]`)).toBeVisible()

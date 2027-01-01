@@ -16,19 +16,20 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
 import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
+import { notReadName } from '@/components/map/NotRead'
 import { AMBER } from '@/components/trust/RegistrySays'
-import { CONFIG_CHECK, CONFIG_CHECK_MAX, hasWarning, isUnread, worstFirst, type ConfigRow } from '@/lib/config-check'
+import { CONFIG_CHECK, CONFIG_CHECK_MAX, countsOf, isUnread, notReadAt, worstFirst, type ConfigRow } from '@/lib/config-check'
 import { markConfigChecked } from '@/lib/config-said'
 import { fetchConfigRows } from '@/lib/config-check-client'
 import { checkHref, MAP_HREF } from '@/lib/map-links'
 import { nameOf, shortName } from '@/lib/map-tools'
 import { partLine } from '@/lib/registry-facts'
-import { ITEM_NOBODY, ITEMS_NOT_AFFILIATED, SHOWN_KIND_LABEL, searchPeopleLine } from '@/lib/people-copy'
+import { ITEM_NOBODY, ITEMS_NOT_AFFILIATED, MAP_PASTE, SHOWN_KIND_LABEL, searchPeopleLine } from '@/lib/people-copy'
 
 const WORDS = { heading: CONFIG_CHECK.heading, what: CONFIG_CHECK.what, look: CONFIG_CHECK.look, unread: CONFIG_CHECK.unread }
 
 export function ConfigCheck({ id = 'config', className = '', level = 'h2' }: { id?: string; className?: string; level?: 'h2' | 'h3' }) {
-  const [answer, setAnswer] = useState<{ rows: ConfigRow[]; left: number; web: number } | null>(null)
+  const [answer, setAnswer] = useState<{ rows: ConfigRow[]; left: number; web: number; /** Names and counts out of the person's own text: drawn here, never sent. */ unread: string[]; own: number; beside: number } | null>(null)
 
   const list = useRef<HTMLElement>(null)
   // The answer is under the box: bring its first line up once it is drawn.
@@ -38,12 +39,13 @@ export function ConfigCheck({ id = 'config', className = '', level = 'h2' }: { i
     // The ticked addresses, and only those (lib/config-check-client.ts): this file sends nothing itself.
     const rows = await fetchConfigRows(look.tools)
     if (!rows) return false
-    setAnswer({ rows: worstFirst(rows), left: look.left, web: look.read.web ?? 0 })
+    setAnswer({ rows: worstFirst(rows), left: look.left, web: look.read.web ?? 0, unread: look.read.unread ?? [], own: look.read.own, beside: look.read.beside ?? 0 })
     markConfigChecked()
     return true
   }
 
-  const warned = answer ? answer.rows.filter(hasWarning).length : 0
+  const { checked, warned, notChecked } = answer ? countsOf(answer.rows, answer) : { checked: 0, warned: 0, notChecked: 0 }
+  const at = answer ? notReadAt(answer.rows) : 0
   const unread = answer ? answer.rows.filter((r) => isUnread(r.facts.status)).length : 0
   return (
     <div id={id} className={`scroll-mt-24 ${className}`} data-testid="config-check" data-state={answer ? 'answer' : 'door'}>
@@ -51,12 +53,16 @@ export function ConfigCheck({ id = 'config', className = '', level = 'h2' }: { i
       {answer && (
         <section ref={list} className="mt-6 max-w-2xl scroll-mt-24 rounded-2xl border border-white/10 bg-[#111318]/90 p-4" aria-labelledby={`${id}-list-heading`} data-testid="config-list" data-count={answer.rows.length} data-warned={warned}>
           <h3 id={`${id}-list-heading`} className="text-lg font-semibold text-white">{CONFIG_CHECK.listHeading}</h3>
-          <p className="mt-1 text-sm text-[#D7DBE0]" data-testid="config-summary">{CONFIG_CHECK.summary(answer.rows.length, warned)}</p>
+          <p className="mt-1 text-sm text-[#D7DBE0]" data-testid="config-summary">{CONFIG_CHECK.summary(checked, warned, notChecked)}</p>
           {unread > 0 && <p className="mt-1 text-sm text-[#B5BDC6]" data-testid="config-unread">{CONFIG_CHECK.unreadSome(unread)}</p>}
           {answer.left > 0 && <p className="mt-1 text-xs text-[#7A838D]" data-testid="config-left">{CONFIG_CHECK.left(answer.left)}</p>}
           {answer.web > 0 && <p className="mt-1 text-sm text-[#B5BDC6]" data-testid="config-web">{CONFIG_CHECK.web(answer.web)}</p>}
+          {answer.own > 0 && <p className="mt-1 text-sm text-[#B5BDC6]" data-testid="config-own">{MAP_PASTE.ownServers(answer.own)}</p>}
+          {answer.beside > 0 && <p className="mt-1 text-sm text-[#B5BDC6]" data-testid="config-beside">{MAP_PASTE.beside(answer.beside)}</p>}
           <ol className="mt-3">
-            {answer.rows.map((row) => <Row key={row.asked} row={row} />)}
+            {answer.rows.slice(0, at).map((row) => <Row key={row.asked} row={row} />)}
+            {answer.unread.map((name, i) => <NotReadRow key={`${i} ${name}`} name={name} />)}
+            {answer.rows.slice(at).map((row) => <Row key={row.asked} row={row} />)}
           </ol>
           <p className="mt-3 text-sm text-[#B5BDC6]" data-testid="config-no-warning-means">{CONFIG_CHECK.noWarning}</p>
           <p className="mt-2 text-xs text-[#7A838D]">{ITEMS_NOT_AFFILIATED}</p>
@@ -67,6 +73,16 @@ export function ConfigCheck({ id = 'config', className = '', level = 'h2' }: { i
         </section>
       )}
     </div>
+  )
+}
+
+/** An entry that could not be read in full (Etap 20 A2): its name in the config, and that nothing of it was checked. */
+function NotReadRow({ name }: { name: string }) {
+  return (
+    <li className="border-t border-white/[0.08] py-3" data-testid="config-row-not-read">
+      <p className="text-sm font-semibold text-white [overflow-wrap:anywhere]">{notReadName(name)}</p>
+      <p className="mt-1 text-sm text-[#D7DBE0]">{MAP_PASTE.notRead}</p>
+    </li>
   )
 }
 

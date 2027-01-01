@@ -104,7 +104,7 @@ export const GATE_FACTS_HOSTS = ['registry.npmjs.org', 'pypi.org', 'api.github.c
 export const GATE_FACTS_MEANING =
   'what the registries say about the address, read on our server from ' + GATE_FACTS_HOSTS.join(', ') + ' only. ' +
   '`deprecated` is the registry\'s own message (quoted, at most 200 characters) with its `source`; `securityHold` is true when npm keeps the name with a "security holding package"; ' +
-  '`version` is the version the registries were asked about, which is the latest; `versionNamed` is the one the ask named, null when none: a version other than the latest was not checked; ' +
+  '`version` is the version the registries were asked about, which is the latest; `versionNamed` is what the ask wrote (a version, a range or a tag), null when none or when it is a range the latest satisfies: what the latest does not satisfy was not checked; ' +
   '`yanked` is a latest release its maintainers withdrew (PyPI); `archived` is GitHub\'s mark on the repository; `advisories` is what OSV lists for the latest version (`count`, and up to five `ids`); ' +
   '`repository` is the repository a package names, `confirmed` true only when that repository\'s own files name the package back (false: they do not; null: not known); ' +
   '`firstReleaseAt` and `lastReleaseAt` are the registry\'s dates. ' +
@@ -127,7 +127,7 @@ export const GATE_DENY_ON_MEANING =
 export const GATE_POLICY_WARNINGS = 'policy=warnings'
 /** What `unknown` means under it, in one sentence: /docs, llms.txt, openapi.json, SKILL.md and the schema. */
 export const GATE_WARNINGS_UNKNOWN_LINE =
-  'Under `policy=warnings`, `unknown` means it was not checked: a source did not answer, there is no registry to ask (a website, an MCP server URL, a Docker image, an agent), a version other than the latest was named (an exact one, or a tag like `@next`), or one command installs several packages.'
+  'Under `policy=warnings`, `unknown` means it was not checked: a source did not answer, there is no registry to ask (a website, an MCP server URL, a Docker image, an agent), the latest version does not satisfy the version, range or tag that was written (`@1.0.1`, `@1.0`, `@<1.5`, `@next`), one command installs several packages, or the line runs more than one command (`&&`, or a command inside another: `$(…)`).'
 export const GATE_POLICIES: ReadonlyArray<{ id: 'people' | 'warnings'; question: string; param: string; allow: string; fits: string }> = [
   {
     id: 'people', question: 'Do people say it works?', param: 'the default: minTier=trusted',

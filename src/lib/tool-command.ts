@@ -14,7 +14,7 @@
  * web is `url`, and a command that installs several packages is `packages`, with every one of them named.
  *
  * The version a command or a package page names is kept beside the address (`versionNamedIn`) and is never part of
- * it: the registries are asked about the latest, and the gate says so when another one was named.
+ * it: the registries are asked about the latest, and the gate says so when the latest does not satisfy what was written.
  *
  * A line that runs more than one thing is not one question: nobody is asked about the first of them alone.
  *
@@ -22,11 +22,12 @@
  */
 
 import { itemOfAddress, parseItemAddress } from './item-address'
-import { addressOfCommand, addressOfNpmSpec, addressOfServer, isLocalCommand, npmVersionNamed, pypiVersionNamed, runnerAt, type Named } from './map-read'
+import { addressOfCommand, addressOfEntry, addressOfNpmSpec, addressOfServer, isLocalCommand, runnerAt, versionGiven, type Named } from './map-read'
 import { packageReadingsOf, type PackageReading } from './package-readings'
+import { lineRunsInside, shellParts, shellWords } from './shell-line'
 
 export type NamedByHand =
-  /** It names one tool: ask about this address. `version`: the exact one it asks for, when it does. */
+  /** It names one tool: ask about this address. `version`: what it writes after the name (`1.0.1`, `^1`, `next`), when it does. */
   | { status: 'tool'; address: string; version?: string }
   /** More than one command in one line. */
   | { status: 'several' }
@@ -53,51 +54,21 @@ export const COMMAND_SAYS = {
   unnamed: 'Which tool this command runs could not be told. Give the address of the tool: a GitHub repository, an npm or PyPI package, an MCP server URL.',
 } as const
 
-/** The words of a shell line, its quotes taken off. An open quote runs to the end. */
-function shellWords(line: string): string[] {
-  const words: string[] = []
-  for (const m of line.matchAll(/(?:[^\s"']+|"(?:\\.|[^"\\])*"?|'[^']*'?)+/g)) {
-    words.push(m[0].replace(/"((?:\\.|[^"\\])*)"?|'([^']*)'?/g, (_, d?: string, s?: string) => (d !== undefined ? d.replace(/\\(.)/g, '$1') : s ?? '')))
-  }
-  return words
-}
-
-/**
- * The commands of a shell line: cut at `&&`, `||`, `;`, `|`, `&` and a new line, outside quotes. A backslash before a
- * new line continues the command, `2>&1` is no cut, and a comment runs nothing. A quote nobody closed is a plain character.
- */
-function shellParts(line: string): string[] {
-  const text = line.replace(/\\\r?\n/g, ' ')
-  const parts: string[] = []
-  let part = ''
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (c === '\\') { part += c + (text[++i] ?? ''); continue }
-    if (c === '"' || c === "'") {
-      let end = i + 1
-      while (end < text.length && text[end] !== c) end += c === '"' && text[end] === '\\' ? 2 : 1
-      if (end < text.length) { part += text.slice(i, end + 1); i = end; continue }
-    }
-    const redirect = c === '&' && (text[i - 1] === '>' || text[i + 1] === '>')
-    if (/[;|&\r\n]/.test(c) && !redirect) { parts.push(part); part = '' } else part += c
-  }
-  return [...parts, part].map((p) => p.trim()).filter((p) => p !== '' && !p.startsWith('#'))
-}
-/** A command run inside another: `$(…)`, `<(…)`, backticks. */
-const INSIDE = /[$<>]\(([^)]*)\)|`([^`]*)`/g
-
 function runsSeveral(text: string): boolean {
   const parts = shellParts(text)
   // Words alone are no commands: an agent may be called "Tom & Jerry".
   const isCommand = (t: string) => oneNamedBy(t).status !== 'as-is'
-  return (parts.length > 1 && parts.some(isCommand)) || (isCommand(text) && [...text.matchAll(INSIDE)].some((m) => isCommand(m[1] ?? m[2])))
+  // A command that holds another (Etap 20 A2): what the inner one runs does not matter, it was not read. The runner may
+  // stand behind it: `X=$(npm i b) npx -y a`.
+  if (lineRunsInside(text) && (isCommand(text) || runnerAt(shellWords(text)) >= 0)) return true
+  return parts.length > 1 && parts.some(isCommand)
 }
 
-const SCOPED = /^(@[a-z0-9~][a-z0-9._~-]*\/[a-z0-9~][a-z0-9._~-]*)(?:@([a-z0-9^~*.<>=+-]*))?$/i
+const SCOPED = /^(@[a-z0-9~][a-z0-9._~-]*\/[a-z0-9~][a-z0-9._~-]*)(?:@([a-z0-9^~*.<>=+|-]*))?$/i
 /** `lodash@npm:crossenv`, `a@https://…`: one name that installs something else. */
 const ALIAS = /^(?:@[^/@\s]+\/)?[^/@\s:]+@(npm:\S+|[a-z+]+:\/\/\S+)$/i
-/** `requests==2.31.0`: only PyPI's tools write a version so. */
-const PINNED = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)={2,3}([^\s,;]+)$/
+/** `requests==2.31.0`, `mcp<1.2`: only PyPI's tools write a version so. */
+const PINNED = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)((?:={2,3}|[<>~!]=|[<>])v?\d[^\s;]*)$/
 /** `claude mcp add`, and the same line of the other command line tools that copied it. */
 const ADDS = /^\s*(?:\$\s+)?[a-z][\w.-]*\s+mcp\s+add(?:-json)?\s/i
 
@@ -118,9 +89,7 @@ function namedByAdd(line: string, words: readonly string[]): NamedByHand {
   const json = /\{[\s\S]*\}/.exec(line)?.[0]
   if (json && /\bmcp\s+add-json\s/i.test(line)) {
     try {
-      const entry = JSON.parse(json) as { url?: unknown; command?: unknown; args?: unknown }
-      if (typeof entry.url === 'string') return named(addressOfServer(entry.url))
-      if (typeof entry.command === 'string') return named(addressOfCommand(entry.command, Array.isArray(entry.args) ? entry.args.filter((a): a is string => typeof a === 'string') : []))
+      return named(addressOfEntry(JSON.parse(json) as Record<string, unknown>))
     } catch { /* not JSON: nothing of it is repeated */ }
     return { status: 'unnamed' }
   }
@@ -149,12 +118,12 @@ function oneNamedBy(raw: string): NamedByHand {
   const scoped = SCOPED.exec(text)
   if (scoped) {
     const parsed = parseItemAddress(`npmjs.com/package/${scoped[1]}`)
-    return parsed.status === 'item' ? tool(parsed.item.address, npmVersionNamed(scoped[2]) ?? undefined) : { status: 'as-is' }
+    return parsed.status === 'item' ? tool(parsed.item.address, versionGiven(scoped[2]) ?? undefined) : { status: 'as-is' }
   }
   const alias = ALIAS.exec(text)?.[1]
   if (alias) return named(addressOfNpmSpec(alias))
   const pinned = PINNED.exec(text)
-  if (pinned && pypiVersionNamed(pinned[2])) return tool(itemOfAddress(`pypi.org/project/${pinned[1]}`).address, pinned[2])
+  if (pinned) return tool(itemOfAddress(`pypi.org/project/${pinned[1]}`).address, pinned[2].replace(/^={2,3}(?=[^,]*$)/, ''))
   if (!/\s/.test(text)) return { status: 'as-is' }
   const words = shellWords(text)
   if (ADDS.test(text)) return namedByAdd(text, words)
@@ -175,25 +144,30 @@ export const askedAddress = (raw: string): string => {
   return n.status === 'tool' || n.status === 'packages' ? n.address : raw
 }
 
-/** The exact version a package's own page names: `npmjs.com/package/event-stream/v/3.3.6`, `pypi.org/project/requests/2.31.0`. */
+/**
+ * The version a page names: `npmjs.com/package/event-stream/v/3.3.6`, `pypi.org/project/requests/2.31.0`, a release of a
+ * repository. A command's range is written the same way when a form asks (`…/v/^1.0.0`, `pageToAsk`).
+ */
 function versionOfPage(raw: string): string | null {
-  const m = /^(?:https?:\/\/)?(?:www\.)?(?:npmjs\.(?:com|org)\/package\/(?:@[^/\s]+\/)?[^/@\s]+\/v\/([^/?#\s]+)|pypi\.org\/project\/[^/\s]+\/([^/?#\s]+))(?:[/?#]\S*)?$/i.exec(raw.trim())
-  const given = m?.[1] ?? m?.[2]
-  return (m?.[1] ? npmVersionNamed : pypiVersionNamed)(given)
+  const m = /^(?:https?:\/\/)?(?:www\.)?(?:npmjs\.(?:com|org)\/package\/(?:@[^/\s]+\/)?[^/@\s]+\/v|pypi\.org\/project\/[^/\s]+|github\.com\/[^/\s]+\/[^/\s]+\/releases\/tag)\/([^/?#\s]+)(?:[/?#]\S*)?$/i.exec(raw.trim())
+  if (!m) return null
+  try { return versionGiven(decodeURIComponent(m[1])) } catch { return m[1] }
 }
 
-/** A bare name with a version (`viem@1.0.1`, `viem@next`). */
-const versionOfName = (raw: string): string | null => npmVersionNamed(/^[A-Za-z0-9][\w.-]*@(\S+)$/.exec(raw.trim())?.[1])
+/** A bare name with a version (`viem@1.0.1`, `viem@1.0`, `viem@next`). */
+const versionOfName = (raw: string): string | null => versionGiven(/^[A-Za-z0-9][\w.-]*@([^\s/:]+)$/.exec(raw.trim())?.[1])
 
-/** The version an ask names, in a command, after a name or in a page's address: an exact one or a tag (`next`); null = none, a range or `latest`. */
+/** What an ask writes as its version, in a command, after a name or in a page's address; null = nothing, or `latest`. */
 export function versionNamedIn(raw: string): string | null {
   const n = toolNamedBy(raw)
   return n.status === 'tool' || n.status === 'packages' ? n.version ?? null : n.status === 'as-is' ? versionOfPage(raw) ?? versionOfName(raw) : null
 }
 
-/** What a form asks in place of a command: the tool's address, or its registry's page for the version the command names. */
-export const pageToAsk = (n: { address: string; version?: string }): string =>
-  n.version ? `${n.address}${n.address.startsWith('npmjs.com/') ? '/v/' : '/'}${n.version}` : n.address
+/** What a form asks in place of a command: the tool's address, or its page for the version the command names. */
+export function pageToAsk({ address, version }: { address: string; version?: string }): string {
+  const place = address.startsWith('npmjs.com/') ? '/v/' : address.startsWith('pypi.org/') ? '/' : /^github\.com\/[^/]+\/[^/?]+$/.test(address) ? '/releases/tag/' : null
+  return version && place ? `${address}${place}${version.replace(/[\s/?#%\\]/g, encodeURIComponent)}` : address
+}
 
 /** A bare name ("viem", "viem@2"): the addresses it can mean, one per registry. Nothing is asked of a registry for it. */
 export function nameReadingsOf(raw: string): PackageReading[] {

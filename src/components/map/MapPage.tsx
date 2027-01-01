@@ -27,6 +27,7 @@ import { MapPicture } from '@/components/map/MapPicture'
 import { MapPanel, type Opens } from '@/components/map/MapPanel'
 import { MapIcon } from '@/components/map/MapIcon'
 import { AMBER, MiddleWarns, WarningMark } from '@/components/trust/RegistrySays'
+import { NotRead } from './NotRead'
 import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { MapShare } from '@/components/map/MapShare'
 import { CardRow, CardRows } from '@/components/trust/CardRow'
@@ -732,6 +733,7 @@ export function MapPage() {
     <main className="four-sizes mx-auto max-w-6xl px-4 pb-6 pt-[4.5rem] sm:px-6 lg:pt-24" data-testid="map-page" data-view={view} data-state={state}>
       <h1 ref={headingRef} tabIndex={-1} className="max-w-4xl focus:outline-none text-[22px] font-extrabold leading-7 tracking-display text-white [overflow-wrap:anywhere] sm:text-[30px] sm:leading-9" data-testid="map-heading">{heading}</h1>
       <PagePurpose className="mt-1 text-sm text-[#B5BDC6]">{under ?? MAP_PURPOSE}</PagePurpose>
+      {pasted && view === 'yours' && <NotRead of={pasted.read} className="mt-1" />}
       {view === 'yours' && !pasted && !listKey && map?.status === 'repo' && around.length > 0 && <p className="text-sm text-[#B5BDC6]" data-testid="map-tools-are">{MAP_TOOLS_ARE}</p>}
 
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-4">
@@ -1094,8 +1096,6 @@ function PastedNotes({ tools, drawn, read, left }: { tools: number; drawn: numbe
     <>
       <p data-testid="map-source">{mapFromPaste(tools)}{tools > drawn && ` ${mapDrawnOf(drawn)}`}</p>
       {left > 0 && <p data-testid="map-paste-left">{MAP_PASTE.left(left)}</p>}
-      {read.own > 0 && <p>{mapOwnCode(read.own)}</p>}
-      {read.unnamed > 0 && <p>{mapUnnamed(read.unnamed)}</p>}
       {!!read.web && <p data-testid="map-web">{mapFromWeb(read.web)}</p>}
     </>
   )

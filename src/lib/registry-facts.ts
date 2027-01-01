@@ -14,6 +14,7 @@
 
 import type { ItemExistenceRef } from './item-address'
 import type { GithubDoc, RegistryDoc } from './registry-docs'
+import { notTheLatest } from './version-written'
 
 /** A registry's own message is shown this long at most. */
 export const MESSAGE_SHOWN_MAX = 200
@@ -304,15 +305,6 @@ export const REGISTRY_SAYS = {
 const day = (iso: string) => iso.slice(0, 10)
 const listed = (names: readonly string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
-/** Is the version a caller named the latest one? Written as each registry compares them; in doubt it is not. */
-export function isLatest(address: string, version: string, latest: string): boolean {
-  const plain = (v: string) => {
-    const bare = v.trim().replace(/^[v=]+/i, '').toLowerCase()
-    return address.startsWith('pypi.org/') ? bare.replace(/(?:\.0)+$/, '') : bare.replace(/\+.*$/, '')
-  }
-  return plain(version) === plain(latest)
-}
-
 type Versions = Pick<RegistryFacts, 'sources' | 'version' | 'versionNamed'>
 
 /**
@@ -322,11 +314,11 @@ type Versions = Pick<RegistryFacts, 'sources' | 'version' | 'versionNamed'>
  */
 export const noWarningsFrom = (version: string | null, from?: string): string => `No warnings${version ? ` for its latest version (${quotedWords(version, 40)})` : ''}${from ? ` from ${from}` : ''}`
 
-/** "server-github asks for 1.0.1. That version was not checked." null = none was named, or it is the latest. */
+/** "server-github asks for 1.0.1. That version was not checked." null = none was written, or the latest satisfies it (lib/version-written.ts). */
 export function otherVersionLine(facts: Versions, who: string = 'You'): string | null {
   const { version, versionNamed } = facts
-  if (!versionNamed || (version && isLatest(facts.sources[0] === 'PyPI' ? 'pypi.org/' : '', versionNamed, version))) return null
-  return `${who === 'You' ? 'You asked' : `${who} asks`} for ${quotedWords(versionNamed, 40)}. That version was not checked.`
+  const other = notTheLatest(facts.sources[0] === 'PyPI' ? 'pypi.org/' : 'npmjs.com/', versionNamed, version)
+  return other && `${who === 'You' ? 'You asked' : `${who} asks`} for ${quotedWords(other, 40)}. That version was not checked.`
 }
 
 /**

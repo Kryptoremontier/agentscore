@@ -36,7 +36,7 @@ import { CONFIG_CHECK } from '../config-check'
 import { mapAnswerOf, type MiddleSaid } from '../map-address'
 import { askedBy } from '../map-share'
 import { factsOfAddress } from '../registry-facts-read'
-import { NO_FACTS, isLatest, noWarningsLine, otherVersionLine, registryAnswer, unreadFacts, type RegistryFacts } from '../registry-facts'
+import { NO_FACTS, noWarningsLine, otherVersionLine, registryAnswer, unreadFacts, type RegistryFacts } from '../registry-facts'
 import { MiddleWarns, RegistrySays, withVersionNamed, type RegistryRead } from '@/components/trust/RegistrySays'
 import { exampleNamed, isOtherCodeHost } from '../map-links'
 import { npm } from './registry-recorded'
@@ -67,26 +67,26 @@ describe('7b: what a config installs is what is asked about', () => {
 
 describe('18: the version beside the address', () => {
   const CONFIG = JSON.stringify({ mcpServers: { sdk: { command: 'npx', args: ['-y', '@modelcontextprotocol/sdk@1.0.1'] }, next: { command: 'npx', args: ['viem@next'] }, range: { command: 'npx', args: ['zod@^3'] } } })
-  it('a file keeps an exact version and a tag, never in the address; a range is none', () => {
+  it('a file keeps what it writes after a name, never in the address', () => {
     const tools = readPackageJson(JSON.stringify({ dependencies: { '@modelcontextprotocol/sdk': '1.0.1', viem: '^2.0.0', zod: 'next', left: 'npm:right@3.0.0', star: '*' } }))!.tools
     expect(tools.map((t) => [t.address, t.versions ?? null])).toEqual([
-      [npm('@modelcontextprotocol/sdk'), { [npm('@modelcontextprotocol/sdk')]: '1.0.1' }], [npm('viem'), null], [npm('zod'), { [npm('zod')]: 'next' }], [npm('right'), { [npm('right')]: '3.0.0' }], [npm('star'), null],
+      [npm('@modelcontextprotocol/sdk'), { [npm('@modelcontextprotocol/sdk')]: '1.0.1' }], [npm('viem'), { [npm('viem')]: '^2.0.0' }], [npm('zod'), { [npm('zod')]: 'next' }], [npm('right'), { [npm('right')]: '3.0.0' }], [npm('star'), { [npm('star')]: '*' }],
     ])
   })
   it('out of a person\'s own text it stays in the browser, and stands beside the answer there', async () => {
     const pasted = readPasted(CONFIG)
     const tools = pasted.kind === 'tools' ? pasted.read.tools : []
-    expect(tools.map((t) => Object.values(t.versions ?? {}))).toEqual([['1.0.1'], ['next'], []])
+    expect(tools.map((t) => Object.values(t.versions ?? {}))).toEqual([['1.0.1'], ['next'], ['^3']])
     const sent: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
       sent.push(String(init.body))
       const named = (JSON.parse(String(init.body)) as { tools: { address: string }[] }).tools
       return new Response(JSON.stringify({ success: true, data: { tools: named, rows: named.map((t) => ({ asked: t.address, tool: t, facts: NO_FACTS, warnings: [] })) } }))
     }))
-    expect((await fetchToolsMap(tools))!.map((t) => t.versions ?? null)).toEqual([{ [npm('@modelcontextprotocol/sdk')]: '1.0.1' }, { [npm('viem')]: 'next' }, null])
-    expect((await fetchConfigRows(tools))!.map((r) => r.facts.versionNamed)).toEqual(['1.0.1', 'next', null])
+    expect((await fetchToolsMap(tools))!.map((t) => t.versions ?? null)).toEqual([{ [npm('@modelcontextprotocol/sdk')]: '1.0.1' }, { [npm('viem')]: 'next' }, { [npm('zod')]: '^3' }])
+    expect((await fetchConfigRows(tools))!.map((r) => r.facts.versionNamed)).toEqual(['1.0.1', 'next', '^3'])
     expect(sent).toHaveLength(2)
-    for (const s of sent) expect(s).not.toMatch(/1\.0\.1|next|versions/)
+    for (const s of sent) expect(s).not.toMatch(/1\.0\.1|next|\^3|versions/)
     expect(tools.map(sentOf).every((t) => Object.keys(t).every((k) => ['address', 'in', 'via'].includes(k)))).toBe(true)
   })
   it('a listed tool named by a package keeps the version of that package\'s page', () => {
@@ -108,7 +108,6 @@ describe('18: the version beside the address', () => {
     expect(otherVersionLine(clean({ versionNamed: '1.32.3' }))).toBeNull()
     expect(otherVersionLine(clean({ versionNamed: 'next' }))).toBe('You asked for next. That version was not checked.')
     expect(otherVersionLine(clean({ version: '1.0.0', sources: ['PyPI'], versionNamed: '1.0' }))).toBeNull()
-    expect(isLatest(npm('x'), '1.0', '1.0.0')).toBe(false)
   })
   it('the block on a card and in the panel says the same, beside a warning too', () => {
     const [named] = withVersionNamed([read(clean())], [npm('@modelcontextprotocol/SDK')], { [npm('@modelcontextprotocol/sdk')]: '1.0.1' })
