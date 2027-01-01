@@ -78,7 +78,7 @@ export function Navbar() {
             <div className="flex items-center gap-2">
               {/* Search */}
               <button
-                onClick={() => setSearchOpen(true)}
+                onClick={() => setSearchOpen(true)} aria-label="Search"
                 className={cn(
                   'hidden sm:flex items-center gap-3 px-4 py-2 rounded-xl',
                   'bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/20',
@@ -101,7 +101,7 @@ export function Navbar() {
 
               {/* Search icon only on mobile */}
               <button
-                onClick={() => setSearchOpen(true)}
+                onClick={() => setSearchOpen(true)} aria-label="Search"
                 className="sm:hidden p-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors"
               >
                 <Search className="w-4 h-4 text-slate-400" />

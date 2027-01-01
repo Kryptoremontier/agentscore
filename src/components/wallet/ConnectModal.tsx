@@ -10,17 +10,23 @@
  * refusal or an error is one plain sentence in it, with every other way still there; a wallet of this
  * browser is offered only when there is one (lib/wallet-dialog.ts), and with none the first line says
  * so and what to do.
+ *
+ * It says first that this is a test (Etap 20 A), and a keyboard can use it: hooks/use-dialog-focus.ts.
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import Link from 'next/link'
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion'
 import { Loader2, Wallet, X } from 'lucide-react'
 import { useConnect, type Connector, type CreateConnectorFn } from 'wagmi'
 import { LATER_WALLETS, laterConnector, type LaterWalletId } from '@/lib/wagmi'
 import { isAlreadyConnected, walletRefusal, walletsHere } from '@/lib/wallet-dialog'
-import { WALLET_DIALOG } from '@/lib/people-copy'
+import { COST_HREF, WALLET_DIALOG, WHAT_IS_TTRUST } from '@/lib/people-copy'
 import { CopyButton } from '@/components/shared/CopyButton'
+import { FaucetButton } from '@/components/wallet/FaucetButton'
+import { useDialogFocus } from '@/hooks/use-dialog-focus'
+import { TESTNET_FAUCET_URL } from '@/lib/intuition-links'
 
 interface ConnectRequest {
   /** Runs once the wallet connected (not on dismiss or a rejected connection). */
@@ -82,6 +88,8 @@ function WalletModal({ reason, onClose, onConnected }: { reason?: string; onClos
   const turn = useRef(0)
   // Dismissed while a wallet was still asking: its answer opens nothing.
   const open = useRef(true)
+  const box = useRef<HTMLDivElement>(null)
+  useDialogFocus(box, onClose, useIsPresent())
 
   useEffect(() => {
     open.current = true
@@ -126,7 +134,9 @@ function WalletModal({ reason, onClose, onConnected }: { reason?: string; onClos
         initial={{ scale: 0.95, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.95, opacity: 0 }}
-        className="glass rounded-xl p-6 w-full max-w-md mx-4"
+        className="glass rounded-xl p-6 w-full max-w-md mx-4 focus:outline-none"
+        ref={box}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -140,6 +150,14 @@ function WalletModal({ reason, onClose, onConnected }: { reason?: string; onClos
           <button onClick={onClose} aria-label="Close" className="p-1 rounded-lg hover:bg-white/10 transition-colors">
             <X className="w-5 h-5 text-white/60" />
           </button>
+        </div>
+        {/* Before any wallet: this is a test, and what it costs. Both links open beside the page, so what was chosen here stays. */}
+        <div className="mb-4" data-testid="connect-testnet">
+          <p className="text-sm text-white">{WHAT_IS_TTRUST}</p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <FaucetButton href={TESTNET_FAUCET_URL} small className="h-11" />
+            <Link href={COST_HREF} target="_blank" rel="noopener" className="inline-flex min-h-[44px] items-center text-sm text-[#E8B84B] hover:underline" data-testid="connect-cost">{WALLET_DIALOG.cost}</Link>
+          </p>
         </div>
         {here.length === 0 && (
           <div className="mb-4" data-testid="connect-no-wallet">

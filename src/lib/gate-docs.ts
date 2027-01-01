@@ -98,12 +98,13 @@ export const GATE_AREA_LABELS_MEANING =
  * are. One source for /llms.txt, SKILL.md, /docs and the README. They are never people.
  */
 export const GATE_FACTS_FIELDS =
-  'facts { status, sources, deprecated, securityHold, archived, advisories { count, ids }, repository { address, confirmed }, firstReleaseAt, lastReleaseAt, readAt, yanked, unread }, warnings [string], related'
+  'facts { status, sources, deprecated, securityHold, archived, advisories { count, ids }, repository { address, confirmed }, firstReleaseAt, lastReleaseAt, readAt, yanked, unread, version, versionNamed }, warnings [string], related'
 /** The hosts the facts are read from, and nothing else: paths are built from parsed names, and the address a caller gives is never fetched. */
 export const GATE_FACTS_HOSTS = ['registry.npmjs.org', 'pypi.org', 'api.github.com', 'raw.githubusercontent.com', 'api.osv.dev'] as const
 export const GATE_FACTS_MEANING =
   'what the registries say about the address, read on our server from ' + GATE_FACTS_HOSTS.join(', ') + ' only. ' +
   '`deprecated` is the registry\'s own message (quoted, at most 200 characters) with its `source`; `securityHold` is true when npm keeps the name with a "security holding package"; ' +
+  '`version` is the version the registries were asked about, which is the latest; `versionNamed` is the one the ask named, null when none: a version other than the latest was not checked; ' +
   '`yanked` is a latest release its maintainers withdrew (PyPI); `archived` is GitHub\'s mark on the repository; `advisories` is what OSV lists for the latest version (`count`, and up to five `ids`); ' +
   '`repository` is the repository a package names, `confirmed` true only when that repository\'s own files name the package back (false: they do not; null: not known); ' +
   '`firstReleaseAt` and `lastReleaseAt` are the registry\'s dates. ' +
@@ -126,7 +127,7 @@ export const GATE_DENY_ON_MEANING =
 export const GATE_POLICY_WARNINGS = 'policy=warnings'
 /** What `unknown` means under it, in one sentence: /docs, llms.txt, openapi.json, SKILL.md and the schema. */
 export const GATE_WARNINGS_UNKNOWN_LINE =
-  'Under `policy=warnings`, `unknown` means it was not checked: a source did not answer, there is no registry to ask (a website, an MCP server URL, a Docker image, an agent), or an exact version other than the latest was named.'
+  'Under `policy=warnings`, `unknown` means it was not checked: a source did not answer, there is no registry to ask (a website, an MCP server URL, a Docker image, an agent), a version other than the latest was named (an exact one, or a tag like `@next`), or one command installs several packages.'
 export const GATE_POLICIES: ReadonlyArray<{ id: 'people' | 'warnings'; question: string; param: string; allow: string; fits: string }> = [
   {
     id: 'people', question: 'Do people say it works?', param: 'the default: minTier=trusted',
@@ -149,7 +150,7 @@ export const GATE_WARNINGS_POLICY_MEANING =
 /** What `q` and `address` take since Etap 19 A, beside an address and an id. */
 export const GATE_COMMAND_MEANING =
   'The command works too: `npx -y @playwright/mcp@latest`, `bunx`, `pnpm dlx`, `uvx`, `pipx run`, `docker run`, or a whole `claude mcp add …` line, asked about as the package, image or server it runs. Nothing else of the line is read or kept. ' +
-  'A line that runs more than one command is `unknown`: ask about one at a time. ' +
+  'A line that runs more than one command is `unknown`: ask about one at a time. An alias (`a@npm:b`) is asked about as the package it installs, a package given as a URL is `unknown`, and a command that installs several packages is `unknown` under `policy=warnings`, with each of them in `candidates`. ' +
   'A scoped name (`@playwright/mcp`) is its npm package. A bare name (`viem`) that is no agent is `deny` with `candidates`: the addresses it can mean, to ask again with. ' +
   'A name in the MCP registry (`io.github.owner/server`) is not an address yet: the answer asks for its package, repository or server address.'
 export const GATE_RELATED_FIELDS = 'related { address, relation, people { for, against }, peoplePending { for, against } } | null'
@@ -274,7 +275,7 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
     meaning: 'whether a category was declared, nothing maps to one, or the read failed.' },
   { name: 'areaLabels', type: '[{ area, onChainLabel, termId }]', schema: { type: 'array', items: { type: 'object', properties: { area: { type: 'string' }, onChainLabel: { type: 'string' }, termId: { type: 'string' } } } },
     meaning: GATE_AREA_LABELS_MEANING },
-  { name: 'facts', type: '{ status, sources, deprecated, securityHold, archived, advisories, repository, firstReleaseAt, lastReleaseAt, readAt, yanked, unread }',
+  { name: 'facts', type: '{ status, sources, deprecated, securityHold, archived, advisories, repository, firstReleaseAt, lastReleaseAt, readAt, yanked, unread, version, versionNamed }',
     schema: { type: 'object', properties: {
       status: { enum: ['read', 'partial', 'unread', 'none'] }, sources: { type: 'array', items: FACTS_SOURCE },
       deprecated: { type: ['object', 'null'], properties: { source: FACTS_SOURCE, message: { type: 'string' } } },
@@ -284,6 +285,8 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
       firstReleaseAt: { type: ['string', 'null'] }, lastReleaseAt: { type: ['string', 'null'] }, readAt: { type: ['string', 'null'] },
       yanked: { type: ['object', 'null'], properties: { source: FACTS_SOURCE, version: { type: ['string', 'null'] }, reason: { type: ['string', 'null'] } } },
       unread: { type: 'array', items: FACTS_SOURCE },
+      version: { type: ['string', 'null'] },
+      versionNamed: { type: ['string', 'null'] },
     } },
     meaning: GATE_FACTS_MEANING + ' ' + GATE_HOLD_MEANING },
   { name: 'warnings', type: '[string]', schema: { type: 'array', items: { type: 'string' } },
@@ -291,7 +294,7 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
   { name: 'related', type: '{ address, relation, people, peoplePending } | null',
     schema: { type: ['object', 'null'], properties: { address: { type: 'string' }, relation: { enum: ['repository', 'package'] }, people: { type: ['object', 'null'] }, peoplePending: { type: ['object', 'null'] } } },
     meaning: GATE_RELATED_MEANING },
-  { name: 'candidates', type: '[{ id, name, origin, peopleVouching }], only when the id fits more than one thing', schema: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, origin: { enum: ['agentscore', 'erc8004', 'npm', 'pypi'] }, peopleVouching: { type: ['integer', 'null'] } } } },
+  { name: 'candidates', type: '[{ id, name, origin, peopleVouching }], only when the id fits more than one thing', schema: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, origin: { enum: ['agentscore', 'erc8004', 'npm', 'pypi', 'github'] }, peopleVouching: { type: ['integer', 'null'] } } } },
     meaning: 'the agents an ambiguous id fits; the decision is then `unknown`, never a guess between them. For a bare package name that is no agent (`viem`): the addresses it can mean, each `id` an address to ask again with and `origin` its registry ("npm", "pypi"); the decision stays `deny`.' },
 ]
 /** The same list as a JSON Schema (draft 2020-12), for a caller that validates or generates types. */

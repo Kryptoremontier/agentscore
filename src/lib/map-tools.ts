@@ -45,6 +45,8 @@ export interface MapTool {
    * `via`): a registry is asked about each of them, and the panel says which one a warning is about.
    */
   via?: string[]
+  /** The version the thing in the middle names, by package page (lib/map-read.ts `versions`): said beside what was checked, which is the latest. */
+  versions?: Record<string, string>
   /**
    * The npm pages of other tools on this map that its latest version names as a dependency, from the
    * document its facts were read from (lib/map-families.ts): where it stands in the picture, nothing
@@ -198,3 +200,10 @@ export function shortName(address: string): string {
 
 /** Can what it runs on be read? A repository, or a package in a registry. */
 export const runsOnReadable = (address: string): boolean => /^(?:github\.com\/[^?]+$|npmjs\.com\/package\/|pypi\.org\/project\/)/.test(address)
+
+/** The home page's three maps, and examples /map knows by name. */
+export const HOME_MAPS = [
+  { name: 'OpenClaw', address: 'github.com/openclaw/openclaw' },
+  { name: 'Claude Code Action', address: 'github.com/anthropics/claude-code-action' },
+  { name: 'Hermes Agent', address: 'github.com/NousResearch/hermes-agent' },
+] as const

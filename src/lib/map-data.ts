@@ -120,7 +120,7 @@ export async function mapToolsOf(named: readonly (NamedTool & { from?: string[] 
   // After the categories: the registry documents are then kept, so this asks only OSV (and a package page named in `via`).
   const said = await saidOf(askable, now)
   const all = tools.map((t) => (mayAskRegistry(t.address, pasted)
-    ? withSaid(toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from), said.get(t.address), t.via)
+    ? withSaid(toolOf(t.address, t.in, items, views.get(t.address) ?? { status: 'unread' }, now, t.from), said.get(t.address), t)
     : { ...toolOf(t.address, t.in, items, { status: 'none' }, now, t.from), asked: false as const }))
   // Two spellings of one repository are one tool once the list knows its atom.
   const once = all.filter((t, i) => all.findIndex((x) => x.id === t.id) === i)
@@ -142,11 +142,12 @@ export async function drawnToolsOf(named: readonly (NamedTool & { from?: string[
   const asked = once.filter((x) => drawn.has(x.tool.id)).map((x) => x.t)
   const views = await categories(asked.map((t) => t.address))
   const said = await saidOf(asked, now)
-  return inMapOrder(once.map(({ t, tool }) => (drawn.has(tool.id) ? withSaid({ ...tool, category: encodeCategory(views.get(t.address) ?? { status: 'unread' }) }, said.get(t.address), t.via) : tool)))
+  return inMapOrder(once.map(({ t, tool }) => (drawn.has(tool.id) ? withSaid({ ...tool, category: encodeCategory(views.get(t.address) ?? { status: 'unread' }) }, said.get(t.address), t) : tool)))
 }
 
-const withSaid = (tool: MapTool, said: Said | undefined, via?: string[]): MapTool => ({
-  ...tool, ...(said?.warnings.length ? { warnings: said.warnings } : {}), ...(via?.length ? { via } : {}), ...(said?.needs.length ? { needs: said.needs } : {}),
+const withSaid = (tool: MapTool, said: Said | undefined, named?: Pick<NamedTool, 'via' | 'versions'>): MapTool => ({
+  ...tool, ...(said?.warnings.length ? { warnings: said.warnings } : {}), ...(named?.via?.length ? { via: named.via } : {}), ...(said?.needs.length ? { needs: said.needs } : {}),
+  ...(named?.versions && Object.keys(named.versions).length ? { versions: named.versions } : {}),
 })
 
 /** One address, with whoever spoke about it. */

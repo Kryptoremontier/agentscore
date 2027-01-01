@@ -28,7 +28,7 @@ import { ITEM_NOBODY, ITEMS_NOT_AFFILIATED, SHOWN_KIND_LABEL, searchPeopleLine }
 const WORDS = { heading: CONFIG_CHECK.heading, what: CONFIG_CHECK.what, look: CONFIG_CHECK.look, unread: CONFIG_CHECK.unread }
 
 export function ConfigCheck({ id = 'config', className = '', level = 'h2' }: { id?: string; className?: string; level?: 'h2' | 'h3' }) {
-  const [answer, setAnswer] = useState<{ rows: ConfigRow[]; left: number } | null>(null)
+  const [answer, setAnswer] = useState<{ rows: ConfigRow[]; left: number; web: number } | null>(null)
 
   const list = useRef<HTMLElement>(null)
   // The answer is under the box: bring its first line up once it is drawn.
@@ -38,7 +38,7 @@ export function ConfigCheck({ id = 'config', className = '', level = 'h2' }: { i
     // The ticked addresses, and only those (lib/config-check-client.ts): this file sends nothing itself.
     const rows = await fetchConfigRows(look.tools)
     if (!rows) return false
-    setAnswer({ rows: worstFirst(rows), left: look.left })
+    setAnswer({ rows: worstFirst(rows), left: look.left, web: look.read.web ?? 0 })
     markConfigChecked()
     return true
   }
@@ -54,6 +54,7 @@ export function ConfigCheck({ id = 'config', className = '', level = 'h2' }: { i
           <p className="mt-1 text-sm text-[#D7DBE0]" data-testid="config-summary">{CONFIG_CHECK.summary(answer.rows.length, warned)}</p>
           {unread > 0 && <p className="mt-1 text-sm text-[#B5BDC6]" data-testid="config-unread">{CONFIG_CHECK.unreadSome(unread)}</p>}
           {answer.left > 0 && <p className="mt-1 text-xs text-[#7A838D]" data-testid="config-left">{CONFIG_CHECK.left(answer.left)}</p>}
+          {answer.web > 0 && <p className="mt-1 text-sm text-[#B5BDC6]" data-testid="config-web">{CONFIG_CHECK.web(answer.web)}</p>}
           <ol className="mt-3">
             {answer.rows.map((row) => <Row key={row.asked} row={row} />)}
           </ol>
@@ -73,6 +74,7 @@ function Row({ row }: { row: ConfigRow }) {
   const { tool, facts, warnings, asked } = row
   const part = asked !== tool.address
   const people = tool.people
+  const version = facts.status === 'none' ? null : CONFIG_CHECK.rowVersion(facts)
   const nobody = people !== null && people.for + people.against === 0 && (tool.sides?.bothSides.length ?? 0) === 0
   const state = warnings.length > 0 ? 'warnings' : isUnread(facts.status) ? 'unread' : facts.status === 'none' ? 'none' : 'no-warnings'
   return (
@@ -90,12 +92,13 @@ function Row({ row }: { row: ConfigRow }) {
         </ul>
       )}
       {isUnread(facts.status) && <p className="mt-1.5 text-sm text-[#B5BDC6]" data-testid="config-row-unread">{facts.status === 'partial' ? partLine(facts) ?? CONFIG_CHECK.rowUnread : CONFIG_CHECK.rowUnread}</p>}
-      {warnings.length === 0 && !isUnread(facts.status) && <p className="mt-1.5 text-sm text-[#7A838D]" data-testid="config-row-quiet">{facts.status === 'none' ? CONFIG_CHECK.rowNone : CONFIG_CHECK.rowNoWarning}</p>}
+      {warnings.length === 0 && !isUnread(facts.status) && <p className="mt-1.5 text-sm text-[#7A838D]" data-testid="config-row-quiet">{facts.status === 'none' ? CONFIG_CHECK.rowNone : CONFIG_CHECK.rowNoWarning(facts)}</p>}
+      {version && <p className="mt-1 text-sm text-[#B5BDC6]" data-testid="config-row-version">{version}</p>}
       {part && <p className="mt-1 text-xs text-[#7A838D] break-words" data-testid="config-row-part">{CONFIG_CHECK.partOf(tool.address)}</p>}
       <p className={`${part ? '' : 'mt-1 '}text-sm text-[#B5BDC6]`} data-testid="config-row-people" data-nobody={String(nobody)}>
         {people === null ? CONFIG_CHECK.peopleUnread : nobody ? ITEM_NOBODY : searchPeopleLine(people.for, people.against, tool.sides?.bothSides.length)}
       </p>
-      <Link href={checkHref(tool)} className="inline-flex min-h-[44px] items-center text-sm text-[#C8963C] hover:underline" data-testid="config-row-card">{CONFIG_CHECK.card}</Link>
+      <Link href={checkHref(tool)} target="_blank" rel="noopener" className="inline-flex min-h-[44px] items-center text-sm text-[#C8963C] hover:underline" data-testid="config-row-card">{CONFIG_CHECK.card}</Link>
     </li>
   )
 }

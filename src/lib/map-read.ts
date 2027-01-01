@@ -32,6 +32,12 @@ export interface NamedTool {
    * the package (Etap 17, run B). Public addresses, shown beside the tick like the address itself.
    */
   via?: string[]
+  /**
+   * The version a file or a command names, by package page (a tool can be several packages): an exact one, or a tag
+   * other than `latest` (Etap 20 A). Shown beside the address, never part of it or of the atom. Out of a person's own
+   * text it stays in the browser, like everything that is not an address (lib/map-client.ts `sentOf`).
+   */
+  versions?: Record<string, string>
 }
 
 /** At most this many package pages per tool. */
@@ -43,6 +49,8 @@ export interface ReadTools {
   own: number
   /** MCP servers whose tool could not be told from what we know how to read. */
   unnamed: number
+  /** MCP servers installed from a file on the web: no registry stands behind them. Left out when there are none. */
+  web?: number
 }
 
 export const NOTHING_READ: ReadTools = { tools: [], own: 0, unnamed: 0 }
@@ -55,14 +63,23 @@ export function joinRead(parts: readonly ReadTools[]): ReadTools {
     const had = byAddress.get(key)
     const via = [...new Set([...(had?.via ?? []), ...(t.via ?? [])])].slice(0, VIA_MAX)
     const kept = !had || (had.in !== 'mcp' && t.in === 'mcp') ? t : had
-    byAddress.set(key, via.length ? { ...kept, via } : kept)
+    // The first file that names a version is the one said (the main folder's goes first).
+    const versions = { ...t.versions, ...had?.versions }
+    byAddress.set(key, { ...kept, ...(via.length ? { via } : {}), ...(Object.keys(versions).length ? { versions } : {}) })
   }
+  const web = parts.reduce((n, p) => n + (p.web ?? 0), 0)
   return {
     tools: [...byAddress.values()],
     own: parts.reduce((n, p) => n + p.own, 0),
     unnamed: parts.reduce((n, p) => n + p.unnamed, 0),
+    ...(web > 0 ? { web } : {}),
   }
 }
+
+/** One named thing as a tool of the map, with the page its version is about. */
+const toolFrom = (n: Exclude<Named, string>, where: NamedIn): NamedTool => ({
+  address: n.address, in: where, ...(n.via ? { via: [n.via] } : {}), ...(n.version ? { versions: { [n.via ?? n.address]: n.version } } : {}),
+})
 
 // ─── JSON with comments (VS Code's and Cursor's files allow them) ─────────────
 
@@ -154,19 +171,33 @@ export function parseTomlTables(text: string): TomlTables {
 
 // ─── One MCP server entry ─────────────────────────────────────────────────────
 
-/** A tool, or why there is none: `own` = it runs from the person's own files or machine, `unnamed` = we can't tell. */
+/**
+ * A tool, or why there is none: `own` = it runs from the person's own files or machine, `url` = a package file or a
+ * repository somewhere on the web, with no registry behind it, `unnamed` = we can't tell.
+ */
 export type Named = {
   address: string
   via?: string
-  /** The exact version the command asks for (`@1.0.1`, `==1.0`). Beside the address, never part of it; a range or a tag is none. */
+  /**
+   * The version the command asks for, when it is one (`@1.0.1`, `==1.0`) or a tag other than `latest` (`@next`): what a
+   * registry says about the latest is then not about it. Beside the address, never part of it; a range is none.
+   */
   version?: string
-} | 'own' | 'unnamed'
+  /** What the same command installs beside it (`npx -p a -p b`, `uvx --with b a`): each is a question of its own. */
+  more?: Named[]
+} | 'own' | 'url' | 'unnamed'
 
 /** One npm version, written whole. `1.2`, `^1.2.3` and `latest` can each be several, so they name none. */
 export const NPM_EXACT = /^[v=]*\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/
 /** One PyPI version: a number first, and no wildcard. */
 export const PYPI_EXACT = /^v?\d[0-9A-Za-z.!+_-]*$/
-const versioned = (n: Named, version: string | undefined, exact: RegExp): Named => (typeof n === 'object' && version && exact.test(version) ? { ...n, version } : n)
+/** An npm tag (`next`, `beta`): a word, where a range starts with a number or a sign. `x` and `v1.x` are ranges. */
+const NPM_TAG = /^(?!latest$|x$|x\.|v\d)[a-z][\w.-]*$/i
+/** The one version of an npm package that `given` names: an exact one, or a tag other than `latest`; null = a range, `latest` or nothing. */
+export const npmVersionNamed = (given: string | null | undefined): string | null => (given && (NPM_EXACT.test(given) || NPM_TAG.test(given)) ? given : null)
+/** The same for PyPI, which has no tags. */
+export const pypiVersionNamed = (given: string | null | undefined): string | null => (given && PYPI_EXACT.test(given) ? given : null)
+const versioned = (n: Named, version: string | null): Named => (typeof n === 'object' && version ? { ...n, version } : n)
 
 /** A package's tool: the listed tool it belongs to (then `via` is the package's own page), or its own page. */
 function namedPackage(host: 'npm' | 'pypi', name: string): Named {
@@ -204,25 +235,41 @@ function addressOfGit(raw: string): string | null {
   return parsed.status === 'item' ? parsed.item.address : null
 }
 
-/** `@scope/name@1.2` → `@scope/name`; a git address → its repository. */
-function addressOfNpmSpec(spec: string): Named {
-  const git = addressOfGit(spec)
+/** What npm reads as a folder or a package file of the machine it runs on. */
+const LOCAL_SPEC = /^[./~]|^(?:file|link|portal|workspace):|^[a-z]:\\|^[^:]*\.(?:tgz|tar|tar\.gz)$/i
+/** npm's shorthand for a repository on GitHub: `owner/repo`, `owner/repo#branch`. */
+const GITHUB_SHORT = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+(?:#.*)?$/
+/** Anything else with a place in it: a file on the web, a repository on another host. */
+const FROM_WEB = /:\/\/|^(?:git@|gitlab:|bitbucket:|gist:)/i
+
+/**
+ * What an npm spec installs: `@scope/name@1.2` → `@scope/name`; a git address → its repository. What stands after the
+ * name decides, not the name: `lodash@npm:crossenv` is crossenv, and `a@https://…` is whatever that file holds.
+ */
+export function addressOfNpmSpec(spec: string): Named {
+  const git = addressOfGit(spec) ?? (GITHUB_SHORT.test(spec) ? addressOfGit(`github:${spec}`) : null)
   if (git) return { address: git }
-  if (/^[./~]|^file:|^[a-z]:\\/i.test(spec)) return 'own'
+  if (LOCAL_SPEC.test(spec)) return 'own'
+  const alias = /^npm:(.+)$/i.exec(spec)?.[1]
+  if (alias) return addressOfNpmSpec(alias)
   const m = /^(@[^/@\s]+\/[^/@\s]+|[^/@\s:]+)(?:@([^\s]*))?$/.exec(spec)
-  return m ? versioned(namedPackage('npm', m[1]), m[2], NPM_EXACT) : 'unnamed'
+  if (!m) return FROM_WEB.test(spec) ? 'url' : 'unnamed'
+  const after = m[2] ?? ''
+  return /[:/]/.test(after) || LOCAL_SPEC.test(after) ? addressOfNpmSpec(after) : versioned(namedPackage('npm', m[1]), npmVersionNamed(after))
 }
 
 /** `name[extra]==1.0`, `name@1.0`, `git+https://github.com/o/r` → the project. */
 function addressOfPySpec(spec: string): Named {
   // `name @ git+https://github.com/o/r` installs the repository.
-  const git = addressOfGit(/^[\w.-]+(?:\[[^\]]*\])?\s*@\s*(\S+:\/\/\S+)/.exec(spec)?.[1] ?? spec)
+  const from = /^[\w.-]+(?:\[[^\]]*\])?\s*@\s*(\S+:\/\/\S+)/.exec(spec)?.[1] ?? spec
+  const git = addressOfGit(from)
   if (git) return { address: git }
-  if (/^[./~]|^file:|^[a-z]:\\/i.test(spec) || spec.includes('://')) return 'own'
+  if (/^[./~]|^(?:git\+)?file:|^[a-z]:\\/i.test(from)) return 'own'
+  if (from.includes('://')) return 'url'
   const name = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?:\[[^\]]*\])?\s*(?:$|[=<>!~;@\s])/.exec(spec)?.[1]
   // `==1.0` and uv's `@1.0` are one version; `==1.*` and `>=1` are not.
   const version = /^[^=<>!~;@\s]+\s*(?:={2,3}|@)\s*([^\s,;]+)/.exec(spec)?.[1]
-  return name ? versioned(namedPackage('pypi', name), version, PYPI_EXACT) : 'unnamed'
+  return name ? versioned(namedPackage('pypi', name), pypiVersionNamed(version)) : 'unnamed'
 }
 
 function addressOfImage(image: string): Named {
@@ -237,29 +284,66 @@ function addressOfImage(image: string): Named {
 }
 
 /** What may stand between a runner and the package: flags with no value, and flags whose next argument is a value. */
-interface Flags { bare: ReadonlySet<string>; valued: ReadonlySet<string>; names?: ReadonlySet<string>; joined?: RegExp }
+interface Flags {
+  bare: ReadonlySet<string>; valued: ReadonlySet<string>; joined?: RegExp
+  /** The next argument is the package. npx takes several of them. */
+  names?: ReadonlySet<string>
+  /** The next argument is one more package, installed beside it. */
+  beside?: ReadonlySet<string>
+}
 
 const NPX: Flags = { bare: new Set(['-y', '--yes', '-q', '--quiet', '--prefer-offline', '--prefer-online', '--ignore-existing', '--bun', '--silent', '--']), valued: new Set(), names: new Set(['-p', '--package']) }
-const UVX: Flags = { bare: new Set(['-q', '--quiet', '--isolated', '--refresh', '--no-cache', '--prerelease=allow', '--']), valued: new Set(['--python', '--with', '--prerelease']), names: new Set(['--from', '--spec']) }
+const UVX: Flags = { bare: new Set(['-q', '--quiet', '--isolated', '--refresh', '--no-cache', '--prerelease=allow', '--']), valued: new Set(['-p', '--python', '--prerelease']), names: new Set(['--from', '--spec']), beside: new Set(['-w', '--with']) }
 const DOCKER: Flags = {
   bare: new Set(['-i', '-t', '-it', '-ti', '--rm', '--init', '-d', '--interactive', '--tty', '--privileged', '--read-only']),
   valued: new Set(['-e', '--env', '--env-file', '-v', '--volume', '--mount', '--name', '--network', '--net', '-p', '--publish', '-w', '--workdir', '-u', '--user', '--platform', '--pull', '--entrypoint', '--add-host', '-l', '--label', '-m', '--memory', '--cpus']),
   joined: /^--(?:env|env-file|volume|mount|name|network|net|publish|workdir|user|platform|pull|entrypoint|add-host|label|memory|cpus)=/,
 }
 
-/** The first argument that names something, or null at the first one we do not know. */
-function firstNamed(args: readonly string[], flags: Flags): { value: string; rest: string[] } | null {
+/**
+ * The first argument that names something, with every other package the same command installs (`beside`); null at the
+ * first argument we do not know. `rest`: what the tool itself is given.
+ */
+function firstNamed(args: readonly string[], flags: Flags): { value: string; rest: string[]; beside: string[] } | null {
+  const beside: string[] = []
+  let value: string | null = null
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
-    if (flags.names?.has(a)) return args[i + 1] === undefined ? null : { value: args[i + 1], rest: args.slice(i + 2) }
-    const named = /^(--[a-z]+)=(.+)$/.exec(a)
-    if (named && flags.names?.has(named[1])) return { value: named[2], rest: args.slice(i + 1) }
+    const joined = /^(--[a-z]+)=(.+)$/.exec(a)
+    const flag = joined?.[1] ?? a
+    if (flags.names?.has(flag) || flags.beside?.has(flag)) {
+      const given = joined ? joined[2] : args[++i]
+      if (given === undefined) return value === null ? null : { value, rest: [], beside }
+      if (flags.names?.has(flag) && value === null) value = given
+      else if (given !== value) beside.push(...(flags.beside?.has(flag) ? given.split(',').filter(Boolean) : [given]))
+      continue
+    }
     if (flags.bare.has(a) || flags.joined?.test(a)) continue
     if (flags.valued.has(a)) { i++; continue }
-    if (a.startsWith('-')) return null
-    return { value: a, rest: args.slice(i + 1) }
+    if (a.startsWith('-')) {
+      // An argument we do not know. Before the package: not named. After it: what it takes is not known, so any further
+      // package flag on the line counts as one more package, never as nothing.
+      if (value === null) return null
+      const more = args.slice(i + 1).flatMap((w, j, left) => (flags.names?.has(w) || flags.beside?.has(w) ? left.slice(j + 1, j + 2) : /^--(?:package|with)=(.+)$/.exec(w)?.slice(1) ?? []))
+      return { value, rest: args.slice(i), beside: [...beside, ...more] }
+    }
+    // The first plain word: the package, or the command of the one a flag has named.
+    return value === null ? { value: a, rest: args.slice(i + 1), beside } : { value, rest: args.slice(i + 1), beside }
   }
-  return null
+  return value === null ? null : { value, rest: [], beside }
+}
+
+/** One command's tool, with whatever it installs beside it. */
+function withBeside(first: Named, beside: readonly string[], addressOf: (spec: string) => Named): Named {
+  const more = beside.map(addressOf)
+  if (more.length === 0) return first
+  // The first one has no address of its own, and another has: that one carries the rest, so nothing named is lost.
+  if (typeof first !== 'object') {
+    const at = more.findIndex((n) => typeof n === 'object')
+    if (at < 0) return first
+    return { ...(more[at] as Exclude<Named, string>), more: [first, ...more.filter((_, i) => i !== at)] }
+  }
+  return { ...first, more }
 }
 
 const baseName = (command: string) => (command.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.(?:exe|cmd|bat|ps1)$/, '')
@@ -283,7 +367,7 @@ export function addressOfCommand(command: string, args: readonly string[] = []):
     if (!pkg) return 'unnamed'
     // A bridge to a hosted server: the tool is the server, not the bridge.
     if (/^mcp-remote(?:@|$)/.test(pkg.value)) return pkg.rest[0] ? addressOfServer(pkg.rest[0]) : 'unnamed'
-    return addressOfNpmSpec(pkg.value)
+    return withBeside(addressOfNpmSpec(pkg.value), pkg.beside, addressOfNpmSpec)
   }
   const uvx = name === 'uvx' ? rest
     : name === 'uv' && sub === 'tool' && rest[1] === 'run' ? rest.slice(2)
@@ -291,7 +375,7 @@ export function addressOfCommand(command: string, args: readonly string[] = []):
     : null
   if (uvx) {
     const pkg = firstNamed(uvx, UVX)
-    return pkg ? addressOfPySpec(pkg.value) : 'unnamed'
+    return pkg ? withBeside(addressOfPySpec(pkg.value), pkg.beside, addressOfPySpec) : 'unnamed'
   }
   if ((name === 'docker' || name === 'podman') && (sub === 'run' || (sub === 'container' && rest[1] === 'run'))) {
     const image = firstNamed(rest.slice(sub === 'run' ? 1 : 2), DOCKER)
@@ -309,12 +393,15 @@ function addressOfEntry(entry: Record<string, unknown>): Named {
 }
 
 function readEntries(entries: readonly Record<string, unknown>[]): ReadTools {
-  const named = entries.map(addressOfEntry)
+  // A command that installs several packages names several: each is looked up, none is hidden behind the first.
+  const named = entries.map(addressOfEntry).flatMap((n) => (typeof n === 'object' && n.more ? [n, ...n.more] : [n]))
+  const web = named.filter((n) => n === 'url').length
   return {
     // Two servers of one listed tool are one tool; joinRead keeps each one's package page in `via`.
-    tools: named.filter((n): n is { address: string; via?: string } => typeof n === 'object').map((n) => ({ address: n.address, in: 'mcp', ...(n.via ? { via: [n.via] } : {}) })),
+    tools: named.filter((n): n is Exclude<Named, string> => typeof n === 'object').map((n) => toolFrom(n, 'mcp')),
     own: named.filter((n) => n === 'own').length,
     unnamed: named.filter((n) => n === 'unnamed').length,
+    ...(web > 0 ? { web } : {}),
   }
 }
 
@@ -395,12 +482,12 @@ export function readPackageJson(text: string, ledger?: PackageLedger): ReadTools
     // `"react": "npm:preact@10"` installs preact; `github:owner/repo` installs the repository.
     const alias = /^npm:(.+)$/.exec(v)?.[1]
     if (ledger?.workspace.has(name) || /^(?:workspace|file|link|portal|catalog:workspace):/.test(v) || (ledger?.scope && (alias ?? name).toLowerCase().startsWith(`@${ledger.scope}/`))) { ledger?.own.add(name.toLowerCase()); continue }
-    const git = addressOfGit(v)
+    const git = addressOfGit(v) ?? (GITHUB_SHORT.test(v) ? addressOfGit(`github:${v}`) : null)
     // A tarball or a repository somewhere else: the name says nothing about what is installed.
     if (!git && v.includes('://')) continue
-    const named: Named = git ? { address: git } : addressOfNpmSpec(alias ?? name)
+    const named: Named = git ? { address: git } : addressOfNpmSpec(alias ?? (npmVersionNamed(v) ? `${name}@${v}` : name))
     if (typeof named !== 'object') continue
-    tools.push({ address: named.address, in: 'package', ...(named.via ? { via: [named.via] } : {}) })
+    tools.push(toolFrom(named, 'package'))
     keepName(ledger, named.address, git ? named.address : (alias ?? name).replace(/(?!^)@.*$/, ''))
   }
   return { ...NOTHING_READ, tools }
@@ -423,7 +510,7 @@ function fromPySpecs(specs: readonly string[], ledger?: PackageLedger): ReadTool
     if (name && ledger?.projects.has(pyName(name))) { ledger.own.add(pyName(name)); continue }
     const named = addressOfPySpec(spec)
     if (typeof named !== 'object') continue
-    tools.push({ address: named.address, in: 'package', ...(named.via ? { via: [named.via] } : {}) })
+    tools.push(toolFrom(named, 'package'))
     keepName(ledger, named.address, pyName(name ?? named.address))
   }
   return { ...NOTHING_READ, tools }

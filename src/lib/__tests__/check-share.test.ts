@@ -54,7 +54,7 @@ describe('/check → the card\'s permalink', () => {
   it('one agent found → a redirect to /check/[id]; a pick list links to permalinks', () => {
     const page = readFileSync('src/app/check/page.tsx', 'utf8')
     // Etap 10b: a trust link by address keeps its trust context (`?for=<slug>`) through the redirect.
-    expect(page).toMatch(/if \(lookup\?\.resolution\.status === 'found'\) \{\s*redirect\(checkPermalink\(lookup\.resolution\.id\) \+ \(ask \? `\?for=\$\{ask\.slug\}` : ''\) \+ \(builder \? `#\$\{BUILDER_ANCHOR\}` : ''\)\)/)
+    expect(page).toMatch(/if \(lookup\?\.resolution\.status === 'found'\) \{\s*const kept = new URLSearchParams\(\{ \.\.\.\(ask \? \{ for: ask\.slug \} : \{\}\), \.\.\.\(version \? \{ v: version \} : \{\}\) \}\)\.toString\(\)\s*redirect\(checkPermalink\(lookup\.resolution\.id\) \+ \(kept \? `\?\$\{kept\}` : ''\) \+ \(builder \? `#\$\{BUILDER_ANCHOR\}` : ''\)\)/)
     expect(page).toMatch(/href=\{checkPermalink\(c\.id\) \+ anchor\}/)
   })
 

@@ -37,14 +37,16 @@ vi.mock('../registry-facts-read', async (orig) => {
 
 import { resetGithubPauseForTests } from '../registry-docs'
 import { NOTHING_CHECKED_REASON, otherVersionReason, warningsDecision, SECURITY_HOLD_REASON } from '../gate-facts'
-import { COMMAND_SAYS, isLatest, pageToAsk, toolNamedBy, versionNamedIn } from '../tool-command'
-import { NO_FACTS, type FactsSource, type RegistryFacts } from '../registry-facts'
+import { COMMAND_SAYS, pageToAsk, toolNamedBy, versionNamedIn } from '../tool-command'
+import { NO_FACTS, isLatest, type FactsSource, type RegistryFacts } from '../registry-facts'
 import { itemOfAddress, parseItemAddress } from '../item-address'
 import { npm } from './registry-recorded'
 
 /** @playwright/mcp's latest in the recorded answers. */
 const LATEST = '0.0.88'
-type Answer = { decision: string; reason: string; facts: RegistryFacts; warnings: string[]; candidates?: { id: string }[] }
+type Answer = { decision: string; reason: string; facts: RegistryFacts; warnings: string[]; candidates?: { id: string; origin: string }[] }
+/** What no warning is about: the latest, by its number. */
+const CLEAN = /^No warnings for its latest version \(0\.0\.88\) from npm, GitHub, OSV\./
 
 const rest = async (q: string, policy = 'policy=warnings'): Promise<Answer> => {
   const { GET } = await import('@/app/api/v1/gate/route')
@@ -77,11 +79,21 @@ const CASES: ReadonlyArray<[asked: string, decision: string, reason: string | Re
   ['viem@1.0.1', 'unknown', /^You asked about 1\.0\.1\. Only the latest version of a package is checked\. .*npmjs\.com\/package\/viem/],
   ['npx -y @playwright/mcp@latest && npx -y crossenv', 'unknown', COMMAND_SAYS.several],
   ['npx -y @playwright/mcp@latest\nnpx -y crossenv', 'unknown', COMMAND_SAYS.several],
-  // What stays as it is: the latest, a range, a tag, no version; and what denies, whatever version is named.
-  [`npx -y @playwright/mcp@${LATEST}`, 'allow', /^No warnings from npm, GitHub, OSV\./],
-  ['npx -y @playwright/mcp@latest', 'allow', /^No warnings from npm, GitHub, OSV\./],
-  ['npx -y @playwright/mcp@^0.0.1', 'allow', /^No warnings from npm, GitHub, OSV\./],
-  [npm('@playwright/mcp'), 'allow', /^No warnings from npm, GitHub, OSV\./],
+  // Etap 20 A: what is installed decides, not the name in front.
+  ['npx -y lodash@npm:crossenv', 'deny', SECURITY_HOLD_REASON],
+  ['lodash@npm:crossenv', 'deny', SECURITY_HOLD_REASON],
+  ['npx -y -p @playwright/mcp -p crossenv mcp', 'unknown', COMMAND_SAYS.packages],
+  ['npx --package=@playwright/mcp --package crossenv mcp', 'unknown', COMMAND_SAYS.packages],
+  ['uvx --with requests mcp-server-fetch', 'unknown', COMMAND_SAYS.packages],
+  ['npx -y a@https://example.com/a.tgz', 'unknown', COMMAND_SAYS.url],
+  ['@playwright/mcp@https://example.com/a.tgz', 'unknown', COMMAND_SAYS.url],
+  ['npx -y @playwright/mcp@next', 'unknown', otherVersionReason('next', LATEST)],
+  ['https://www.npmjs.com/package/@playwright/mcp/v/beta', 'unknown', otherVersionReason('beta', LATEST)],
+  // What stays as it is: the latest, a range, no version; and what denies, whatever version is named.
+  [`npx -y @playwright/mcp@${LATEST}`, 'allow', CLEAN],
+  ['npx -y @playwright/mcp@latest', 'allow', CLEAN],
+  ['npx -y @playwright/mcp@^0.0.1', 'allow', CLEAN],
+  [npm('@playwright/mcp'), 'allow', CLEAN],
   ['npx -y crossenv@6.1.1', 'deny', SECURITY_HOLD_REASON],
   ['npx -y loadsh@0.0.3', 'deny', /^Deprecated\. npm says/],
 ]
@@ -98,18 +110,36 @@ describe('the same answer at every door', () => {
   it('the batch and both MCP servers, one by one and as a list, answer what REST answers', async () => {
     const asked = CASES.map(([a]) => a)
     const same = (x: unknown) => { const { decision, reason } = x as Answer; return { decision, reason } }
-    const one = []
+    const one: ReturnType<typeof same>[] = []
     for (const a of asked) one.push(same(await rest(a)))
-    expect((await batch(asked)).map(same)).toEqual(one)
+    expect((await batch(asked.slice(0, 20))).map(same)).toEqual(one.slice(0, 20))
+    expect((await batch(asked.slice(20))).map(same)).toEqual(one.slice(20))
     for (const server of ['mcp', 'mcp-gate'] as const) {
-      expect(((await mcp(server, { addresses: asked })) as { results: { answer: Answer }[] }).results.map((r) => same(r.answer)), server).toEqual(one)
-      for (const i of [0, 5, 9]) expect(same(await mcp(server, { address: asked[i] })), `${server} ${asked[i]}`).toEqual(one[i])
+      for (const part of [asked.slice(0, 20), asked.slice(20)]) expect(((await mcp(server, { addresses: part })) as { results: { answer: Answer }[] }).results.map((r) => same(r.answer)), server).toEqual(part.map((a) => one[asked.indexOf(a)]))
+      for (const i of [0, 5, 9, 11, 13]) expect(same(await mcp(server, { address: asked[i] })), `${server} ${asked[i]}`).toEqual(one[i])
     }
   })
   it('the sentences are the owner\'s', () => {
     expect(NOTHING_CHECKED_REASON).toBe('There is no registry to ask about this, so nothing was checked. This is not a yes.')
     expect(otherVersionReason('1.0.1', '1.32.3')).toBe('You asked about 1.0.1. Only the latest version (1.32.3) was checked.')
+    expect(COMMAND_SAYS.packages).toBe('This command installs more than one package. Ask about each.')
     expect(COMMAND_SAYS.several).toBe('This line runs more than one command. Ask about one at a time.')
+  })
+  it('several packages: each of them is named, to ask about', async () => {
+    const a = await rest('npx -y -p @playwright/mcp -p crossenv mcp')
+    expect(a.candidates?.map((c) => [c.id, c.origin])).toEqual([[npm('@playwright/mcp'), 'npm'], [npm('crossenv'), 'npm']])
+  })
+  it('the default policy answers about the first package as before; a package from a URL has nobody to ask about', async () => {
+    const [both, first] = [await rest('npx -y -p @playwright/mcp -p crossenv mcp', ''), await rest('npx -y @playwright/mcp', '')]
+    expect([both.decision, both.reason]).toEqual([first.decision, first.reason])
+    expect(await rest('npx -y a@https://example.com/a.tgz', '')).toMatchObject({ decision: 'unknown', reason: COMMAND_SAYS.url })
+  })
+  it('`facts` says which version was asked about and which one was named, under every policy', async () => {
+    for (const policy of ['policy=warnings', '']) {
+      expect((await rest('npx -y @playwright/mcp@0.0.1', policy)).facts).toMatchObject({ version: LATEST, versionNamed: '0.0.1' })
+      expect((await rest('npx -y @playwright/mcp@next', policy)).facts).toMatchObject({ version: LATEST, versionNamed: 'next' })
+      expect((await rest(npm('@playwright/mcp'), policy)).facts).toMatchObject({ version: LATEST, versionNamed: null })
+    }
   })
   it('the default policy does not look at the version: nobody has spoken is still a deny', async () => {
     for (const q of ['npx -y @playwright/mcp@0.0.1', 'https://mcp.example.com/sse']) expect((await rest(q, '')).decision, q).toBe('deny')
@@ -149,7 +179,7 @@ describe('the version beside the address', () => {
     ['uvx mcp-server-fetch==1.0', '1.0'], ['uvx mcp-server-fetch@2025.1.2', '2025.1.2'], ['pipx run "black[d]==24.1"', '24.1'], ['requests==2.31.0', '2.31.0'],
     ['viem@1.0.1', '1.0.1'], ['npmjs.com/package/event-stream/v/3.3.6', '3.3.6'], ['https://pypi.org/project/requests/2.31.0/#files', '2.31.0'],
     ['npmjs.com/package/viem/v/1.0.1/index.js', '1.0.1'], [`npx viem@1.0.1-${'x'.repeat(80)}`, `1.0.1-${'x'.repeat(80)}`],
-    ['npx viem@latest', null], ['npx viem@^1.0.1', null], ['npx viem@1', null], ['npx viem@1.2', null], ['npx viem@next', null], ['npx viem', null], ['uvx ruff@latest', null],
+    ['npx viem@latest', null], ['npx viem@^1.0.1', null], ['npx viem@1', null], ['npx viem@1.2', null], ['npx viem@next', 'next'], ['npx viem', null], ['uvx ruff@latest', null],
     ['uvx x==1.*', null], ['uvx x>=1.0', null], ['viem@2', null], ['viem', null], ['npmjs.com/package/viem', null], ['npmjs.com/package/viem/v/latest', null], ['github.com/owner/repo/tree/v1.0.0', null],
     ['docker run mcp/fetch:1.0.0', null],
   ])('%s → %s', (asked, version) => expect(versionNamedIn(asked)).toBe(version))

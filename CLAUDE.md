@@ -1183,6 +1183,33 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - The home headline's highlight is a gradient as tall as the capitals (`AccentBlock`, `story-parts.tsx`): a plain background is as tall as
   the font's box and covers the line above.
 
+## From a post to a voice (Etap 20 A)
+
+- **What a command installs is what is asked about** (`tool-command.ts`, `map-read.ts`): an alias (`lodash@npm:crossenv`) is the package it
+  runs. Several packages in one command (`npx -p a -p b`, `uvx --with`) and a package given as a URL are `unknown` under
+  `policy=warnings`; a tag other than latest (`@next`) is a version that was not checked, like an
+  older exact one. In a config each package of one command is a row of its own, and a package from a URL is counted and said (`web`),
+  never an address. Under the people policies the first package is answered about, as before.
+- **"No warnings" is always about the latest version** (`noWarningsFrom`, `registry-facts.ts`): `facts.version` is the one the registries were
+  asked about, `facts.versionNamed` the one the caller's command or a dependency list named (an exact version or a tag; a range is none).
+  A named version that is not the latest gets its own sentence (`otherVersionLine`), on the card, the map's row, the config's row. The
+  version stands beside the address (`versions` on a read tool, `v=` on `/check/<atom>`), never in it or in the atom. Out of a pasted text it
+  never leaves the browser: `sentOf` drops it, `withVersions` puts it beside the answer.
+- **The map says what the card says of the thing in its middle** (`registry` on `/api/map/address`, `middleSaid` in `map-address.ts`; drawn by
+  `MiddleWarns`): the same read as the card, under the address that was typed, above the picture; not read is said. Not on the home page.
+- **"Tools here are the packages it depends on."** (`MAP_TOOLS_ARE`) stands under the headline on `/` and on a repo's map.
+- **An address we do not read says so**: another code host (`isOtherCodeHost`) gets `MAP_GITHUB_ONLY`; a bare name of an example repo
+  (`exampleNamed`, over `HOME_MAPS`) is offered first; an empty field answers `TYPE_AN_ADDRESS`.
+- **The wallet dialog says this is a test**: `WHAT_IS_TTRUST` (the same constant as /how), the faucet, and "What does it cost?".
+- **A dialog and the keyboard**: `useDialogFocus(box, onClose, active)` (`src/hooks/use-dialog-focus.ts`): focus goes in, Tab stays in, Escape closes the
+  top one, focus returns to what opened it. Used by the wallet dialog, Report a bug and the search; a new dialog uses it too. The shots
+  press the keys (`keysStayIn`, `tests/e2e/voice-shots.ts`).
+- **A checked config's "Its card" opens in a new tab**: the list is only on the page (nothing of it is kept), so the page is not left.
+- **Bug reports are in Upstash** (`feedback-store.ts`; Vercel's functions cannot write to the app's folder): each with its own expiry of 12 months,
+  at most `FEEDBACK_MAX`, a limited length, never an IP address. No store: `GET /api/feedback/status` says so before a person writes, and the
+  form links to GitHub's issues. The wallet's address goes with a report only when ticked. **Names of repositories whose README shows a map
+  leave 12 months after they were last seen** (`readmeStoreOn`, `map-asks.ts`).
+
 ## REST API (`/api/v1`)
 
 Index: `GET /api/v1` — lists all routes with descriptions (`API_V1_ENDPOINTS` in `src/lib/api-endpoints.ts`; the

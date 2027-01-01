@@ -11,6 +11,7 @@
  */
 
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { useDialogFocus } from '@/hooks/use-dialog-focus'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Search, X, ArrowRight, Shield, Zap, MessageSquare, Package } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -129,6 +130,8 @@ type Hit =
 export function SearchModal({ open, onClose }: SearchModalProps) {
   const router = useRouter()
   const inputRef = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  useDialogFocus(box, onClose, open)
 
   const [query, setQuery] = useState('')
   /** The list's rows; undefined = reading, null = the read failed. */
@@ -212,11 +215,10 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     else router.push(`/skills?open=${hit.item.term_id}`)
   }
 
-  // Keyboard: arrows + enter + esc
+  // Keyboard: arrows + enter (Escape, Tab and where the focus goes back to: useDialogFocus)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape')    { onClose(); return }
       if (combinedList.length === 0) return
       if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIndex(i => Math.min(i + 1, combinedList.length - 1)) }
       if (e.key === 'ArrowUp')   { e.preventDefault(); setActiveIndex(i => Math.max(i - 1, 0)) }
@@ -258,7 +260,8 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: -20 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-x-3 sm:inset-x-4 top-[10%] md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-2xl z-50"
+            className="fixed inset-x-3 sm:inset-x-4 top-[10%] md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-2xl z-50 focus:outline-none"
+            ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={SEARCH_PLACEHOLDER}
           >
             <div className="glass-card overflow-hidden" data-testid="search-modal" data-state={entries === undefined ? 'loading' : entries === null ? 'unread' : 'ok'}>
 

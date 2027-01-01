@@ -108,6 +108,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/items/warnings` | The two honest warnings for one statement | The app | the card and the trust dialog (`src/components/attest/AttestButton.tsx`) |
 | `/api/names` | The names (ENS) of the wallets on a page | The app | every People block (`src/lib/person-names-client.ts`) |
 | `/api/feedback` | Send a bug report | The app | Report a bug, in the footer (`src/components/shared/BugReportModal.tsx`) |
+| `/api/feedback/status` | Is there anywhere to keep a bug report? | The app | Report a bug, when its form opens (`src/components/shared/BugReportModal.tsx`) |
 
 ## Archive (older sections, still working)
 

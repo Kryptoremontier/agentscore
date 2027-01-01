@@ -25,10 +25,9 @@
 
 import type { PeopleFields } from './people-headline'
 import { peopleOfAddress } from './people-of-address'
-import { FACTS_NONE_LINE, FACTS_UNREAD_LINE, HOLD_MEANS, HOLD_WORDS, partLine, quotedWords, type FactsSource, type FactWarning, type RegistryFacts } from './registry-facts'
+import { FACTS_NONE_LINE, FACTS_UNREAD_LINE, HOLD_MEANS, HOLD_WORDS, isLatest, noWarningsFrom, partLine, quotedWords, type FactsSource, type FactWarning, type RegistryFacts } from './registry-facts'
 import { factsOfAddress, packageOfRepo, type FactsDeps } from './registry-facts-read'
 import { isWarningsPolicy, type GateAnswer } from './trust-gate'
-import { isLatest } from './tool-command'
 
 export const DENY_ON = ['deprecated', 'archived', 'advisory'] as const
 export type DenyOn = (typeof DENY_ON)[number]
@@ -87,7 +86,7 @@ export function warningsDecision(
   { facts, warnings, found, latest = null }: { facts: RegistryFacts; warnings: readonly FactWarning[]; found: boolean | null; latest?: string | null },
   people: string | null,
   address: string | null,
-  /** The exact version the caller named (lib/tool-command.ts); null = none. */
+  /** The version the caller named, an exact one or a tag (lib/tool-command.ts); null = none. */
   version: string | null = null,
 ): { decision: GateAnswer['decision']; reason: string } {
   const said = `${people ?? 'Nobody has said if it works.'} ${WARNINGS_ASKS_NO_PEOPLE}`
@@ -109,7 +108,7 @@ export function warningsDecision(
   }
   if (version && address && !(latest && isLatest(address, version, latest))) return { decision: 'unknown', reason: otherVersionReason(version, latest) }
   const first = warnings[0]
-  const lead = first ? `Warning: ${first.text} Your policy (policy=warnings) does not deny that. Read from ${read.join(', ')}.` : `No warnings from ${read.join(', ')}.`
+  const lead = first ? `Warning: ${first.text} Your policy (policy=warnings) does not deny that. Read from ${read.join(', ')}.` : `${noWarningsFrom(facts.version, read.join(', '))}.`
   return { decision: 'allow', reason: [lead, partLine(facts), said].filter(Boolean).join(' ') }
 }
 
@@ -148,7 +147,8 @@ export async function factsBlockOf(address: string | null | undefined, deps: Gat
  */
 export async function withGateFacts<T extends Decided>(answer: T, denyOn: readonly DenyOn[] | null = null, deps: GateFactsDeps = {}, version: string | null = null): Promise<T & GateFactsFields> {
   const address = answer.subject?.kind === 'item' ? answer.subject.address : null
-  const { facts, warnings, related, latest, found } = await factsBlockOf(address, deps)
+  const { facts: read, warnings, related, latest, found } = await factsBlockOf(address, deps)
+  const facts: RegistryFacts = { ...read, versionNamed: address ? version : null }
 
   let { decision, reason } = answer
   if (facts.securityHold === true) {

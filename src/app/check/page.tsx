@@ -15,7 +15,7 @@ import { contextBySlug } from '@/lib/trust-contexts'
 import { encodeForCache } from '@/lib/json-codec'
 import type { CheckLookup } from '@/lib/check-data'
 import { checkReadOf, type CheckRead } from '@/lib/check-read'
-import { COMMAND_SAYS, pageToAsk, toolNamedBy } from '@/lib/tool-command'
+import { COMMAND_SAYS, pageToAsk, toolNamedBy, versionNamedIn } from '@/lib/tool-command'
 import { walletOfName } from '@/lib/person-by-name'
 import { PersonNameMessage } from '@/components/check/PersonNameMessage'
 import { WalletRecordLink } from '@/components/check/WalletRecordLink'
@@ -72,6 +72,8 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
   const lookup = q.trim() && !several && !command ? await checkLookup(q) : null
   // A trust link by address (`?q=<address>&for=<slug>`) keeps its trust context through the redirect.
   const ask = contextBySlug(typeof searchParams.for === 'string' ? searchParams.for : undefined)
+  // The version the ask names goes with it to the card: what was checked is the latest (Etap 20 A).
+  const version = several || command ? null : versionNamedIn(q)
   // An ENS name is a person (Etap 16): their public record, never a card, a trust link or a badge.
   const person = lookup?.person ? await walletOfName(lookup.person) : null
   if (person?.status === 'found') redirect(`/profile/${person.wallet}`)
@@ -82,14 +84,15 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
     redirect(`${checkPermalink(lookup.resolution.id)}?${new URLSearchParams({ wallet, ...(ask ? { for: ask.slug } : {}) })}${builder ? `#${BUILDER_ANCHOR}` : ''}`)
   }
   if (lookup?.resolution.status === 'found') {
-    redirect(checkPermalink(lookup.resolution.id) + (ask ? `?for=${ask.slug}` : '') + (builder ? `#${BUILDER_ANCHOR}` : ''))
+    const kept = new URLSearchParams({ ...(ask ? { for: ask.slug } : {}), ...(version ? { v: version } : {}) }).toString()
+    redirect(checkPermalink(lookup.resolution.id) + (kept ? `?${kept}` : '') + (builder ? `#${BUILDER_ANCHOR}` : ''))
   }
   // Etap 14c — what we read about it (kind, declared category, atom): never throws, a failed read says so.
   const read = lookup?.address?.status === 'no-atom' ? await checkReadOf(lookup.address.card) : undefined
   const carded = lookup?.address?.status === 'no-atom'
   return (
     <PageBackground image="wave" opacity={0.2} className={carded ? '!min-h-0' : undefined}>
-      <main className={`four-sizes max-w-2xl mx-auto px-4 sm:px-6 ${carded ? 'pt-20 lg:pt-24 pb-6' : 'pt-24 pb-28 lg:pb-16'}`}>
+      <main className={`four-sizes max-w-2xl mx-auto px-4 sm:px-6 ${carded ? 'pt-[4.5rem] lg:pt-24 pb-4 lg:pb-6' : 'pt-24 pb-28 lg:pb-16'}`}>
         {/* Etap 18: a card's own page has one line over it; the title and the big field are for a page with no card. */}
         {carded ? <CheckChange address={lookup!.address!.status === 'no-atom' ? lookup!.address!.card.name : q} q={q} /> : <CheckBox q={command ? '' : q} builder={builder} />}
         {builder && (
@@ -109,7 +112,7 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
           ) : person ? (
             <PersonNameMessage status={person.status} />
           ) : lookup?.address ? (
-            <AddressAnswer answer={lookup.address} askSlug={ask?.slug ?? null} read={read} />
+            <AddressAnswer answer={lookup.address} askSlug={ask?.slug ?? null} read={read} version={version} />
           ) : lookup ? (
             <CheckAnswer resolution={lookup.resolution} anchor={builder ? `#${BUILDER_ANCHOR}` : ''} wallet={wallet} asked={q} />
           ) : (
@@ -136,12 +139,12 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
 }
 
 /** An address with no card at a permalink: nobody has said anything yet, or we can't make an item of it. */
-function AddressAnswer({ answer, askSlug, read }: { answer: NonNullable<CheckLookup['address']>; askSlug: string | null; read?: CheckRead }) {
+function AddressAnswer({ answer, askSlug, read, version }: { answer: NonNullable<CheckLookup['address']>; askSlug: string | null; read?: CheckRead; version: string | null }) {
   if (answer.status === 'no-atom') {
     const { card } = answer
     return (
       <CheckResultCard
-        encoded={encodeForCache(card)} askSlug={askSlug} lookedUp={answer.checked} read={read}
+        encoded={encodeForCache(card)} askSlug={askSlug} lookedUp={answer.checked} read={read} versionNamed={version}
         builder={<BuilderDoor id={card.id} name={card.name} people={0} initialSlug={askSlug} address={card.name} />}
       />
     )

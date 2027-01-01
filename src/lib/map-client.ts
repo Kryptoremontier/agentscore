@@ -50,6 +50,19 @@ export async function fetchTool(address: string, from: { pasted: boolean; allowe
 /** What of a named tool is sent: its address, where it was named, and the package pages it was named by. All three are shown beside its tick. */
 export const sentOf = (t: NamedTool) => ({ address: t.address, in: t.in, ...(t.via?.length ? { via: t.via } : {}) })
 
+/**
+ * The versions a person's own text names, put back beside the answer in the browser (Etap 20 A): they are in no
+ * request. A tool that the answer spells in another letter case is the same tool.
+ */
+export function withVersions<T extends { address: string; via?: string[] }>(tools: readonly T[], named: readonly NamedTool[]): T[] {
+  const by = new Map(named.flatMap((t) => Object.entries(t.versions ?? {}).map(([page, v]) => [page.toLowerCase(), v] as const)))
+  return tools.map((t) => {
+    const pages = t.via?.length ? t.via : [t.address]
+    const mine = pages.flatMap((p) => { const v = by.get(p.toLowerCase()); return v ? [[p, v] as const] : [] })
+    return mine.length ? { ...t, versions: Object.fromEntries(mine) } : t
+  })
+}
+
 /** What is known about these addresses; null = it couldn't be read. Only the address and where it was named are sent. */
 export async function fetchToolsMap(tools: readonly NamedTool[], signal?: AbortSignal): Promise<MapTool[] | null> {
   try {
@@ -57,7 +70,8 @@ export async function fetchToolsMap(tools: readonly NamedTool[], signal?: AbortS
       method: 'POST', signal, headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ tools: tools.map(sentOf) }),
     })
-    return (data as { tools: MapTool[] } | null)?.tools ?? null
+    const got = (data as { tools: MapTool[] } | null)?.tools
+    return got ? withVersions(got, tools) : null
   } catch {
     return null
   }

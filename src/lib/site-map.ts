@@ -324,6 +324,10 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: 'Report a bug, in the footer', file: 'src/components/shared/BugReportModal.tsx', needle: '/api/feedback' }],
   },
   {
+    route: '/api/feedback/status', question: 'Is there anywhere to keep a bug report?', who: 'The app', group: 'app', kind: 'route',
+    linkedFrom: [{ where: 'Report a bug, when its form opens', file: 'src/components/shared/BugReportModal.tsx', needle: "'/api/feedback/status'" }],
+  },
+  {
     route: '/api/feedback/[id]', question: 'Mark a bug report done', who: OWNER, group: 'admin', kind: 'route',
     linkedFrom: [{ where: '/admin/feedback', file: 'src/components/admin/FeedbackAdminClient.tsx', needle: '/api/feedback/' }],
   },

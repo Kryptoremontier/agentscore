@@ -2,7 +2,7 @@
 
 import { ensNameOf, parseItemAddress } from './item-address'
 import type { ItemUnusableReason } from './item-address'
-import { runsOnReadable } from './map-tools'
+import { HOME_MAPS, runsOnReadable } from './map-tools'
 
 const readable = (value: string) => encodeURIComponent(value).replace(/%2F/gi, '/')
 
@@ -47,6 +47,20 @@ export function askedOf(raw: string): { status: 'ask'; q: string } | { status: '
   const parsed = parseItemAddress(text)
   if (parsed.status === 'unusable') return { status: 'refused', reason: parsed.reason }
   return { status: 'ask', q: parsed.status === 'item' ? parsed.item.address : text }
+}
+
+/** Hosts of public code that the map does not read: a repo there is public, so "not public" would not be true (Etap 20 A). */
+const OTHER_CODE = /^(?:www\.)?(?:bitbucket\.org|codeberg\.org|gitee\.com|sourceforge\.net|git\.sr\.ht|salsa\.debian\.org|gitlab\.[a-z0-9.-]+)\/[^/?#]+\/[^/?#]+/i
+export const isOtherCodeHost = (address: string): boolean => OTHER_CODE.test(address.trim().replace(/^https?:\/\//i, ''))
+
+/** The repos a map is offered of, on /map. */
+export const EXAMPLES = ['openclaw/openclaw', 'intuition-box/Ontology', 'intuition-box/Atlas', 'vercel/ai-chatbot'] as const
+const EXAMPLE_ADDRESSES = [...EXAMPLES.map((e) => `github.com/${e}`), ...HOME_MAPS.map((m) => m.address)]
+/** "openclaw", "Hermes Agent": a bare name that is one of our examples; null = it is not. */
+export function exampleNamed(raw: string): string | null {
+  const plain = (s: string) => s.trim().toLowerCase().replace(/[\s_-]+/g, '-')
+  const name = plain(raw)
+  return EXAMPLE_ADDRESSES.find((a) => plain(a.split('/')[2]) === name) ?? HOME_MAPS.find((m) => plain(m.name) === name)?.address ?? null
 }
 
 /**

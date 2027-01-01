@@ -37,7 +37,7 @@ import { registryAnswer } from '@/lib/registry-facts'
 import { ARP_URL, type ArpUsage } from '@/lib/arp-usage'
 import { SEED_BY_ATOM_ID } from '@/lib/seed-items'
 import { contextBySlug } from '@/lib/trust-contexts'
-import { RegistrySays, RegistryWarns, hasWarnings, useRegistry } from '@/components/trust/RegistrySays'
+import { RegistrySays, RegistryWarns, hasWarnings, useRegistry, withVersionNamed } from '@/components/trust/RegistrySays'
 import { PeopleBlock, PeopleRecord } from '@/components/trust/PeopleBlock'
 import { CardRow, CardRowLink, CardRowReport, CardRows } from '@/components/trust/CardRow'
 import { SayPair } from '@/components/profile/AgentPeople'
@@ -55,10 +55,12 @@ import { clearSaid, noteSaid, saidLately, showOwnLine } from '@/lib/said-here'
 /** How often the card is read again after the person's own statement, until their line is on it. */
 const REREAD_MS = 4_000
 
-export function CheckResultCard({ encoded, askSlug = null, lookedUp = true, usage, warnings, read, yourTrust, events, builder }: {
+export function CheckResultCard({ encoded, askSlug = null, lookedUp = true, usage, warnings, read, versionNamed = null, yourTrust, events, builder }: {
   encoded: unknown
   /** Etap 14c — what we read about it (kind, declared category, atom); undefined = no block. */
   read?: CheckReadData
+  /** Etap 20 A — the version the person asked about; its registry was asked about the latest, and the row says so. */
+  versionNamed?: string | null
   /**
    * Etap 12 — the two honest warnings (lib/honest-warnings.ts). Each line only when true; null (a
    * failed read) or undefined (not read) draws nothing. Never part of the people, the seals or the chip.
@@ -95,7 +97,8 @@ export function CheckResultCard({ encoded, askSlug = null, lookedUp = true, usag
   const peopleRead = card.attesters !== null && card.against !== null
   const sides = card.sides ?? { trust: [], against: [], bothSides: [] }
   // What its registry says is read here, because a warning is the card's first line.
-  const registry = useRegistry(card.item?.address)
+  const asked = useRegistry(card.item?.address)
+  const registry = asked && versionNamed && card.item ? withVersionNamed([asked], [card.item.address], { [card.item.address]: versionNamed })[0] : asked
   const warned = hasWarnings(registry)
 
   // After the person's own signature the card is read again until their line is on it, and shows it.

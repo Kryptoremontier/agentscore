@@ -123,7 +123,8 @@ describe('the words of the door and of the list', () => {
     expect(CONFIG_CHECK.left(1)).toBe('1 address you unticked was not sent, and is not in the list.')
   })
   it('no word of it is "safe", "clean", "fine", "ok" or "verified"', () => {
-    const all = Object.values(CONFIG_CHECK).map((v) => (typeof v === 'function' ? [(v as (...a: number[]) => string)(2, 1), (v as (...a: number[]) => string)(1, 0)].join(' ') : String(v))).join(' ')
+    const version = { ...NO_FACTS, status: 'read' as const, sources: ['npm' as const], version: '2.0.0', versionNamed: '1.0.1' }
+    const all = [CONFIG_CHECK.rowNoWarning(version), CONFIG_CHECK.rowVersion(version), ...Object.entries(CONFIG_CHECK).filter(([k]) => k !== 'rowNoWarning' && k !== 'rowVersion').map(([, v]) => v)].map((v) => (typeof v === 'function' ? [(v as (...a: number[]) => string)(2, 1), (v as (...a: number[]) => string)(1, 0)].join(' ') : String(v))).join(' ')
     expect(all).not.toMatch(/\b(?:safe|clean|fine|ok|okay|verified|secure|trusted)\b/i)
     const screen = readFileSync('src/components/check/ConfigCheck.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     expect(screen).not.toMatch(/\b(?:safe|clean)\b/i)

@@ -68,8 +68,13 @@ export const connectToVouch = (agentName: string) => `Connect a wallet to trust 
 /** A wallet's own name stands as it is written ("imToken"); ours opens a sentence. */
 const opened = (name: string) => (name === 'your wallet' ? 'Your wallet' : name)
 /** The wallet dialog (components/wallet/ConnectModal.tsx): it answers every tap, and stays open until the wallet does. */
+/** What tTRUST is: on /how, and over the wallets before anybody connects one (Etap 20 A). */
+export const WHAT_IS_TTRUST = 'Intuition’s testnet token, free from the Intuition Hub. Nothing here is real money.'
+/** The answer on /how about the cost. */
+export const COST_HREF = '/how#what-does-it-cost'
 export const WALLET_DIALOG = {
   title: 'Connect a wallet',
+  cost: 'What does it cost?',
   /** A wallet in this browser that gives no name of its own. */
   here: 'Wallet in this browser',
   hereNote: 'In this browser',
@@ -1587,7 +1592,7 @@ export const HOW_QUESTIONS: readonly HowQuestion[] = [
   },
   {
     id: 'what-is-ttrust', group: 'basics', q: 'What is tTRUST?',
-    a: () => 'Intuition’s testnet token, free from the Intuition Hub. Nothing here is real money.',
+    a: () => WHAT_IS_TTRUST,
   },
   {
     id: 'where-ttrust', group: 'basics', q: 'Where do I get tTRUST?',
@@ -1899,6 +1904,26 @@ export const MAP_WHOLE_LOADING = 'Every tool on the list'
 export const mapReading = (what: string) => `Reading ${what}…`
 export const mapReadingHeading = (name: string) => `What does ${name} run on?`
 /** "Yours" before anything was entered. */
+/** An empty field, or spaces (/map and the home page). */
+export const TYPE_AN_ADDRESS = 'Type an address first.'
+/** Under the headline of a repo's map, here and on the home page: what the number counts (Etap 20 A). */
+export const MAP_TOOLS_ARE = 'Tools here are the packages it depends on.'
+/** A repo on GitLab, Bitbucket, Codeberg and the like: its files are public, and we do not read them. */
+export const MAP_GITHUB_ONLY = 'We read GitHub repos only for now.'
+/** A bare name that is one of our examples. */
+export const mapDidYouMean = (address: string) => `Did you mean ${address}?`
+/** "Report a bug" (Etap 20 A). */
+export const REPORT_BUG = {
+  asking: 'One moment…',
+  noStore: 'Reports can’t be kept here right now, so anything you write would be lost. Please open an issue on GitHub.',
+  issues: 'https://github.com/Kryptoremontier/agentscore/issues/new',
+  issuesLink: 'Open an issue on GitHub',
+  addWallet: 'Add my wallet address',
+  sender: 'Your name or a way to reach you (optional)',
+  kept: 'We keep what you write for 12 months. We don’t keep your IP address.',
+} as const
+/** Who asks for a version on a pasted map: "Your config asks for 1.0.1." */
+export const MAP_YOUR_CONFIG = 'Your config'
 export const MAP_YOURS_EMPTY = { heading: 'What does your agent run on?', line: 'Enter its repo above, or paste its config below.' } as const
 
 // Where a number was read. Never two sources in one number.
@@ -1957,6 +1982,8 @@ export const mapMoreFolders = (more: number, max: number) => `${more === 1 ? '1 
 export const mapFilesUnread = (files: readonly string[]) => `Couldn’t read ${files.length > 3 ? `${files.length} of its files` : mapFolders(files)}, so tools may be missing.`
 export const MAP_LIST_CUT = 'This repo is so large that GitHub cut its list of folders, so tools may be missing.'
 export const mapOwnCode = (n: number) => `${n === 1 ? '1 more is' : `${n} more are`} its own code, so ${n === 1 ? 'it is' : 'they are'} not on the map.`
+/** Etap 20 A: a package given as a URL is no address we know how to read. */
+export const mapFromWeb = (n: number) => `${n === 1 ? '1 more comes' : `${n} more come`} from a URL. No registry stands behind ${n === 1 ? 'it, so it was' : 'them, so they were'} not checked.`
 export const mapUnnamed = (n: number) => `${n === 1 ? '1 more names' : `${n} more name`} no public address, so ${n === 1 ? 'it is' : 'they are'} not on the map.`
 export const mapListedAs = (address: string) => `${address} is how our list’s tool is installed, so its people are the same.`
 
@@ -2088,6 +2115,7 @@ export const MAP_PASTE = {
   button: 'Read it here',
   nothing: 'No tools found in that text, and the box has been cleared. Paste the whole file, or one address per line.',
   own: (n: number) => `Only your own code found in that text (${n}), and nothing with a public address. The box has been cleared.`,
+  web: (n: number) => `${n === 1 ? '1 server comes' : `${n} servers come`} from a URL. No registry stands behind ${n === 1 ? 'it' : 'them'}, so there is nothing to look up.`,
   found: (n: number) => `${n === 1 ? '1 address' : `${n} addresses`} found in your text. Nothing has left this page yet.`,
   ticked: MAP_PASTE_SAYS.ticked,
   where: MAP_PASTE_SAYS.where,

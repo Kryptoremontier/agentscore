@@ -12,7 +12,7 @@
 import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
-import { factLines, noWarningsLine, partLine, REGISTRY_SAYS, sourcesLine, type FactsSource, type FactWarning, type RegistryFacts } from '@/lib/registry-facts'
+import { factLines, noWarningsLine, otherVersionLine, partLine, REGISTRY_SAYS, sourcesLine, type FactsSource, type FactWarning, type RegistryFacts } from '@/lib/registry-facts'
 import type { GateRelated } from '@/lib/gate-facts'
 import { REPOSITORY_WARNS, moreWarnings, searchPeopleLine, whoSaysNew, whoWarns } from '@/lib/people-copy'
 
@@ -69,6 +69,16 @@ export function useRegistries(addresses: readonly string[]): RegistryRead[] {
   return addresses.map((a) => reads.get(a) ?? { status: 'reading' })
 }
 
+/** The same reads with the version somebody names for each page: an exact spelling first, letter case folded. */
+export function withVersionNamed(reads: RegistryRead[], pages: readonly string[], versions: Record<string, string> | null | undefined): RegistryRead[] {
+  if (!versions) return reads
+  const by = new Map(Object.entries(versions).map(([page, v]) => [page.toLowerCase(), v]))
+  return reads.map((read, i) => {
+    const versionNamed = by.get(pages[i].toLowerCase())
+    return read.status === 'read' && versionNamed ? { status: 'read', block: { ...read.block, facts: { ...read.block.facts, versionNamed } } } : read
+  })
+}
+
 export const hasWarnings = (read: RegistryRead | null): boolean => read?.status === 'read' && read.block.warnings.length > 0
 
 function WarningLine({ text }: { text: string }) {
@@ -103,6 +113,29 @@ export function RegistryWarns({ read, about, className = '' }: { read: RegistryR
   )
 }
 
+/**
+ * Over a map's tools, the thing in the middle itself (Etap 20 A): its card's own first warning with the mark a tool's
+ * row has, the others one tap away. A source that did not answer is said; nothing flagged and everything read is no line.
+ */
+export function MiddleWarns({ said, name, className = '' }: { said: { address: string; facts: RegistryFacts; warnings: readonly FactWarning[] }; /** Which of two sides it is. */ name?: string; className?: string }) {
+  const [first, ...rest] = said.warnings
+  const missing = said.facts.status === 'unread' ? (said.facts.unread.length ? partLine(said.facts) ?? REGISTRY_SAYS.unread : REGISTRY_SAYS.unread) : partLine(said.facts)
+  if (!first && !missing) return null
+  return (
+    <section className={`max-w-4xl ${className}`} aria-label={REGISTRY_SAYS.heading} data-testid="map-middle-says" data-address={said.address} data-state={first ? 'warnings' : 'unread'}>
+      {name && <p className="text-sm font-semibold text-white break-words">{name}</p>}
+      {first && <ul data-testid="map-middle-warning"><WarningLine text={first.text} /></ul>}
+      {missing && <p className={`text-sm text-[#B5BDC6] ${first ? 'mt-1' : ''}`} data-testid="map-middle-unread">{missing}</p>}
+      {rest.length > 0 && (
+        <details className="group/more">
+          <summary className="flex min-h-[44px] w-fit cursor-pointer select-none list-none items-center text-sm text-[#B5BDC6] underline underline-offset-4 hover:text-white [&::-webkit-details-marker]:hidden">{moreWarnings(rest.length)}</summary>
+          <ul className="space-y-2">{rest.map((w) => <WarningLine key={w.text} text={w.text} />)}</ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
 /** Who says it, never what we make of it. `source`: the registry of the address, for the words that are its own. */
 export function warnsHeading(w: FactWarning | string, source: FactsSource | undefined): string {
   const registry = source ?? 'Its registry'
@@ -116,11 +149,13 @@ export function warnsHeading(w: FactWarning | string, source: FactsSource | unde
   }
 }
 
-export function RegistrySays({ address, block, read: given, about, folded = false, bare = false, className = '' }: {
+export function RegistrySays({ address, block, read: given, about, who, folded = false, bare = false, className = '' }: {
   /** In a row of the card (Etap 18): no frame and no heading of its own, and the warnings stand at the top of the card, not here. */
   bare?: boolean
   /** Which address the block is about, when it is not the page's own (a package of a listed tool). */
   about?: string
+  /** Who names another version than the latest ("server-github asks for 1.0.1."); left out = the person who asks. */
+  who?: string
   /** Read here, from the app's own route, when no block is handed in. */
   address?: string | null
   /** A block already read (the gate's answer carries one). */
@@ -144,6 +179,7 @@ export function RegistrySays({ address, block, read: given, about, folded = fals
   const sources = facts ? sourcesLine(facts) : null
   const nothing = facts ? noWarningsLine(facts) : null
   const missing = facts ? partLine(facts) : null
+  const version = facts ? otherVersionLine(facts, who) : null
   // What was read, with nothing judged: the dates, the repository, the two addresses that name each other.
   const rest = facts && (
     <>
@@ -179,6 +215,7 @@ export function RegistrySays({ address, block, read: given, about, folded = fals
       {facts && (facts.status === 'read' || facts.status === 'partial') && (
         <>
           {warnings.length === 0 && nothing && <p className="mt-2 text-sm text-white" data-testid="registry-no-warnings-from">{nothing}</p>}
+          {version && <p className="mt-1.5 text-sm text-[#B5BDC6]" data-testid="registry-version">{version}</p>}
           {missing && <p className="mt-1.5 text-sm text-[#B5BDC6]" data-testid="registry-part-unread">{missing}</p>}
           {warnings.length === 0 && <p className="mt-1 text-xs text-[#7A838D]" data-testid="registry-no-warning">{REGISTRY_SAYS.noWarning}</p>}
           {folded ? (

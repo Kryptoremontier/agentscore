@@ -59,6 +59,10 @@ export interface RegistryFacts {
   yanked: { source: FactsSource; version: string | null; reason: string | null } | null
   /** The sources that were asked and did not answer. */
   unread: FactsSource[]
+  /** The version the registries were asked about: always the latest. null = not read, or a thing with no versions (a repository). */
+  version: string | null
+  /** The version the caller named, in a command, a config or a page's address. null = none. It is not what was checked, unless it is the latest. */
+  versionNamed: string | null
 }
 
 /** What the reads brought back for one address. `null` = that read failed; `undefined` = it was not asked. */
@@ -104,7 +108,7 @@ export const FACTS_NONE_LINE = 'There is no registry to ask about this.'
 /** Nothing to ask: no registry stands behind the address, or the answer names no single thing. */
 export const NO_FACTS: RegistryFacts = {
   status: 'none', sources: [], deprecated: null, securityHold: null, archived: null, advisories: null, repository: null,
-  firstReleaseAt: null, lastReleaseAt: null, readAt: null, yanked: null, unread: [],
+  firstReleaseAt: null, lastReleaseAt: null, readAt: null, yanked: null, unread: [], version: null, versionNamed: null,
 }
 
 /** The registry was asked and did not answer. */
@@ -187,6 +191,8 @@ export function factsOf(parts: FactsParts, now: number = Date.now()): FactsView 
   const unread: FactsSource[] = []
   const warnings: FactWarning[] = []
   const facts: RegistryFacts = { ...NO_FACTS, status: 'read', sources, unread, readAt: new Date(now).toISOString() }
+
+  if (doc.source !== 'github') facts.version = doc.version
 
   if (doc.source === 'npm') {
     facts.securityHold = isSecurityHold(doc)
@@ -298,23 +304,49 @@ export const REGISTRY_SAYS = {
 const day = (iso: string) => iso.slice(0, 10)
 const listed = (names: readonly string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
+/** Is the version a caller named the latest one? Written as each registry compares them; in doubt it is not. */
+export function isLatest(address: string, version: string, latest: string): boolean {
+  const plain = (v: string) => {
+    const bare = v.trim().replace(/^[v=]+/i, '').toLowerCase()
+    return address.startsWith('pypi.org/') ? bare.replace(/(?:\.0)+$/, '') : bare.replace(/\+.*$/, '')
+  }
+  return plain(version) === plain(latest)
+}
+
+type Versions = Pick<RegistryFacts, 'sources' | 'version' | 'versionNamed'>
+
+/**
+ * What no warning is about (Etap 20 A): "No warnings for its latest version (1.32.3) from npm, GitHub, OSV". `from`
+ * left out: the closed row of a card, whose opened part names them. The
+ * registries are asked about the latest version and no other, so the line says so wherever it is printed.
+ */
+export const noWarningsFrom = (version: string | null, from?: string): string => `No warnings${version ? ` for its latest version (${quotedWords(version, 40)})` : ''}${from ? ` from ${from}` : ''}`
+
+/** "server-github asks for 1.0.1. That version was not checked." null = none was named, or it is the latest. */
+export function otherVersionLine(facts: Versions, who: string = 'You'): string | null {
+  const { version, versionNamed } = facts
+  if (!versionNamed || (version && isLatest(facts.sources[0] === 'PyPI' ? 'pypi.org/' : '', versionNamed, version))) return null
+  return `${who === 'You' ? 'You asked' : `${who} asks`} for ${quotedWords(versionNamed, 40)}. That version was not checked.`
+}
+
 /**
  * The first line when nothing was flagged: "No warnings from npm, GitHub and OSV." Only the sources that answered
  * everything they were asked; one that did not, or did in part, is named by `partLine` as not read. null = none did.
  */
-export function noWarningsLine(facts: Pick<RegistryFacts, 'sources' | 'unread'>): string | null {
+export function noWarningsLine(facts: Pick<RegistryFacts, 'sources' | 'unread' | 'version'>): string | null {
   const read = facts.sources.filter((s) => !facts.unread.includes(s))
-  return read.length > 0 ? `No warnings from ${listed(read)}.` : null
+  return read.length > 0 ? `${noWarningsFrom(facts.version, listed(read))}.` : null
 }
 
-type RegistryReadLike = { status: 'reading' } | { status: 'failed' } | { status: 'read'; block: { facts: Pick<RegistryFacts, 'status' | 'sources' | 'unread'>; warnings: readonly unknown[] } }
+type RegistryReadLike = { status: 'reading' } | { status: 'failed' } | { status: 'read'; block: { facts: Pick<RegistryFacts, 'status' | 'sources' | 'unread' | 'version' | 'versionNamed'>; warnings: readonly unknown[] } }
 
 /**
- * The closed row's answer (2026-12-30), over every page a thing is known by: "2 warnings", "No warnings from
- * npm, GitHub, OSV", "Couldn’t read OSV", or two of them together. What was not read is always said beside the rest, so
- * an unread source is never taken for a clean one. Why no warning is not enough stands in the opened row.
+ * The closed row's answer (2026-12-30), over every page a thing is known by: "2 warnings", "No warnings for its latest
+ * version (1.32.3)" (a repository has none: "No warnings from GitHub"), "Couldn’t read OSV", or two of them together. What was not read is always said beside the rest, so
+ * an unread source is never taken for a clean one. Why no warning is not enough stands in the opened row. With no
+ * warning it also says when another version was asked for (`who`: the thing that asks for it) and not checked.
  */
-export function registryAnswer(reads: readonly RegistryReadLike[]): string {
+export function registryAnswer(reads: readonly RegistryReadLike[], who?: string): string {
   if (reads.some((r) => r.status === 'reading')) return 'Reading…'
   const facts = reads.flatMap((r) => (r.status === 'read' ? [r.block.facts] : []))
   const warnings = reads.reduce((n, r) => n + (r.status === 'read' ? r.block.warnings.length : 0), 0)
@@ -322,10 +354,15 @@ export function registryAnswer(reads: readonly RegistryReadLike[]): string {
   // A source that did not answer for one of the pages is not named as read for any.
   const missed = whole(facts.flatMap((f) => f.unread))
   const answered = whole(facts.flatMap((f) => f.sources)).filter((s) => !missed.includes(s))
+  const versions = facts.flatMap((f) => (f.version ? [f.version] : []))
+  // Everybody asked has answered: the version is what the closed row says, and who was asked stands in the opened one.
+  const noWarnings = (from: string) => (versions.length > 1 ? `No warnings for their latest versions${missed.length > 0 ? ` from ${from}` : ''}` : versions[0] && missed.length === 0 ? noWarningsFrom(versions[0]) : noWarningsFrom(versions[0] ?? null, from))
+  const other = warnings > 0 || answered.length === 0 ? null : facts.map((f) => otherVersionLine(f, who)).find((l) => l !== null)?.replace(/\.$/, '') ?? null
   const unread = missed.map((s) => (facts.some((f) => f.sources.includes(s)) ? `part of ${s}` : s))
   const said = [
-    warnings > 0 ? `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : answered.length > 0 ? `No warnings from ${answered.join(', ')}` : null,
+    warnings > 0 ? `${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : answered.length > 0 ? noWarnings(answered.join(', ')) : null,
     unread.length > 0 ? `Couldn’t read ${unread.join(', ')}` : reads.some((r) => r.status === 'failed') || facts.some((f) => f.status === 'unread') ? 'Couldn’t read it right now' : null,
+    other,
   ].filter((s): s is string => s !== null)
   return said.length > 0 ? said.join('. ') : 'No registry to ask'
 }

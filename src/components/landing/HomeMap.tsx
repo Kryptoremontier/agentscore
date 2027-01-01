@@ -23,7 +23,7 @@ import { marksOf } from '@/lib/map-image'
 import { mapHref } from '@/lib/map-links'
 import type { HomeMap as HomeMapData, HomeSize } from '@/lib/map-home'
 import type { SceneData } from '@/lib/map-scene'
-import { HOME_MAP, homeMapRuns, homeMapUnread } from '@/lib/people-copy'
+import { HOME_MAP, MAP_TOOLS_ARE, homeMapRuns, homeMapUnread } from '@/lib/people-copy'
 
 const MapPicture = dynamic(() => import('@/components/map/MapPicture').then((m) => m.MapPicture), { ssr: false, loading: () => null })
 const SHOWN_AT: Record<HomeSize, string> = { phone: 'sm:hidden', wide: 'hidden sm:block' }
@@ -60,6 +60,7 @@ export function HomeMap({ maps }: { maps: readonly HomeMapData[] }) {
           {runs ? <>{runs.before}<span className="text-accent">{runs.number}</span>{runs.after}</> : homeMapUnread(map.name)}
         </p>
         <p className="min-h-[1.25rem] text-sm text-[#B5BDC6]" data-testid="home-map-said">{map.said}</p>
+        <p className="min-h-[1.25rem] text-sm text-[#B5BDC6]" data-testid="home-map-tools-are">{runs && MAP_TOOLS_ARE}</p>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label={HOME_MAP.chips} data-testid="home-map-chips">

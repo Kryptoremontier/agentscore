@@ -1,11 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import {
-  FeedbackStoreError,
-  isJsonRequest,
-  readFeedbackEntries,
-  requireFeedbackAdmin,
-  writeFeedbackEntries,
-} from '@/lib/feedback-store'
+import { NO_FEEDBACK_STORE, feedbackFailure, feedbackStore, isJsonRequest, requireFeedbackAdmin } from '@/lib/feedback-store'
 
 export async function PATCH(
   req: NextRequest,
@@ -29,26 +23,12 @@ export async function PATCH(
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 })
   }
 
-  let entries
+  const store = feedbackStore()
+  if (!store) return NextResponse.json({ error: NO_FEEDBACK_STORE }, { status: 503 })
   try {
-    entries = await readFeedbackEntries()
+    const entry = await store.resolve(id, typeof body.resolved === 'boolean' ? body.resolved : null)
+    return entry ? NextResponse.json(entry) : NextResponse.json({ error: 'Not found' }, { status: 404 })
   } catch (error) {
-    const message = error instanceof FeedbackStoreError
-      ? error.message
-      : 'Unable to read feedback storage.'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return feedbackFailure(error, 'read')
   }
-  const idx = entries.findIndex(e => e.id === id)
-
-  if (idx === -1) {
-    return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  }
-
-  entries[idx] = {
-    ...entries[idx],
-    resolved: typeof body.resolved === 'boolean' ? body.resolved : !entries[idx].resolved,
-  }
-  await writeFeedbackEntries(entries)
-
-  return NextResponse.json(entries[idx])
 }
