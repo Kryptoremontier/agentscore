@@ -97,7 +97,7 @@ describe('every surface shows that answer', () => {
 
   it('/docs renders it from the module (and the snippet from the example file)', () => {
     const docs = readFileSync('src/app/docs/page.tsx', 'utf8')
-    expect(docs).toContain("import { EXAMPLE_GATE, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'")
+    expect(docs).toContain("import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'")
     expect(docs).toContain('{JSON.stringify(EXAMPLE_GATE.answer, null, 2)}')
     expect(docs).toContain('{GATE_SNIPPET}')
   })
@@ -180,6 +180,8 @@ describe('Etap 13 — an address: one real answer per kind of question, on every
       // Etap 17, run B — what its registry says: a security placeholder, and the caller's own rule on a deprecated package.
       '/api/v1/gate?q=npmjs.com/package/crossenv&minPeople=1&minAgeDays=0',
       '/api/v1/gate?q=npmjs.com/package/request&minPeople=1&minAgeDays=0&denyOn=deprecated',
+      // Etap 19 A: the policy that asks for no people.
+      '/api/v1/gate?q=npmjs.com/package/@playwright/mcp&policy=warnings',
     ])
     for (const ex of GATE_ADDRESS_EXAMPLES) {
       expect(ex.data.decision, ex.what).not.toBe('unknown')
@@ -290,7 +292,7 @@ describe('Etap 13 — an address: one real answer per kind of question, on every
       expect(skill).toContain(JSON.stringify(ex.data))
     }
     const docs = readFileSync('src/app/docs/page.tsx', 'utf8')
-    expect(docs).toContain("import { GATE_ADDRESS_EXAMPLES } from '@/lib/gate-example'")
+    expect(docs).toContain("import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES, GATE_SNIPPET } from '@/lib/gate-example'")
     expect(docs).toContain('{GATE_ADDRESS_EXAMPLES.map((ex) => (')
   })
 })

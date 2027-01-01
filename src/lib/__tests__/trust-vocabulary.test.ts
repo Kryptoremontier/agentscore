@@ -20,7 +20,7 @@ const SRC = path.join(__dirname, '..', '..')
 const rel = (f: string) => path.relative(SRC, f)
 const UI = [...sourceFiles(path.join(SRC, 'app')), ...sourceFiles(path.join(SRC, 'components'))]
 /** Machine surfaces and the developer docs: they may name the protocol's words and the unchanged fields. */
-const MACHINE_OR_DEV_DOCS = (f: string) => /^app\/(api|llms\.txt|docs)\//.test(rel(f).split(path.sep).join('/'))
+const MACHINE_OR_DEV_DOCS = (f: string) => /^app\/(api|llms\.txt|docs|archive\/docs)\//.test(rel(f).split(path.sep).join('/'))
 
 describe('the old words don\'t come back', () => {
   it('no "vouch" in a user-facing string under src/app or src/components (the unchanged field name `peopleVouching` aside)', () => {
@@ -150,10 +150,10 @@ describe('API contract — every REST/MCP field name and enum value unchanged (o
     // Etap 14e (the owner's decision): `area` takes the shown name or the atom's label, in any letter case, so the
     // schema is a string and parseGatePolicy refuses any other name with the list. Every value the enum took still works.
     expect(gate).toMatch(/area: z\.string\(\)\.optional\(\)/)
-    expect(gate).toMatch(/const parsed = parseGatePolicy\(\{ minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst \}\)\s*if \(!parsed\.ok\) return refuse\(parsed\.error\)/)
+    expect(gate).toMatch(/const parsed = parseGatePolicy\(\{ minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst, policy \}\)\s*if \(!parsed\.ok\) return refuse\(parsed\.error\)/)
     // Etap 13 — additions only: the four inputs keep their names and types; the new ones stand beside them.
     // Etap 17, run B: `addresses` and `denyOn` are additions, after every input the tool had.
-    expect(gate).toMatch(/async \(\s*\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst, addresses, denyOn \}: [^)]*?extra\?/) // `extra` is the request (Etap 9: is the call ours?)
+    expect(gate).toMatch(/async \(\s*\{ agentId, address, minTier, minPeople, minPeopleITrust, trustedWallets, area, minAgeDays, maxPeopleAgainst, addresses, denyOn, policy \}: [^)]*?extra\?/) // `extra` is the request (Etap 9: is the call ours?)
     expect(gate).toMatch(/addresses: z\.array\(z\.string\(\)\)[^,\n]*\.optional\(\)/)
     expect(gate).toMatch(/denyOn: z\.array\(z\.string\(\)\)[^,\n]*\.optional\(\)/)
     expect(gate).toMatch(/address: z\.string\(\)\.optional\(\)/)

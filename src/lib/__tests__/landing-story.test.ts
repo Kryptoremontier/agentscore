@@ -113,9 +113,9 @@ describe('the page: one thing per screen (2026-12-30)', () => {
     const how = code('app/how/page.tsx')
     expect(how.indexOf('<HowPageView')).toBeLessThan(how.indexOf('<TrustOverTime '))
     expect(how.indexOf('<TrustOverTime ')).toBeLessThan(how.indexOf('<TrustContexts '))
-    expect(code('app/docs/layout.tsx')).toMatch(/<GateExample gate=\{await getLandingGate\(\)\} \/>/)
-    expect(code('app/docs/page.tsx')).toMatch(/<LiveGate \/>/)
-    expect(code('app/docs/page.tsx')).toMatch(/hash === LIVE_GATE_ANCHOR/)
+    // Etap 19 A: /docs is one server page; its live answer has the anchor the older links name.
+    expect(code('app/docs/page.tsx')).toMatch(/const gate = await getLandingGate\(\)/)
+    expect(code('app/docs/page.tsx')).toMatch(/<GateExample gate=\{gate\} \/>/)
     expect(MOVED_SECTIONS).toEqual({ 'trust-over-time': '/how#trust-over-time', 'trust-contexts': '/how#trusted-for', 'agents-ask-first': '/docs#agents-ask-first' })
     expect(read('components/landing/TrustOverTime.tsx')).toMatch(/id="trust-over-time"/)
     expect(read('components/landing/TrustContexts.tsx')).toMatch(/id="trusted-for"/)
@@ -129,7 +129,7 @@ describe('the page: one thing per screen (2026-12-30)', () => {
     expect(page).toMatch(/const maps = await readHomeMaps\(\)/)
     // The home page reads nothing it no longer shows; the pages that show it regenerate as it did.
     expect(page).not.toMatch(/landing-data'|getLandingData/)
-    for (const f of ['app/how/page.tsx', 'app/docs/layout.tsx']) {
+    for (const f of ['app/how/page.tsx', 'app/docs/page.tsx']) {
       expect(read(f), f).toMatch(/export const dynamic = 'force-static'/)
       expect(read(f), f).toMatch(/export const fetchCache = 'default-no-store'/)
       expect(read(f), f).not.toMatch(/'use client'/)

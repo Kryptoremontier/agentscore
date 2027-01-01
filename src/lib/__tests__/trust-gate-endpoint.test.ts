@@ -223,7 +223,12 @@ describe('REST GET /api/v1/agents/:id/gate', () => {
 
   it('an id no reader knows → deny "Not found…" (corpus and cohort read to the end)', async () => {
     expect((await rest(NOBODY)).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND, tier: null, peopleVouching: null, areas: null })
-    expect((await rest('not-an-id')).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND })
+    // Etap 19 A: a word that can be a package's name is the same deny, and names the addresses it can mean.
+    expect((await rest('not-an-id')).body.data).toMatchObject({
+      decision: 'deny', agentId: null,
+      reason: `${GATE_NOT_FOUND}. As a package name it can mean npmjs.com/package/not-an-id (npm) or pypi.org/project/not-an-id (PyPI). Ask again with one of these addresses (see candidates).`,
+      candidates: [{ id: 'npmjs.com/package/not-an-id', origin: 'npm' }, { id: 'pypi.org/project/not-an-id', origin: 'pypi' }],
+    })
   })
 
   it('a checksummed term id answers like the indexer\'s lowercase one', async () => {
@@ -410,8 +415,8 @@ describe('Etap 9 — any id: the resolver /check uses, in front of the same gate
     for (const name of ['Luda', 'luda', '  LUDA ']) expect((await rest(name)).body.data, name).toEqual(byTerm)
     expect((await rest('Captain Dackie', AREA_Q)).body.data).toMatchObject({ decision: 'allow', agentId: DACKIE })
     // /check lists "Lud…" matches for a person to pick from; a payer's id is never "contains".
-    expect((await rest('Lud')).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND, agentId: null })
-    expect((await rest('Captain')).body.data).toMatchObject({ decision: 'deny', reason: GATE_NOT_FOUND })
+    expect((await rest('Lud')).body.data).toMatchObject({ decision: 'deny', reason: expect.stringContaining(GATE_NOT_FOUND), agentId: null })
+    expect((await rest('Captain')).body.data).toMatchObject({ decision: 'deny', reason: expect.stringContaining(GATE_NOT_FOUND) })
   })
 
   it('more than one agent fits → unknown, naming the candidates — never a guess, never cached', async () => {

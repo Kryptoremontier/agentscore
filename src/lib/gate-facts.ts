@@ -12,18 +12,21 @@
  *   names denies, and the reason opens with that fact. A fact the rule needs that could not be read
  *   never passes as "clean": an answer that would have been `allow` is `unknown`.
  *
- * Everything else leaves the decision to people, with the warnings beside it. A failed read is
+ * - `policy=warnings` (Etap 19 A) is the caller's named policy for the question "does its registry say
+ *   anything is wrong?". It asks for no people: a placeholder, a deprecated package, an archived
+ *   repository or a known advisory denies; a source of one of those that did not answer is `unknown`;
+ *   otherwise it is an `allow`, and the reason says what was read and that it is not about people.
+ *
+ * Everything else leaves the decision to people, with the warnings beside it; since Etap 19 A the
+ * reason then names the first of them, after its own words. A failed read is
  * `facts.status: "unread"`, never an empty list that reads as "no warnings".
  */
 
-import { agentTierOf } from './agent-profile'
-import { loadSubjectAttestations } from './api-data'
-import { itemOfAddress, parseItemAddress } from './item-address'
-import { readItemAtoms } from './item-data'
-import { peopleFieldsOf, type PeopleFields } from './people-headline'
-import { FACTS_UNREAD_LINE, HOLD_MEANS, HOLD_WORDS, type FactsSource, type FactWarning, type RegistryFacts } from './registry-facts'
+import type { PeopleFields } from './people-headline'
+import { peopleOfAddress } from './people-of-address'
+import { FACTS_NONE_LINE, FACTS_UNREAD_LINE, HOLD_MEANS, HOLD_WORDS, partLine, type FactsSource, type FactWarning, type RegistryFacts } from './registry-facts'
 import { factsOfAddress, packageOfRepo, type FactsDeps } from './registry-facts-read'
-import type { GateAnswer } from './trust-gate'
+import { isWarningsPolicy, type GateAnswer } from './trust-gate'
 
 export const DENY_ON = ['deprecated', 'archived', 'advisory'] as const
 export type DenyOn = (typeof DENY_ON)[number]
@@ -65,17 +68,38 @@ export const denyOnReason = (warning: string, rule: DenyOn) => `${warning} Your 
 export const denyOnUnreadReason = (rule: DenyOn) =>
   `${FACTS_UNREAD_LINE} Your rule (denyOn=${rule}) could not be checked, so this is not a yes: do not proceed on this answer; try again shortly.`
 
-/** Who has spoken about an address, read as for any item; null fields = that read failed. Nobody (no atom) is 0 and 0. */
-export async function peopleOfAddress(address: string): Promise<PeopleFields> {
-  try {
-    const parsed = parseItemAddress(address)
-    if (parsed.status !== 'item') return peopleFieldsOf(null)
-    const atoms = await readItemAtoms(itemOfAddress(parsed.item.address))
-    if (atoms.length === 0) return { people: { for: 0, against: 0 }, peoplePending: { for: 0, against: 0 } }
-    return peopleFieldsOf(agentTierOf(await loadSubjectAttestations(atoms[0].atomId)))
-  } catch {
-    return peopleFieldsOf(null)
+// ─── policy=warnings (Etap 19 A) ──────────────────────────────────────────────
+
+const WARNINGS_ASKS_NO_PEOPLE = 'Your policy asks for no people.'
+
+/**
+ * The decision under `policy=warnings`, once people have not denied it. `people`: what they have said (the
+ * answer's own summary), or null when nobody has spoken.
+ */
+export function warningsDecision(
+  { facts, warnings, found }: { facts: RegistryFacts; warnings: readonly FactWarning[]; found: boolean | null },
+  people: string | null,
+  address: string | null,
+): { decision: GateAnswer['decision']; reason: string } {
+  const said = `${people ?? 'Nobody has said if it works.'} ${WARNINGS_ASKS_NO_PEOPLE}`
+  // No registry stands behind it (a website, a server's URL, an agent): nothing applies, and the reason says so first.
+  if (facts.status === 'none') return { decision: 'allow', reason: `${FACTS_NONE_LINE} Nothing was checked. ${said}` }
+  if (found === false) return { decision: 'deny', reason: `${facts.sources[0]} has nothing at ${address ?? 'this address'}. Check the spelling.` }
+  // The worst of what it denies (the warnings are worst first). The placeholder never comes here: it is denied under every policy.
+  const ruleOf = (w: FactWarning) => DENY_ON.find((rule) => WARNING_OF[rule].includes(w.kind))
+  const hit = warnings.find(ruleOf)
+  if (hit) return { decision: 'deny', reason: `${hit.text} Your policy (policy=warnings) denies ${DENY_ON_WORDS[ruleOf(hit)!]}.` }
+  const missing = facts.status === 'unread' ? facts.unread : facts.unread.filter((s) => DENY_ON.some((rule) => NEEDS[rule] === s))
+  if (missing.length > 0) {
+    return {
+      decision: 'unknown',
+      reason: `Couldn’t read ${missing.join(' and ')} right now, and your policy (policy=warnings) is decided on what it says. This is not a yes: do not proceed on this answer; try again shortly.`,
+    }
   }
+  const read = facts.sources.filter((s) => !facts.unread.includes(s))
+  const first = warnings[0]
+  const lead = first ? `Warning: ${first.text} Your policy (policy=warnings) does not deny that.` : read.length > 0 ? `No warnings from ${read.join(', ')}.` : ''
+  return { decision: 'allow', reason: [lead, partLine(facts), said].filter(Boolean).join(' ') }
 }
 
 export interface GateFactsDeps extends FactsDeps {
@@ -84,10 +108,15 @@ export interface GateFactsDeps extends FactsDeps {
   now?: number
 }
 
-type Decided = Pick<GateAnswer, 'decision' | 'reason' | 'subject' | 'policy'>
+/** The people were read: a number, 0 included. An answer without one is a failed read, or no thing at all. */
+const peopleWereRead = (a: Decided) => typeof a.peopleVouching === 'number'
+/** What people have said, in the answer's own words; null = nobody has. */
+const peopleSay = (a: Decided) => (a.signal === 'none' ? null : a.summary ?? null)
+
+type Decided = Pick<GateAnswer, 'decision' | 'reason' | 'subject' | 'policy'> & Partial<Pick<GateAnswer, 'peopleVouching' | 'signal' | 'summary'>>
 
 /** What its registry says about one address, with the other address that names it back: the block every surface shows. Never throws. */
-export async function factsBlockOf(address: string | null | undefined, deps: GateFactsDeps = {}): Promise<{ facts: RegistryFacts; warnings: FactWarning[]; related: GateRelated | null }> {
+export async function factsBlockOf(address: string | null | undefined, deps: GateFactsDeps = {}): Promise<{ facts: RegistryFacts; warnings: FactWarning[]; related: GateRelated | null; /** false = the registry answered that it has nothing by this name; null = not asked, or not read. */ found: boolean | null }> {
   const { facts, warnings, parts } = await factsOfAddress(address, true, deps, deps.now ?? Date.now())
   let related: GateRelated | null = null
   const people = deps.people ?? peopleOfAddress
@@ -97,16 +126,16 @@ export async function factsBlockOf(address: string | null | undefined, deps: Gat
     const other = await (deps.packageOf ?? ((o, r) => packageOfRepo(o, r, deps)))(parts.ref.owner, parts.ref.repo).catch(() => null)
     if (other) related = { address: other, relation: 'package', ...(await people(other)) }
   }
-  return { facts, warnings, related }
+  return { facts, warnings, related, found: parts?.doc ? parts.doc.found : null }
 }
 
 /**
  * The answer with `facts`, `warnings` and `related` after every key it had, `policy.denyOn` when the
- * caller gave one, and the decision changed only by the two rules above. Never throws.
+ * caller gave one, and the decision changed only by the rules above. Never throws.
  */
 export async function withGateFacts<T extends Decided>(answer: T, denyOn: readonly DenyOn[] | null = null, deps: GateFactsDeps = {}): Promise<T & GateFactsFields> {
   const address = answer.subject?.kind === 'item' ? answer.subject.address : null
-  const { facts, warnings, related } = await factsBlockOf(address, deps)
+  const { facts, warnings, related, found } = await factsBlockOf(address, deps)
 
   let { decision, reason } = answer
   if (facts.securityHold === true) {
@@ -122,6 +151,15 @@ export async function withGateFacts<T extends Decided>(answer: T, denyOn: readon
       decision = 'unknown'
       reason = denyOnUnreadReason(unread)
     }
+  }
+  // `policy=warnings`: people were read and did not deny it, so its registry decides. A people read that failed stays `unknown`.
+  if (facts.securityHold !== true && isWarningsPolicy(answer.policy)) {
+    if (decision === 'unknown' && peopleWereRead(answer)) {
+      ({ decision, reason } = warningsDecision({ facts, warnings, found }, peopleSay(answer), address))
+    }
+  } else if (warnings.length > 0 && !warnings.some((w) => reason.includes(w.text)) && facts.securityHold !== true) {
+    // Etap 19 A: the decision is the people's, and its reason names the worst warning, so nobody reads the one without the other.
+    reason = `${reason} Warning: ${warnings[0].text}`
   }
 
   return {

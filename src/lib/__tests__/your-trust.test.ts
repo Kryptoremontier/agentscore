@@ -235,7 +235,7 @@ describe('Redeem goes straight to MultiVault, never the FeeProxy', () => {
   })
   it('on every agent surface: the modal, /agents/[id] (both layouts) and /check/[id]', () => {
     expect(code('app/agents/agents-client.tsx')).toMatch(/<YourTrust agentId=\{selectedAgent\.term_id\}/)
-    expect(code('app/agents/[id]/page.tsx').match(/<YourTrust agentId=/g)).toHaveLength(1) // one card for both tiers (Etap 18)
+    expect(code('app/agents/[id]/agent-detail-client.tsx').match(/<YourTrust agentId=/g)).toHaveLength(1) // one card for both tiers (Etap 18)
     expect(code('app/check/[id]/page.tsx')).toMatch(/<CheckYourTrust agentId=\{found\.id\} \/>/)
   })
 })

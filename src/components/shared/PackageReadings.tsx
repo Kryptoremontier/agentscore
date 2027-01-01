@@ -3,11 +3,11 @@
  * Plain links, never prefetched: nothing is looked up until the person chooses one.
  */
 
-import { packageReadingsOf } from '@/lib/package-readings'
+import { nameReadingsOf } from '@/lib/tool-command'
 import { PACKAGE_READINGS } from '@/lib/people-copy'
 
 export function PackageReadings({ asked, hrefOf, className = '' }: { asked: string; hrefOf: (address: string) => string; className?: string }) {
-  const readings = packageReadingsOf(asked)
+  const readings = nameReadingsOf(asked)
   if (!readings.length) return null
   return (
     <div className={className} data-testid="package-readings">

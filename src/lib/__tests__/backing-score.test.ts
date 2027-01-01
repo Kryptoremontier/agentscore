@@ -17,7 +17,7 @@ const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|
 const code = (f: string) => strip(readFileSync(path.join(SRC, f), 'utf8'))
 const PAGE_RAW = readFileSync(path.join(SRC, 'app/agents/agents-client.tsx'), 'utf8')
 const PAGE = strip(PAGE_RAW)
-const PROFILE = code('app/agents/[id]/page.tsx')
+const PROFILE = code('app/agents/[id]/agent-detail-client.tsx')
 /** The score colours the card and modal used: excellent/good(gold)/moderate/low/critical and the greens. */
 const LEVEL_COLOURS = /#34d399|#C8963C|#eab308|#EAB308|#f97316|#F97316|#ef4444|#EF4444|#2ECC71|#22C55E|#22c55e/
 

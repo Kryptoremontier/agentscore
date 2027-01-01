@@ -166,10 +166,10 @@ describe('the one-tool server', () => {
     expect(tool.description).toContain(GATE_ANSWER_DOCS_URL)
     expect(tool.description).toContain(GATE_ANSWER_SCHEMA_URL)
   })
-  it('it takes the same eleven inputs, with the same types, as the tool on the twelve-tool server', () => {
+  it('it takes the same twelve inputs, with the same types, as the tool on the twelve-tool server', () => {
     const shape = (t: Tool) => Object.fromEntries(Object.entries(t.inputSchema.properties ?? {}).map(([k, v]) => { const { description: _d, ...rest } = v; return [k, rest] }))
     const full = LISTS.all.tools.find((t) => t.name === 'should_i_trust')!
-    expect(Object.keys(shape(full))).toEqual(['agentId', 'address', 'minTier', 'minPeople', 'minPeopleITrust', 'trustedWallets', 'area', 'minAgeDays', 'maxPeopleAgainst', 'addresses', 'denyOn'])
+    expect(Object.keys(shape(full))).toEqual(['agentId', 'address', 'minTier', 'minPeople', 'minPeopleITrust', 'trustedWallets', 'area', 'minAgeDays', 'maxPeopleAgainst', 'addresses', 'denyOn', 'policy'])
     expect(shape(LISTS.gate.tools[0])).toEqual(shape(full))
   })
   it('its address is next to the old one, which has not moved', () => {
@@ -242,7 +242,7 @@ describe('the twelve-tool server: no tool or parameter removed or renamed', () =
   it('the same twelve names, each with the parameters it had', () => {
     expect(LISTS.all.tools.map((t) => t.name).sort()).toEqual(Object.keys(BEFORE).sort())
     // Additions only: a parameter added since stands after every parameter the tool had, and is named here.
-    const ADDED: Record<string, string[]> = { should_i_trust: ['addresses', 'denyOn'] } // Etap 17, run B
+    const ADDED: Record<string, string[]> = { should_i_trust: ['addresses', 'denyOn', 'policy'] } // Etap 17, run B; Etap 19 A
     for (const tool of LISTS.all.tools) expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).toEqual([...BEFORE[tool.name], ...(ADDED[tool.name] ?? [])])
   })
   it('register_agent says, in its title and its first sentence, that it prepares data and signs nothing', () => {

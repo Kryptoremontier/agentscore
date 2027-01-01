@@ -43,6 +43,8 @@ export interface MapEntry {
   /** A page (drawn for a person) or a route (an answer for a program, an image, a redirect). */
   kind: 'page' | 'route' | 'redirect'
   linkedFrom: MapLink[]
+  /** Nothing links it on purpose: a program asks for its fixed address, or for one that is not there (Etap 19 A). */
+  byAddress?: true
   /** One more fact a reader needs (a redirect's target, a flag). */
   note?: string
 }
@@ -158,6 +160,23 @@ export const SITE_MAP: readonly MapEntry[] = [
   {
     route: '/llms.txt', question: 'What can an agent read about AgentScore in one file?', who: BUILDER, group: 'developer', kind: 'route',
     linkedFrom: [{ where: 'the footer: Build, llms.txt', file: FOOTER, needle: "href: '/llms.txt'" }],
+  },
+  {
+    route: '/openapi.json', question: 'What does the REST API take and answer, as OpenAPI?', who: BUILDER, group: 'developer', kind: 'route',
+    linkedFrom: [{ where: '/docs, every route', file: DOCS, needle: '/openapi.json' }, { where: '/llms.txt', file: 'src/app/llms.txt/route.ts', needle: '/openapi.json' }, { where: '/robots.txt', file: 'src/lib/robots.ts', needle: '/openapi.json' }],
+  },
+  {
+    route: '/robots.txt', question: 'What may a robot read?', who: 'Search engines and crawlers', group: 'developer', kind: 'route',
+    byAddress: true, linkedFrom: [], note: 'Asked for by its fixed address; it names the sitemap. The archive, the lab and the admin pages answer `X-Robots-Tag: noindex` (next.config.js).',
+  },
+  {
+    route: '/sitemap.xml', question: 'Which pages, tools and agents are there?', who: 'Search engines and crawlers', group: 'developer', kind: 'route',
+    linkedFrom: [{ where: '/robots.txt', file: 'src/lib/robots.ts', needle: '/sitemap.xml' }],
+    note: 'The pages, the seed tools, and everything people spoke about.',
+  },
+  {
+    route: '/api/[[...path]]', question: 'What does an address under /api that is no route answer?', who: BUILDER, group: 'developer', kind: 'route',
+    byAddress: true, linkedFrom: [], note: 'A 404 as JSON. Every real route is more specific and wins.',
   },
   {
     route: '/skill.md', question: 'What does an agent add to its skills to ask first?', who: BUILDER, group: 'developer', kind: 'route',
@@ -348,6 +367,11 @@ export const SITE_MAP: readonly MapEntry[] = [
     linkedFrom: [{ where: '/admin/setup, Mark these as seen', file: 'src/components/admin/SetupAdminClient.tsx', needle: "fetch('/api/admin/setup/contract-seen'" }],
   },
   // ── Archive ──────────────────────────────────────────────────────────────────────────────────
+  {
+    route: '/archive/docs', question: 'How did the older parts work? (agents, claims, evaluators, backing score, fees, contracts)', who: 'Anyone who used them before', group: 'archive', kind: 'page',
+    linkedFrom: [{ where: '/archive', file: ARCHIVE_COPY, needle: "href: '/archive/docs'" }, { where: '/docs, its last row', file: DOCS, needle: 'href="/archive/docs"' }],
+    note: 'The eight tabs /docs had until Etap 19 A; their anchors on /docs lead here.',
+  },
   {
     route: '/archive/topics', question: 'What do agents say about themselves? (declared topics, older)', who: 'Anyone who used them before', group: 'archive', kind: 'page',
     note: 'Etap 14 Run B: the free-text topics that were under the trust contexts on /domains. They change no count.',

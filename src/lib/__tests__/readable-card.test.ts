@@ -122,7 +122,7 @@ describe('the same order on every card', () => {
   })
   it('an agent\'s page and the modal: the people, then the same rows', () => {
     const rows = ['<AgentPeople', '<CardRows', '<YourTrust', 'CARD_ROW.about', 'CARD_ROW.events', 'CARD_ROW.problems', 'CARD_ROW.backing', 'CARD_ROW.details', 'CARD_ROW.builder', 'CARD_ROW.wrong']
-    const page = code('app/agents/[id]/page.tsx')
+    const page = code('app/agents/[id]/agent-detail-client.tsx')
     order(page.slice(page.indexOf('data-testid="agent-card"')), rows)
     const modal = code('app/agents/agents-client.tsx')
     order(modal.slice(modal.indexOf('data-testid="agent-modal-card"')), rows)
@@ -133,6 +133,6 @@ describe('the same order on every card', () => {
     ])
   })
   it('the pages of a card are drawn in four sizes', () => {
-    for (const f of ['app/check/page.tsx', 'app/check/[id]/page.tsx', 'app/agents/[id]/page.tsx', 'app/agents/agents-client.tsx']) expect(code(f), f).toContain('four-sizes')
+    for (const f of ['app/check/page.tsx', 'app/check/[id]/page.tsx', 'app/agents/[id]/agent-detail-client.tsx', 'app/agents/agents-client.tsx']) expect(code(f), f).toContain('four-sizes')
   })
 })

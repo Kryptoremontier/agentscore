@@ -130,7 +130,7 @@ describe('MCP get_agent_trust resolves ERC-8004 agents', () => {
 describe('the /agents/[id] page reads one cohort agent, not the whole cohort', () => {
   it('uses fetchCohortAgent and surfaces a failed read', async () => {
     const { readFileSync } = await import('node:fs')
-    const page = readFileSync('src/app/agents/[id]/page.tsx', 'utf8')
+    const page = readFileSync('src/app/agents/[id]/agent-detail-client.tsx', 'utf8')
     expect(page).toContain('fetchCohortAgent(agentId)')
     expect(page).not.toContain('fetchCohortAgents(')
     expect(page).toContain('cohortFailed ? null : cohortMatch?.declaredDomains')

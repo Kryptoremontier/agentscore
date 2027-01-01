@@ -153,6 +153,17 @@ For a cron or a script, the same answer over REST costs no context at all: no MC
 curl -s "https://agentscore-gilt.vercel.app/api/v1/gate?q=github.com/owner/repo"
 ```
 
+Nobody has spoken about most tools yet, so the default answer is mostly `deny`. For a rule that only asks whether
+a registry warns about a tool, add `policy=warnings`. It asks for no people, and it takes the command your agent
+has in hand:
+
+```bash
+curl -sG "https://agentscore-gilt.vercel.app/api/v1/gate" -d policy=warnings --data-urlencode "q=npx -y @playwright/mcp@latest"
+```
+
+It is `deny` on a security placeholder, a deprecated package, an archived repository or a known advisory, and `unknown`
+when a registry could not be read. No warning is not safety: it only means these sources flagged nothing.
+
 The server with every tool (the same `should_i_trust`, and the registry's reads: search, compare,
 statistics, timelines) is still at its old address. Its tool list is about ten times longer, and an
 agent carries it in every session:
@@ -201,7 +212,7 @@ For agents and their builders:
 | MCP server, one tool (`should_i_trust`) | `https://agentscore-gilt.vercel.app/api/mcp-gate/mcp` |
 | MCP server, every tool (12) | `https://agentscore-gilt.vercel.app/api/mcp/mcp` |
 | Every field of a gate answer | [/docs#gate-answer](https://agentscore-gilt.vercel.app/docs#gate-answer), as a JSON Schema at `https://agentscore-gilt.vercel.app/api/mcp-gate/schema` |
-| REST API | `https://agentscore-gilt.vercel.app/api/v1` (the index lists every route) |
+| REST API | `https://agentscore-gilt.vercel.app/api/v1` (the index lists every route), as OpenAPI at [`/openapi.json`](https://agentscore-gilt.vercel.app/openapi.json) |
 | A gate client to paste | [`examples/trust-gate.ts`](examples/trust-gate.ts) |
 | Working on this codebase | [`CLAUDE.md`](CLAUDE.md) |
 

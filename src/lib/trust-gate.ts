@@ -50,6 +50,16 @@ export type GatePolicy =
   | { minTier: 'trusted' | 'verified' }
   | { minPeople: number; area?: string; minAgeDays?: number; maxPeopleAgainst?: number } // area = a trust context's shown name (GATE_AREAS)
   | { minPeopleITrust: number; area?: string; minAgeDays?: number; maxPeopleAgainst?: number } // counted among the caller's `trustedWallets`
+  | WarningsPolicy
+
+/**
+ * Etap 19 A: the named policy `policy=warnings`. It asks for no people: registry facts decide
+ * (added to the answer after this decision), and only a Disputed item, or more people against it than `maxPeopleAgainst`, is
+ * denied because of people. This file never reads a registry, so its own answer under this policy is
+ * `unknown` until the facts are beside it: an answer that skipped them can never be an `allow`.
+ */
+export interface WarningsPolicy { policy: 'warnings'; maxPeopleAgainst?: number }
+export const isWarningsPolicy = (p: object | null | undefined): p is WarningsPolicy => !!p && 'policy' in p && p.policy === 'warnings'
 
 /** The policy as the answer states it: with the age rule it applied, and how many wallets the caller named. */
 export type StatedGatePolicy = GatePolicy & { minAgeDays: number; trustedWallets?: number }
@@ -143,11 +153,14 @@ export interface GateDecision {
   areasAgainst: { area: string; people: number }[] | null
 }
 
-/** One agent an ambiguous id fits (Etap 9). `peopleVouching: null` = that read failed. */
+/**
+ * One agent an ambiguous id fits (Etap 9), or one address a bare package name can mean (Etap 19 A: then `id` is
+ * that address, and `origin` its registry). `id` is what to ask with next. `peopleVouching: null` = that read failed.
+ */
 export interface GateCandidate {
   id: string
   name: string
-  origin: 'agentscore' | 'erc8004'
+  origin: 'agentscore' | 'erc8004' | 'npm' | 'pypi'
   peopleVouching: number | null
 }
 
@@ -251,6 +264,9 @@ export const GATE_LOOKUP_UNREAD =
   'Couldn’t read this agent from the Intuition network right now, so this is not a yes — do not pay or delegate; try again shortly.'
 export const GATE_VOUCHES_UNREAD =
   'Couldn’t read who trusts this agent right now, so this is not a yes — do not pay or delegate; try again shortly.'
+/** `policy=warnings` before the registry's facts are beside the decision (the step after this one). */
+export const GATE_FACTS_NOT_READ =
+  'Your policy (policy=warnings) is decided on what its registry says, and that was not read, so this is not a yes: do not proceed on this answer; try again shortly.'
 const SUMMARY_UNREAD = 'Couldn’t read what people have said about this right now. This is not a yes and not a no.'
 
 /** The id fits more than one agent: never a guess between them — `unknown`, naming the candidates. */
@@ -279,8 +295,10 @@ export interface GatePolicyInput {
   /** A list, or one string with commas or spaces between addresses (the REST query). */
   trustedWallets?: unknown
   minAgeDays?: unknown
-  /** Etap 11: the most people against it the caller accepts (people policies). */
+  /** Etap 11: the most people against it the caller accepts (people policies, and `policy=warnings`). */
   maxPeopleAgainst?: unknown
+  /** Etap 19 A: a policy by its name. One exists: `warnings`. */
+  policy?: unknown
 }
 
 const present = (v: unknown) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)
@@ -319,13 +337,18 @@ function parseTrustedWallets(input: unknown): { ok: true; wallets: string[] } | 
  * says which of them trust it (`peopleYouTrust`); only `minPeopleITrust` decides on them.
  */
 export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
-  const { minTier, minPeople, area, minPeopleITrust, trustedWallets, minAgeDays, maxPeopleAgainst } = input
+  const { minTier, minPeople, area, minPeopleITrust, trustedWallets, minAgeDays, maxPeopleAgainst, policy } = input
   const kinds = [present(minTier), present(minPeople), present(minPeopleITrust)].filter(Boolean).length
   if (kinds > 1) {
     // The wording before Etap 13, for the two policies that existed then.
     if (present(minTier) && present(minPeople) && !present(minPeopleITrust)) return { ok: false, error: 'Give either minTier or minPeople, not both.' }
     return { ok: false, error: 'Give one of minTier, minPeople or minPeopleITrust, not several.' }
   }
+  const byName = present(policy)
+  if (byName && policy !== 'warnings') {
+    return { ok: false, error: 'policy must be "warnings". Leave it out for a policy on people (minTier, minPeople or minPeopleITrust; the default is minTier "trusted").' }
+  }
+  if (byName && kinds > 0) return { ok: false, error: 'policy=warnings asks for no people: give it without minTier, minPeople and minPeopleITrust.' }
   const peoplePolicy = present(minPeople) || present(minPeopleITrust)
   if (present(area) && !peoplePolicy) {
     return { ok: false, error: 'area goes with minPeople (e.g. minPeople=1&area=Crypto / Onchain).' }
@@ -333,7 +356,7 @@ export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
   if (present(minAgeDays) && !peoplePolicy) {
     return { ok: false, error: `minAgeDays goes with minPeople or minPeopleITrust. minTier always uses the tier’s own ${COUNTS_AFTER_DAYS}-day rule.` }
   }
-  if (present(maxPeopleAgainst) && !peoplePolicy) {
+  if (present(maxPeopleAgainst) && !peoplePolicy && !byName) {
     return { ok: false, error: 'maxPeopleAgainst goes with minPeople or minPeopleITrust. minTier needs none: a Disputed item is never Established or Verified.' }
   }
   if (present(minPeopleITrust) && !present(trustedWallets)) {
@@ -353,6 +376,14 @@ export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
     }
     return { ok: true, policy: { minTier }, trustedWallets: circle }
   }
+  let against: number | undefined
+  if (present(maxPeopleAgainst)) {
+    against = wholeNumber(maxPeopleAgainst)
+    if (!Number.isSafeInteger(against) || against < 0 || against > GATE_MAX_PEOPLE_AGAINST_MAX) {
+      return { ok: false, error: 'maxPeopleAgainst must be a whole number, 0 or more (leave it out for no limit).' }
+    }
+  }
+  if (byName) return { ok: true, policy: { policy: 'warnings', ...(against === undefined ? {} : { maxPeopleAgainst: against }) }, trustedWallets: circle }
   if (!peoplePolicy) return { ok: true, policy: DEFAULT_GATE_POLICY, trustedWallets: circle }
 
   const which = present(minPeople) ? 'minPeople' : 'minPeopleITrust'
@@ -375,13 +406,6 @@ export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
       return { ok: false, error: `minAgeDays must be a whole number from 0 to ${GATE_MIN_AGE_DAYS_MAX} (default ${COUNTS_AFTER_DAYS}).` }
     }
   }
-  let against: number | undefined
-  if (present(maxPeopleAgainst)) {
-    against = wholeNumber(maxPeopleAgainst)
-    if (!Number.isSafeInteger(against) || against < 0 || against > GATE_MAX_PEOPLE_AGAINST_MAX) {
-      return { ok: false, error: 'maxPeopleAgainst must be a whole number, 0 or more (leave it out for no limit).' }
-    }
-  }
   const rest = { ...(label ? { area: label } : {}), ...(age === undefined ? {} : { minAgeDays: age }), ...(against === undefined ? {} : { maxPeopleAgainst: against }) }
   return {
     ok: true,
@@ -392,7 +416,7 @@ export function parseGatePolicy(input: GatePolicyInput): PolicyParse {
 
 /** The age rule a policy applies: the caller's `minAgeDays` with a people policy, else the tier's own days. */
 export function gateAgeDays(policy: GatePolicy): number {
-  return 'minTier' in policy ? COUNTS_AFTER_DAYS : policy.minAgeDays ?? COUNTS_AFTER_DAYS
+  return 'minAgeDays' in policy ? policy.minAgeDays ?? COUNTS_AFTER_DAYS : COUNTS_AFTER_DAYS
 }
 
 /** The policy as an answer states it. */
@@ -670,7 +694,7 @@ export function decideTrustGate(
   const circle = ctx.trustedWallets ?? null
   const names = ctx.names ?? {}
   const noun = about?.kind === 'item' ? 'it' : 'this agent'
-  const area = 'minTier' in policy ? undefined : policy.area
+  const area = 'area' in policy ? policy.area : undefined
   const days = gateAgeDays(policy)
 
   // The tier and the per-area counts: the one rule (7 days), whatever the policy's own age is.
@@ -721,7 +745,21 @@ export function decideTrustGate(
     areasAgainst: areasAgainstOf(attested, now),
   }
 
-  // An item nobody has said anything about (its atom may not exist yet): a plain no under any policy, never a warning.
+  // Etap 19 A, `policy=warnings`: people decide one thing only, how many are against it.
+  if (isWarningsPolicy(policy)) {
+    const limit = policy.maxPeopleAgainst
+    const tooManyAgainst = limit !== undefined && against.counted.size > limit
+    if (tooManyAgainst || (disputed && limit === undefined)) {
+      const reason = tooManyAgainst
+        ? `${peopleAgainstIt(against.counted.size)}; your policy allows at most ${limit}. ${peopleAgeRule(days, 0)}`
+        : `Disputed: ${peopleTrust(tierResult.attesters)} it and ${tierResult.against} ${tierResult.against === 1 ? 'is' : 'are'} against it. ` +
+          `Your policy (policy=warnings) denies a Disputed item unless it says how many people against it are accepted (maxPeopleAgainst). ${peopleAgeRule(days, 0)}`
+      return laidOut({ ...shared, decision: 'deny', reason })
+    }
+    return laidOut({ ...shared, decision: 'unknown', reason: GATE_FACTS_NOT_READ })
+  }
+
+  // An item nobody has said anything about (its atom may not exist yet): a plain no under any policy that asks for people, never a warning.
   if (about?.kind === 'item' && all.trust.length === 0 && all.against.length === 0) return laidOut({ ...shared, decision: 'deny', reason: GATE_NOBODY })
 
   /** People against who wait: said, never counted. */

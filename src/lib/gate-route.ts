@@ -25,6 +25,7 @@ export async function gateResponse(request: NextRequest, id: string): Promise<Ne
     trustedWallets: q.getAll('trustedWallets'),
     minAgeDays: q.get('minAgeDays'),
     maxPeopleAgainst: q.get('maxPeopleAgainst'),
+    policy: q.get('policy'),
   })
   if (!parsed.ok) return apiError(parsed.error, 400)
   // Etap 17: the caller's own rule on what its registry says. A bad value is refused, never ignored.
@@ -58,7 +59,7 @@ export async function gateResponse(request: NextRequest, id: string): Promise<Ne
 export interface GateBatchBody {
   addresses?: unknown
   minTier?: unknown; minPeople?: unknown; area?: unknown; minPeopleITrust?: unknown; trustedWallets?: unknown
-  minAgeDays?: unknown; maxPeopleAgainst?: unknown; denyOn?: unknown
+  minAgeDays?: unknown; maxPeopleAgainst?: unknown; denyOn?: unknown; policy?: unknown
 }
 
 const param = (v: unknown): string | null => (v == null ? null : typeof v === 'string' ? v : typeof v === 'number' ? String(v) : JSON.stringify(v))
@@ -80,7 +81,7 @@ export async function gateBatchResponse(request: NextRequest): Promise<NextRespo
   if (!asked.ok) return apiError(asked.error, 400)
   const parsed = parseGatePolicy({
     minTier: param(body.minTier), minPeople: param(body.minPeople), area: param(body.area), minPeopleITrust: param(body.minPeopleITrust),
-    trustedWallets: list(body.trustedWallets) ?? [], minAgeDays: param(body.minAgeDays), maxPeopleAgainst: param(body.maxPeopleAgainst),
+    trustedWallets: list(body.trustedWallets) ?? [], minAgeDays: param(body.minAgeDays), maxPeopleAgainst: param(body.maxPeopleAgainst), policy: param(body.policy),
   })
   if (!parsed.ok) return apiError(parsed.error, 400)
   const deny = parseDenyOn(list(body.denyOn))

@@ -110,12 +110,12 @@ describe('mono for eyebrows (and the landing check row) — not for data labels'
     expect(css).toMatch(/\.eyebrow-slash::before \{\s*content: "\/\/ ";\s*content: "\/\/ " \/ "";/)
   })
   it('the page and section eyebrows use it', () => {
-    for (const f of ['app/skills/page.tsx', 'app/claims/page.tsx', 'app/docs/page.tsx']) {
+    for (const f of ['app/skills/page.tsx', 'app/claims/page.tsx', 'app/archive/docs/page.tsx']) {
       expect(read(f), f).toMatch(/className="eyebrow eyebrow-slash /)
     }
-    // /docs: "Platform Documentation" in the same mono amber line, no pill left.
-    expect(read('app/docs/page.tsx')).toMatch(/<p className="eyebrow eyebrow-slash text-accent mb-5">Platform Documentation<\/p>/)
-    expect(read('app/docs/page.tsx')).not.toMatch(/rounded-full mb-5 text-xs font-semibold uppercase tracking-widest/)
+    // The older documentation (/archive/docs since Etap 19 A): "Platform Documentation" in the same mono amber line, no pill left.
+    expect(read('app/archive/docs/page.tsx')).toMatch(/<p className="eyebrow eyebrow-slash text-accent mb-5">Platform Documentation<\/p>/)
+    expect(read('app/archive/docs/page.tsx')).not.toMatch(/rounded-full mb-5 text-xs font-semibold uppercase tracking-widest/)
     // The landing's section eyebrows (Etap 8b): mono too — "■ How it works", the square in the accent.
     expect(read('components/landing/story-parts.tsx')).toMatch(/<p className="eyebrow inline-flex items-center gap-2/)
     for (const f of ['components/landing/HowItWorks.tsx', 'components/landing/TrustOverTime.tsx', 'components/landing/GateExample.tsx', 'components/landing/TrustContexts.tsx']) {

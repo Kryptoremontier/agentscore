@@ -1348,6 +1348,91 @@ export const GATE_ADDRESS_EXAMPLES = [
         }
       }
     }
+  },
+  {
+    "what": "an npm package under policy=warnings: registry facts decide, nobody has to have spoken",
+    "request": "/api/v1/gate?q=npmjs.com/package/@playwright/mcp&policy=warnings",
+    "data": {
+      "decision": "allow",
+      "reason": "No warnings from npm, GitHub, OSV. Nobody has said if it works. Your policy asks for no people.",
+      "tier": "unverified",
+      "peopleVouching": 0,
+      "peoplePending": 0,
+      "areas": [],
+      "policy": {
+        "policy": "warnings",
+        "minAgeDays": 7
+      },
+      "meta": {
+        "dataAgeSeconds": 0,
+        "dataReadAt": "2027-01-01T12:35:19.215Z"
+      },
+      "summary": "Nobody has said anything about this yet.",
+      "signal": "none",
+      "people": [],
+      "peopleMore": 0,
+      "sayUrl": "https://agentscore-gilt.vercel.app/check?q=npmjs.com/package/%40playwright/mcp",
+      "peopleYouTrust": null,
+      "subject": {
+        "kind": "item",
+        "name": "npmjs.com/package/@playwright/mcp",
+        "address": "npmjs.com/package/@playwright/mcp",
+        "atom": false
+      },
+      "agentId": null,
+      "usage": {
+        "source": "arp",
+        "worked": 0,
+        "failed": 0,
+        "topReason": null,
+        "readAt": "2027-01-01T12:35:19.215Z"
+      },
+      "disputed": false,
+      "peopleAgainst": 0,
+      "peopleAgainstPending": 0,
+      "areasAgainst": [],
+      "kind": "tool",
+      "category": null,
+      "categoryStatus": "none",
+      "areaLabels": [],
+      "facts": {
+        "status": "read",
+        "sources": [
+          "npm",
+          "GitHub",
+          "OSV"
+        ],
+        "deprecated": null,
+        "securityHold": false,
+        "archived": false,
+        "advisories": {
+          "count": 0,
+          "ids": []
+        },
+        "repository": {
+          "address": "github.com/microsoft/playwright-mcp",
+          "confirmed": true
+        },
+        "firstReleaseAt": "2025-03-13T00:36:23.518Z",
+        "lastReleaseAt": "2026-12-17T23:32:35.159Z",
+        "readAt": "2027-01-01T12:35:19.221Z",
+        "yanked": null,
+        "unread": []
+      },
+      "warnings": [],
+      "related": {
+        "address": "github.com/microsoft/playwright-mcp",
+        "relation": "repository",
+        "people": {
+          "for": 0,
+          "against": 0
+        },
+        "peoplePending": {
+          "for": 0,
+          "against": 0
+        }
+      }
+    }
   }
 ] as const
 

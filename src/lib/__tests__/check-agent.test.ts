@@ -189,8 +189,10 @@ describe('the page', () => {
   it('a plain GET form named q (works before JS), on /check and every permalink', () => {
     const box = readFileSync('src/components/check/CheckBox.tsx', 'utf8')
     expect(box).toMatch(/<form action="\/check" method="get"/)
-    expect(box).toMatch(/name="q"/)
-    expect(page).toMatch(/<CheckBox q=\{q\} builder=\{builder\} \/>/)
+    // Etap 19 A: the field is shared with /gate; it reads a command in the browser before the form is sent.
+    expect(box).toMatch(/<AskInput id="check-q" /)
+    expect(readFileSync('src/components/shared/AskInput.tsx', 'utf8')).toMatch(/name="q"/)
+    expect(page).toMatch(/<CheckBox q=\{command \? '' : q\} builder=\{builder\} \/>/)
     expect(readFileSync('src/app/check/[id]/page.tsx', 'utf8')).toMatch(/<CheckBox \/>/)
   })
   it('reads only through lib/check-data (the /agents answer and the cached cohort)', () => {

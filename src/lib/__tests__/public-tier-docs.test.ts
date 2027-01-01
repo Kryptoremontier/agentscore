@@ -9,7 +9,7 @@ import { AGENT_TIER_LADDER } from '../agent-tier'
  * ladder as THE trust tiers.
  */
 
-const SURFACES = ['README.md', 'docs/TRUST_SCORING.md', 'src/app/docs/page.tsx']
+const SURFACES = ['README.md', 'docs/TRUST_SCORING.md', 'src/app/archive/docs/page.tsx']
 const read = (f: string) => readFileSync(f, 'utf8')
 
 describe('public docs carry the thesis agent ladder', () => {

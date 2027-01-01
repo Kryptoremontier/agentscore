@@ -44,17 +44,17 @@ beforeEach(() => { trustGateFor.mockReset() })
 
 describe('what the page was asked', () => {
   it('the policy parameters are exactly the endpoint\'s', () => {
-    expect([...GATE_POLICY_PARAMS]).toEqual(['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst', 'denyOn'])
+    expect([...GATE_POLICY_PARAMS]).toEqual(['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst', 'denyOn', 'policy'])
     const route = read('lib/gate-route.ts')
     for (const name of GATE_POLICY_PARAMS) expect(route, name).toContain(`'${name}'`)
     expect(GATE_Q_MAX).toBe(2048)
   })
 
   it('keeps q and the policy as given, and nothing else from the address', () => {
-    const asked = gatePageQuery({ q: '  github.com/owner/repo ', minPeople: '2', area: 'AI / Coding', minAgeDays: '0', utm_source: 'x', policy: 'y' })
+    const asked = gatePageQuery({ q: '  github.com/owner/repo ', minPeople: '2', area: 'AI / Coding', minAgeDays: '0', utm_source: 'x', ref: 'y' })
     expect(asked.q).toBe('github.com/owner/repo')
     expect(asked.policyQuery).toBe('minPeople=2&area=AI+%2F+Coding&minAgeDays=0')
-    expect(asked.input).toEqual({ minTier: null, minPeople: '2', area: 'AI / Coding', minPeopleITrust: null, trustedWallets: [], minAgeDays: '0', maxPeopleAgainst: null, denyOn: null })
+    expect(asked.input).toEqual({ minTier: null, minPeople: '2', area: 'AI / Coding', minPeopleITrust: null, trustedWallets: [], minAgeDays: '0', maxPeopleAgainst: null, denyOn: null, policy: null })
   })
 
   it('every trustedWallets value is kept, repeated or not', () => {
@@ -247,25 +247,28 @@ describe('the policy in plain words', () => {
 
 describe('the page itself', () => {
   const live = read('components/gate/GateLive.tsx')
+  // Etap 19 A: one read of the endpoint is a hook, used once per policy.
+  const reader = read('components/gate/use-gate-view.ts')
   const page = read('app/gate/page.tsx')
   const og = read('app/gate/og/route.tsx')
 
   it('reads the endpoint an agent asks, marked as our own page, with a cap on the wait', () => {
     expect(INTERNAL_HEADER).toBe(INTERNAL_HEADER_NAME)
     expect(live).toMatch(/gateApiPath\(q, policyQuery\)/)
-    expect(live).toMatch(/headers: \{ \[INTERNAL_HEADER_NAME\]: '1' \}/)
-    expect(live).toMatch(/AbortSignal\.timeout\(GATE_PAGE_FETCH_TIMEOUT_MS\)/)
-    expect(live).toMatch(/setInterval\(tick, GATE_PAGE_POLL_SECONDS \* 1000\)/)
+    expect(reader).toMatch(/headers: \{ \[INTERNAL_HEADER_NAME\]: '1' \}/)
+    expect(reader).toMatch(/AbortSignal\.timeout\(GATE_PAGE_FETCH_TIMEOUT_MS\)/)
+    expect(reader).toMatch(/setInterval\(tick, GATE_PAGE_POLL_SECONDS \* 1000\)/)
   })
 
   it('whatever a read comes to replaces the view: there is no branch that keeps the answer from before', () => {
-    expect(live).toMatch(/next = gateViewOf\(res\.status,/)
-    expect(live).toMatch(/next = gateViewOfError\(err\)/)
-    expect(live.match(/setView\(/g)).toHaveLength(1)
-    expect(live).toMatch(/if \(alive\.current\) setView\(next\)/)
+    expect(reader).toMatch(/next = gateViewOf\(res\.status,/)
+    expect(reader).toMatch(/next = gateViewOfError\(err\)/)
+    expect(reader.match(/setView\(/g)).toHaveLength(1)
+    expect(live).not.toMatch(/setView\(/)
+    expect(reader).toMatch(/if \(alive\.current\) setView\(next\)/)
     // People, the ARP line and the Trust button are drawn from the answer on the page, never from an older one.
-    expect(live).not.toMatch(/useRef<Gate(View|Answer)/)
-    expect(live).not.toMatch(/last(Answer|View|Good)/i)
+    expect(live + reader).not.toMatch(/useRef<Gate(View|Answer)/)
+    expect(live + reader).not.toMatch(/last(Answer|View|Good)/i)
   })
 
   it('a failed read prints the failure and its error; the decision word is the view\'s', () => {
@@ -292,8 +295,8 @@ describe('the page itself', () => {
   })
 
   it('a tab in the background asks nothing, and asks at once when it is looked at again', () => {
-    expect(live).toMatch(/if \(document\.hidden\) \{ setPaused\(true\); return \}/)
-    expect(live).toMatch(/addEventListener\('visibilitychange'/)
+    expect(reader).toMatch(/if \(document\.hidden\) \{ setPaused\(true\); return \}/)
+    expect(reader).toMatch(/addEventListener\('visibilitychange'/)
     expect(live).toMatch(/let cancelled = false/)
   })
 

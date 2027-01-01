@@ -155,7 +155,7 @@ export function parseTomlTables(text: string): TomlTables {
 // ─── One MCP server entry ─────────────────────────────────────────────────────
 
 /** A tool, or why there is none: `own` = it runs from the person's own files or machine, `unnamed` = we can't tell. */
-type Named = { address: string; via?: string } | 'own' | 'unnamed'
+export type Named = { address: string; via?: string } | 'own' | 'unnamed'
 
 /** A package's tool: the listed tool it belongs to (then `via` is the package's own page), or its own page. */
 function namedPackage(host: 'npm' | 'pypi', name: string): Named {
@@ -459,13 +459,23 @@ function addressOfToken(token: string): string | null {
 }
 
 const RUNNERS = /^(?:npx|bunx|pnpx|uvx|pipx|docker|podman)$/
+/** Runners of two words: `pnpm dlx`, `uv tool run`. The first word alone (`npm install x`) runs nothing we read. */
+const RUNNERS_OF_TWO = /^(?:(?:pnpm|yarn) dlx|npm (?:exec|x)|bun x|uv tool)$/
+
+/** Where the runner stands in a command line's words; -1 = there is none. */
+/** `node server.js`, `python -m x`, `./run.sh`: a command of the person's own machine, never words with a space in them. */
+export const isLocalCommand = (words: readonly string[]): boolean =>
+  words.length > 1 && (/^(?:\.{0,2}|~)[\\/]/.test(words[0]) || (LOCAL_RUNNERS.has(baseName(words[0])) && /^-|[\\/]|\.\w+$/.test(words[1])))
+
+export const runnerAt = (words: readonly string[]): number =>
+  words.findIndex((w, i) => RUNNERS.test(baseName(w)) || RUNNERS_OF_TWO.test(`${baseName(w)} ${words[i + 1] ?? ''}`))
 
 function readLines(text: string): ReadTools {
   const parts: ReadTools[] = []
   for (const line of text.split(/\r?\n/)) {
     const words = line.trim().replace(/^[-*•]\s+/, '').split(/[\s,]+/).filter(Boolean)
     // A command to run or to add a server (`claude mcp add x -- npx -y <package>`): read from its runner on.
-    const at = words.findIndex((w) => RUNNERS.test(baseName(w)))
+    const at = runnerAt(words)
     if (at >= 0) { parts.push(readEntries([{ command: words[at], args: words.slice(at + 1) }])); continue }
     parts.push({ ...NOTHING_READ, tools: words.map(addressOfToken).filter((a): a is string => a !== null).map((address) => ({ address, in: 'list' })) })
   }

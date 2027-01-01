@@ -10,6 +10,8 @@ export interface PackageReading {
   host: 'npm' | 'pypi'
   /** The address its registry page has: `npmjs.com/package/react`. */
   address: string
+  /** The name its registry knows it by. */
+  name: string
 }
 
 /** An id of ours, never a package's name: a wallet or a term id, an ERC-8004 number. */
@@ -25,7 +27,7 @@ export function packageReadingsOf(raw: string): PackageReading[] {
   const out: PackageReading[] = []
   const reading = (host: PackageReading['host'], address: string) => {
     const parsed = parseItemAddress(address)
-    if (parsed.status === 'item' && parsed.item.kind === host) out.push({ host, address: parsed.item.address })
+    if (parsed.status === 'item' && parsed.item.kind === host) out.push({ host, address: parsed.item.address, name: parsed.item.address.replace(/^(?:npmjs\.com\/package|pypi\.org\/project)\//, '') })
   }
   // npm's names are lower case; a name with a capital can only be PyPI's.
   if (text === text.toLowerCase()) reading('npm', `npmjs.com/package/${text}`)

@@ -18,7 +18,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 
 describe('the profile has no flag button; reports stay in the modal flow', () => {
   it('the breadcrumb row holds Share only; Flag is left only as the not-found icon', () => {
-    const profile = code('app/agents/[id]/page.tsx')
+    const profile = code('app/agents/[id]/agent-detail-client.tsx')
     expect(profile).not.toMatch(/<Button variant="ghost" size="icon">\s*<Flag/)
     expect(profile.match(/<Flag /g)).toHaveLength(1)
     expect(profile).toMatch(/<Flag className="w-8 h-8 text-red-500" \/>/)

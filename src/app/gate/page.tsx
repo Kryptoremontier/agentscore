@@ -1,8 +1,10 @@
 import { GateAskFirst } from '@/components/gate/GateAskFirst'
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 import { PageBackground } from '@/components/shared/PageBackground'
+import { AskInput } from '@/components/shared/AskInput'
 import { GateLive } from '@/components/gate/GateLive'
-import { readGateForPage } from '@/lib/gate-page-data'
+import { readGateForPage, readOtherForPage } from '@/lib/gate-page-data'
 import { GATE_POLICY_PARAMS, gateImagePath, gatePageQuery, gatePagePath, gateViewDecision, type PageSearchParams } from '@/lib/gate-page'
 import {
   GATE_PAGE_TITLE, GATE_PAGE_EYEBROW, GATE_PAGE_SUB, GATE_PAGE_LABEL, GATE_PAGE_PLACEHOLDER, GATE_PAGE_BUTTON, GATE_PAGE_TRY,
@@ -35,6 +37,8 @@ export async function generateMetadata({ searchParams }: { searchParams: PageSea
   const { q, policyQuery } = gatePageQuery(searchParams)
   if (!q) return { title: `${GATE_PAGE_TITLE} · AgentScore`, description: GATE_PAGE_SUB }
   const read = await readGateForPage(searchParams)
+  // A command is never repeated: not in the title either.
+  if (read.status === 'named' || (read.status === 'refused' && !read.q)) return { title: `${GATE_PAGE_TITLE} · AgentScore`, description: GATE_PAGE_SUB }
   const title = `${q} · ${GATE_PAGE_TITLE} · AgentScore`
   if (read.status !== 'asked') return { title, description: GATE_PAGE_SUB }
   const decision = GATE_PAGE_DECISION[gateViewDecision(read.view)]
@@ -56,15 +60,7 @@ function GateBox({ q, searchParams }: { q: string; searchParams: PageSearchParam
     <>
       <form action="/gate" method="get" className="flex flex-col sm:flex-row gap-2" role="search" data-testid="gate-form">
         <label htmlFor="gate-q" className="sr-only">{GATE_PAGE_LABEL}</label>
-        <input
-          id="gate-q"
-          name="q"
-          defaultValue={q}
-          placeholder={GATE_PAGE_PLACEHOLDER}
-          autoComplete="off"
-          spellCheck={false}
-          className="w-full sm:flex-1 min-w-0 h-12 rounded-sm border border-white/15 bg-[#0D0F13] px-4 text-white placeholder:text-[#5C6570] focus:outline-none focus:border-accent/70"
-        />
+        <AskInput id="gate-q" defaultValue={q} placeholder={GATE_PAGE_PLACEHOLDER} />
         {/* The policy stays the caller's through a new question: the same parameters, unchanged. */}
         {kept.map(([name, value], i) => (GATE_POLICY_PARAMS as readonly string[]).includes(name) ? <input key={`${name}-${i}`} type="hidden" name={name} value={value} /> : null)}
         <button type="submit" className="btn-primary h-12 px-6">{GATE_PAGE_BUTTON}</button>
@@ -76,6 +72,8 @@ function GateBox({ q, searchParams }: { q: string; searchParams: PageSearchParam
 
 export default async function GatePage({ searchParams }: { searchParams: PageSearchParams }) {
   const read = await readGateForPage(searchParams)
+  if (read.status === 'named') redirect(gatePagePath(read.address, read.policyQuery))
+  const other = read.status === 'asked' ? await readOtherForPage(read) : null
   return (
     <PageBackground image="wave" opacity={0.2}>
       <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-24 pb-28 lg:pb-16">
@@ -84,7 +82,7 @@ export default async function GatePage({ searchParams }: { searchParams: PageSea
           <>
             <p className="text-lg font-bold text-white mt-2">{GATE_PAGE_TITLE}</p>
             <div className="mt-6">
-              <GateLive q={read.q} policyQuery={read.policyQuery} policy={read.policy} initial={read.view} />
+              <GateLive q={read.q} policyQuery={read.policyQuery} policy={read.policy} initial={read.view} other={other!} />
             </div>
             <div className="mt-10 pt-6 border-t border-white/10">
               <GateBox q="" searchParams={searchParams} />
@@ -96,9 +94,9 @@ export default async function GatePage({ searchParams }: { searchParams: PageSea
             <p className="text-[#B5BDC6] mt-2" data-page-purpose>{GATE_PAGE_SUB}</p>
             {read.status === 'refused' && (
               <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5" data-testid="gate-refused">
-                <p className="text-xs uppercase tracking-wider text-[#7A838D]">{GATE_PAGE_ASKED_ABOUT}</p>
-                <p className="mt-1 text-white break-all">{read.q}</p>
-                <p className="mt-3 text-white">{GATE_PAGE_REFUSED}</p>
+                {read.q && <p className="text-xs uppercase tracking-wider text-[#7A838D]">{GATE_PAGE_ASKED_ABOUT}</p>}
+                {read.q && <p className="mb-3 mt-1 text-white break-all">{read.q}</p>}
+                {read.q && <p className="text-white">{GATE_PAGE_REFUSED}</p>}
                 <p className="mt-1 text-sm text-[#B5BDC6] font-mono break-words" data-testid="gate-refused-error">{read.error}</p>
               </div>
             )}

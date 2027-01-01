@@ -11,7 +11,7 @@ import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
 import { SERVER_CACHE_TTL, TTL_JITTER } from '@/lib/server-cache'
 import { GATE_AREAS_WORDS, GATE_NOBODY, GATE_NOT_FOUND, GATE_PEOPLE_MAX, GATE_TRUSTED_WALLETS_MAX, WHO_COUNTS_MAPPING, DISPUTED_MAPPING } from '@/lib/trust-gate'
 import { EXAMPLE_GATE, GATE_ADDRESS_EXAMPLES, GATE_ID_EXAMPLES } from '@/lib/gate-example'
-import { MCP_GATE_TOOLS_LIST_MAX, SIGNAL_NONE_LINE, ASK_FIRST_LINE, ASK_FIRST_LINE_WORDS, ASK_FIRST_RULE, ASK_FIRST_RULE_WORDS, CLAUDE_CODE_ADD_ALL, GATE_ANSWER_DOCS_URL, GATE_ANSWER_SCHEMA_URL, GATE_CURL, GATE_CURL_WORDS, GATE_SCOPE, MCP_ALL_SERVER_WORDS, MCP_GATE_SERVER_URL, MCP_GATE_SERVER_WORDS, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL, GATE_FACTS_FIELDS, GATE_FACTS_MEANING, GATE_WARNINGS_MEANING, GATE_NO_WARNING_LINE, GATE_HOLD_MEANING, GATE_DENY_ON_MEANING, GATE_RELATED_FIELDS, GATE_RELATED_MEANING, GATE_BATCH_MEANING, GATE_BATCH_CURL } from '@/lib/gate-docs'
+import { MCP_GATE_TOOLS_LIST_MAX, SIGNAL_NONE_LINE, ASK_FIRST_LINE, ASK_FIRST_LINE_WORDS, ASK_FIRST_RULE, ASK_FIRST_RULE_WORDS, CLAUDE_CODE_ADD_ALL, GATE_ANSWER_DOCS_URL, GATE_ANSWER_SCHEMA_URL, GATE_CURL, GATE_CURL_WORDS, GATE_SCOPE, MCP_ALL_SERVER_WORDS, MCP_GATE_SERVER_URL, MCP_GATE_SERVER_WORDS, CLAUDE_CODE_ADD, CLAUDE_CODE_CHECK, CLAUDE_CODE_MCP_DOCS, CLAUDE_CODE_PROJECT_FILE, CLAUDE_CODE_PROJECT_JSON, CURSOR_NOT_VERIFIED, GATE_LIVE_PAGE_EXAMPLE, GATE_SIGNAL_MEANINGS, GATE_USAGE_FIELDS, GATE_USAGE_MEANING, GATE_LABELS_FIELDS, GATE_LABELS_MEANING, GATE_AREA_LABELS_FIELDS, GATE_AREA_LABELS_MEANING, MCP_SERVER_URL, GATE_FACTS_FIELDS, GATE_FACTS_MEANING, GATE_WARNINGS_MEANING, GATE_NO_WARNING_LINE, GATE_HOLD_MEANING, GATE_DENY_ON_MEANING, GATE_RELATED_FIELDS, GATE_RELATED_MEANING, GATE_BATCH_MEANING, GATE_BATCH_CURL, GATE_COMMAND_MEANING, GATE_POLICIES, GATE_POLICIES_HEADING, GATE_WARNINGS_POLICY_MEANING } from '@/lib/gate-docs'
 import { TRUST_GATE_EXAMPLE_URL } from '@/lib/site'
 import { SCORE_IS_PEOPLE } from '@/lib/people-headline'
 
@@ -89,6 +89,7 @@ anything, the second is the older form for an agent id.
                     or an agent: its Intuition term id, its ERC-8004 id, the wallet
                     that registered it, its exact name.
                     AgentScore never fetches the address.
+  ${GATE_COMMAND_MEANING.replace(/`/g, '"')}
   Policy (one of):  minTier = trusted (the default; Established on screen) | verified
                     minPeople = N (distinct people who trust it), optional area = the
                     trust context, by its name in any letter case
@@ -96,6 +97,10 @@ anything, the second is the older form for an agent id.
                     ${GATE_AREAS_WORDS}
                     minPeopleITrust = N with trustedWallets = the wallets of the people
                     YOU trust (comma-separated or repeated, ${GATE_TRUSTED_WALLETS_MAX} at most), optional area
+                    policy = warnings (registry facts decide; no people are asked for)
+  ${GATE_POLICIES_HEADING}:
+${GATE_POLICIES.map((p) => `    "${p.question}" ${p.param}. ${`${p.allow} ${p.fits}`.replace(/`/g, '"')}`).join('\n')}
+  ${GATE_WARNINGS_POLICY_MEANING.replace(/`/g, '"')}
   trustedWallets may go with any policy: "peopleYouTrust" then names which of them
   trust it. An address in it that is not a wallet -> HTTP 400, never a silent deny.
   minAgeDays (with minPeople / minPeopleITrust; default 7, minimum 0) = how long a
@@ -190,6 +195,7 @@ ${ASK_FIRST_LINE_WORDS.replace(/`/g, '')}
   ${ASK_FIRST_LINE}
 ${GATE_CURL_WORDS}
   ${GATE_CURL}
+The REST API as OpenAPI 3.1: https://agentscore-gilt.vercel.app/openapi.json
 MCP server, every tool (Streamable HTTP): ${MCP_SERVER_URL}
   ${MCP_ALL_SERVER_WORDS.replace(/`/g, '"')}
   ${CLAUDE_CODE_ADD_ALL}

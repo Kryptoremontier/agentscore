@@ -130,6 +130,6 @@ describe('the surfaces: no Buy, no Sell, no PnL, no curve, and the deposit stays
     expect(copy.CARD_ROW.backing).toBeTruthy() // Etap 18: the row names it, so the block has no second heading
     expect(html).toContain(copy.BACKING_EXPLAINER)
     expect(html.toLowerCase()).not.toMatch(/\bbuy\b|\bsell\b|bonding curve|pnl/)
-    expect(code('app/agents/[id]/page.tsx')).not.toMatch(/Buy \/ Sell|Back with tTRUST/)
+    expect(code('app/agents/[id]/agent-detail-client.tsx')).not.toMatch(/Buy \/ Sell|Back with tTRUST/)
   })
 })

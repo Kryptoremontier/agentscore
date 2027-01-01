@@ -56,10 +56,10 @@ describe('1 — the two builder doors: in the footer since 2026-12-30', () => {
     expect(linkOf(LANDING_DOOR_ASK_FIRST)![1]).toBe('/docs#ask-first')
     expect(hero).not.toContain(LANDING_DOOR_ASK_FIRST)
     expect(html.indexOf(LANDING_DOOR_BUILDER)).toBeLessThan(html.indexOf(LANDING_DOOR_ASK_FIRST))
-    // /docs opens the API & MCP tab on that anchor and has the block it names.
+    // Etap 19 A: it is the first step of /docs, a page with no tabs.
     const docs = code('app/docs/page.tsx')
-    expect(docs).toMatch(/if \(hash === ASK_FIRST_ANCHOR \|\| hash === GATE_ANSWER_ANCHOR \|\| hash === LIVE_GATE_ANCHOR\) \{ setActiveTab\('api'\); setScrollTo\(hash\) \}/)
-    expect(docs).toMatch(/<div id=\{ASK_FIRST_ANCHOR\}[^>]*>Make your agent ask first<\/div>/)
+    expect(docs).toMatch(/<Step n=\{1\} id=\{ASK_FIRST_ANCHOR\} /)
+    expect(docs).toMatch(/<Step n=\{5\} id=\{GATE_ANSWER_ANCHOR\} /)
     expect(ASK_FIRST_ANCHOR).toBe('ask-first')
   })
 
@@ -146,7 +146,7 @@ describe('3 — Backing under "Details"', () => {
     const row = code('components/profile/ProfileStatRow.tsx')
     expect(row).not.toMatch(/BackingScore|\{backing\}|backing\?:/)
     expect(row).toMatch(/data-testid="backers-line"/) // the muted sentence stays: who backs it, in words
-    for (const f of ['app/agents/agents-client.tsx', 'app/agents/[id]/page.tsx']) expect(code(f)).not.toMatch(/<ProfileStatRow[^>]*backing=/)
+    for (const f of ['app/agents/agents-client.tsx', 'app/agents/[id]/agent-detail-client.tsx']) expect(code(f)).not.toMatch(/<ProfileStatRow[^>]*backing=/)
   })
 
   it('the /check card: the header is the name alone; Backing is in a closed row', () => {

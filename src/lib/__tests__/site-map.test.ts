@@ -35,8 +35,10 @@ describe('the site map', () => {
   })
 
   it('every page outside the archive and admin is linked from the menu, the footer or another page', () => {
-    const unlinked = SITE_MAP.filter((e) => !UNLINKED_ALLOWED.has(e.group) && e.linkedFrom.length === 0).map((e) => e.route)
+    const unlinked = SITE_MAP.filter((e) => !UNLINKED_ALLOWED.has(e.group) && !e.byAddress && e.linkedFrom.length === 0).map((e) => e.route)
     expect(unlinked).toEqual([])
+    // Etap 19 A: the two a program asks for by address. Neither is a page.
+    expect(SITE_MAP.filter((e) => e.byAddress).map((e) => [e.route, e.kind])).toEqual([['/robots.txt', 'route'], ['/api/[[...path]]', 'route']])
   })
 
   it('every link it names is really there: the file holds the text that links the route', () => {

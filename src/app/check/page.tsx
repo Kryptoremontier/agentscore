@@ -15,6 +15,7 @@ import { contextBySlug } from '@/lib/trust-contexts'
 import { encodeForCache } from '@/lib/json-codec'
 import type { CheckLookup } from '@/lib/check-data'
 import { checkReadOf, type CheckRead } from '@/lib/check-read'
+import { COMMAND_SAYS, toolNamedBy } from '@/lib/tool-command'
 import { walletOfName } from '@/lib/person-by-name'
 import { PersonNameMessage } from '@/components/check/PersonNameMessage'
 import { WalletRecordLink } from '@/components/check/WalletRecordLink'
@@ -60,7 +61,15 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
   // Looked up before the page renders (the /agents answer is a warm cached read — milliseconds), so
   // one agent is a real redirect to its card's permalink, the address a person shares.
   const several = listOfLine(q)
-  const lookup = q.trim() && !several ? await checkLookup(q) : null
+  // Etap 19 A — a command or a scoped npm name is its tool's address (the form does this in the browser already). The
+  // rest of the line is in no answer.
+  const byHand = several ? null : toolNamedBy(q)
+  if (byHand?.status === 'tool') {
+    const slug = contextBySlug(typeof searchParams.for === 'string' ? searchParams.for : undefined)?.slug
+    redirect(`/check?${new URLSearchParams({ q: byHand.address, ...(slug ? { for: slug } : {}), ...(builder ? { builder: '1' } : {}) })}`)
+  }
+  const command = byHand?.status === 'own' || byHand?.status === 'unnamed' ? COMMAND_SAYS[byHand.status] : null
+  const lookup = q.trim() && !several && !command ? await checkLookup(q) : null
   // A trust link by address (`?q=<address>&for=<slug>`) keeps its trust context through the redirect.
   const ask = contextBySlug(typeof searchParams.for === 'string' ? searchParams.for : undefined)
   // An ENS name is a person (Etap 16): their public record, never a card, a trust link or a badge.
@@ -82,7 +91,7 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
     <PageBackground image="wave" opacity={0.2} className={carded ? '!min-h-0' : undefined}>
       <main className={`four-sizes max-w-2xl mx-auto px-4 sm:px-6 ${carded ? 'pt-20 lg:pt-24 pb-6' : 'pt-24 pb-28 lg:pb-16'}`}>
         {/* Etap 18: a card's own page has one line over it; the title and the big field are for a page with no card. */}
-        {carded ? <CheckChange address={lookup!.address!.status === 'no-atom' ? lookup!.address!.card.name : q} q={q} /> : <CheckBox q={q} builder={builder} />}
+        {carded ? <CheckChange address={lookup!.address!.status === 'no-atom' ? lookup!.address!.card.name : q} q={q} /> : <CheckBox q={command ? '' : q} builder={builder} />}
         {builder && (
           <p className="mt-4 text-sm text-[#B5BDC6]" data-testid="check-builder-note">
             {CHECK_BUILDER_NOTE} {CHECK_BUILDER_REGISTER}
@@ -95,6 +104,8 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
               <p className="text-white">{CHECK_SEVERAL.line(several.length)}</p>
               <Link href={listHref(several)} className="btn-primary mt-3 h-11 px-4" data-testid="check-several-link">{CHECK_SEVERAL.link}</Link>
             </div>
+          ) : command ? (
+            <p className="text-white" data-testid="check-command">{command}</p>
           ) : person ? (
             <PersonNameMessage status={person.status} />
           ) : lookup?.address ? (
