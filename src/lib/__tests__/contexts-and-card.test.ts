@@ -133,7 +133,7 @@ describe('2 — the agent\'s trust card: our API, one named part', () => {
     expect(OVER_TIME_NOBODY).toBe('Nobody trusts this agent yet. Be the first.')
   })
   it('on /agents/[id] (both views) and in the modal (loaded with the modal, never with the list)', () => {
-    const profile = code('app/agents/[id]/page.tsx')
+    const profile = code('app/agents/[id]/agent-detail-client.tsx')
     expect(profile.match(/<AgentTrustOverTime /g)).toHaveLength(2)
     expect(profile).toMatch(/people=\{attesters\?\.length \?\? null\} against=\{againstCount\} tier=\{agentTier\}/)
     const modal = code('app/agents/agents-client.tsx')

@@ -28,7 +28,7 @@ const AGENT_SURFACES = [
   ...files(path.join(SRC, 'components/profile')),
   ...files(path.join(SRC, 'components/attest')),
   path.join(SRC, 'app/agents/agents-client.tsx'),
-  path.join(SRC, 'app/agents/[id]/page.tsx'),
+  path.join(SRC, 'app/agents/[id]/agent-detail-client.tsx'),
 ]
 
 describe('the copy', () => {

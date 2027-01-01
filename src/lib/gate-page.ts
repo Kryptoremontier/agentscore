@@ -13,7 +13,7 @@
 import type { GateAnswer, GatePolicy, GatePolicyInput } from './trust-gate'
 
 /** The policy's query parameters: exactly the ones the REST gate reads (lib/gate-route.ts). */
-export const GATE_POLICY_PARAMS = ['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst', 'denyOn'] as const
+export const GATE_POLICY_PARAMS = ['minTier', 'minPeople', 'area', 'minPeopleITrust', 'trustedWallets', 'minAgeDays', 'maxPeopleAgainst', 'denyOn', 'policy'] as const
 
 /** Seconds between two reads on the page. The endpoint's own cache is 15 s: a read costs the indexer nothing most of the time. */
 export const GATE_PAGE_POLL_SECONDS = 12
@@ -37,7 +37,7 @@ export function gatePageQuery(sp: PageSearchParams): { q: string; policyQuery: s
     policyQuery: policy.toString(),
     input: {
       minTier: one('minTier'), minPeople: one('minPeople'), area: one('area'), minPeopleITrust: one('minPeopleITrust'),
-      trustedWallets: policy.getAll('trustedWallets'), minAgeDays: one('minAgeDays'), maxPeopleAgainst: one('maxPeopleAgainst'),
+      trustedWallets: policy.getAll('trustedWallets'), minAgeDays: one('minAgeDays'), maxPeopleAgainst: one('maxPeopleAgainst'), policy: one('policy'),
       // Etap 17: the caller's own rule on what its registry says (lib/gate-facts.ts parses it).
       denyOn: policy.has('denyOn') ? policy.getAll('denyOn') : null,
     },
@@ -51,6 +51,11 @@ export function gatePolicyQuery(policy: GatePolicy): string {
   for (const name of GATE_POLICY_PARAMS) if (given[name] !== undefined) query.append(name, String(given[name]))
   return query.toString()
 }
+
+/** Which of the two policies (lib/gate-docs.ts GATE_POLICIES) a page's own query is: registry facts, or people. */
+export const policySide = (policyQuery: string): 'people' | 'warnings' => (new URLSearchParams(policyQuery).get('policy') === 'warnings' ? 'warnings' : 'people')
+/** The other one, shown beside it: registry facts next to any policy on people, and the default on people next to registry facts. */
+export const otherPolicyQuery = (policyQuery: string): string => (policySide(policyQuery) === 'warnings' ? '' : 'policy=warnings')
 
 /** An address stays readable in a link: its slashes are kept. */
 const qParam = (q: string) => encodeURIComponent(q).replace(/%2F/gi, '/')

@@ -21,7 +21,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 describe('backing is not called trust', () => {
   it('the profile\'s fake "Trust Agent" (a 2 s timeout that never staked) is gone; backing is "See backing" in its own block (Etap 12)', () => {
     expect(existsSync(path.join(SRC, 'components/trust/TrustButton.tsx'))).toBe(false)
-    const profile = code('app/agents/[id]/page.tsx')
+    const profile = code('app/agents/[id]/agent-detail-client.tsx')
     expect(profile).not.toMatch(/Trust Agent|TrustButton|Buy \/ Sell/)
     expect(profile).toMatch(/<BackThisAgentSection>/)
     expect(profile).toMatch(/href=\{`\/agents\?open=\$\{agentId\}&back=1`\}/)
@@ -47,7 +47,7 @@ describe('backing is not called trust', () => {
 
 describe('one primary attest CTA per page', () => {
   it('the profile mounts no attest button of its own — only the Attested section (desktop) and the sticky bar (phone)', () => {
-    const profile = code('app/agents/[id]/page.tsx')
+    const profile = code('app/agents/[id]/agent-detail-client.tsx')
     expect(profile).not.toMatch(/AttestButton|action=\{/)
     expect(profile.match(/<AttestStickyBar /g)).toHaveLength(1) // one card for both tiers (Etap 18)
   })

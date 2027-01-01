@@ -6,6 +6,7 @@
 import Link from 'next/link'
 import { CHECK_CHANGE, CHECK_CONFIG_LINK, CHECK_TITLE, CHECK_EYEBROW, CHECK_SUB, CHECK_LABEL, CHECK_PLACEHOLDER, CHECK_BUTTON } from '@/lib/people-copy'
 import { Breakable } from '@/components/shared/Breakable'
+import { AskInput } from '@/components/shared/AskInput'
 
 export function CheckBox({ q = '', builder = false }: {
   q?: string
@@ -53,15 +54,7 @@ function CheckForm({ q, builder = false, className = '' }: { q: string; builder?
       <form action="/check" method="get" className={`flex flex-col sm:flex-row gap-2 ${className}`} role="search" data-testid="check-form">
         {builder && <input type="hidden" name="builder" value="1" />}
         <label htmlFor="check-q" className="sr-only">{CHECK_LABEL}</label>
-        <input
-          id="check-q"
-          name="q"
-          defaultValue={q}
-          placeholder={CHECK_PLACEHOLDER}
-          autoComplete="off"
-          spellCheck={false}
-          className="w-full sm:flex-1 min-w-0 h-12 rounded-sm border border-white/15 bg-[#0D0F13] px-4 text-white placeholder:text-[#7A838D] focus:outline-none focus:border-accent/70"
-        />
+        <AskInput id="check-q" defaultValue={q} placeholder={CHECK_PLACEHOLDER} />
         <button type="submit" className="btn-primary h-12 px-6">{CHECK_BUTTON}</button>
       </form>
       <p className="mt-2 text-xs text-[#7A838D]">{CHECK_LABEL}</p>

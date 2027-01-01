@@ -155,7 +155,18 @@ export function parseTomlTables(text: string): TomlTables {
 // ─── One MCP server entry ─────────────────────────────────────────────────────
 
 /** A tool, or why there is none: `own` = it runs from the person's own files or machine, `unnamed` = we can't tell. */
-type Named = { address: string; via?: string } | 'own' | 'unnamed'
+export type Named = {
+  address: string
+  via?: string
+  /** The exact version the command asks for (`@1.0.1`, `==1.0`). Beside the address, never part of it; a range or a tag is none. */
+  version?: string
+} | 'own' | 'unnamed'
+
+/** One npm version, written whole. `1.2`, `^1.2.3` and `latest` can each be several, so they name none. */
+export const NPM_EXACT = /^[v=]*\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/
+/** One PyPI version: a number first, and no wildcard. */
+export const PYPI_EXACT = /^v?\d[0-9A-Za-z.!+_-]*$/
+const versioned = (n: Named, version: string | undefined, exact: RegExp): Named => (typeof n === 'object' && version && exact.test(version) ? { ...n, version } : n)
 
 /** A package's tool: the listed tool it belongs to (then `via` is the package's own page), or its own page. */
 function namedPackage(host: 'npm' | 'pypi', name: string): Named {
@@ -198,8 +209,8 @@ function addressOfNpmSpec(spec: string): Named {
   const git = addressOfGit(spec)
   if (git) return { address: git }
   if (/^[./~]|^file:|^[a-z]:\\/i.test(spec)) return 'own'
-  const name = /^(@[^/@\s]+\/[^/@\s]+|[^/@\s:]+)(?:@[^\s]*)?$/.exec(spec)?.[1]
-  return name ? namedPackage('npm', name) : 'unnamed'
+  const m = /^(@[^/@\s]+\/[^/@\s]+|[^/@\s:]+)(?:@([^\s]*))?$/.exec(spec)
+  return m ? versioned(namedPackage('npm', m[1]), m[2], NPM_EXACT) : 'unnamed'
 }
 
 /** `name[extra]==1.0`, `name@1.0`, `git+https://github.com/o/r` → the project. */
@@ -209,7 +220,9 @@ function addressOfPySpec(spec: string): Named {
   if (git) return { address: git }
   if (/^[./~]|^file:|^[a-z]:\\/i.test(spec) || spec.includes('://')) return 'own'
   const name = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?:\[[^\]]*\])?\s*(?:$|[=<>!~;@\s])/.exec(spec)?.[1]
-  return name ? namedPackage('pypi', name) : 'unnamed'
+  // `==1.0` and uv's `@1.0` are one version; `==1.*` and `>=1` are not.
+  const version = /^[^=<>!~;@\s]+\s*(?:={2,3}|@)\s*([^\s,;]+)/.exec(spec)?.[1]
+  return name ? versioned(namedPackage('pypi', name), version, PYPI_EXACT) : 'unnamed'
 }
 
 function addressOfImage(image: string): Named {
@@ -459,13 +472,23 @@ function addressOfToken(token: string): string | null {
 }
 
 const RUNNERS = /^(?:npx|bunx|pnpx|uvx|pipx|docker|podman)$/
+/** Runners of two words: `pnpm dlx`, `uv tool run`. The first word alone (`npm install x`) runs nothing we read. */
+const RUNNERS_OF_TWO = /^(?:(?:pnpm|yarn) dlx|npm (?:exec|x)|bun x|uv tool)$/
+
+/** Where the runner stands in a command line's words; -1 = there is none. */
+/** `node server.js`, `python -m x`, `./run.sh`: a command of the person's own machine, never words with a space in them. */
+export const isLocalCommand = (words: readonly string[]): boolean =>
+  words.length > 1 && (/^(?:\.{0,2}|~)[\\/]/.test(words[0]) || (LOCAL_RUNNERS.has(baseName(words[0])) && /^-|[\\/]|\.\w+$/.test(words[1])))
+
+export const runnerAt = (words: readonly string[]): number =>
+  words.findIndex((w, i) => RUNNERS.test(baseName(w)) || RUNNERS_OF_TWO.test(`${baseName(w)} ${words[i + 1] ?? ''}`))
 
 function readLines(text: string): ReadTools {
   const parts: ReadTools[] = []
   for (const line of text.split(/\r?\n/)) {
     const words = line.trim().replace(/^[-*•]\s+/, '').split(/[\s,]+/).filter(Boolean)
     // A command to run or to add a server (`claude mcp add x -- npx -y <package>`): read from its runner on.
-    const at = words.findIndex((w) => RUNNERS.test(baseName(w)))
+    const at = runnerAt(words)
     if (at >= 0) { parts.push(readEntries([{ command: words[at], args: words.slice(at + 1) }])); continue }
     parts.push({ ...NOTHING_READ, tools: words.map(addressOfToken).filter((a): a is string => a !== null).map((address) => ({ address, in: 'list' })) })
   }

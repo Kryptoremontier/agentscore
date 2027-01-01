@@ -90,6 +90,10 @@ export const GATE_SHOTS = {
   deny: ROUTES.gate(ITEMS.withAtom),
   nobody: ROUTES.gate(ITEMS.noAtom),
   ageRule: ROUTES.gate(ITEMS.withAtom, 'minPeople=1&minAgeDays=0'),
+  /** Etap 19 A: the policy that asks for no people. */
+  warnings: ROUTES.gate('npmjs.com/package/@playwright/mcp', 'policy=warnings'),
+  /** No registry stands behind it: nothing was checked, so it is no yes. */
+  nothingChecked: ROUTES.gate('https://mcp.example.com/sse', 'policy=warnings'),
   refused: ROUTES.gate(AGENTS.luda, 'minTier=trusted&minPeople=1'),
   empty: ROUTES.gate(),
   /** Etap 14e: one area under its two names: the name answers use, and its atom's label on Intuition. */
@@ -153,6 +157,8 @@ export const WARMUP_PATHS: string[] = [
   GATE_SHOTS.deny,
   GATE_SHOTS.nobody,
   GATE_SHOTS.ageRule,
+  GATE_SHOTS.warnings,
+  '/archive/docs',
   // Etap 14e: a context nobody has spoken in yet, and the gate asked for it (one page: the other name is the same read).
   `${ROUTES.domains}?context=payments-commerce`,
   GATE_SHOTS.areaShown,

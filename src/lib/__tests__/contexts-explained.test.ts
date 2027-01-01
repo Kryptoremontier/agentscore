@@ -191,7 +191,7 @@ describe('declared topics: small, under Details, never counted', () => {
     expect(renderToStaticMarkup(createElement(DeclaredTopics, { skills: [] }))).toBe('')
   })
   it('on both agent surfaces, only inside Details; the older chips and the skill breakdown are gone from them', () => {
-    for (const f of ['app/agents/agents-client.tsx', 'app/agents/[id]/page.tsx']) {
+    for (const f of ['app/agents/agents-client.tsx', 'app/agents/[id]/agent-detail-client.tsx']) {
       const src = code(f)
       expect(src, f).not.toMatch(/<DeclaredDomains|<SkillBreakdown|<AgentRadar/)
       const outside = src.replace(/<AgentDetails[\s\S]*?<\/AgentDetails>/g, '')

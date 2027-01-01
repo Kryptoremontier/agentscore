@@ -1,0 +1,10 @@
+[
+  "/archive/:path*",
+  "/claims/:path*",
+  "/evaluators/:path*",
+  "/skills/:path*",
+  "/explore/:path*",
+  "/lab/:path*",
+  "/admin/:path*",
+  "/test-intuition"
+]

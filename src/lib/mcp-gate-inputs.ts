@@ -1,5 +1,5 @@
 /**
- * Etap 14f — the inputs of `should_i_trust` (nine then; eleven since Etap 17: `addresses` and `denyOn`), on both MCP servers (lib/mcp-gate-tool.ts), and as the
+ * Etap 14f — the inputs of `should_i_trust` (nine then; eleven since Etap 17: `addresses` and `denyOn`; twelve since Etap 19 A: `policy`), on both MCP servers (lib/mcp-gate-tool.ts), and as the
  * `$defs.request` of the published schema (/api/mcp-gate/schema). Names and types are the ones the tool has
  * had since Etap 13 and 14e: additions only.
  */
@@ -10,10 +10,11 @@ import { GATE_AREAS_WORDS } from './trust-gate'
 /** The inputs, each with what it means: the twelve-tool server's list. */
 export const INPUTS_FULL = {
   agentId: z.string().optional().describe(
-    'What is asked about. An address: github.com/owner/repo, npmjs.com/package/name, pypi.org/project/name, an MCP server URL, a website. ' +
-    "Or an agent: its term id (from search_agents), an ERC-8004 id ('8453:1380' or the CAIP form), the wallet that registered it, or its exact name. " +
+    'What is asked about: github.com/owner/repo, npmjs.com/package/name, pypi.org/project/name, an MCP server URL, a website, ' +
+    'or the command that runs it (npx -y @scope/name). ' +
+    "Or an agent: its term id, an ERC-8004 id ('8453:1380' or the CAIP form), the wallet that registered it, or its exact name. " +
     'An id that fits more than one agent gets "unknown" with `candidates`.'),
-  address: z.string().optional().describe('The same as agentId, under the name that fits a tool. One of the two is given.'),
+  address: z.string().optional().describe('The same as agentId, for a tool. One of the two.'),
   minTier: z.enum(['trusted', 'verified']).optional()
     .describe('Minimum tier. The default policy is "trusted" (Established on screen). One of minTier, minPeople and minPeopleITrust is the policy.'),
   minPeople: z.number().int().min(1).optional()
@@ -28,11 +29,13 @@ export const INPUTS_FULL = {
   minAgeDays: z.number().int().min(0).optional()
     .describe('The days a person has trusted it before they count (default 7; 0 = from their first minute). With minPeople or minPeopleITrust only.'),
   maxPeopleAgainst: z.number().int().min(0).optional()
-    .describe('The most people against it (who count) the policy accepts; 0 = nobody. Left out, there is no limit on the number, but a Disputed item is denied. With minPeople or minPeopleITrust only.'),
+    .describe('The most people against it (who count) the policy accepts; 0 = nobody. Left out, only a Disputed item is denied. Not with minTier.'),
   addresses: z.array(z.string()).optional()
-    .describe('Several addresses, 20 at most, in place of address: the answer is then `results`, one per address in the order given.'),
+    .describe('Several addresses, 20 at most, in place of address. The answer is `results`, one per address in the order given.'),
   denyOn: z.array(z.string()).optional()
     .describe('A rule on registry facts: any of "deprecated", "archived", "advisory". A fact it names denies; one that could not be read gives "unknown".'),
+  policy: z.enum(['warnings']).optional()
+    .describe('"warnings": registry facts decide, not people: deny on a placeholder, deprecated, archived or an advisory; "unknown" when not checked (a read failed, no registry, not the latest version); else allow. Not with minTier, minPeople or minPeopleITrust.'),
 }
 
 /**
@@ -41,8 +44,8 @@ export const INPUTS_FULL = {
  * two shapes to each other.
  */
 export const INPUTS_SHORT: { [K in keyof typeof INPUTS_FULL]: (typeof INPUTS_FULL)[K] } = {
-  agentId: z.string().optional().describe('Another name for address.'),
-  address: z.string().optional().describe('github.com/owner/repo, an npm or PyPI page, an MCP server URL, a website, an agent id.'),
+  agentId: z.string().optional().describe('Same as address.'),
+  address: z.string().optional().describe('github.com/owner/repo, an npm or PyPI page, an MCP server URL, a command, an agent id'),
   minTier: z.enum(['trusted', 'verified']).optional(),
   minPeople: z.number().int().min(1).optional(),
   minPeopleITrust: z.number().int().min(1).optional(),
@@ -52,6 +55,7 @@ export const INPUTS_SHORT: { [K in keyof typeof INPUTS_FULL]: (typeof INPUTS_FUL
   maxPeopleAgainst: z.number().int().min(0).optional(),
   addresses: z.array(z.string()).optional(),
   denyOn: z.array(z.string()).optional(),
+  policy: z.enum(['warnings']).optional(),
 }
 
 /** The inputs with every meaning, as a JSON Schema: what the one-tool server's list leaves to the documents. */

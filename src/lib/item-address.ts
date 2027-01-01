@@ -24,6 +24,7 @@
  */
 
 import { encodePacked, keccak256, sha256, stringToHex, toBytes, toHex, type Hex } from 'viem'
+import { isTld } from './tlds'
 
 // ═══ ARP's recipe (copied) ═══════════════════════════════════════════════════════════════════════
 
@@ -244,6 +245,8 @@ export type ItemUnusableReason =
   | 'private-host'
   | 'has-port'
   | 'has-credentials'
+  /** `io.github.owner/server`: a name in the MCP registry, not a website (Etap 19 A). */
+  | 'mcp-registry-name'
 
 /**
  * The ENS name in what a person typed, or null. `.eth` is no web domain: whatever ends in it, with a
@@ -253,6 +256,25 @@ export type ItemUnusableReason =
 export function ensNameOf(raw: string | null | undefined): string | null {
   const host = (raw ?? '').trim().replace(/^https?:\/\//i, '').replace(/[/?#].*$/, '').replace(/\.$/, '')
   return /^[^\s/@:]+\.eth$/i.test(host) ? host : null
+}
+
+/**
+ * A name as the official MCP registry writes it (`io.github.github/github-mcp-server`): the maker's domain
+ * backwards, one slash, the server's name. Read as an address it was a website called `io.github.github`, and a
+ * person could have paid for that atom (Etap 19 A). Recognised by what cannot be a website:
+ *  - `io.github.<owner>/<name>`, with or without a scheme;
+ *  - a name that starts with `com.` and has no scheme (`com.microsoft/azure`);
+ *  - a host whose last label is no top-level domain, without a scheme (`ai.smithery/server`, `app.linear/linear`).
+ * `app.zerion.io/swap` is a page and stays one. Resolving the name is run C's work: until then it is refused.
+ */
+export function mcpRegistryNameOf(raw: string | null | undefined): string | null {
+  const m = /^(https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z0-9-]+)\/([a-z0-9][a-z0-9._-]*)\/?$/i.exec((raw ?? '').trim())
+  if (!m) return null
+  const host = m[2].toLowerCase()
+  const last = host.slice(host.lastIndexOf('.') + 1)
+  const named = /^io\.github\.[a-z0-9-]+$/.test(host) || (!m[1] && (host.startsWith('com.') || !isTld(last)))
+  // A machine's own name (`printer.local/x`) has its own refusal.
+  return named && !/^\d+$/.test(last) && !/^(?:local|localhost|internal)$/.test(last) ? `${m[2]}/${m[3]}` : null
 }
 
 /** The Thing of an already canonical address (a seed entry, an atom's label). Throws on an invalid one. */
@@ -294,8 +316,10 @@ export function parseItemAddress(raw: string | null | undefined): ItemParse {
   const input = (raw ?? '').trim()
   const person = ensNameOf(input)
   if (person) return { status: 'person', name: person }
-  if (!input || /\s/.test(input) || !ADDRESS_SHAPE.test(input)) return { status: 'not-an-address' }
   const unusable = (reason: ItemUnusableReason): ItemParse => ({ status: 'unusable', input, reason })
+  // Before the address's own shape: an owner may end in a digit (`io.github.user1/server`), a web domain may not.
+  if (mcpRegistryNameOf(input)) return unusable('mcp-registry-name')
+  if (!input || /\s/.test(input) || !ADDRESS_SHAPE.test(input)) return { status: 'not-an-address' }
   let url: URL
   try {
     // The recipe drops a `user:pass@` silently; a link that carries one is refused before it.

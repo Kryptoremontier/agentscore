@@ -23,6 +23,10 @@ const FROZEN_REDIRECTS = [
   { source: '/leaderboard', destination: '/agents', permanent: false },
 ]
 
+// Etap 19 A: what stays out of a search index (the archive and the older sections it links to, the lab, the admin's
+// pages). A header, so it covers a page drawn in the browser too. The list is shared with lib/robots.ts.
+const NOINDEX = require('./src/lib/noindex.json')
+
 const nextConfig = {
   async redirects() {
     return FROZEN_REDIRECTS
@@ -63,6 +67,7 @@ const nextConfig = {
   // Headers for security
   async headers() {
     return [
+      ...NOINDEX.map((source) => ({ source, headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] })),
       {
         source: '/(.*)',
         headers: [

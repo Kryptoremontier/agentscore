@@ -56,7 +56,7 @@ function part(vault: { trustTriple: { termId: string; counterTermId: string | nu
 }
 const ID = { dackie: DACKIE, luda: LUDA, openclaw: OPEN_CLAW } as const
 
-/** How /agents/[id] builds its input (app/agents/[id]/page.tsx). */
+/** How /agents/[id] builds its input (app/agents/[id]/agent-detail-client.tsx). */
 function profileInput(key: keyof typeof ID): StatRowInput {
   const { attested, modal } = PARTS[key]
   const vault = modal.vault.status === 'ok' ? modal.vault.value : null
@@ -129,7 +129,7 @@ describe('source guards — same components on both surfaces, no tier-sounding s
     // Etap 7a: a cohort agent's identity link comes with its modal (part `identity`).
     expect(modal).toMatch(/<AgentDetails\s+bare\s+termId=\{selectedAgent\.term_id\}\s+caipIdentity=\{cohortIdentity\?\.caipIdentity\}/)
     expect(modal).not.toMatch(/<AtomIdLine /)
-    const profile = code('app/agents/[id]/page.tsx')
+    const profile = code('app/agents/[id]/agent-detail-client.tsx')
     expect(profile).toMatch(/const statRow = statRowView\(\{/)
     expect(profile.match(/<ProfileStatRow view=\{statRow\} \/>/g)).toHaveLength(2) // scored + non-scored tier
     // Etap 9: the backing score is under Details on both surfaces (and both profile layouts).
@@ -147,7 +147,7 @@ describe('source guards — same components on both surfaces, no tier-sounding s
   })
 
   it('no "Moderate Trust" / "Trust Level" beside the attestation tier on the profile; its score card is Details rows now', () => {
-    const profile = code('app/agents/[id]/page.tsx')
+    const profile = code('app/agents/[id]/agent-detail-client.tsx')
     expect(profile).not.toMatch(/Trust Level|getTrustLevel|TrustScoreBadge|AgentStats/)
     expect(profile).toMatch(/<AgentDetails bare termId=\{agent\.id\} backing=\{<BackingScore variant="line" value=\{backingScore\} tip=\{NO_STAKE_TOOLTIP\} \/>\}>\s*<ScoreParts view=\{scorePartsOf\(agent\)\} \/>/)
   })

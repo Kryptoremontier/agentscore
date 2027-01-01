@@ -150,15 +150,23 @@ describe('Etap 17, run B: every older field keeps its value', () => {
       today = now
     })
 
-    it('every leaf recorded before the run has the same value today, except the two named for the placeholder', () => {
+    it('every leaf recorded before the run has the same value today, except the two named for the placeholder and the named warning', () => {
       const before = JSON.parse(readFileSync(GOLDEN, 'utf8'))
       const changed = changedLeaves(before, today)
       // The exception, by name: `decision` and `reason` of the security placeholder. Nothing else, anywhere.
-      const allowed = (path: string) => path.startsWith(`$|${HOLD}|`) && /\|(decision|reason)$/.test(path)
+      // Etap 19 A, the owner's ask: where its registry warns, `reason` names the first warning. It keeps every word it had and adds one sentence.
+      const at = (root: unknown, path: string) => path.split('|').slice(1).reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], root)
+      const named = (path: string) => {
+        if (!path.endsWith('|reason')) return false
+        const answer = at(today, path.slice(0, -'|reason'.length)) as { warnings: string[] }
+        return answer.warnings.length > 0 && at(today, path) === `${at(before, path)} Warning: ${answer.warnings[0]}`
+      }
+      const allowed = (path: string) => (path.startsWith(`$|${HOLD}|`) && /\|(decision|reason)$/.test(path)) || named(path)
+      expect(changed.filter(named).length).toBeGreaterThan(0)
       expect(changed.filter((path) => !allowed(path))).toEqual([])
       // Every `reason` of the placeholder changed; its `decision` changed wherever it was not already a deny.
       const answers = Object.entries(before[HOLD] as Record<string, Record<string, { decision: string }>>).flatMap(([who, byPolicy]) => Object.entries(byPolicy).map(([p, a]) => ({ path: `$|${HOLD}|${who}|${p}`, was: a.decision })))
-      expect(changed.filter((c) => c.endsWith('|reason')).sort()).toEqual(answers.map((a) => `${a.path}|reason`).sort())
+      expect(changed.filter((c) => c.startsWith(`$|${HOLD}|`) && c.endsWith('|reason')).sort()).toEqual(answers.map((a) => `${a.path}|reason`).sort())
       expect(changed.filter((c) => c.endsWith('|decision')).sort()).toEqual(answers.filter((a) => a.was !== 'deny').map((a) => `${a.path}|decision`).sort())
     })
 

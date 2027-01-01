@@ -32,7 +32,7 @@ describe('the People block on a phone (Etap 12f: it replaced the attested row)',
 describe('the profile header on a phone', () => {
   it('the name wraps (a long name and the tier chip once pushed OPEN CLAW\'s page to 577 px)', () => {
     // Etap 18: one heading per card, alone on its line, that breaks anywhere rather than widen the page.
-    for (const f of ['app/agents/[id]/page.tsx', 'components/check/CheckResultCard.tsx']) {
+    for (const f of ['app/agents/[id]/agent-detail-client.tsx', 'components/check/CheckResultCard.tsx']) {
       expect(read(f), f).toMatch(/<h1 className=\{`\$\{nameSize\(name\)\} font-extrabold tracking-display leading-tight text-white \[overflow-wrap:anywhere\]`\}/)
     }
   })

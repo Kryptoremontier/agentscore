@@ -75,12 +75,12 @@ describe('where the "?" sits — next to the word, on the modal, the profile and
     // Etap 18: the chip stands in the full record, and the line under "1 person says it works." has the "?".
     expect(code('components/trust/PeopleBlock.tsx')).toMatch(/<AgentTierChip[^>]*\/>\s*<Explainer term="tiers" \/>/)
     expect(code('components/trust/PeopleBlock.tsx')).toMatch(/standing\.state === 'some' && <Explainer term="tiers"/)
-    for (const f of ['app/agents/agents-client.tsx', 'app/agents/[id]/page.tsx']) expect(code(f), f).toMatch(/<AgentPeopleRecord entries=/)
+    for (const f of ['app/agents/agents-client.tsx', 'app/agents/[id]/agent-detail-client.tsx']) expect(code(f), f).toMatch(/<AgentPeopleRecord entries=/)
   })
 
   it('every surface explains all four', () => {
     const modal = terms(['app/agents/agents-client.tsx', 'components/trust/PeopleBlock.tsx', 'components/profile/ProfileStatRow.tsx', 'components/profile/AgentDetails.tsx'])
-    const profile = terms(['app/agents/[id]/page.tsx', 'components/trust/PeopleBlock.tsx', 'components/profile/ProfileStatRow.tsx', 'components/profile/AgentDetails.tsx'])
+    const profile = terms(['app/agents/[id]/agent-detail-client.tsx', 'components/trust/PeopleBlock.tsx', 'components/profile/ProfileStatRow.tsx', 'components/profile/AgentDetails.tsx'])
     for (const t of ['vouch', 'tiers', 'backing', 'ttrust']) {
       expect(modal.has(t), `modal: ${t}`).toBe(true)
       expect(profile.has(t), `profile: ${t}`).toBe(true)

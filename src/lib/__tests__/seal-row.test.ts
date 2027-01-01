@@ -130,7 +130,7 @@ describe('where the seals are — beside the words, never instead of them (sourc
   })
 
   it('/agents/[id]: in "Every event so far" (lg), with the tier they stand for', () => {
-    const page = code('app/agents/[id]/page.tsx')
+    const page = code('app/agents/[id]/agent-detail-client.tsx')
     expect(page).toMatch(/<CardRow title=\{CARD_ROW\.events\}[^>]*><div[^>]*><AgentPeopleRecord entries=\{entries\} \/>/)
     expect(code('components/profile/AgentPeople.tsx')).toMatch(/<PeopleRecord sides=\{statementSides\(entries\)\} tier=\{agentTierOf\(entries\)\} attesters=\{summarizeAttesters\(entries\)\} \/>/)
   })

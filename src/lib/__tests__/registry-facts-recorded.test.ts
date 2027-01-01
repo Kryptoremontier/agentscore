@@ -80,7 +80,8 @@ describe('loadsh: a typosquat that names lodash\'s repository', () => {
     // lodash's repository is archived or not: either way that is lodash's fact, never loadsh's.
     expect(block.facts.archived).toBeNull()
     const answer = await withGateFacts(decided(npm('loadsh')), null, d)
-    expect(answer).toMatchObject({ decision: 'allow', reason: 'what people said', related: null })
+    // Etap 19 A: the decision is the people's; the reason names the worst warning.
+    expect(answer).toMatchObject({ decision: 'allow', reason: `what people said Warning: ${answer.warnings[0]}`, related: null })
     expect(JSON.stringify(answer)).not.toMatch(/peoplePending|"people"/)
   })
   it('lodash and its repository name each other: each answer names the other, with that address\'s own people', async () => {
@@ -160,7 +161,8 @@ describe('@modelcontextprotocol/server-github: archived by its makers', () => {
   })
   it('the decision stays with people; denyOn=deprecated is the caller\'s own rule and its reason opens with the warning', async () => {
     const address = npm('@modelcontextprotocol/server-github')
-    expect(await withGateFacts(decided(address), null, deps())).toMatchObject({ decision: 'allow', reason: 'what people said' })
+    const byPeople = await withGateFacts(decided(address), null, deps())
+    expect(byPeople).toMatchObject({ decision: 'allow', reason: `what people said Warning: ${byPeople.warnings[0]}` })
     const denied = await withGateFacts(decided(address), ['deprecated'], deps())
     expect(denied.decision).toBe('deny')
     expect(denied.reason).toBe(denyOnReason(denied.warnings[0], 'deprecated'))
@@ -261,7 +263,7 @@ describe('a package first published last week', () => {
     const { facts, warnings } = await factsOfAddress(npm('@playwright/mcp'), true, deps(network(), THEN), THEN)
     expect(facts.firstReleaseAt).toBe('2025-03-13T00:36:23.518Z')
     expect(warnings).toEqual([{ kind: 'new', text: 'New: npm says it was first published 6 days ago.' }])
-    expect(await withGateFacts(decided(npm('@playwright/mcp')), ['deprecated', 'archived', 'advisory'], deps(network(), THEN))).toMatchObject({ decision: 'allow', reason: 'what people said' })
+    expect(await withGateFacts(decided(npm('@playwright/mcp')), ['deprecated', 'archived', 'advisory'], deps(network(), THEN))).toMatchObject({ decision: 'allow', reason: 'what people said Warning: New: npm says it was first published 6 days ago.' })
   })
   it(`the line is drawn at ${NEW_RELEASE_DAYS} days`, async () => {
     const at = (days: number) => Date.parse('2025-03-13T00:36:23.518Z') + days * DAY + 60_000

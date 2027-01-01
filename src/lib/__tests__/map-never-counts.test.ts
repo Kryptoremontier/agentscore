@@ -76,13 +76,22 @@ const RULES = [
 describe('no rule and no public answer reads the map', () => {
   it('the map has modules to look for', () => expect(MAP_MODULES).toEqual(expect.arrayContaining(['lib/map-address.ts', 'lib/map-data.ts', 'lib/map-tools.ts', 'lib/map-first.ts', 'lib/map-home.ts', 'lib/repo-read.ts', 'lib/package-seeds.ts',
     'lib/map-list.ts', 'lib/map-share.ts', 'lib/map-svg.ts', 'lib/map-svg-store.ts'])))
+  // Etap 19 A: the gate reads a command (`npx -y …`) with the reader of pasted configs. Two pure files: a text becomes an
+  // address, and a name the listed tool it installs. They read no map, no repo and nobody, so they can count nothing.
+  const ADDRESS_READER = ['lib/map-read.ts', 'lib/package-seeds.ts']
+  const READS_A_COMMAND = new Set(['lib/gate-any-id.ts', 'app/api/v1/gate/route.ts', 'lib/mcp-gate-tool.ts', 'lib/gate-route.ts'])
   for (const rule of RULES) {
     it(`${rule} never reaches it`, () => {
       const reached = reach(rule)
       expect(reached.size).toBeGreaterThan(0)
-      expect(MAP_MODULES.filter((m) => reached.has(m))).toEqual([])
+      expect(MAP_MODULES.filter((m) => reached.has(m))).toEqual(READS_A_COMMAND.has(rule) ? ADDRESS_READER : [])
     })
   }
+  it('what the gate reads a command with is pure: addresses in, an address out', () => {
+    const reached = reach('lib/tool-command.ts')
+    expect([...reached].sort()).toEqual(['lib/category-ids.ts', 'lib/item-address.ts', 'lib/map-read.ts', 'lib/package-readings.ts', 'lib/package-seeds.ts', 'lib/seed-items.ts', 'lib/tlds.ts', 'lib/tool-command.ts'])
+    for (const f of reached) expect(readFileSync(path.join(SRC, f), 'utf8'), f).not.toMatch(/\bfetch\(|graphql|process\.env|console\./)
+  })
   it('and the map counts with the list\'s own readers', () => {
     const reached = reach('lib/map-data.ts')
     for (const m of ['lib/item-tiles.ts', 'lib/agent-tier.ts', 'lib/agents-page-data.ts']) expect(reached.has(m), m).toBe(true)

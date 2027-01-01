@@ -190,6 +190,10 @@ const SHOTS: Shot[] = [
   { name: 'gate-allow', url: GATE_SHOTS.allow, prepare: gateReady, check: (page) => gateChecks(page, 'allow') },
   { name: 'gate-deny', url: GATE_SHOTS.deny, prepare: gateReady, check: (page) => gateChecks(page, 'deny') },
   { name: 'gate-deny-nobody', url: GATE_SHOTS.nobody, prepare: gateReady, check: gateNobody },
+  // Etap 19 A: the named policy, decided on registry facts; the command typed into /check is its tool's page.
+  { name: 'gate-policy-warnings', url: GATE_SHOTS.warnings, prepare: gateReady, check: gatePolicyWarnings },
+  { name: 'gate-nothing-checked', url: GATE_SHOTS.nothingChecked, prepare: gateReady, firstScreen: true, check: gateNothingChecked },
+  { name: 'check-command', url: `${ROUTES.check}?q=${encodeURIComponent('npx -y @playwright/mcp@latest')}`, prepare: async (page) => { await page.locator('h1', { hasText: 'playwright' }).first().waitFor({ timeout: WAIT_CAP * 2 }) }, firstScreen: true, check: checkCommandIsItsTool },
   { name: 'gate-age-rule', url: GATE_SHOTS.ageRule, prepare: gateReady, check: gateAgeRule },
   // Etap 14e: the gate asked for one trust context under its two names (since Etap 14l: its name, and the plain word
   // its atom was before; the shot keeps its name). The page and the endpoint answer with the name, and the endpoint
@@ -408,6 +412,9 @@ const SHOTS: Shot[] = [
   // Etap 14 Run B: the questions people ask, at the top and with one group open from a link.
   { name: 'how', url: ROUTES.how, prepare: howReady, firstScreen: true, check: howChecks },
   { name: 'how-live-parts', url: '/#trust-over-time', prepare: howLiveReady, firstScreen: true, check: howLiveChecks },
+  // Etap 19 A: the builder's page, its first screen; the older documentation under its own address.
+  { name: 'docs', url: '/docs', prepare: async (page) => { await page.getByTestId('docs-step-1').waitFor({ timeout: WAIT_CAP }) }, firstScreen: true, check: docsSteps },
+  { name: 'archive-docs', url: '/archive/docs#evaluators', prepare: async (page) => { await page.locator('h1').first().waitFor({ timeout: WAIT_CAP }) }, firstScreen: true, check: pageFitsViewport },
   { name: 'docs-live-gate', url: '/docs#agents-ask-first', prepare: async (page) => { await page.getByTestId('gate-example').waitFor({ timeout: WAIT_CAP }) }, firstScreen: true, check: docsLiveGate },
   { name: 'how-tiers-open', url: `${ROUTES.how}#tiers`, prepare: howReady, target: async (page) => page.locator('details#who-counts'), check: howGroupOpen },
   // Etap 14 Run B: three empty states, each one sentence and one way forward.
@@ -426,7 +433,7 @@ const SHOTS: Shot[] = [
   // Etap 12: the frozen sections still work (no link in the menu or the footer, listed on /archive)...
   { name: 'evaluators', url: ROUTES.evaluators },
   { name: 'claims', url: ROUTES.claims },
-  { name: 'intuforge', url: ROUTES.intuforge },
+  { name: 'intuforge', url: ROUTES.intuforge, check: pageFitsViewport },
   // ...and the three that moved redirect: no route returns 404.
   { name: 'redirect-skills', url: ROUTES.skills, prepare: (page) => kindListReady(page, 'skill'), check: (page) => redirectedTo(page, /\/agents\?kind=skill$/, 'items-quiet') },
   { name: 'redirect-leaderboard', url: ROUTES.leaderboard, prepare: agentsListReady, firstScreen: true, check: (page) => redirectedTo(page, /\/agents$/) },
@@ -633,6 +640,7 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   // Etap 17: the gate's people say who is speaking too.
   await builderMarkIsNeutral(page.getByTestId('gate-people'))
   await expect(page.getByTestId('gate-json')).toHaveAttribute('href', /^\/api\/v1\/gate\?q=/)
+  await gateBothPolicies(page, 'people')
   // Etap 14f: how an agent gets this answer. The one-tool server first, the owner's own line, the REST call for a cron.
   await expect(page.getByTestId('gate-add')).toHaveText(/^claude mcp add --transport http agentscore https:\/\/\S+\/api\/mcp-gate\/mcp$/)
   await expect(page.getByTestId('gate-owner-line')).toHaveText('Before adding an MCP server, skill or plugin, ask agentscore should_i_trust and show me the answer.')
@@ -650,6 +658,56 @@ async function gateChecks(page: Page, decision: 'allow' | 'deny') {
   for (const id of ['gate-people', 'gate-policy']) await expect(page.getByTestId(id), id).not.toContainText(/tTRUST|\$\d/)
   await pageFitsViewport(page)
   await phoneEndOfPage(page, page.getByTestId('gate-form').getByRole('button'))
+}
+
+/** Etap 19 A: both policies stand side by side, each with its question; the one this page is under is marked. */
+async function gateBothPolicies(page: Page, active: 'people' | 'warnings') {
+  const both = page.getByTestId('gate-policies')
+  await expect(both).toContainText('Do people say it works?')
+  await expect(both).toContainText('Does its registry warn about it?')
+  await expect(page.getByTestId(`gate-policy-${active}`)).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId(`gate-policy-${active}`)).toHaveAttribute('data-decision', (await page.getByTestId('gate-page').getAttribute('data-decision'))!)
+  await expect(page.getByTestId(`gate-policy-${active === 'people' ? 'warnings' : 'people'}`)).toHaveAttribute('href', /^\/gate\?q=/)
+}
+
+/** `policy=warnings` on @playwright/mcp: an allow on registry facts, and the reason says no people were asked for. */
+async function gatePolicyWarnings(page: Page) {
+  await gateBothPolicies(page, 'warnings')
+  await expect(page.getByTestId('gate-page')).toHaveAttribute('data-decision', 'allow')
+  await expect(page.getByTestId('gate-reason')).toHaveText(/^No warnings from npm, GitHub, OSV\. .*Your policy asks for no people\.$/)
+  await expect(page.getByTestId('gate-page')).not.toContainText(/\bis safe\b/i)
+  await pageFitsViewport(page)
+}
+
+/** `/check?q=npx -y …` is the page of the package it runs: its address, and nothing of the command in it. */
+async function gateNothingChecked(page: Page) {
+  await expect(page.getByTestId('gate-page')).toHaveAttribute('data-decision', 'unknown')
+  await expect(page.getByTestId('gate-reason')).toHaveText('There is no registry to ask about this, so nothing was checked. This is not a yes.')
+  await pageFitsViewport(page)
+  // Two commands in one line are not sent: the field says so.
+  const form = page.getByTestId('gate-form')
+  const url = page.url()
+  await form.getByRole('textbox').fill('npx -y @playwright/mcp@latest && npx -y crossenv')
+  await form.getByRole('button').click()
+  await expect(page.getByTestId('ask-command-says')).toHaveText('This line runs more than one command. Ask about one at a time.')
+  expect(page.url()).toBe(url)
+}
+
+async function checkCommandIsItsTool(page: Page) {
+  await expect(page).toHaveURL(/\/check(\?q=npmjs\.com(\/|%2F)package(\/|%2F)(@|%40)playwright(\/|%2F)mcp|\/0x[0-9a-f]+)$/)
+  await expect(page.locator('h1').first()).toContainText('playwright')
+  await pageFitsViewport(page)
+}
+
+/** /docs: five steps, the command on the first screen, no tab bar and nothing wider than the screen. */
+async function docsSteps(page: Page) {
+  await onePurposeLine(page)
+  await expect(page.getByTestId('docs-add')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('docs-add')).toHaveText(/^claude mcp add --transport http agentscore https:/)
+  for (const n of [1, 2, 3, 4, 5]) await expect(page.getByTestId(`docs-step-${n}`).locator('h2')).toHaveText(new RegExp(`^${n}\\. `))
+  await expect(page.getByTestId('docs-policies').locator('h3')).toHaveText(['Do people say it works?', 'Does its registry warn about it?'])
+  await expect(page.getByRole('tab')).toHaveCount(0)
+  await pageFitsViewport(page)
 }
 
 /** Nobody has spoken: a plain DENY with the gate's own sentence, the invitation to say so, and no warning. */
@@ -982,7 +1040,7 @@ async function howLiveChecks(page: Page) {
   }
   await pageFitsViewport(page)
 }
-/** The gate's live answer on /docs: its anchor opens the API & MCP tab and brings it into view. */
+/** The gate's live answer on /docs, where the older links to it lead. */
 async function docsLiveGate(page: Page) {
   await expect(page.locator('#agents-ask-first h2')).toBeInViewport({ ratio: 1, timeout: WAIT_CAP })
   const gate = page.getByTestId('gate-example')
@@ -992,7 +1050,7 @@ async function docsLiveGate(page: Page) {
     await expect(gate.locator('pre'), 'the people behind the answer are in it').toContainText('"people"')
     await expect(page.getByTestId('gate-example-live')).toHaveAttribute('href', /^\/gate\?q=/)
   }
-  // The way on from it is to the list of an answer's fields, on the same tab.
+  // The way on from it is to the list of an answer's fields, on the same page.
   await expect(page.locator('#agents-ask-first a').first()).toHaveAttribute('href', '/docs#gate-answer')
   await pageFitsViewport(page)
 }
@@ -3313,10 +3371,10 @@ async function redirectedTo(page: Page, url: RegExp, scrolledTo?: string) {
 /** /archive: every frozen section, one line and one link each; the footer's one "Archive" link opens it. */
 async function archiveChecks(page: Page) {
   const rows = page.getByTestId('archive-section')
-  await expect(rows).toHaveCount(8)
+  await expect(rows).toHaveCount(9)
   const names = await rows.locator('p.font-semibold').allInnerTexts()
-  expect(names).toEqual(['Skills', 'Declared topics', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Register an agent or a skill'])
-  for (let i = 0; i < 8; i++) await expect(rows.nth(i).locator('a')).toHaveCount(1)
+  expect(names).toEqual(['Skills', 'Declared topics', 'Claims', 'Create claim', 'Evaluators', 'Leaderboard', 'IntuForge', 'Older documentation', 'Register an agent or a skill'])
+  for (let i = 0; i < 9; i++) await expect(rows.nth(i).locator('a')).toHaveCount(1)
   await expect(page.getByTestId('footer-more').getByRole('link', { name: 'Archive', exact: true })).toHaveAttribute('href', '/archive')
   await pageFitsViewport(page)
 }
@@ -4037,6 +4095,30 @@ const PURPOSE_PAGES = [
   ROUTES.archive, ROUTES.claims, ROUTES.evaluators, ROUTES.intuforge, '/explore/intuforge/register',
   ROUTES.how, ROUTES.topics, `${ROUTES.domains}?context=ai-coding`,
 ] as const
+// Etap 19 A: what a robot and an agent read, without a browser.
+test('robot-files', async ({ request }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'no screen: once')
+  test.setTimeout(WAIT_CAP * 18) // ten routes, most compiled here for the first time
+  const get = async (url: string) => { const r = await request.get(url, { timeout: WAIT_CAP * 6, headers: { 'X-AgentScore-Internal': '1' } }); return { status: r.status(), type: r.headers()['content-type'] ?? '', robots: r.headers()['x-robots-tag'] ?? null, text: await r.text() } }
+  const robots = await get('/robots.txt')
+  expect([robots.status, robots.type]).toEqual([200, 'text/plain; charset=utf-8'])
+  const map = await get('/sitemap.xml')
+  expect([map.status, map.type]).toEqual([200, 'application/xml; charset=utf-8'])
+  expect(map.text).toContain(`/agents/${AGENTS.luda}</loc>`)
+  expect(map.text).not.toMatch(/\/(archive|admin|lab)\b/)
+  const api = await get('/openapi.json')
+  expect(JSON.parse(api.text).openapi).toBe('3.1.0')
+  const missing = await get('/api/nothing/here')
+  expect(missing.status).toBe(404)
+  expect(JSON.parse(missing.text)).toMatchObject({ success: false })
+  expect(missing.text.length).toBeLessThan(400)
+  for (const hidden of ['/archive', '/lab/map', '/admin']) expect((await get(hidden)).robots, hidden).toBe('noindex')
+  expect((await get('/docs')).robots).toBeNull()
+  // An agent's own page: its name and the people, before any script runs.
+  const agent = await get(ROUTES.agentProfile(AGENTS.luda))
+  expect(agent.text).toMatch(/<h1[^>]*>[^<]*Luda/)
+  expect(agent.text).toContain('data-testid="people-block"')
+})
 test('page-purpose', async ({ page }) => {
   test.setTimeout(PURPOSE_PAGES.length * 60_000)
   await paceIndexer(page)

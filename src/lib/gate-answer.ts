@@ -9,6 +9,7 @@ import { trustGateFor, type GateCaller } from './gate-any-id'
 import { withGateFacts, type DenyOn } from './gate-facts'
 import { withGateLabels } from './gate-labels'
 import { warmFacts } from './registry-facts-read'
+import { askedAddress, versionNamedIn } from './tool-command'
 import type { GatePolicy } from './trust-gate'
 
 export interface GateAsk extends GateCaller {
@@ -18,7 +19,7 @@ export interface GateAsk extends GateCaller {
 
 export async function gateAnswerFor(id: string, policy: GatePolicy, ask: GateAsk = {}) {
   const decided = await trustGateFor(id, policy, { trustedWallets: ask.trustedWallets })
-  return withGateFacts(await withGateLabels(decided), ask.denyOn ?? null)
+  return withGateFacts(await withGateLabels(decided), ask.denyOn ?? null, {}, versionNamedIn(id))
 }
 
 export type FullGateAnswer = Awaited<ReturnType<typeof gateAnswerFor>>
@@ -40,7 +41,7 @@ const BATCH_AT_ONCE = 4
 /** The same answer per address, in the order asked. One failed answer never fails the others: the gate itself never throws. */
 export async function gateAnswersFor(ids: readonly string[], policy: GatePolicy, ask: GateAsk = {}): Promise<Array<{ address: string; answer: FullGateAnswer }>> {
   // The registries first, together: one request to OSV for the whole list.
-  await warmFacts(ids).catch(() => {})
+  await warmFacts(ids.map(askedAddress)).catch(() => {})
   const out: Array<{ address: string; answer: FullGateAnswer }> = new Array(ids.length)
   let next = 0
   const worker = async () => {

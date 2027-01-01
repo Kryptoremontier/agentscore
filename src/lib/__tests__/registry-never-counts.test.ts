@@ -108,13 +108,15 @@ describe('no rule reads what a registry says', () => {
       expect(src(f), f).not.toMatch(/trustGateFor\(/)
     }
     const answer = src('lib/gate-answer.ts')
-    expect(answer).toMatch(/const decided = await trustGateFor\(id, policy, \{ trustedWallets: ask\.trustedWallets \}\)\s*return withGateFacts\(await withGateLabels\(decided\), ask\.denyOn \?\? null\)/)
+    expect(answer).toMatch(/const decided = await trustGateFor\(id, policy, \{ trustedWallets: ask\.trustedWallets \}\)\s*return withGateFacts\(await withGateLabels\(decided\), ask\.denyOn \?\? null, \{\}, versionNamedIn\(id\)\)/)
   })
-  it('exactly two rules may change a decision, both in one function, and neither touches a count', () => {
+  it('exactly three rules may change a decision, all in one function, and none touches a count', () => {
     const code = readFileSync(path.join(SRC, 'lib/gate-facts.ts'), 'utf8')
     const body = code.slice(code.indexOf('export async function withGateFacts'))
     expect(body.match(/decision = '/g)).toEqual(['decision = \'', 'decision = \'', 'decision = \''])
     expect(body).toMatch(/if \(facts\.securityHold === true\) \{\s*decision = 'deny'/)
+    // Etap 19 A: the caller's named policy. It is asked only once people were read and left it open.
+    expect(body).toMatch(/if \(facts\.securityHold !== true && isWarningsPolicy\(answer\.policy\)\) \{\s*if \(decision === 'unknown' && peopleWereRead\(answer\)\) \{/)
     expect(body).toMatch(/\} else if \(denyOn && denyOn\.length > 0 && facts\.status !== 'none'\) \{/)
     // What it returns is the answer it was given, with the decision, the reason, the stated policy and the three additions.
     expect(body).toMatch(/return \{\s*\.\.\.answer,\s*decision,\s*reason,\s*\.\.\.\(denyOn && denyOn\.length > 0 \? \{ policy: \{ \.\.\.answer\.policy, denyOn: \[\.\.\.denyOn\] \} \} : \{\}\),\s*facts,\s*warnings: warnings\.map\(\(w\) => w\.text\),\s*related,\s*\}/)

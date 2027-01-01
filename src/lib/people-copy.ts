@@ -342,6 +342,8 @@ export const CARD_ROW = {
 } as const
 /** An atom that is no listed agent and has no ERC-8004 identity we know: shown for what people said about it. */
 export const AGENT_ON_CHAIN_ONLY = 'On Intuition, not in our list'
+/** /agents/[id] before its name is known (the page's description for a robot). */
+export const AGENT_PAGE_DESCRIPTION = 'Who trusts this agent, who is against it, and for what.'
 /** Under an agent's name: what it is, and where it comes from. */
 export const agentKindLine = (origin: string) => `Agent · ${origin}`
 export const ROW_UNREAD = 'couldn’t read'
@@ -732,6 +734,7 @@ export const ITEM_UNUSABLE: Record<ItemUnusableReason, string> = {
   'private-host': 'That address is not on the public internet. Paste a public link.',
   'has-port': 'Paste the address without a port number.',
   'has-credentials': 'That link carries a username or a password. Paste it without them.',
+  'mcp-registry-name': 'That is a name in the MCP registry, not an address. Give its package, its repository or its server address.',
 }
 export const ITEM_SEARCH_BY_NAME = 'Or search by name.'
 // ── The first statement about an item (Etap 10b, lib/attest-service.ts) ──
@@ -1110,6 +1113,8 @@ export const GATE_PAGE_TRY = 'Try'
 export const GATE_PAGE_ASKED_ABOUT = 'Asked about'
 export const GATE_PAGE_POLICY = 'Policy'
 export const GATE_PAGE_POLICY_NOTE = 'The policy is the caller’s. Change it in the address of this page.'
+/** /gate's two policies side by side (Etap 19 A); their questions are lib/gate-docs.ts GATE_POLICIES. */
+export const GATE_PAGE_POLICIES = { label: 'Two policies', here: 'The answer below', why: 'See why' } as const
 export const GATE_PAGE_DECISION: Record<'allow' | 'deny' | 'unknown', string> = { allow: 'ALLOW', deny: 'DENY', unknown: 'UNKNOWN' }
 export const GATE_PAGE_PEOPLE = 'People'
 export const GATE_PAGE_NO_PEOPLE = 'Nobody yet.'
@@ -1142,7 +1147,10 @@ export function gatePolicyWords(policy: {
   maxPeopleAgainst?: number
   /** Etap 17, run B: the caller's own rule on what its registry says. */
   denyOn?: readonly string[]
+  /** Etap 19 A: the named policy on registry facts. */
+  policy?: 'warnings'
 }): string {
+  if (policy.policy === 'warnings') return `No placeholder, no deprecated package, no archived repository, no known advisory. It asks for no people.${policy.maxPeopleAgainst === undefined ? ` Never ${DISPUTED_LABEL}.` : ` No more than ${people(policy.maxPeopleAgainst)} against it.`}`
   return `${gatePeoplePolicyWords(policy)}${gateDenyOnWords(policy.denyOn)}`
 }
 const DENY_ON_SHOWN: Record<string, string> = { deprecated: 'deprecated', archived: 'archived', advisory: 'listed with a known advisory' }
@@ -1387,6 +1395,55 @@ export const PAGE_PURPOSE = {
   context: 'The agents, tools and skills people trust for this context, most people first.',
   gateLive: 'What the gate answers about it right now, under the policy below.',
 } as const
+/**
+ * /docs, the builder's page (Etap 19 A). The commands, the two lines and every meaning are lib/gate-docs.ts; these
+ * are the page's own words around them.
+ */
+export const DOCS_COPY = {
+  title: 'Make your agent ask first',
+  purpose: 'One command and one line. Then your agent checks a tool before it adds it.',
+  copy: 'Copy',
+  copied: 'Copied',
+  refused: 'Couldn’t copy. Select the text instead.',
+  add: {
+    title: 'Add the MCP server', others: 'Other clients, and a whole team', all: 'The server with every tool',
+    url: 'Any client that takes a remote MCP server (Streamable HTTP):',
+  },
+  rule: {
+    title: 'One line for your rules file',
+    line: 'In your own CLAUDE.md, AGENTS.md or rules file. The rule is yours: nothing in the server tells your agent to ask.',
+    after: 'A second line, for afterwards', longer: 'The longer rule',
+  },
+  rest: {
+    title: 'The same over REST',
+    line: 'For a script or a cron. No key, no account.',
+    batch: (max: number) => `A whole config at once, up to ${max} addresses:`,
+    asked: 'What you can ask about',
+    takes: 'A GitHub repository, an npm or PyPI package, an MCP server URL, a website, or an agent’s id, wallet or exact name. AgentScore never fetches the address.',
+    snippet: 'A function to paste', routes: 'Every route', routesLine: 'Public and read-only. As OpenAPI:',
+  },
+  policies: {
+    line: 'You choose the question. The answer is allow, deny or unknown. Unknown means it was not checked: it is not a yes.',
+    warnings: 'The rules of policy=warnings', people: 'The rules on people', counts: 'Who counts as a person',
+  },
+  answer: {
+    title: 'What an answer says', line: 'The same fields over MCP and REST.',
+    short: [
+      ['decision', 'allow, deny or unknown, under your policy'],
+      ['reason', 'why, in plain words'],
+      ['warnings', 'what its registry says against it, worst first'],
+      ['people', 'who spoke, by name: for or against, and for what'],
+      ['signal', 'what people have said, whatever your policy'],
+      ['sayUrl', 'the page where you say if it worked'],
+    ] as ReadonlyArray<readonly [string, string]>,
+    every: 'Every field', signal: 'The values of signal', blocks: 'Facts, reports and labels', addresses: 'Real answers about an address', ids: 'Real answers about an agent',
+    idsLine: 'An agent is named by its Intuition term id, its ERC-8004 id, the wallet that registered it or its exact name. When more than one fits, the answer is unknown with candidates.',
+  },
+  more: {
+    gate: 'Watch the gate answer, live', badge: 'You built a tool? Get its link and badge', older: 'The older documentation',
+    watch: 'An answer as a page:', files: 'For an agent to read:',
+  },
+} as const
 /** The one footer link to every frozen section. */
 export const ARCHIVE_TITLE = 'Archive'
 export const ARCHIVE_INTRO =
@@ -1410,6 +1467,7 @@ export const ARCHIVE_SECTIONS: ReadonlyArray<{ name: string; line: string; href:
   { name: 'Evaluators', line: 'Evaluator records. They become each person\'s own record in a later step.', href: '/evaluators', link: 'Open Evaluators' },
   { name: 'Leaderboard', line: 'Retired: a ranking of people invites farming. Agents are on Trust what you use.', href: '/agents', link: 'Trust what you use' },
   { name: 'IntuForge', line: 'The project launchpad. Still open, not developed further.', href: '/explore/intuforge', link: 'Open IntuForge' },
+  { name: 'Older documentation', line: 'Registering agents, claims, evaluators, the backing score, fees and contracts. The builder’s page is For developers.', href: '/archive/docs', link: 'Open the older documentation' },
   {
     name: 'Register an agent or a skill',
     line: 'Replaced by adding a tool or an agent by its address on Check before you use.',

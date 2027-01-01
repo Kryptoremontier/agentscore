@@ -16,10 +16,19 @@ export function StoryEyebrow({ section, children }: { section?: { label: string 
   )
 }
 
-/** The one key word of a headline on a solid accent block (once per section at most). */
+/**
+ * The one key word of a headline on a solid accent block (once per section at most).
+ *
+ * The block is as tall as the capitals with a little air, never the font's whole box: an inline background is the font's
+ * ascent plus descent (1.21 em in Inter Tight), and with a line height of 0.95 it lay over the line above it (Etap 19 A).
+ * Inter Tight's baseline is 0.97 em under the top of that box and a capital is 0.73 em tall, so the block runs
+ * from 0.16 em to 1.05 em: 0.89 em, less than a line.
+ */
+const ACCENT_FILL = { background: 'linear-gradient(to bottom, transparent 0.16em, rgb(var(--accent)) 0.16em, rgb(var(--accent)) 1.05em, transparent 1.05em)' }
+
 export function AccentBlock({ children }: { children: React.ReactNode }) {
   return (
-    <span className="bg-accent text-[#0B0C0F] px-[0.14em] [box-decoration-break:clone] [-webkit-box-decoration-break:clone]" data-testid="accent-block">
+    <span style={ACCENT_FILL} className="text-[#0B0C0F] px-[0.14em] [box-decoration-break:clone] [-webkit-box-decoration-break:clone]" data-testid="accent-block">
       {children}
     </span>
   )

@@ -431,7 +431,7 @@ const handler = createMcpHandler(
         annotations: READ_ONLY,
         inputSchema: {
           name: z.string()
-            .describe('Agent name (required). E.g. "CodeBuddy"'),
+            .describe('Agent name'),
           description: z.string().optional()
             .describe('One-line description of what the agent does (max 500 chars)'),
           category: z.string().optional()
@@ -447,11 +447,11 @@ const handler = createMcpHandler(
           github: z.string().optional()
             .describe('GitHub repository. E.g. "github.com/org/repo"'),
           version: z.string().optional()
-            .describe('Current version. E.g. "v2.1.0"'),
+            .describe('Current version'),
           license: z.string().optional()
-            .describe('License. E.g. "MIT", "Apache-2.0", "Proprietary"'),
+            .describe('License. E.g. "MIT"'),
           framework: z.string().optional()
-            .describe('Agent framework. E.g. "LangChain", "CrewAI", "ElizaOS", "Custom"'),
+            .describe('Agent framework. E.g. "CrewAI"'),
           website: z.string().optional()
             .describe('Agent website URL'),
           twitter: z.string().optional()

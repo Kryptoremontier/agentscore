@@ -119,6 +119,39 @@ export const GATE_DENY_ON_MEANING =
   '`denyOn` is the caller\'s own rule on those facts: any of `deprecated`, `archived`, `advisory`, comma-separated (`denyOn=deprecated,advisory`). ' +
   'A fact it names is `deny`, with the registry\'s words in the reason; a fact it needs that could not be read turns an `allow` into `unknown`. ' +
   'The rule is stated back in `policy.denyOn`. Any other word is a 400 (an MCP error), never a silent default.'
+/**
+ * Etap 19 A: two policies, two questions. One list for /docs, /gate, llms.txt and SKILL.md. `people` is the default
+ * and everything a caller could say before; `warnings` is the named policy that asks for no people.
+ */
+export const GATE_POLICY_WARNINGS = 'policy=warnings'
+/** What `unknown` means under it, in one sentence: /docs, llms.txt, openapi.json, SKILL.md and the schema. */
+export const GATE_WARNINGS_UNKNOWN_LINE =
+  'Under `policy=warnings`, `unknown` means it was not checked: a source did not answer, there is no registry to ask (a website, an MCP server URL, a Docker image, an agent), or an exact version other than the latest was named.'
+export const GATE_POLICIES: ReadonlyArray<{ id: 'people' | 'warnings'; question: string; param: string; allow: string; fits: string }> = [
+  {
+    id: 'people', question: 'Do people say it works?', param: 'the default: minTier=trusted',
+    allow: '`allow` when enough people trust it: two or more by default, or your own minimum (`minPeople`, `minPeopleITrust`).',
+    fits: 'Most tools are new here and nobody has spoken about them, so most answers are `deny`. Use it where you want people first.',
+  },
+  {
+    id: 'warnings', question: 'Does its registry warn about it?', param: GATE_POLICY_WARNINGS,
+    allow: '`deny` on a security placeholder, a deprecated package, an archived repository or a known advisory. `unknown` when it was not checked. Otherwise `allow`.',
+    fits: 'It asks for no people, and the reason says so. Use it as a rule for every package your agent adds.',
+  },
+]
+export const GATE_POLICIES_HEADING = 'Two policies, two questions'
+/** The rules of `policy=warnings`, for the documents. */
+export const GATE_WARNINGS_POLICY_MEANING =
+  '`policy=warnings` (over REST, in the batch body and over MCP) decides on registry facts only: `deny` on a security placeholder, a deprecated package, an archived repository or a known advisory, with the registry\'s words in the reason; ' +
+  '`unknown` when it was not checked; otherwise `allow`, and the reason names every source that was read. It asks for no people and the reason says so. ' +
+  GATE_WARNINGS_UNKNOWN_LINE + ' A range, `@latest` or no version is answered about the latest. ' +
+  'It goes without `minTier`, `minPeople` and `minPeopleITrust` (a 400, an MCP error). A Disputed item is still `deny`, and `maxPeopleAgainst` may go with it. Left out, nothing changes: the default stays `minTier: "trusted"`.'
+/** What `q` and `address` take since Etap 19 A, beside an address and an id. */
+export const GATE_COMMAND_MEANING =
+  'The command works too: `npx -y @playwright/mcp@latest`, `bunx`, `pnpm dlx`, `uvx`, `pipx run`, `docker run`, or a whole `claude mcp add …` line, asked about as the package, image or server it runs. Nothing else of the line is read or kept. ' +
+  'A line that runs more than one command is `unknown`: ask about one at a time. ' +
+  'A scoped name (`@playwright/mcp`) is its npm package. A bare name (`viem`) that is no agent is `deny` with `candidates`: the addresses it can mean, to ask again with. ' +
+  'A name in the MCP registry (`io.github.owner/server`) is not an address yet: the answer asks for its package, repository or server address.'
 export const GATE_RELATED_FIELDS = 'related { address, relation, people { for, against }, peoplePending { for, against } } | null'
 export const GATE_RELATED_MEANING =
   'when a package and a repository name each other (`facts.repository.confirmed` is true), the other address with its own people, for and against. ' +
@@ -127,7 +160,7 @@ export const GATE_RELATED_MEANING =
 export const GATE_BATCH_PATH = '/api/v1/gate/batch'
 export const GATE_BATCH_MAX = 20
 export const GATE_BATCH_CURL =
-  `curl -s -X POST "${SITE}${GATE_BATCH_PATH}" -H "content-type: application/json" -d '{"addresses":["npmjs.com/package/@playwright/mcp","npmjs.com/package/crossenv"],"denyOn":["deprecated"]}'`
+  `curl -s -X POST "${SITE}${GATE_BATCH_PATH}" -H "content-type: application/json" -d '{"addresses":["npmjs.com/package/@playwright/mcp","npmjs.com/package/crossenv"],"policy":"warnings"}'`
 export const GATE_BATCH_MEANING =
   `\`POST ${GATE_BATCH_PATH}\` takes \`addresses\` (1 to ${GATE_BATCH_MAX}) and one policy (the same names as the query parameters, in the JSON body) and answers \`results: [{ address, answer }]\` in the order asked: the same answer per address as the single call. ` +
   `Over MCP, \`should_i_trust\` takes \`addresses\` in place of \`address\` and answers the same \`results\`.`
@@ -136,7 +169,7 @@ export const GATE_BATCH_MEANING =
 export const GATE_LIVE_PAGE = `${SITE}/gate`
 export const GATE_LIVE_PAGE_EXAMPLE = `${SITE}/gate?q=github.com/intuition-box/ARP&minPeople=1`
 
-/** Where "Make your agent ask first" is on /docs: the block's anchor, inside the API & MCP tab. */
+/** Where "Make your agent ask first" is on /docs: the first step. */
 export const ASK_FIRST_ANCHOR = 'ask-first'
 /** /docs: a live answer of the gate about a real address (on the home page until 2026-12-30). */
 export const LIVE_GATE_ANCHOR = 'agents-ask-first'
@@ -192,9 +225,9 @@ const PERSON: JsonSchema = {
 }
 export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; meaning: string; schema: JsonSchema }> = [
   { name: 'decision', type: '"allow" | "deny" | "unknown"', schema: { enum: ['allow', 'deny', 'unknown'] },
-    meaning: 'the decision under the caller\'s policy. `unknown` means the data could not be read right now: it is not an allow, and it is never cached.' },
+    meaning: 'the decision under the caller\'s policy. `unknown` is not an allow, and it is never cached: the data could not be read right now, or the question was not one this gate can answer. ' + GATE_WARNINGS_UNKNOWN_LINE },
   { name: 'reason', type: 'string', schema: { type: 'string' },
-    meaning: 'one or two plain sentences: why, under which policy, and the age rule applied. `deny` with "Nobody has said anything about this yet." means the address was understood and nobody has spoken; `deny` with "Not found in AgentScore or the ERC-8004 registry" means the id is not a known agent.' },
+    meaning: 'one or two plain sentences: why, under which policy, and the age rule applied. `deny` with "Nobody has said anything about this yet." means the address was understood and nobody has spoken; `deny` with "Not found in AgentScore or the ERC-8004 registry" means the id is not a known agent. When its registry warns, the reason names the worst warning after its own words (`Warning: …`).' },
   { name: 'tier', type: '"unverified" | "trusted" | "verified" | null', schema: { enum: ['unverified', 'trusted', 'verified', null] },
     meaning: 'the tier, from distinct people on both sides (`trusted` reads Established on screen). null = not read.' },
   { name: 'peopleVouching', type: 'number | null', schema: NULLABLE_COUNT,
@@ -204,7 +237,7 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
   { name: 'areas', type: '[{ area, people, tTrust }] | null', schema: { type: ['array', 'null'], items: { type: 'object', properties: { area: { type: 'string' }, people: { type: 'integer' }, tTrust: { type: 'string' } } } },
     meaning: 'per trust context, the distinct people who trust it and count.' },
   { name: 'policy', type: 'object', schema: { type: 'object' },
-    meaning: 'the policy the answer applied, as stated by the caller or the default (`minTier: "trusted"`), with `minAgeDays`, and `denyOn` when the caller gave one.' },
+    meaning: 'the policy the answer applied, as stated by the caller or the default (`minTier: "trusted"`), with `minAgeDays`, and `denyOn` when the caller gave one. The named policy reads `policy: "warnings"`.' },
   { name: 'meta', type: '{ dataAgeSeconds, dataReadAt }', schema: { type: 'object', properties: { dataAgeSeconds: { type: 'number' }, dataReadAt: { type: 'string' } } },
     meaning: 'how old the data behind the answer is.' },
   { name: 'summary', type: 'string', schema: { type: 'string' },
@@ -258,8 +291,8 @@ export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; mea
   { name: 'related', type: '{ address, relation, people, peoplePending } | null',
     schema: { type: ['object', 'null'], properties: { address: { type: 'string' }, relation: { enum: ['repository', 'package'] }, people: { type: ['object', 'null'] }, peoplePending: { type: ['object', 'null'] } } },
     meaning: GATE_RELATED_MEANING },
-  { name: 'candidates', type: '[{ id, name, origin, peopleVouching }], only when the id fits more than one agent', schema: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, origin: { enum: ['agentscore', 'erc8004'] }, peopleVouching: { type: ['integer', 'null'] } } } },
-    meaning: 'the agents an ambiguous id fits; the decision is then `unknown`, never a guess between them.' },
+  { name: 'candidates', type: '[{ id, name, origin, peopleVouching }], only when the id fits more than one thing', schema: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, origin: { enum: ['agentscore', 'erc8004', 'npm', 'pypi'] }, peopleVouching: { type: ['integer', 'null'] } } } },
+    meaning: 'the agents an ambiguous id fits; the decision is then `unknown`, never a guess between them. For a bare package name that is no agent (`viem`): the addresses it can mean, each `id` an address to ask again with and `origin` its registry ("npm", "pypi"); the decision stays `deny`.' },
 ]
 /** The same list as a JSON Schema (draft 2020-12), for a caller that validates or generates types. */
 export function gateAnswerSchema(): JsonSchema {

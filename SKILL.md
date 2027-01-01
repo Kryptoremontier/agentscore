@@ -176,6 +176,19 @@ Real response (Captain Dackie):
 
 `q` (and `address` or `agentId` over MCP) is the address of a tool — `github.com/owner/repo`, `npmjs.com/package/name`, `pypi.org/project/name`, an MCP server URL, a website — or an agent id (below). AgentScore never fetches the address. An address nobody has said anything about is `deny` with `signal: "none"`: not an error. signal "none" means that nobody has spoken about it yet, which says nothing about its safety.
 
+The command works too: `npx -y @playwright/mcp@latest`, `bunx`, `pnpm dlx`, `uvx`, `pipx run`, `docker run`, or a whole `claude mcp add …` line, asked about as the package, image or server it runs. Nothing else of the line is read or kept. A line that runs more than one command is `unknown`: ask about one at a time. A scoped name (`@playwright/mcp`) is its npm package. A bare name (`viem`) that is no agent is `deny` with `candidates`: the addresses it can mean, to ask again with. A name in the MCP registry (`io.github.owner/server`) is not an address yet: the answer asks for its package, repository or server address.
+
+### Two policies, two questions
+
+| The question | The policy | The answer | Where it fits |
+|---|---|---|---|
+| Do people say it works? | `the default: minTier=trusted` | `allow` when enough people trust it: two or more by default, or your own minimum (`minPeople`, `minPeopleITrust`). | Most tools are new here and nobody has spoken about them, so most answers are `deny`. Use it where you want people first. |
+| Does its registry warn about it? | `policy=warnings` | `deny` on a security placeholder, a deprecated package, an archived repository or a known advisory. `unknown` when it was not checked. Otherwise `allow`. | It asks for no people, and the reason says so. Use it as a rule for every package your agent adds. |
+
+`policy=warnings` (over REST, in the batch body and over MCP) decides on registry facts only: `deny` on a security placeholder, a deprecated package, an archived repository or a known advisory, with the registry's words in the reason; `unknown` when it was not checked; otherwise `allow`, and the reason names every source that was read. It asks for no people and the reason says so. Under `policy=warnings`, `unknown` means it was not checked: a source did not answer, there is no registry to ask (a website, an MCP server URL, a Docker image, an agent), or an exact version other than the latest was named. A range, `@latest` or no version is answered about the latest. It goes without `minTier`, `minPeople` and `minPeopleITrust` (a 400, an MCP error). A Disputed item is still `deny`, and `maxPeopleAgainst` may go with it. Left out, nothing changes: the default stays `minTier: "trusted"`.
+
+### Real responses
+
 One real response per kind of question (`data` only):
 
 **a GitHub repository, under the default policy**
@@ -258,6 +271,16 @@ curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=npmjs.com/package/request
 {"decision":"deny","reason":"Deprecated. npm says: \"request has been deprecated, see https://github.com/request/request/issues/3142\" Your rule (denyOn=deprecated) denies a deprecated package.","tier":"unverified","peopleVouching":0,"peoplePending":0,"areas":[],"policy":{"minPeople":1,"minAgeDays":0,"denyOn":["deprecated"]},"meta":{"dataAgeSeconds":0,"dataReadAt":"2026-12-29T08:29:51.733Z"},"summary":"Nobody has said anything about this yet.","signal":"none","people":[],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check?q=npmjs.com/package/request","peopleYouTrust":null,"subject":{"kind":"item","name":"npmjs.com/package/request","address":"npmjs.com/package/request","atom":false},"agentId":null,"usage":{"source":"arp","worked":0,"failed":0,"topReason":null,"readAt":"2026-12-29T08:29:51.733Z"},"disputed":false,"peopleAgainst":0,"peopleAgainstPending":0,"areasAgainst":[],"kind":"tool","category":null,"categoryStatus":"none","areaLabels":[],"facts":{"status":"read","sources":["npm","GitHub","OSV"],"deprecated":{"source":"npm","message":"request has been deprecated, see https://github.com/request/request/issues/3142"},"securityHold":false,"archived":false,"advisories":{"count":1,"ids":["GHSA-p8p7-x288-28g6"]},"repository":{"address":"github.com/request/request","confirmed":true},"firstReleaseAt":"2011-01-22T00:36:12.640Z","lastReleaseAt":"2020-02-11T16:35:36.122Z","readAt":"2026-12-29T08:29:51.854Z","yanked":null,"unread":[]},"warnings":["Deprecated. npm says: \"request has been deprecated, see https://github.com/request/request/issues/3142\"","OSV lists 1 known advisory for its latest version (2.88.2): GHSA-p8p7-x288-28g6."],"related":{"address":"github.com/request/request","relation":"repository","people":{"for":0,"against":0},"peoplePending":{"for":0,"against":0}}}
 ```
 
+**an npm package under policy=warnings: registry facts decide, nobody has to have spoken**
+
+```bash
+curl "https://agentscore-gilt.vercel.app/api/v1/gate?q=npmjs.com/package/@playwright/mcp&policy=warnings"
+```
+
+```json
+{"decision":"allow","reason":"No warnings from npm, GitHub, OSV. Nobody has said if it works. Your policy asks for no people.","tier":"unverified","peopleVouching":0,"peoplePending":0,"areas":[],"policy":{"policy":"warnings","minAgeDays":7},"meta":{"dataAgeSeconds":0,"dataReadAt":"2027-01-01T12:35:19.215Z"},"summary":"Nobody has said anything about this yet.","signal":"none","people":[],"peopleMore":0,"sayUrl":"https://agentscore-gilt.vercel.app/check?q=npmjs.com/package/%40playwright/mcp","peopleYouTrust":null,"subject":{"kind":"item","name":"npmjs.com/package/@playwright/mcp","address":"npmjs.com/package/@playwright/mcp","atom":false},"agentId":null,"usage":{"source":"arp","worked":0,"failed":0,"topReason":null,"readAt":"2027-01-01T12:35:19.215Z"},"disputed":false,"peopleAgainst":0,"peopleAgainstPending":0,"areasAgainst":[],"kind":"tool","category":null,"categoryStatus":"none","areaLabels":[],"facts":{"status":"read","sources":["npm","GitHub","OSV"],"deprecated":null,"securityHold":false,"archived":false,"advisories":{"count":0,"ids":[]},"repository":{"address":"github.com/microsoft/playwright-mcp","confirmed":true},"firstReleaseAt":"2025-03-13T00:36:23.518Z","lastReleaseAt":"2026-12-17T23:32:35.159Z","readAt":"2027-01-01T12:35:19.221Z","yanked":null,"unread":[]},"warnings":[],"related":{"address":"github.com/microsoft/playwright-mcp","relation":"repository","people":{"for":0,"against":0},"peoplePending":{"for":0,"against":0}}}
+```
+
 ### What its registry says
 
 `facts { status, sources, deprecated, securityHold, archived, advisories { count, ids }, repository { address, confirmed }, firstReleaseAt, lastReleaseAt, readAt, yanked, unread }, warnings [string], related`: what the registries say about the address, read on our server from registry.npmjs.org, pypi.org, api.github.com, raw.githubusercontent.com, api.osv.dev only. `deprecated` is the registry's own message (quoted, at most 200 characters) with its `source`; `securityHold` is true when npm keeps the name with a "security holding package"; `yanked` is a latest release its maintainers withdrew (PyPI); `archived` is GitHub's mark on the repository; `advisories` is what OSV lists for the latest version (`count`, and up to five `ids`); `repository` is the repository a package names, `confirmed` true only when that repository's own files name the package back (false: they do not; null: not known); `firstReleaseAt` and `lastReleaseAt` are the registry's dates. `status` is "read", "partial" (`unread` names the sources that did not answer; one that answered in part is in `sources` too), "unread" (the registry did not answer: nothing is known, which is never "no warnings") or "none" (there is no registry to ask: a website, an MCP server URL, an agent). These are facts of a registry and never people: they enter no people count, no tier, no order and no statistic.
@@ -275,7 +298,7 @@ One fact changes the decision by itself: an npm security placeholder is `deny` u
 `POST /api/v1/gate/batch` takes `addresses` (1 to 20) and one policy (the same names as the query parameters, in the JSON body) and answers `results: [{ address, answer }]` in the order asked: the same answer per address as the single call. Over MCP, `should_i_trust` takes `addresses` in place of `address` and answers the same `results`.
 
 ```bash
-curl -s -X POST "https://agentscore-gilt.vercel.app/api/v1/gate/batch" -H "content-type: application/json" -d '{"addresses":["npmjs.com/package/@playwright/mcp","npmjs.com/package/crossenv"],"denyOn":["deprecated"]}'
+curl -s -X POST "https://agentscore-gilt.vercel.app/api/v1/gate/batch" -H "content-type: application/json" -d '{"addresses":["npmjs.com/package/@playwright/mcp","npmjs.com/package/crossenv"],"policy":"warnings"}'
 ```
 
 ### Any id

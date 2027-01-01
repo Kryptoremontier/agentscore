@@ -55,6 +55,10 @@ archive and admin has no link from the menu, the footer or another page.
 | Route | Question | For | Linked from |
 |---|---|---|---|
 | `/llms.txt` | What can an agent read about AgentScore in one file? | Builders and their agents | the footer: Build, llms.txt (`src/components/layout/Footer.tsx`) |
+| `/openapi.json` | What does the REST API take and answer, as OpenAPI? | Builders and their agents | /docs, every route (`src/app/docs/page.tsx`); /llms.txt (`src/app/llms.txt/route.ts`); /robots.txt (`src/lib/robots.ts`) |
+| `/robots.txt` | What may a robot read?. Asked for by its fixed address; it names the sitemap. The archive, the lab and the admin pages answer `X-Robots-Tag: noindex` (next.config.js). | Search engines and crawlers | — |
+| `/sitemap.xml` | Which pages, tools and agents are there?. The pages, the seed tools, and everything people spoke about. | Search engines and crawlers | /robots.txt (`src/lib/robots.ts`) |
+| `/api/[[...path]]` | What does an address under /api that is no route answer?. A 404 as JSON. Every real route is more specific and wins. | Builders and their agents | — |
 | `/skill.md` | What does an agent add to its skills to ask first? | Builders and their agents | /llms.txt (`src/app/llms.txt/route.ts`) |
 | `/.well-known/agent.json` | What is AgentScore, as an A2A agent card? | Builders and their agents | /llms.txt (`src/app/llms.txt/route.ts`) |
 | `/badge/[id]` | What does the README badge say about it? | Builders, in their README | the builder's door on a card (`src/components/check/BuilderDoor.tsx`) |
@@ -115,6 +119,7 @@ archive and admin has no link from the menu, the footer or another page.
 | `/api/v1/forge/projects/[id]/trust` | One IntuForge project's trust (deprecated) | Builders and their agents | IntuForge (`src/lib/forge/constants.ts`) |
 | `/api/v1/forge/leaderboard` | The IntuForge leaderboard (deprecated) | Builders and their agents | IntuForge (`src/lib/forge/constants.ts`) |
 | `/api/v1/forge/stats` | IntuForge numbers (deprecated) | Builders and their agents | IntuForge (`src/lib/forge/constants.ts`) |
+| `/archive/docs` | How did the older parts work? (agents, claims, evaluators, backing score, fees, contracts). The eight tabs /docs had until Etap 19 A; their anchors on /docs lead here. | Anyone who used them before | /archive (`src/lib/people-copy.ts`); /docs, its last row (`src/app/docs/page.tsx`) |
 | `/archive/topics` | What do agents say about themselves? (declared topics, older). Etap 14 Run B: the free-text topics that were under the trust contexts on /domains. They change no count. | Anyone who used them before | /archive (`src/lib/people-copy.ts`) |
 | `/claims` | Statements without a context of use (older) | Anyone who used them before | /archive (`src/lib/people-copy.ts`) |
 | `/evaluators` | Evaluator records (older) | Anyone who used them before | /archive (`src/lib/people-copy.ts`) |

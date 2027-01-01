@@ -45,7 +45,9 @@ describe('where the accent is', () => {
   })
 
   it('the landing (Etap 8b): the headline\'s accent block, the eyebrow squares, the step numbers and the curve', () => {
-    expect(read('components/landing/story-parts.tsx')).toMatch(/bg-accent text-\[#0B0C0F\]/)
+    // Etap 19 A: the block is drawn as tall as the capitals, so it does not cover the line above it.
+    expect(read('components/landing/story-parts.tsx')).toMatch(/linear-gradient\(to bottom, transparent 0\.16em, rgb\(var\(--accent\)\) 0\.16em, rgb\(var\(--accent\)\) 1\.05em, transparent 1\.05em\)/)
+    expect(read('components/landing/story-parts.tsx')).toMatch(/style=\{ACCENT_FILL\} className="text-\[#0B0C0F\]/)
     expect(read('components/landing/story-parts.tsx')).toMatch(/w-2 h-2 bg-accent/)
     expect(read('components/landing/HowItWorks.tsx')).toMatch(/font-mono text-sm text-accent/)
     expect(read('components/trust/TrustOverTimeCard.tsx')).toMatch(/stroke="rgb\(var\(--accent\)\)"/)

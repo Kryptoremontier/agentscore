@@ -62,7 +62,7 @@ shows or returns one number about an item, it is people. Capital on an item's ow
   map; under the map one button, "Check your agent's config" (to the config box, whole in sight on a phone); the config
   box; How it works in three short steps; the closing call. Nothing else goes on it. Trust over time (`#trust-over-time`)
   and the trust contexts (`#trusted-for`) are on `/how` under the questions; the live gate answer (`#agents-ask-first`)
-  is on `/docs`, in the API & MCP tab (read in `app/docs/layout.tsx`, handed down by `LiveGateSlot`). The older anchors
+  is on `/docs` (Etap 19 A: read in the page itself, in the row under its five steps). The older anchors
   on `/` lead there (`moved-sections.ts`). The four ways in that stood under the map are the footer's Start column.
 - **One product (Etap 12)**: menu Start: Check before you use · The map (Etap 16, run 1d) · Trust what you use ·
   For developers; More: Trust contexts, How it works; Admin. Frozen sections are on `/archive` (one footer link). `/skills` → `/agents?kind=skill` (Etap 14; not with
@@ -341,7 +341,7 @@ AGENTSCORE = trustScore × 0.60 + compositeScore × 0.40
   "3 people trust it · 1 against", "Nobody has said anything yet"), from `src/lib/search-people.ts` (the People
   block's reader: `fetchAttestationsForSubjects`, then `summarizeAttesters` / `summarizeAgainst`). A failed read
   draws no line, never a zero.
-- The evaluator tier colours on `/docs` stay as they are (Archive; the owner's decision, `docs/BACKLOG.md`).
+- The evaluator tier colours on `/archive/docs` stay as they are (Archive; the owner's decision, `docs/BACKLOG.md`).
 
 ## The search lists what /agents lists (Etap 12h)
 
@@ -1145,6 +1145,43 @@ policy. No new scoring; fails closed (`unknown` = do not pay, do not proceed).
 - **Examples are captured, never typed**: `scripts/capture-gate-example.ts` (against a running server) writes
   `src/lib/gate-example.ts`; `scripts/write-skill-gate.ts` writes them into `SKILL.md`. Re-run both after a
   change to the answer. `npm run demo:install` asks the live gate about three packages (Etap 17, run B).
+
+## The agent's door (Etap 19, run A)
+
+- **Two policies, two questions** (`GATE_POLICIES`, `gate-docs.ts`; side by side on `/docs` and `/gate`): people (the default
+  and everything before) answers "Do people say it works?"; **`policy=warnings`** (REST, batch body, MCP) answers "Does its
+  registry warn about it?". It is decided in `warningsDecision` (`gate-facts.ts`) on registry facts only: `deny` on a
+  placeholder, deprecated, archived or an advisory; `unknown` when it was not checked; else `allow`, whose
+  reason always names a source that was read and never says "safe". **Not checked** = a source of one of those did not answer,
+  no registry stands behind it (a website, an MCP URL, a Docker image, an agent: `NOTHING_CHECKED_REASON`), or the ask names an
+  exact version other than the latest (`versionNamedIn`, `tool-command.ts`; beside the address, never part of it or of the atom; a
+  range or a tag names none). `unearned-allow.test.ts` fails on an allow with no source read. A 400 beside `minTier`, `minPeople`, `minPeopleITrust`; `maxPeopleAgainst`
+  may go with it and a Disputed item is still `deny`. `trust-gate.ts` reads no registry: under this policy its own answer is
+  `unknown` until the facts are beside it, so a surface that skipped them can never answer `allow`.
+- **The default policy's decision never changes because of a warning; its reason names the first one** ("… Warning: Deprecated.
+  npm says: …"), after every word it had (`gate-contract-17b.test.ts` allows exactly that).
+- **What an agent has in its hand** (`src/lib/tool-command.ts`, pure; the map's own command reader): `npx -y @scope/name@latest`,
+  `bunx`, `pnpm dlx`, `uvx`, `pipx run`, `docker run`, a whole `claude mcp add …` line, a scoped name = its npm page. Used by the
+  gate (every door), `/check` and `/gate`. Nothing else of the line comes back or is repeated.
+  A line that runs more than one command (`&&`, `||`, `;`, `|`, `&`, a new line; outside quotes) is `unknown` under every policy. In the browser `AskInput`
+  (`components/shared`, the one field of `/check` and `/gate`) turns it into the address before the form is sent. It is asked about as the
+  package, never as the repository our list names for it (`related` has that). A bare name that is no agent ("viem") stays
+  `deny` and brings `candidates` (`origin` `npm` | `pypi`, `id` = the address to ask with). `map-never-counts.test.ts` lets the gate reach
+  exactly `map-read.ts` and `package-seeds.ts`: both pure.
+- **A name in the MCP registry is no website**: `io.github.owner/server`, `com.example/server` (`mcp-registry-name` in
+  `item-address.ts`; the first label is a reversed domain, `tlds.ts`) derives no atom; the answer asks for its package, repository or
+  server address. No such atom existed on either network on 2027-01-01. Run C resolves them.
+- **`/docs` is the builder's page**: five steps (`Step`: the MCP server, the rules line, REST and the batch, the two policies, the
+  fields), one server page, no tabs, rows for what comes later. Every command and meaning is `gate-docs.ts`; its own words are
+  `DOCS_COPY`. The older eight tabs are `/archive/docs`; `MovedTabs` sends their anchors there.
+- **Robots**: `/robots.txt`, `/sitemap.xml` (the pages, the seeds, what people spoke about: `src/lib/robots.ts`), `/openapi.json`
+  (`src/lib/openapi.ts`, made of `API_V1_ENDPOINTS`, the MCP inputs and `gateAnswerSchema()`: a new route needs a line in `ABOUT`). Anything else
+  under `/api` is a 404 as JSON (`app/api/[[...path]]`). `noindex` is a header from `src/lib/noindex.json` (the archive and the older
+  sections it links to, the lab, admin), never a Disallow: a robot that may not open a page never reads its noindex.
+- **`/agents/:id` is a server page**: the name and the people are in the first HTML (`checkCard`, the shared read, 4 s at most; not
+  read = the older page, never "nobody"); the rest is `agent-detail-client.tsx`.
+- The home headline's highlight is a gradient as tall as the capitals (`AccentBlock`, `story-parts.tsx`): a plain background is as tall as
+  the font's box and covers the line above.
 
 ## REST API (`/api/v1`)
 

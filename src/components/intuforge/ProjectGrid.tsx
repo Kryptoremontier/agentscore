@@ -170,10 +170,10 @@ export function ProjectGrid({ projects }: ProjectGridProps) {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {/* Sort */}
           <div
-            className="flex items-center gap-1 rounded-lg px-1 py-0.5"
+            className="flex max-w-full flex-wrap items-center gap-1 rounded-lg px-1 py-0.5"
             style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
           >
             <ArrowUpDown className="w-3 h-3 ml-1" style={{ color: 'rgba(255,255,255,0.3)' }} />

@@ -9,12 +9,12 @@ import { PackageReadings } from '../../components/shared/PackageReadings'
 
 describe('the readings of a bare name', () => {
   it('"react": a package on npm, or a project on PyPI', () => {
-    expect(packageReadingsOf('react')).toEqual([{ host: 'npm', address: 'npmjs.com/package/react' }, { host: 'pypi', address: 'pypi.org/project/react' }])
-    expect(packageReadingsOf('  left-pad ')).toEqual([{ host: 'npm', address: 'npmjs.com/package/left-pad' }, { host: 'pypi', address: 'pypi.org/project/left-pad' }])
+    expect(packageReadingsOf('react')).toEqual([{ host: 'npm', address: 'npmjs.com/package/react', name: 'react' }, { host: 'pypi', address: 'pypi.org/project/react', name: 'react' }])
+    expect(packageReadingsOf('  left-pad ')).toEqual([{ host: 'npm', address: 'npmjs.com/package/left-pad', name: 'left-pad' }, { host: 'pypi', address: 'pypi.org/project/left-pad', name: 'left-pad' }])
   })
   it('a scoped name can only be npm\'s; a name with a capital only PyPI\'s, in PyPI\'s own form', () => {
-    expect(packageReadingsOf('@playwright/mcp')).toEqual([{ host: 'npm', address: 'npmjs.com/package/@playwright/mcp' }])
-    expect(packageReadingsOf('Flask_SQLAlchemy')).toEqual([{ host: 'pypi', address: 'pypi.org/project/flask-sqlalchemy' }])
+    expect(packageReadingsOf('@playwright/mcp')).toEqual([{ host: 'npm', address: 'npmjs.com/package/@playwright/mcp', name: '@playwright/mcp' }])
+    expect(packageReadingsOf('Flask_SQLAlchemy')).toEqual([{ host: 'pypi', address: 'pypi.org/project/flask-sqlalchemy', name: 'flask-sqlalchemy' }])
   })
   it('every reading is an address the parser gives back as it is', () => {
     for (const name of ['react', '@scope/name', 'Django', 'a.b-c_d']) for (const r of packageReadingsOf(name)) {

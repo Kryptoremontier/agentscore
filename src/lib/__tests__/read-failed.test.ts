@@ -147,7 +147,7 @@ describe('/agents/[id]: couldn\'t read vs not found', () => {
   it('the page: a failed lookup or a non-404 from our API → "couldn\'t read"; only a 404 is "not found"', () => {
     expect(lookupFromStatus(404)).toBe('not-found')
     for (const s of [500, 502, 503, 504]) expect(lookupFromStatus(s)).toBe('unread')
-    const page = code('app/agents/[id]/page.tsx')
+    const page = code('app/agents/[id]/agent-detail-client.tsx')
     expect(page).toMatch(/if \(resolved\.status === 'failed'\) throw new ReadFailed\(\)/)
     expect(page).toMatch(/if \(readFailedAt\) \{[\s\S]*<CouldNotRead attemptedAt=\{readFailedAt\}/)
   })

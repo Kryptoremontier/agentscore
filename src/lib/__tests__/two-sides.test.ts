@@ -213,7 +213,7 @@ describe('the people list: the side next to each name, and the day', () => {
     const agent = read('components/profile/AgentPeople.tsx')
     expect(agent).toContain('statementSides(read)')
     expect(agent).toContain('{ for: summarizeAttesters(read).length, against: summarizeAgainst(read).length }')
-    expect(read('app/agents/[id]/page.tsx').match(/<AgentPeople /g)).toHaveLength(1) // one card for both tiers
+    expect(read('app/agents/[id]/agent-detail-client.tsx').match(/<AgentPeople /g)).toHaveLength(1) // one card for both tiers
     expect(read('app/agents/agents-client.tsx')).toMatch(/<AgentPeople\s/)
     for (const gone of ['components/trust/WhoSaidWhat.tsx', 'components/profile/AttestedDomains.tsx', 'components/attest/AttestEmptyState.tsx']) {
       expect(() => read(gone), gone).toThrow()

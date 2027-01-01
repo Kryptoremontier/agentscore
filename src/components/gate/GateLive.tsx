@@ -14,15 +14,16 @@
  */
 
 import { BuilderMark } from '@/components/people/BuilderMark'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AttestButton } from '@/components/attest/AttestButton'
 import { CANONICAL_DOMAINS_REGISTRY } from '@/lib/canonical-domains'
 import { ASK_FIRST_HREF } from '@/lib/gate-docs'
-import { INTERNAL_HEADER_NAME } from '@/lib/gate-internal'
 import {
-  GATE_PAGE_FETCH_TIMEOUT_MS, GATE_PAGE_POLL_SECONDS, gateApiPath, gateViewDecision, gateViewOf, gateViewOfError, type GateView,
+  GATE_PAGE_POLL_SECONDS, gateApiPath, gateViewDecision, otherPolicyQuery, policySide, type GateView,
 } from '@/lib/gate-page'
+import { useGateView } from './use-gate-view'
+import { GatePolicies } from './GatePolicies'
 import { ARP_URL } from '@/lib/arp-usage'
 import type { GateFactsFields } from '@/lib/gate-facts'
 import { RegistrySays } from '@/components/trust/RegistrySays'
@@ -64,7 +65,7 @@ function Person({ person }: { person: GatePerson }) {
   )
 }
 
-export function GateLive({ q, policyQuery, policy, initial }: {
+export function GateLive({ q, policyQuery, policy, initial, other }: {
   q: string
   /** The policy parameters as the page's address carries them (lib/gate-page.ts). */
   policyQuery: string
@@ -72,44 +73,16 @@ export function GateLive({ q, policyQuery, policy, initial }: {
   policy: StatedGatePolicy
   /** The server's read of the gate for this page: an answer, or a failed read. */
   initial: GateView
+  /** The same read under the other of the two policies. */
+  other: GateView
 }) {
-  const [view, setView] = useState<GateView>(initial)
-  const [now, setNow] = useState<number | null>(null)
-  const [paused, setPaused] = useState(false)
   const apiPath = gateApiPath(q, policyQuery)
-  const reading = useRef(false)
-  const alive = useRef(true)
-
-  // One read of the endpoint. Whatever it comes to replaces what is on the page: an answer, or the failure.
-  const read = useCallback(async () => {
-    if (reading.current) return
-    reading.current = true
-    let next: GateView
-    try {
-      const res = await fetch(apiPath, { headers: { [INTERNAL_HEADER_NAME]: '1' }, signal: AbortSignal.timeout(GATE_PAGE_FETCH_TIMEOUT_MS) })
-      next = gateViewOf(res.status, await res.json().catch(() => null))
-    } catch (err) {
-      next = gateViewOfError(err)
-    }
-    reading.current = false
-    if (alive.current) setView(next)
-  }, [apiPath])
-
-  useEffect(() => {
-    alive.current = true
-    let cancelled = false
-    const tick = () => {
-      if (cancelled) return
-      // A tab nobody looks at asks nothing; it asks at once when it is looked at again.
-      if (document.hidden) { setPaused(true); return }
-      setPaused(false)
-      void read()
-    }
-    const poll = setInterval(tick, GATE_PAGE_POLL_SECONDS * 1000)
-    const onVisible = () => { if (!document.hidden) tick() }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => { cancelled = true; alive.current = false; clearInterval(poll); document.removeEventListener('visibilitychange', onVisible) }
-  }, [read])
+  const { view, paused, read } = useGateView(apiPath, initial)
+  // Etap 19 A: the same thing under the other policy, so both questions are answered on one page.
+  const otherQuery = otherPolicyQuery(policyQuery)
+  const { view: otherView } = useGateView(gateApiPath(q, otherQuery), other)
+  const side = policySide(policyQuery)
+  const [now, setNow] = useState<number | null>(null)
 
   // The data's age, counted here from the read time the answer carries.
   useEffect(() => {
@@ -147,7 +120,13 @@ export function GateLive({ q, policyQuery, policy, initial }: {
       </h1>
       <PagePurpose className="mt-1 text-sm text-[#7A838D]">{PAGE_PURPOSE.gateLive}</PagePurpose>
 
-      <div className="mt-5 rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="gate-policy">
+      <GatePolicies
+        q={q} active={side}
+        views={side === 'people' ? { people: view, warnings: otherView } : { people: otherView, warnings: view }}
+        queries={side === 'people' ? { people: policyQuery, warnings: otherQuery } : { people: otherQuery, warnings: policyQuery }}
+      />
+
+      <div className="mt-4 rounded-2xl border border-white/10 bg-[#111318]/85 p-4" data-testid="gate-policy">
         <p className="text-xs uppercase tracking-wider text-[#7A838D]">{GATE_PAGE_POLICY}</p>
         <p className="mt-1 text-base sm:text-lg text-white" data-testid="gate-policy-words" data-min-age-days={policy.minAgeDays}>{gatePolicyWords(policy)}</p>
         <p className="mt-1 text-xs text-[#7A838D]">{GATE_PAGE_POLICY_NOTE}</p>

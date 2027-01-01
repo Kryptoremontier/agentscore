@@ -188,3 +188,43 @@ describe('MCP should_i_trust with addresses', () => {
     expect(trustGateFor).not.toHaveBeenCalled()
   })
 })
+
+describe('policy=warnings (Etap 19 A), on every door', () => {
+  const asPolicy = async () => {
+    const { decideTrustGate, nothingGateAnswer } = await import('../trust-gate')
+    void decideTrustGate
+    trustGateFor.mockImplementation(async (id: string, policy: never) => ({
+      ...nothingGateAnswer('Nobody has said anything about this yet.', policy, { indexedAt: null, dataAgeSeconds: 0, source: 'live' } as never),
+      decision: 'unknown', signal: 'none', peopleVouching: 0, subject: { kind: 'item', name: id, address: id, atom: false },
+    }))
+  }
+  it('REST, the batch body and both MCP servers take it and give one answer', async () => {
+    await asPolicy()
+    const PLAYWRIGHT = 'npmjs.com/package/@playwright/mcp'
+    const { GET } = await import('@/app/api/v1/gate/route')
+    const rest = (await (await GET(new NextRequest(`http://localhost/api/v1/gate?q=${encodeURIComponent(PLAYWRIGHT)}&policy=warnings`))).json()).data
+    expect(rest).toMatchObject({ decision: 'allow', policy: { policy: 'warnings' }, facts: { status: 'read' }, warnings: [] })
+    expect(rest.reason).toMatch(/^No warnings from .*Nobody has said if it works\. Your policy asks for no people\.$/)
+    const batch = (await post({ addresses: [PLAYWRIGHT, HOLD], policy: 'warnings' })).body.data.results as Array<{ answer: Record<string, unknown> }>
+    expect(batch[0].answer).toEqual(rest)
+    expect(batch[1].answer).toMatchObject({ decision: 'deny', reason: SECURITY_HOLD_REASON })
+    for (const server of ['all', 'gate'] as const) {
+      const { meta: _m, ...one } = JSON.parse((await mcp(server, { address: PLAYWRIGHT, policy: 'warnings' })).text)
+      const { meta: _r, ...same } = rest
+      expect(one, server).toEqual(same)
+    }
+    for (const c of trustGateFor.mock.calls) expect(c[1]).toEqual({ policy: 'warnings' })
+  })
+  it('beside a policy on people, or under another name, it is refused and nothing is asked', async () => {
+    const { GET } = await import('@/app/api/v1/gate/route')
+    for (const extra of ['minTier=trusted', 'minPeople=1', 'minPeopleITrust=1&trustedWallets=0x2f76eF07Df7b3904c1350e24Ad192e507fd4ec41']) {
+      const res = await GET(new NextRequest(`http://localhost/api/v1/gate?q=github.com/a/b&policy=warnings&${extra}`))
+      expect(res.status, extra).toBe(400)
+      expect((await res.json()).error).toContain('policy=warnings asks for no people')
+    }
+    expect((await GET(new NextRequest('http://localhost/api/v1/gate?q=github.com/a/b&policy=facts'))).status).toBe(400)
+    expect((await post({ addresses: ['github.com/a/b'], policy: 'warnings', minPeople: 1 })).status).toBe(400)
+    expect((await mcp('all', { address: 'github.com/a/b', policy: 'warnings', minTier: 'trusted' })).isError).toBe(true)
+    expect(trustGateFor).not.toHaveBeenCalled()
+  })
+})

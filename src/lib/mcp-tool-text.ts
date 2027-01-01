@@ -106,14 +106,14 @@ export const MCP_TOOL_TEXT = {
   should_i_trust: {
     title: 'Trust gate: allow, deny or unknown for a tool or an agent',
     description:
-      'Read-only. Returns allow, deny or unknown for a tool or an agent named by its address (a GitHub repository, an npm or PyPI package, ' +
-      'an MCP server URL, a website) or an agent id, under the caller\'s policy, with the people who trust it and the people against it, ' +
+      'Read-only. Returns allow, deny or unknown for a tool or an agent named by its address or ' +
+      'an agent id, under the caller\'s policy, with the people who trust it and the people against it, ' +
       'each with a trust context. It helps with one decision: whether to add or call that tool or agent. ' +
-      'unknown means the data could not be read; it is not an allow. signal says what people have said, apart from the policy; ' +
+      'unknown means it could not be read or was not checked; it is not an allow. signal says what people have said, apart from the policy; ' +
       `"none" means ${SIGNAL_NONE_MEANS}. The default policy is minTier "trusted". ` +
       'facts and warnings carry what its registry says (npm, PyPI, GitHub, OSV), never people: ' +
-      'a security placeholder is deny under every policy, and an empty warnings list is no statement about safety. ' +
-      'The address is never fetched. People are counted, never money: no price is in any answer, and no parameter or payment changes a decision. ' +
+      'a security placeholder is deny under every policy, and no warning is no statement about safety. ' +
+      'The address is never fetched. No price is in any answer, and no payment changes a decision. ' +
       `Policy parameters and every field of the answer: ${GATE_ANSWER_DOCS_URL} (JSON Schema: ${GATE_ANSWER_SCHEMA_URL})`,
   },
 } as const satisfies Record<string, McpToolText>
@@ -123,11 +123,11 @@ export const MCP_TOOL_TEXT = {
  * The whole tools/list answer of that server stays under MCP_GATE_TOOLS_LIST_MAX characters (a test measures it).
  */
 export const MCP_GATE_TOOL_TEXT: McpToolText = {
-  title: 'Trust gate for a tool or an agent',
+  title: 'Trust gate',
   description:
     'Read-only. Returns allow, deny or unknown for a tool or an agent named by address or id, with who trusts it, ' +
     'who is against it and registry warnings. It helps with one decision: whether to add or call it. ' +
-    'unknown means the data could not be read; it is not an allow. The address is never fetched. ' +
+    'unknown means it could not be read or was not checked; it is not an allow. ' +
     `Fields: ${GATE_ANSWER_DOCS_URL} (schema: ${GATE_ANSWER_SCHEMA_URL})`,
 }
 

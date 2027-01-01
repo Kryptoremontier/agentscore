@@ -17,6 +17,9 @@
  * - An ENS name (`name.eth`) is a person, not a tool: `deny`, and the reason says so (Etap 16).
  * - More than one agent fits → `unknown`, naming the candidates. Never a guess between them.
  * - Nothing fits → `deny`, "Not found …". Any failed lookup → `unknown`.
+ * - Etap 19 A: a command (`npx -y @playwright/mcp@latest`, `uvx …`, `docker run …`, a whole `claude mcp add …`
+ *   line) and a scoped npm name are asked about as the address they name (lib/tool-command.ts). A bare name that is
+ *   no agent ("viem") keeps its `deny` and brings the addresses it can mean, in `candidates`.
  *
  * No new scoring and no new decision: `decideTrustGate` makes every allow / deny. ENS names are
  * added afterwards, for the people the answer lists; a failed name read leaves the wallet.
@@ -30,11 +33,14 @@ import { checkLookup, type CheckLookup } from './check-data'
 import { parseCheckQuery } from './check-agent'
 import { readItemAtomById } from './item-data'
 import { ensNameOf, type ItemUnusableReason } from './item-address'
+import { COMMAND_SAYS, nameReadingsOf, toolNamedBy, versionNamedIn } from './tool-command'
+import { peopleOfAddress } from './people-of-address'
 import { resolvePersonNames } from './person-names-server'
 import { currentFreshness } from './server-cache'
 import {
-  decideTrustGate, gateAmbiguousReason, nothingGateAnswer, unknownGateAnswer, GATE_LOOKUP_UNREAD,
+  decideTrustGate, gateAmbiguousReason, nothingGateAnswer, unknownGateAnswer, GATE_LOOKUP_UNREAD, GATE_NOT_FOUND,
   type GateAbout, type GateAnswer, type GateCandidate, type GateContext, type GateDecision, type GatePolicy, type GateSubject,
+  isWarningsPolicy,
 } from './trust-gate'
 
 /** What the caller's policy input carried beside the policy. */
@@ -54,7 +60,10 @@ const UNUSABLE: Record<ItemUnusableReason, string> = {
   'private-host': 'it points at a private or local host',
   'has-port': 'an address with a port is not accepted',
   'has-credentials': 'an address with a user name or password in it is not accepted',
+  'mcp-registry-name': 'it is a name in the MCP registry, not an address; give its package, its repository or its server address',
 }
+
+const REGISTRY_OF = { npm: 'npm', pypi: 'PyPI' } as const
 
 /** Etap 16 — an ENS name names a person. The decision is what it was; the reason says why it can be nothing else. */
 export const gatePersonReason = (name: string) => `${name} is a person, not a tool. AgentScore answers about agents, tools and skills.`
@@ -114,9 +123,14 @@ async function itemAnswer(item: { address: string; atomId: string }, policy: Gat
 }
 
 export async function trustGateFor(rawId: string, policy: GatePolicy, caller: GateCaller = {}): Promise<GateAnswer> {
-  const raw = rawId.trim()
-  const q = parseCheckQuery(raw)
   const ctx: GateContext = { trustedWallets: caller.trustedWallets }
+  const byHand = toolNamedBy(rawId)
+  // A command that names no public tool: nothing of the line is repeated.
+  if (byHand.status === 'own' || byHand.status === 'unnamed') return aboutNothing(nothingGateAnswer(COMMAND_SAYS[byHand.status], policy, meta(), ctx))
+  // More than one command: no decision about any of them.
+  if (byHand.status === 'several') return aboutNothing(unknownGateAnswer(COMMAND_SAYS.several, policy, meta(), ctx))
+  const raw = byHand.status === 'tool' ? byHand.address : rawId.trim()
+  const q = parseCheckQuery(raw)
 
   if (q.kind === 'termId') {
     const agent = await agentAnswer(q.termId, policy, caller)
@@ -138,7 +152,7 @@ export async function trustGateFor(rawId: string, policy: GatePolicy, caller: Ga
   if (person) {
     const about: GateAbout = { kind: 'item', name: person, address: person, atom: false }
     const answer = await decided({ status: 'found', attested: [] }, policy, { ...ctx, about, id: null }, null, arpUsageWithoutAtom())
-    return { ...answer, reason: gatePersonReason(person), summary: gatePersonReason(person) }
+    return { ...answer, decision: 'deny', reason: gatePersonReason(person), summary: gatePersonReason(person) }
   }
 
   const lookup: CheckLookup = await checkLookup(raw, { exactName: true })
@@ -176,6 +190,16 @@ export async function trustGateFor(rawId: string, policy: GatePolicy, caller: Ga
     return { ...aboutNothing(unknownGateAnswer(gateAmbiguousReason(raw, candidates, resolution.more), policy, meta(), ctx)), candidates }
   }
   if (resolution.status === 'unread') return aboutNothing(unknownGateAnswer(GATE_LOOKUP_UNREAD, policy, meta(), ctx))
-  // Nothing fits: the answer for an id that names nothing.
+  // Nothing fits. A bare name may still be a package: the addresses it can mean, each with its own people. Never a guess between them.
+  const readings = nameReadingsOf(raw)
+  if (readings.length > 0) {
+    const people = await Promise.all(readings.map((r) => peopleOfAddress(r.address)))
+    const candidates: GateCandidate[] = readings.map((r, i) => ({ id: r.address, name: r.name, origin: r.host, peopleVouching: people[i].people?.for ?? null }))
+    const reason = `${GATE_NOT_FOUND}. As a package name it can mean ${readings.map((r) => `${r.address} (${REGISTRY_OF[r.host]})`).join(' or ')}. Ask again with ${readings.length === 1 ? 'that address' : 'one of these addresses'} (see candidates).`
+    // `viem@1.0.1` under `policy=warnings`: that version is checked at neither address, so it is not decided here.
+    const version = isWarningsPolicy(policy) ? versionNamedIn(raw) : null
+    if (version) return { ...aboutNothing(unknownGateAnswer(`You asked about ${version.slice(0, 60)}. Only the latest version of a package is checked. ${reason}`, policy, meta(), ctx)), candidates }
+    return { ...aboutNothing(nothingGateAnswer(reason, policy, meta(), ctx)), candidates }
+  }
   return decided({ status: 'not-found' }, policy, ctx, null)
 }
