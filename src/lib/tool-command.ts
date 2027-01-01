@@ -10,16 +10,23 @@
  * A package stays the package: `npx -y @playwright/mcp` is asked about as npmjs.com/package/@playwright/mcp, whose
  * registry says what is run, and not as the repository our list names for it (that is the answer's `related`).
  *
+ * The version a command or a package page names is kept beside the address (`versionNamedIn`) and is never part of
+ * it: the registries are asked about the latest, and the gate says so when another one was named.
+ *
+ * A line that runs more than one thing is not one question: nobody is asked about the first of them alone.
+ *
  * Pure. Used by the gate (REST, batch, MCP), /check and the forms in the browser.
  */
 
 import { itemOfAddress, parseItemAddress } from './item-address'
-import { addressOfCommand, addressOfServer, isLocalCommand, runnerAt, type Named } from './map-read'
+import { addressOfCommand, addressOfServer, isLocalCommand, NPM_EXACT, PYPI_EXACT, runnerAt, type Named } from './map-read'
 import { packageReadingsOf, type PackageReading } from './package-readings'
 
 export type NamedByHand =
-  /** It names one tool: ask about this address. */
-  | { status: 'tool'; address: string }
+  /** It names one tool: ask about this address. `version`: the exact one it asks for, when it does. */
+  | { status: 'tool'; address: string; version?: string }
+  /** More than one command in one line. */
+  | { status: 'several' }
   /** A command that runs something from the person's own machine. */
   | { status: 'own' }
   /** A command, and which tool it runs could not be told. */
@@ -30,6 +37,7 @@ export type NamedByHand =
 /** Why a command is not asked about. Nothing of the command is repeated. */
 export const COMMAND_SAYS = {
   own: 'This command runs something from your own machine, so there is no public address to ask about. Give the address of the tool: a GitHub repository, an npm or PyPI package, an MCP server URL.',
+  several: 'This line runs more than one command. Ask about one at a time.',
   unnamed: 'Which tool this command runs could not be told. Give the address of the tool: a GitHub repository, an npm or PyPI package, an MCP server URL.',
 } as const
 
@@ -42,11 +50,45 @@ function shellWords(line: string): string[] {
   return words
 }
 
-const SCOPED = /^(@[a-z0-9~][a-z0-9._~-]*\/[a-z0-9~][a-z0-9._~-]*)(?:@[a-z0-9^~*.<>=+-]*)?$/i
+/**
+ * The commands of a shell line: cut at `&&`, `||`, `;`, `|`, `&` and a new line, outside quotes. A backslash before a
+ * new line continues the command, `2>&1` is no cut, and a comment runs nothing. A quote nobody closed is a plain character.
+ */
+function shellParts(line: string): string[] {
+  const text = line.replace(/\\\r?\n/g, ' ')
+  const parts: string[] = []
+  let part = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '\\') { part += c + (text[++i] ?? ''); continue }
+    if (c === '"' || c === "'") {
+      let end = i + 1
+      while (end < text.length && text[end] !== c) end += c === '"' && text[end] === '\\' ? 2 : 1
+      if (end < text.length) { part += text.slice(i, end + 1); i = end; continue }
+    }
+    const redirect = c === '&' && (text[i - 1] === '>' || text[i + 1] === '>')
+    if (/[;|&\r\n]/.test(c) && !redirect) { parts.push(part); part = '' } else part += c
+  }
+  return [...parts, part].map((p) => p.trim()).filter((p) => p !== '' && !p.startsWith('#'))
+}
+/** A command run inside another: `$(…)`, `<(…)`, backticks. */
+const INSIDE = /[$<>]\(([^)]*)\)|`([^`]*)`/g
+
+function runsSeveral(text: string): boolean {
+  const parts = shellParts(text)
+  // Words alone are no commands: an agent may be called "Tom & Jerry".
+  const isCommand = (t: string) => oneNamedBy(t).status !== 'as-is'
+  return (parts.length > 1 && parts.some(isCommand)) || (isCommand(text) && [...text.matchAll(INSIDE)].some((m) => isCommand(m[1] ?? m[2])))
+}
+
+const SCOPED = /^(@[a-z0-9~][a-z0-9._~-]*\/[a-z0-9~][a-z0-9._~-]*)(?:@([a-z0-9^~*.<>=+-]*))?$/i
+/** `requests==2.31.0`: only PyPI's tools write a version so. */
+const PINNED = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)={2,3}([^\s,;]+)$/
 /** `claude mcp add`, and the same line of the other command line tools that copied it. */
 const ADDS = /^\s*(?:\$\s+)?[a-z][\w.-]*\s+mcp\s+add(?:-json)?\s/i
 
-const named = (n: Named): NamedByHand => (typeof n === 'string' ? { status: n } : { status: 'tool', address: itemOfAddress(n.via ?? n.address).address })
+const tool = (address: string, version?: string): NamedByHand => ({ status: 'tool', address, ...(version ? { version } : {}) })
+const named = (n: Named): NamedByHand => (typeof n === 'string' ? { status: n } : tool(itemOfAddress(n.via ?? n.address).address, n.version))
 
 /** Flags of `mcp add` whose next word is a value: a header or an env value must never be read as the server. */
 const ADD_VALUED = new Set(['-t', '--transport', '-s', '--scope', '-H', '--header', '-e', '--env', '--client-id', '--client-secret', '--callback-port', '--bearer-token-env-var'])
@@ -75,11 +117,22 @@ function namedByAdd(line: string, words: readonly string[]): NamedByHand {
 
 export function toolNamedBy(raw: string | null | undefined): NamedByHand {
   const text = (raw ?? '').trim()
+  return /\s/.test(text) && /[;|&\r\n`(]/.test(text) && runsSeveral(text) ? { status: 'several' } : oneNamedBy(text)
+}
+
+/** One command, a scoped name or a pinned one. */
+function oneNamedBy(raw: string): NamedByHand {
+  // What is left of a line after its comments and a trailing sign: `# install`, `npx … ;`.
+  const given = raw.trim()
+  const parts = /\s/.test(given) ? shellParts(given) : []
+  const text = parts.length === 1 ? parts[0] : given
   const scoped = SCOPED.exec(text)
   if (scoped) {
     const parsed = parseItemAddress(`npmjs.com/package/${scoped[1]}`)
-    return parsed.status === 'item' ? { status: 'tool', address: parsed.item.address } : { status: 'as-is' }
+    return parsed.status === 'item' ? tool(parsed.item.address, NPM_EXACT.test(scoped[2] ?? '') ? scoped[2] : undefined) : { status: 'as-is' }
   }
+  const pinned = PINNED.exec(text)
+  if (pinned && PYPI_EXACT.test(pinned[2])) return tool(itemOfAddress(`pypi.org/project/${pinned[1]}`).address, pinned[2])
   if (!/\s/.test(text)) return { status: 'as-is' }
   const words = shellWords(text)
   if (ADDS.test(text)) return namedByAdd(text, words)
@@ -98,6 +151,38 @@ export function toolNamedBy(raw: string | null | undefined): NamedByHand {
 export const askedAddress = (raw: string): string => {
   const n = toolNamedBy(raw)
   return n.status === 'tool' ? n.address : raw
+}
+
+/** The exact version a package's own page names: `npmjs.com/package/event-stream/v/3.3.6`, `pypi.org/project/requests/2.31.0`. */
+function versionOfPage(raw: string): string | null {
+  const m = /^(?:https?:\/\/)?(?:www\.)?(?:npmjs\.(?:com|org)\/package\/(?:@[^/\s]+\/)?[^/@\s]+\/v\/([^/?#\s]+)|pypi\.org\/project\/[^/\s]+\/([^/?#\s]+))(?:[/?#]\S*)?$/i.exec(raw.trim())
+  const given = m?.[1] ?? m?.[2]
+  return given && (m![1] ? NPM_EXACT : PYPI_EXACT).test(given) ? given : null
+}
+
+/** A bare name with an exact version (`viem@1.0.1`). */
+const versionOfName = (raw: string): string | null => {
+  const given = /^[A-Za-z0-9][\w.-]*@(\S+)$/.exec(raw.trim())?.[1]
+  return given && NPM_EXACT.test(given) ? given : null
+}
+
+/** The exact version an ask names, in a command, after a name or in a page's address; null = none, a range or a tag. */
+export function versionNamedIn(raw: string): string | null {
+  const n = toolNamedBy(raw)
+  return n.status === 'tool' ? n.version ?? null : n.status === 'as-is' ? versionOfPage(raw) ?? versionOfName(raw) : null
+}
+
+/** What a form asks in place of a command: the tool's address, or its registry's page for the version the command names. */
+export const pageToAsk = (n: { address: string; version?: string }): string =>
+  n.version ? `${n.address}${n.address.startsWith('npmjs.com/') ? '/v/' : '/'}${n.version}` : n.address
+
+/** Is the version a caller named the latest one? Written as each registry compares them; in doubt it is not. */
+export function isLatest(address: string, version: string, latest: string): boolean {
+  const plain = (v: string) => {
+    const bare = v.trim().replace(/^[v=]+/i, '').toLowerCase()
+    return address.startsWith('pypi.org/') ? bare.replace(/(?:\.0)+$/, '') : bare.replace(/\+.*$/, '')
+  }
+  return plain(version) === plain(latest)
 }
 
 /** A bare name ("viem", "viem@2"): the addresses it can mean, one per registry. Nothing is asked of a registry for it. */

@@ -1423,7 +1423,7 @@ export const DOCS_COPY = {
     snippet: 'A function to paste', routes: 'Every route', routesLine: 'Public and read-only. As OpenAPI:',
   },
   policies: {
-    line: 'You choose the question. The answer is allow, deny or unknown. Unknown means it could not be read: it is not a yes.',
+    line: 'You choose the question. The answer is allow, deny or unknown. Unknown means it was not checked: it is not a yes.',
     warnings: 'The rules of policy=warnings', people: 'The rules on people', counts: 'Who counts as a person',
   },
   answer: {

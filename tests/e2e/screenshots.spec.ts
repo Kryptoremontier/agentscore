@@ -192,6 +192,7 @@ const SHOTS: Shot[] = [
   { name: 'gate-deny-nobody', url: GATE_SHOTS.nobody, prepare: gateReady, check: gateNobody },
   // Etap 19 A: the named policy, decided on registry facts; the command typed into /check is its tool's page.
   { name: 'gate-policy-warnings', url: GATE_SHOTS.warnings, prepare: gateReady, check: gatePolicyWarnings },
+  { name: 'gate-nothing-checked', url: GATE_SHOTS.nothingChecked, prepare: gateReady, firstScreen: true, check: gateNothingChecked },
   { name: 'check-command', url: `${ROUTES.check}?q=${encodeURIComponent('npx -y @playwright/mcp@latest')}`, prepare: async (page) => { await page.locator('h1', { hasText: 'playwright' }).first().waitFor({ timeout: WAIT_CAP * 2 }) }, firstScreen: true, check: checkCommandIsItsTool },
   { name: 'gate-age-rule', url: GATE_SHOTS.ageRule, prepare: gateReady, check: gateAgeRule },
   // Etap 14e: the gate asked for one trust context under its two names (since Etap 14l: its name, and the plain word
@@ -679,6 +680,19 @@ async function gatePolicyWarnings(page: Page) {
 }
 
 /** `/check?q=npx -y …` is the page of the package it runs: its address, and nothing of the command in it. */
+async function gateNothingChecked(page: Page) {
+  await expect(page.getByTestId('gate-page')).toHaveAttribute('data-decision', 'unknown')
+  await expect(page.getByTestId('gate-reason')).toHaveText('There is no registry to ask about this, so nothing was checked. This is not a yes.')
+  await pageFitsViewport(page)
+  // Two commands in one line are not sent: the field says so.
+  const form = page.getByTestId('gate-form')
+  const url = page.url()
+  await form.getByRole('textbox').fill('npx -y @playwright/mcp@latest && npx -y crossenv')
+  await form.getByRole('button').click()
+  await expect(page.getByTestId('ask-command-says')).toHaveText('This line runs more than one command. Ask about one at a time.')
+  expect(page.url()).toBe(url)
+}
+
 async function checkCommandIsItsTool(page: Page) {
   await expect(page).toHaveURL(/\/check(\?q=npmjs\.com(\/|%2F)package(\/|%2F)(@|%40)playwright(\/|%2F)mcp|\/0x[0-9a-f]+)$/)
   await expect(page.locator('h1').first()).toContainText('playwright')

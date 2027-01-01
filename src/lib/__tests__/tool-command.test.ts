@@ -33,8 +33,9 @@ describe('a command is its tool\'s address', () => {
   it('docker run: the image', () => {
     expect(toolNamedBy('docker run -i --rm -e TOKEN mcp/github')).toMatchObject({ status: 'tool', address: expect.stringContaining('mcp/github') })
   })
-  it('a scoped name is npm\'s, its version dropped; a package with the name of another scheme is not one', () => {
-    for (const n of ['@playwright/mcp', '@playwright/mcp@latest', ' @playwright/mcp@1.2.3 ']) expect(toolNamedBy(n)).toEqual({ status: 'tool', address: npm('@playwright/mcp') })
+  it('a scoped name is npm\'s, its version beside it; a package with the name of another scheme is not one', () => {
+    for (const n of ['@playwright/mcp', '@playwright/mcp@latest']) expect(toolNamedBy(n)).toEqual({ status: 'tool', address: npm('@playwright/mcp') })
+    expect(toolNamedBy(' @playwright/mcp@1.2.3 ')).toEqual({ status: 'tool', address: npm('@playwright/mcp'), version: '1.2.3' })
   })
   it('a program of the person\'s own machine has no public address', () => {
     for (const t of ['node /home/me/server.js', 'python -m my_server', 'python3 server.py', './run.sh --x', '~/bin/mcp --stdio']) expect(toolNamedBy(t), t).toEqual({ status: 'own' })
@@ -61,11 +62,13 @@ describe('nothing else of the line comes back', () => {
   ]
   it('no value, header, path or query of a command is in the result or in what is said about it', () => {
     for (const line of LINES) expect(JSON.stringify(toolNamedBy(line)), line.replace(SECRET, '…')).not.toContain(SECRET)
-    for (const says of Object.values(COMMAND_SAYS)) expect(says).toMatch(/Give the address of the tool/)
+    for (const says of [COMMAND_SAYS.own, COMMAND_SAYS.unnamed]) expect(says).toMatch(/Give the address of the tool/)
   })
   it('the browser reads a command before the form is sent; the server\'s page moves to the address and repeats nothing', () => {
     const field = readFileSync('src/components/shared/AskInput.tsx', 'utf8')
-    expect(field).toMatch(/if \(named\.status === 'tool'\) input\.value = named\.address/)
+    expect(field).toMatch(/if \(named\.status === 'tool'\) input\.value = pageToAsk\(named\)/)
+    // A one-line field drops a new line: two pasted commands are refused before they can read as one name.
+    expect(field).toMatch(/onPaste=[\s\S]*COMMAND_SAYS\.several/)
     expect(field).toMatch(/e\.preventDefault\(\)/)
     expect(field).not.toMatch(/fetch\(|sendBeacon|localStorage|console\./)
     for (const page of ['src/components/check/CheckBox.tsx', 'src/app/gate/page.tsx']) expect(readFileSync(page, 'utf8'), page).toMatch(/<AskInput /)
@@ -74,10 +77,10 @@ describe('nothing else of the line comes back', () => {
 })
 
 describe('a bare name: the addresses it can mean', () => {
-  it('viem, viem@2, requests==2.31: both registries, never a guess', () => {
+  it('viem, viem@2: both registries, never a guess; `==` is PyPI\'s own way to write a version', () => {
     expect(nameReadingsOf('viem').map((r) => r.address)).toEqual([npm('viem'), pypi('viem')])
     expect(nameReadingsOf('viem@2').map((r) => r.address)).toEqual([npm('viem'), pypi('viem')])
-    expect(nameReadingsOf('requests==2.31.0').map((r) => r.address)).toEqual([npm('requests'), pypi('requests')])
+    expect(toolNamedBy('requests==2.31.0')).toEqual({ status: 'tool', address: pypi('requests'), version: '2.31.0' })
     expect(nameReadingsOf('two words')).toEqual([])
   })
 })

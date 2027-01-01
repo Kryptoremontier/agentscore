@@ -124,6 +124,9 @@ export const GATE_DENY_ON_MEANING =
  * and everything a caller could say before; `warnings` is the named policy that asks for no people.
  */
 export const GATE_POLICY_WARNINGS = 'policy=warnings'
+/** What `unknown` means under it, in one sentence: /docs, llms.txt, openapi.json, SKILL.md and the schema. */
+export const GATE_WARNINGS_UNKNOWN_LINE =
+  'Under `policy=warnings`, `unknown` means it was not checked: a source did not answer, there is no registry to ask (a website, an MCP server URL, a Docker image, an agent), or an exact version other than the latest was named.'
 export const GATE_POLICIES: ReadonlyArray<{ id: 'people' | 'warnings'; question: string; param: string; allow: string; fits: string }> = [
   {
     id: 'people', question: 'Do people say it works?', param: 'the default: minTier=trusted',
@@ -132,20 +135,21 @@ export const GATE_POLICIES: ReadonlyArray<{ id: 'people' | 'warnings'; question:
   },
   {
     id: 'warnings', question: 'Does its registry warn about it?', param: GATE_POLICY_WARNINGS,
-    allow: '`deny` on a security placeholder, a deprecated package, an archived repository or a known advisory. `unknown` when a registry that applies could not be read. Otherwise `allow`.',
-    fits: 'It asks for no people, and the reason says so. Use it as a rule for every tool your agent adds.',
+    allow: '`deny` on a security placeholder, a deprecated package, an archived repository or a known advisory. `unknown` when it was not checked. Otherwise `allow`.',
+    fits: 'It asks for no people, and the reason says so. Use it as a rule for every package your agent adds.',
   },
 ]
 export const GATE_POLICIES_HEADING = 'Two policies, two questions'
 /** The rules of `policy=warnings`, for the documents. */
 export const GATE_WARNINGS_POLICY_MEANING =
   '`policy=warnings` (over REST, in the batch body and over MCP) decides on registry facts only: `deny` on a security placeholder, a deprecated package, an archived repository or a known advisory, with the registry\'s words in the reason; ' +
-  '`unknown` when a source that applies could not be read; otherwise `allow`. It asks for no people and the reason says so. ' +
-  'Where no registry stands behind the address (a website, an MCP server URL, an agent) nothing is checked and the answer is `allow`: the reason opens with that. ' +
+  '`unknown` when it was not checked; otherwise `allow`, and the reason names every source that was read. It asks for no people and the reason says so. ' +
+  GATE_WARNINGS_UNKNOWN_LINE + ' A range, `@latest` or no version is answered about the latest. ' +
   'It goes without `minTier`, `minPeople` and `minPeopleITrust` (a 400, an MCP error). A Disputed item is still `deny`, and `maxPeopleAgainst` may go with it. Left out, nothing changes: the default stays `minTier: "trusted"`.'
 /** What `q` and `address` take since Etap 19 A, beside an address and an id. */
 export const GATE_COMMAND_MEANING =
   'The command works too: `npx -y @playwright/mcp@latest`, `bunx`, `pnpm dlx`, `uvx`, `pipx run`, `docker run`, or a whole `claude mcp add …` line, asked about as the package, image or server it runs. Nothing else of the line is read or kept. ' +
+  'A line that runs more than one command is `unknown`: ask about one at a time. ' +
   'A scoped name (`@playwright/mcp`) is its npm package. A bare name (`viem`) that is no agent is `deny` with `candidates`: the addresses it can mean, to ask again with. ' +
   'A name in the MCP registry (`io.github.owner/server`) is not an address yet: the answer asks for its package, repository or server address.'
 export const GATE_RELATED_FIELDS = 'related { address, relation, people { for, against }, peoplePending { for, against } } | null'
@@ -221,7 +225,7 @@ const PERSON: JsonSchema = {
 }
 export const GATE_ANSWER_FIELDS: ReadonlyArray<{ name: string; type: string; meaning: string; schema: JsonSchema }> = [
   { name: 'decision', type: '"allow" | "deny" | "unknown"', schema: { enum: ['allow', 'deny', 'unknown'] },
-    meaning: 'the decision under the caller\'s policy. `unknown` means the data could not be read right now: it is not an allow, and it is never cached.' },
+    meaning: 'the decision under the caller\'s policy. `unknown` is not an allow, and it is never cached: the data could not be read right now, or the question was not one this gate can answer. ' + GATE_WARNINGS_UNKNOWN_LINE },
   { name: 'reason', type: 'string', schema: { type: 'string' },
     meaning: 'one or two plain sentences: why, under which policy, and the age rule applied. `deny` with "Nobody has said anything about this yet." means the address was understood and nobody has spoken; `deny` with "Not found in AgentScore or the ERC-8004 registry" means the id is not a known agent. When its registry warns, the reason names the worst warning after its own words (`Warning: …`).' },
   { name: 'tier', type: '"unverified" | "trusted" | "verified" | null', schema: { enum: ['unverified', 'trusted', 'verified', null] },

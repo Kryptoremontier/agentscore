@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { COMMAND_SAYS, toolNamedBy } from '@/lib/tool-command'
+import { COMMAND_SAYS, pageToAsk, toolNamedBy } from '@/lib/tool-command'
 
 export function AskInput({ id, defaultValue, placeholder }: { id: string; defaultValue: string; placeholder: string }) {
   const field = useRef<HTMLInputElement>(null)
@@ -23,7 +23,7 @@ export function AskInput({ id, defaultValue, placeholder }: { id: string; defaul
       const input = field.current
       if (!input) return
       const named = toolNamedBy(input.value)
-      if (named.status === 'tool') input.value = named.address
+      if (named.status === 'tool') input.value = pageToAsk(named)
       else if (named.status !== 'as-is') {
         e.preventDefault()
         setSay(COMMAND_SAYS[named.status])
@@ -42,6 +42,13 @@ export function AskInput({ id, defaultValue, placeholder }: { id: string; defaul
         placeholder={placeholder}
         autoComplete="off"
         spellCheck={false}
+        onPaste={(e) => {
+          // A one-line field drops a new line, and two commands would read as one name.
+          const text = e.clipboardData.getData('text')
+          if (!/[\r\n]/.test(text.trim()) || toolNamedBy(text).status !== 'several') return
+          e.preventDefault()
+          setSay(COMMAND_SAYS.several)
+        }}
         onInput={() => say && setSay(null)}
         aria-describedby={say ? `${id}-says` : undefined}
         className="h-12 w-full rounded-sm border border-white/15 bg-[#0D0F13] px-4 text-white placeholder:text-[#7A838D] focus:border-accent/70 focus:outline-none"

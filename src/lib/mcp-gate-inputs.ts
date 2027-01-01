@@ -14,7 +14,7 @@ export const INPUTS_FULL = {
     'or the command that runs it (npx -y @scope/name). ' +
     "Or an agent: its term id, an ERC-8004 id ('8453:1380' or the CAIP form), the wallet that registered it, or its exact name. " +
     'An id that fits more than one agent gets "unknown" with `candidates`.'),
-  address: z.string().optional().describe('The same as agentId, under the name that fits a tool. One of the two is given.'),
+  address: z.string().optional().describe('The same as agentId, for a tool. One of the two.'),
   minTier: z.enum(['trusted', 'verified']).optional()
     .describe('Minimum tier. The default policy is "trusted" (Established on screen). One of minTier, minPeople and minPeopleITrust is the policy.'),
   minPeople: z.number().int().min(1).optional()
@@ -31,11 +31,11 @@ export const INPUTS_FULL = {
   maxPeopleAgainst: z.number().int().min(0).optional()
     .describe('The most people against it (who count) the policy accepts; 0 = nobody. Left out, only a Disputed item is denied. Not with minTier.'),
   addresses: z.array(z.string()).optional()
-    .describe('Several addresses, 20 at most, in place of address: the answer is then `results`, one per address in the order given.'),
+    .describe('Several addresses, 20 at most, in place of address. The answer is `results`, one per address in the order given.'),
   denyOn: z.array(z.string()).optional()
     .describe('A rule on registry facts: any of "deprecated", "archived", "advisory". A fact it names denies; one that could not be read gives "unknown".'),
   policy: z.enum(['warnings']).optional()
-    .describe('"warnings": registry facts decide, no people are asked for: deny on a placeholder, deprecated, archived or a known advisory; "unknown" when one was not read; else allow. Not with minTier, minPeople or minPeopleITrust.'),
+    .describe('"warnings": registry facts decide, not people: deny on a placeholder, deprecated, archived or an advisory; "unknown" when not checked (a read failed, no registry, not the latest version); else allow. Not with minTier, minPeople or minPeopleITrust.'),
 }
 
 /**

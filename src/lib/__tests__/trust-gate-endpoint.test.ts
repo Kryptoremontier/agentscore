@@ -318,7 +318,7 @@ describe('MCP should_i_trust — same inputs, same answer', () => {
     const { MCP_TOOL_TEXT, MCP_GATE_TOOL_TEXT } = await import('../mcp-tool-text')
     for (const text of [MCP_TOOL_TEXT.should_i_trust.description, MCP_GATE_TOOL_TEXT.description]) {
       expect(text).toMatch(/^Read-only\. Returns allow, deny or unknown for a tool or an agent/)
-      expect(text).toMatch(/unknown means the data could not be read; it is not an allow\./)
+      expect(text).toMatch(/unknown means it could not be read or was not checked; it is not an allow\./)
       expect(text).not.toMatch(/before you|call this|BEFORE|YOUR|treat it as/i)
     }
     expect(MCP_TOOL_TEXT.should_i_trust.description).toContain('"none" means nobody has spoken about it yet, which says nothing about its safety.')

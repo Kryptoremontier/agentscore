@@ -33,13 +33,14 @@ import { checkLookup, type CheckLookup } from './check-data'
 import { parseCheckQuery } from './check-agent'
 import { readItemAtomById } from './item-data'
 import { ensNameOf, type ItemUnusableReason } from './item-address'
-import { COMMAND_SAYS, nameReadingsOf, toolNamedBy } from './tool-command'
+import { COMMAND_SAYS, nameReadingsOf, toolNamedBy, versionNamedIn } from './tool-command'
 import { peopleOfAddress } from './people-of-address'
 import { resolvePersonNames } from './person-names-server'
 import { currentFreshness } from './server-cache'
 import {
   decideTrustGate, gateAmbiguousReason, nothingGateAnswer, unknownGateAnswer, GATE_LOOKUP_UNREAD, GATE_NOT_FOUND,
   type GateAbout, type GateAnswer, type GateCandidate, type GateContext, type GateDecision, type GatePolicy, type GateSubject,
+  isWarningsPolicy,
 } from './trust-gate'
 
 /** What the caller's policy input carried beside the policy. */
@@ -126,6 +127,8 @@ export async function trustGateFor(rawId: string, policy: GatePolicy, caller: Ga
   const byHand = toolNamedBy(rawId)
   // A command that names no public tool: nothing of the line is repeated.
   if (byHand.status === 'own' || byHand.status === 'unnamed') return aboutNothing(nothingGateAnswer(COMMAND_SAYS[byHand.status], policy, meta(), ctx))
+  // More than one command: no decision about any of them.
+  if (byHand.status === 'several') return aboutNothing(unknownGateAnswer(COMMAND_SAYS.several, policy, meta(), ctx))
   const raw = byHand.status === 'tool' ? byHand.address : rawId.trim()
   const q = parseCheckQuery(raw)
 
@@ -193,6 +196,9 @@ export async function trustGateFor(rawId: string, policy: GatePolicy, caller: Ga
     const people = await Promise.all(readings.map((r) => peopleOfAddress(r.address)))
     const candidates: GateCandidate[] = readings.map((r, i) => ({ id: r.address, name: r.name, origin: r.host, peopleVouching: people[i].people?.for ?? null }))
     const reason = `${GATE_NOT_FOUND}. As a package name it can mean ${readings.map((r) => `${r.address} (${REGISTRY_OF[r.host]})`).join(' or ')}. Ask again with ${readings.length === 1 ? 'that address' : 'one of these addresses'} (see candidates).`
+    // `viem@1.0.1` under `policy=warnings`: that version is checked at neither address, so it is not decided here.
+    const version = isWarningsPolicy(policy) ? versionNamedIn(raw) : null
+    if (version) return { ...aboutNothing(unknownGateAnswer(`You asked about ${version.slice(0, 60)}. Only the latest version of a package is checked. ${reason}`, policy, meta(), ctx)), candidates }
     return { ...aboutNothing(nothingGateAnswer(reason, policy, meta(), ctx)), candidates }
   }
   return decided({ status: 'not-found' }, policy, ctx, null)

@@ -109,7 +109,7 @@ export const MCP_TOOL_TEXT = {
       'Read-only. Returns allow, deny or unknown for a tool or an agent named by its address or ' +
       'an agent id, under the caller\'s policy, with the people who trust it and the people against it, ' +
       'each with a trust context. It helps with one decision: whether to add or call that tool or agent. ' +
-      'unknown means the data could not be read; it is not an allow. signal says what people have said, apart from the policy; ' +
+      'unknown means it could not be read or was not checked; it is not an allow. signal says what people have said, apart from the policy; ' +
       `"none" means ${SIGNAL_NONE_MEANS}. The default policy is minTier "trusted". ` +
       'facts and warnings carry what its registry says (npm, PyPI, GitHub, OSV), never people: ' +
       'a security placeholder is deny under every policy, and no warning is no statement about safety. ' +
@@ -127,7 +127,7 @@ export const MCP_GATE_TOOL_TEXT: McpToolText = {
   description:
     'Read-only. Returns allow, deny or unknown for a tool or an agent named by address or id, with who trusts it, ' +
     'who is against it and registry warnings. It helps with one decision: whether to add or call it. ' +
-    'unknown means the data could not be read; it is not an allow. ' +
+    'unknown means it could not be read or was not checked; it is not an allow. ' +
     `Fields: ${GATE_ANSWER_DOCS_URL} (schema: ${GATE_ANSWER_SCHEMA_URL})`,
 }
 

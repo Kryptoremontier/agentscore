@@ -108,7 +108,7 @@ describe('no rule reads what a registry says', () => {
       expect(src(f), f).not.toMatch(/trustGateFor\(/)
     }
     const answer = src('lib/gate-answer.ts')
-    expect(answer).toMatch(/const decided = await trustGateFor\(id, policy, \{ trustedWallets: ask\.trustedWallets \}\)\s*return withGateFacts\(await withGateLabels\(decided\), ask\.denyOn \?\? null\)/)
+    expect(answer).toMatch(/const decided = await trustGateFor\(id, policy, \{ trustedWallets: ask\.trustedWallets \}\)\s*return withGateFacts\(await withGateLabels\(decided\), ask\.denyOn \?\? null, \{\}, versionNamedIn\(id\)\)/)
   })
   it('exactly three rules may change a decision, all in one function, and none touches a count', () => {
     const code = readFileSync(path.join(SRC, 'lib/gate-facts.ts'), 'utf8')

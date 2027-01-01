@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { resetGithubPauseForTests } from '../registry-docs'
 import { GATE_FACTS_NOT_READ, decideTrustGate, parseGatePolicy, type GateAnswer } from '../trust-gate'
-import { SECURITY_HOLD_REASON, withGateFacts } from '../gate-facts'
+import { NOTHING_CHECKED_REASON, SECURITY_HOLD_REASON, withGateFacts } from '../gate-facts'
 import { network, npm, recordedDeps as deps } from './registry-recorded'
 
 beforeEach(() => resetGithubPauseForTests())
@@ -44,11 +44,9 @@ describe('the decision is the registry\'s', () => {
       expect(a.reason).toMatch(/^Couldn’t read .* right now, and your policy \(policy=warnings\) is decided on what it says\. This is not a yes/)
     }
   })
-  it('nothing stands behind a website, a server\'s URL or an agent: an allow that opens with "nothing was checked"', async () => {
+  it('nothing stands behind a website, a server\'s URL or an agent: nothing was checked, so it is unknown', async () => {
     const a = await ask('mcp.example.com')
-    expect(a.decision).toBe('allow')
-    expect(a.reason).toMatch(/Nothing was checked\. Nobody has said if it works\. Your policy asks for no people\.$/)
-    expect(a.reason).not.toMatch(/No warnings/)
+    expect(a).toMatchObject({ decision: 'unknown', reason: NOTHING_CHECKED_REASON })
   })
   it('people were not read, or they denied it: the registry changes neither', async () => {
     expect((await ask(npm('@playwright/mcp'), { peopleVouching: null as never })).decision).toBe('unknown')

@@ -12,7 +12,7 @@ import { parseDenyOn } from './gate-facts'
 import { GATE_Q_MAX, gatePageQuery, otherPolicyQuery, type GateView, type PageSearchParams } from './gate-page'
 import { runWithReadLedger } from './server-cache'
 import { parseGatePolicy, statedPolicy, type StatedGatePolicy } from './trust-gate'
-import { COMMAND_SAYS, toolNamedBy } from './tool-command'
+import { COMMAND_SAYS, pageToAsk, toolNamedBy } from './tool-command'
 
 export type GatePageRead =
   | { status: 'empty' }
@@ -27,7 +27,7 @@ export async function readGateForPage(sp: PageSearchParams, now: () => number = 
   if (!q) return { status: 'empty' }
   if (q.length > GATE_Q_MAX) return { status: 'refused', q: `${q.slice(0, 80)}…`, error: `q is too long (${GATE_Q_MAX} characters at most)` }
   const byHand = toolNamedBy(q)
-  if (byHand.status === 'tool') return { status: 'named', address: byHand.address, policyQuery }
+  if (byHand.status === 'tool') return { status: 'named', address: pageToAsk(byHand), policyQuery }
   if (byHand.status !== 'as-is') return { status: 'refused', q: '', error: COMMAND_SAYS[byHand.status] }
   const parsed = parseGatePolicy(input)
   if (!parsed.ok) return { status: 'refused', q, error: parsed.error }

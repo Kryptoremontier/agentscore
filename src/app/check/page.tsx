@@ -15,7 +15,7 @@ import { contextBySlug } from '@/lib/trust-contexts'
 import { encodeForCache } from '@/lib/json-codec'
 import type { CheckLookup } from '@/lib/check-data'
 import { checkReadOf, type CheckRead } from '@/lib/check-read'
-import { COMMAND_SAYS, toolNamedBy } from '@/lib/tool-command'
+import { COMMAND_SAYS, pageToAsk, toolNamedBy } from '@/lib/tool-command'
 import { walletOfName } from '@/lib/person-by-name'
 import { PersonNameMessage } from '@/components/check/PersonNameMessage'
 import { WalletRecordLink } from '@/components/check/WalletRecordLink'
@@ -66,9 +66,9 @@ export default async function CheckPage({ searchParams }: { searchParams: { q?: 
   const byHand = several ? null : toolNamedBy(q)
   if (byHand?.status === 'tool') {
     const slug = contextBySlug(typeof searchParams.for === 'string' ? searchParams.for : undefined)?.slug
-    redirect(`/check?${new URLSearchParams({ q: byHand.address, ...(slug ? { for: slug } : {}), ...(builder ? { builder: '1' } : {}) })}`)
+    redirect(`/check?${new URLSearchParams({ q: pageToAsk(byHand), ...(slug ? { for: slug } : {}), ...(builder ? { builder: '1' } : {}) })}`)
   }
-  const command = byHand?.status === 'own' || byHand?.status === 'unnamed' ? COMMAND_SAYS[byHand.status] : null
+  const command = byHand && byHand.status !== 'as-is' ? COMMAND_SAYS[byHand.status] : null
   const lookup = q.trim() && !several && !command ? await checkLookup(q) : null
   // A trust link by address (`?q=<address>&for=<slug>`) keeps its trust context through the redirect.
   const ask = contextBySlug(typeof searchParams.for === 'string' ? searchParams.for : undefined)

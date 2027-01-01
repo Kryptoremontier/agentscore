@@ -9,7 +9,7 @@ import { trustGateFor, type GateCaller } from './gate-any-id'
 import { withGateFacts, type DenyOn } from './gate-facts'
 import { withGateLabels } from './gate-labels'
 import { warmFacts } from './registry-facts-read'
-import { askedAddress } from './tool-command'
+import { askedAddress, versionNamedIn } from './tool-command'
 import type { GatePolicy } from './trust-gate'
 
 export interface GateAsk extends GateCaller {
@@ -19,7 +19,7 @@ export interface GateAsk extends GateCaller {
 
 export async function gateAnswerFor(id: string, policy: GatePolicy, ask: GateAsk = {}) {
   const decided = await trustGateFor(id, policy, { trustedWallets: ask.trustedWallets })
-  return withGateFacts(await withGateLabels(decided), ask.denyOn ?? null)
+  return withGateFacts(await withGateLabels(decided), ask.denyOn ?? null, {}, versionNamedIn(id))
 }
 
 export type FullGateAnswer = Awaited<ReturnType<typeof gateAnswerFor>>

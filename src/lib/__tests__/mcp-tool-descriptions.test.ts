@@ -162,7 +162,7 @@ describe('the one-tool server', () => {
     const [tool] = LISTS.gate.tools
     expect(tool.description).toMatch(/^Read-only\. Returns allow, deny or unknown for a tool or an agent/)
     expect(tool.description).toMatch(/It helps with one decision: whether to add or call it\./)
-    expect(tool.description).toMatch(/unknown means the data could not be read; it is not an allow\./)
+    expect(tool.description).toMatch(/unknown means it could not be read or was not checked; it is not an allow\./)
     expect(tool.description).toContain(GATE_ANSWER_DOCS_URL)
     expect(tool.description).toContain(GATE_ANSWER_SCHEMA_URL)
   })
