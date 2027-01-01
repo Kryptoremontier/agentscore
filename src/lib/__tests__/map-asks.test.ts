@@ -1,7 +1,8 @@
 /** Etap 16: how many repos were put on the map, and nothing about which or whose. */
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { memoryGateCallStore, setGateCallStoreForTests, INTERNAL_HEADER } from '../gate-calls'
-import { MAP_ASKS_DAYS, isGitHubProxy, memoryReadmeStore, readMapRepos, recordMapCount, recordMapRepo, recordReadme, setReadmeStoreForTests } from '../map-asks'
+import { tinyRedis } from './tiny-redis'
+import { MAP_ASKS_DAYS, isGitHubProxy, memoryReadmeStore, readMapRepos, readmeStoreOn, recordMapCount, recordMapRepo, recordReadme, setReadmeStoreForTests } from '../map-asks'
 import { mapAsksLine } from '../admin-setup'
 
 const NOW = Date.UTC(2026, 11, 27, 12)
@@ -72,9 +73,9 @@ describe('the count', () => {
     for (const ua of ['Mozilla/5.0 (iPhone)', 'not github-camo', '']) await recordReadme('someone/else', new Headers({ 'user-agent': ua }))
     await recordReadme('someone/else', null)
     expect(readmes.adds).toBe(2)
-    expect([...readmes.data]).toEqual(['kryptoremontier/agentscore', 'intuition-box/atlas'])
+    expect([...readmes.data.keys()]).toEqual(['kryptoremontier/agentscore', 'intuition-box/atlas'])
     expect(await readMapRepos(NOW)).toEqual({ status: 'read', repos: 0, lists: 0, says: 0, readmes: 2, days: MAP_ASKS_DAYS, presses: 0, started: 0, shares })
-    expect(mapAsksLine({ data: { status: 'read', repos: 0, lists: 0, says: 0, readmes: 2, days: 14 } }).detail).toContain('READMEs on GitHub that show a map, so far: 2.')
+    expect(mapAsksLine({ data: { status: 'read', repos: 0, lists: 0, says: 0, readmes: 2, days: 14 } }).detail).toContain('READMEs on GitHub that show a map, seen in the last 12 months: 2.')
     expect(mapAsksLine({ data: { status: 'read', repos: 0, lists: 0, says: 0, readmes: null, days: 14 } }).detail).toContain('READMEs on GitHub that show a map: couldn’t check.')
     // A store that fails: not counted, said in the log, and tried again at the next view.
     const failing = { add: async () => { throw new Error('down') }, count: async () => { throw new Error('down') } }
@@ -94,5 +95,44 @@ describe('the count', () => {
     expect(await readMapRepos(NOW)).toEqual({ status: 'unread' })
     expect(mapAsksLine({ data: { status: 'unread' } }).tone).toBe('unknown')
     expect(mapAsksLine({ data: { status: 'read', repos: 3, days: 14 } }).state).toBe('3 in the last 14 days')
+  })
+})
+
+describe('the names of READMEs leave 12 months after they were last seen (Etap 20 A)', () => {
+  const YEAR = 365 * 86_400_000
+  const OLD = 'agentscore:testnet:map-readmes:v1'
+  it('a name seen again stays; one not seen leaves', async () => {
+    const redis = tinyRedis(NOW)
+    const store = readmeStoreOn(redis.call)
+    await store.add('a/seen', NOW)
+    await store.add('b/once', NOW)
+    await store.add('a/seen', NOW + 200 * 86_400_000)
+    expect(await store.count(NOW + YEAR - 1)).toBe(2)
+    expect(await store.count(NOW + YEAR + 1)).toBe(1)
+    expect(await store.count(NOW + YEAR + 200 * 86_400_000)).toBe(0)
+  })
+  it('the names stored before are kept, with the day of the change as their date, and the old set leaves too', async () => {
+    const redis = tinyRedis(NOW)
+    await redis.call(['SADD', OLD, 'old/one', 'old/two'])
+    const store = readmeStoreOn(redis.call)
+    expect(await store.count(NOW)).toBe(2)
+    expect(await redis.call(['TTL', OLD])).toBe(YEAR / 1000)
+    // The build before this one is still writing for a while: its names are not lost, and the limit does not move.
+    redis.clock.now = NOW + 2 * 86_400_000
+    await redis.call(['SADD', OLD, 'old/three'])
+    expect(await readmeStoreOn(redis.call).count(redis.clock.now)).toBe(3)
+    expect(Number(await redis.call(['TTL', OLD]))).toBe(YEAR / 1000 - 2 * 86_400)
+    redis.clock.now = NOW + YEAR + 1
+    expect(await readmeStoreOn(redis.call).count(redis.clock.now)).toBe(1)
+    redis.clock.now = NOW + YEAR + 3 * 86_400_000
+    expect(await readmeStoreOn(redis.call).count(redis.clock.now)).toBe(0)
+  })
+  it('a server process notes a name once a day, so a README that stays keeps its name', async () => {
+    const readmes = memoryReadmeStore()
+    setReadmeStoreForTests(readmes)
+    const github = new Headers({ 'user-agent': 'github-camo (876de43e)' })
+    for (const at of [NOW, NOW + 1_000, NOW + 86_400_000, NOW + 86_400_001]) await recordReadme('a/b', github, at)
+    expect(readmes.adds).toBe(2)
+    expect(readmes.data.get('a/b')).toBe(NOW + 86_400_000)
   })
 })

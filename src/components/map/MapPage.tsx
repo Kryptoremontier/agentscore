@@ -26,7 +26,7 @@ import { PERSON_NAME_WORDS } from '@/components/check/PersonNameMessage'
 import { MapPicture } from '@/components/map/MapPicture'
 import { MapPanel, type Opens } from '@/components/map/MapPanel'
 import { MapIcon } from '@/components/map/MapIcon'
-import { AMBER, WarningMark } from '@/components/trust/RegistrySays'
+import { AMBER, MiddleWarns, WarningMark } from '@/components/trust/RegistrySays'
 import { MapPaste, type PasteLook } from '@/components/map/MapPaste'
 import { MapShare } from '@/components/map/MapShare'
 import { CardRow, CardRows } from '@/components/trust/CardRow'
@@ -38,10 +38,10 @@ import { MapListOffer } from '@/components/map/MapListLink'
 import { CopyButton } from '@/components/shared/CopyButton'
 import { fetchAddressMap, fetchListMap, fetchToolsMap, fetchWholeMap, tellFromMap, type AddressMap } from '@/lib/map-client'
 import { LIST_MAX, listHref, listOfRead, parseList, type ListOffer } from '@/lib/map-list'
-import { drawnShare, sameSide, sharedOf, sideOf, type ShareSide } from '@/lib/map-share'
+import { askedBy, drawnShare, sameSide, sharedOf, sideOf, type ShareSide } from '@/lib/map-share'
 import { SIDE_COLOR } from '@/lib/people-block'
 import { DRAWN_MAX, DRAWN_NARROW, FOLDERS_MAX, SHARED_NARROW, askedAbout, countedOf, drawnOf, drawnWith, groupOf, inMapOrder, isSpoken, isWarned, nameOf, runsOnReadable, shortName, type MapTool } from '@/lib/map-tools'
-import { MAP_HREF, MAP_SITE, askedOf, folderLinkOf, fromOf, mapHref, mapShareHref } from '@/lib/map-links'
+import { EXAMPLES, MAP_HREF, MAP_SITE, askedOf, exampleNamed, isOtherCodeHost, folderLinkOf, fromOf, mapHref, mapShareHref } from '@/lib/map-links'
 import { NO_NOTE, PASTED_ID, historyOf, hrefOfRoot, noteOf, rootWords, wayTo, type Root, type Way } from '@/lib/map-way'
 import { PackageReadings } from '@/components/shared/PackageReadings'
 import { postOfList, postOfMap, postOfShare } from '@/lib/map-post'
@@ -60,13 +60,12 @@ import {
   MAP_LIST_CUT, MAP_MAIN_ONLY, MAP_SLOW, MAP_NO_FILES_NOTE, MAP_NOTHING, MAP_NOTHING_HINT, MAP_PACKAGE_NO_TOOLS, MAP_NOT_ASKED, MAP_PASTE, MAP_PEOPLE_UNREAD, MAP_PERSON, MAP_PICTURE_FAILED, MAP_PERSON_LINK, MAP_POST,
   MAP_PURPOSE, MAP_RETRY, MAP_SHOW_REPO, MAP_THE_LIST, MAP_VIEW, MAP_VIEWS_LABEL, MAP_WHICH_FILES, MAP_WHOLE_LOADING, MAP_WHOLE_UNREAD,
   MAP_YOURS_EMPTY, MAP_YOUR_AGENT, mapAloneRepo, mapDrawnOf, mapFilesUnread, mapFromFiles, mapDeeper, mapFromPaste, mapFromRegistry, mapReadLine, mapWholeRepo, mapListHeading,
-  mapAllInFolders, mapFromFolders, mapHeadingEnd, mapListedAs, mapMissing, mapMoreFiles, mapMoreFolders, mapNoFiles, mapNoTools, mapOwnCode, mapOwnPackages, mapPackagesAreTools, mapReadIn, mapReading, mapReadingHeading, mapShowAll, mapUnnamed,
+  mapAllInFolders, mapFromFolders, mapHeadingEnd, mapListedAs, mapMissing, mapMoreFiles, mapMoreFolders, mapNoFiles, mapNoTools, mapOwnCode, mapOwnPackages, mapPackagesAreTools, mapReadIn, mapReading, mapReadingHeading, mapShowAll, mapUnnamed, mapFromWeb, mapDidYouMean, MAP_YOUR_CONFIG, MAP_TOOLS_ARE, MAP_GITHUB_ONLY, TYPE_AN_ADDRESS,
   mapUnread,
 } from '@/lib/people-copy'
 
 type View = 'yours' | 'share' | 'whole'
 const VIEWS: readonly View[] = ['yours', 'share', 'whole']
-const EXAMPLES = ['openclaw/openclaw', 'intuition-box/Ontology', 'intuition-box/Atlas', 'vercel/ai-chatbot'] as const
 /** The phone's bottom bar and a little air: what stands lower than this is not in sight. */
 const UNDER_THE_NAV = 84
 /** After a statement: when the tool it was about is looked at again, until the people on it have changed (the indexer takes a moment). */
@@ -130,13 +129,13 @@ export function MapPage() {
 
   const [typed, setTyped] = useState(q ?? '')
   /** Said here about what was typed; nothing was sent. */
-  const [refused, setRefused] = useState<ItemUnusableReason | null>(asked.status === 'refused' ? asked.reason : null)
+  const [refused, setRefused] = useState<ItemUnusableReason | 'empty' | null>(asked.status === 'refused' ? asked.reason : listParam === null && params.get('q') !== null && asked.status === 'empty' ? 'empty' : null)
   /** A link to a folder inside a repo was asked: the map is of the whole repo, and the page says so. On the screen only. */
   const [folder, setFolder] = useState(() => folderLinkOf(raw))
   const [answer, setAnswer] = useState<{ q: string; map: AddressMap } | null>(null)
   const [answerB, setAnswerB] = useState<{ q: string; map: AddressMap } | null>(null)
   const [typedWith, setTypedWith] = useState(w ?? '')
-  const [refusedWith, setRefusedWith] = useState<ItemUnusableReason | null>(askedWith.status === 'refused' ? askedWith.reason : null)
+  const [refusedWith, setRefusedWith] = useState<ItemUnusableReason | 'empty' | null>(askedWith.status === 'refused' ? askedWith.reason : null)
   /** `left`: how many addresses the person unticked. `offer`: can what they left ticked get a link? Worked out from those public addresses alone. */
   const [pasted, setPasted] = useState<{ tools: MapTool[]; read: ReadTools; left: number; offer: ListOffer | null } | null>(null)
   const [handed, setHanded] = useState<{ n: number; text: string } | null>(null)
@@ -336,7 +335,7 @@ export function MapPage() {
     setFolder(folderLinkOf(text))
     if (next.status === 'config') { setTyped(''); setRefused(null); paste(text); return }
     if (next.status === 'refused') { setRefused(next.reason); return }
-    setRefused(null)
+    setRefused(next.status === 'empty' ? 'empty' : null)
     if (next.status === 'empty') return
     setListSaid(null)
     // In "What we share" a new first address keeps the other side.
@@ -346,7 +345,7 @@ export function MapPage() {
   const submitWith = (text: string) => {
     const next = askedOf(text)
     if (next.status === 'refused') { setRefusedWith(next.reason); return }
-    setRefusedWith(null)
+    setRefusedWith(next.status === 'empty' ? 'empty' : null)
     if (next.status !== 'ask' || !q) return
     if (next.q === w) { setAnswerB(null); setAgain((n) => n + 1) } else go(q, next.q)
   }
@@ -665,6 +664,12 @@ export function MapPage() {
     if (inList && listed) return postOfList(listed)
     return q && center ? postOfMap(q, nameOf(center), around) : null
   }, [view, share, sideA, sideB, q, w, pasted, inList, listed, center, around])
+  /** What a registry says of the thing in the middle, or of both sides: it came with the map. */
+  const middles = view === 'share' ? [map, mapB].flatMap((m) => (share && m && 'registry' in m && m.registry ? [{ said: m.registry, name: 'center' in m ? nameOf(m.center) : undefined }] : []))
+    : view === 'yours' && !pasted && !listKey && map && 'registry' in map && map.registry ? [{ said: map.registry, name: undefined }] : []
+  /** Who asks for a version of the chosen tool, where that is known: the thing in the middle, one of two sides, or the person's own text. */
+  const asker = view === 'share' ? (chosen && sideA && sideB ? askedBy(chosen, sideA, sideB) : null) : null
+  const versionsOf = { who: asker ? nameOf(asker.side.center) : pasted ? MAP_YOUR_CONFIG : map?.status === 'package' ? shortName(map.address) : middleName ?? undefined, versions: asker ? asker.versions : chosen?.versions }
   const askLine = askedTool
     ? <p className="text-base font-semibold text-white [overflow-wrap:anywhere]" aria-live="polite" data-testid="map-ask-question">{mapAsk(nameOf(askedTool))}</p>
     : <p className="text-sm font-medium text-white">{MAP_ASK_WHOLE}</p>
@@ -727,6 +732,7 @@ export function MapPage() {
     <main className="four-sizes mx-auto max-w-6xl px-4 pb-6 pt-[4.5rem] sm:px-6 lg:pt-24" data-testid="map-page" data-view={view} data-state={state}>
       <h1 ref={headingRef} tabIndex={-1} className="max-w-4xl focus:outline-none text-[22px] font-extrabold leading-7 tracking-display text-white [overflow-wrap:anywhere] sm:text-[30px] sm:leading-9" data-testid="map-heading">{heading}</h1>
       <PagePurpose className="mt-1 text-sm text-[#B5BDC6]">{under ?? MAP_PURPOSE}</PagePurpose>
+      {view === 'yours' && !pasted && !listKey && map?.status === 'repo' && around.length > 0 && <p className="text-sm text-[#B5BDC6]" data-testid="map-tools-are">{MAP_TOOLS_ARE}</p>}
 
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-4">
         <form action={MAP_HREF} role="search" className="flex w-full max-w-2xl gap-2 lg:flex-1" data-testid="map-form" onSubmit={(e) => { e.preventDefault(); submit(typed) }}>
@@ -740,7 +746,7 @@ export function MapPage() {
         </form>
         {wide && viewSwitch}
       </div>
-      {refused && <p className="mt-2 text-sm text-[#B5BDC6]" role="alert" data-testid="map-refused">{ITEM_UNUSABLE[refused]}</p>}
+      {refused && <p className="mt-2 text-sm text-[#B5BDC6]" role="alert" data-testid="map-refused">{refused === 'empty' ? TYPE_AN_ADDRESS : ITEM_UNUSABLE[refused]}</p>}
 
       {view === 'share' && q && (
         <form className="mt-2 flex max-w-2xl gap-2" data-testid="map-with-form" onSubmit={(e) => { e.preventDefault(); submitWith(typedWith) }}>
@@ -753,7 +759,7 @@ export function MapPage() {
           <button type="submit" className="btn-primary h-12 flex-shrink-0 px-5">{MAP_SHARE.button}</button>
         </form>
       )}
-      {view === 'share' && refusedWith && <p className="mt-2 text-sm text-[#B5BDC6]" role="alert" data-testid="map-with-refused">{ITEM_UNUSABLE[refusedWith]}</p>}
+      {view === 'share' && refusedWith && <p className="mt-2 text-sm text-[#B5BDC6]" role="alert" data-testid="map-with-refused">{refusedWith === 'empty' ? TYPE_AN_ADDRESS : ITEM_UNUSABLE[refusedWith]}</p>}
 
       {/* Only what a person has to know before the picture: a read that is on its way or failed, or an address that is something else. */}
       <div className="mt-2 text-sm text-[#B5BDC6] empty:hidden" aria-live="polite" data-testid="map-said">
@@ -771,9 +777,11 @@ export function MapPage() {
           : listKey ? (listTools === 'unread' ? <Said text={MAP_LIST.unread} onRetry={retry} /> : !inList && <p>{mapReading(MAP_LIST.reading)}</p>)
           : pasted ? null
           : reading ? <p>{mapReading(shortName(q!))}</p>
-          : map ? (wholeRepo ? <p data-testid="map-whole-repo" className="text-white">{wholeRepo}</p> : map.status !== 'repo' && map.status !== 'package' && <AddressSaid map={map} asked={q ?? ''} onRetry={retry} onAsk={submit} />)
+          : map ? (wholeRepo ? <p data-testid="map-whole-repo" className="text-white">{wholeRepo}</p> : map.status !== 'repo' && map.status !== 'package' && <><Meant asked={q ?? ''} onAsk={submit} /><AddressSaid map={map} asked={q ?? ''} onRetry={retry} onAsk={submit} /></>)
           : !q && !refused && <p>{MAP_YOURS_EMPTY.line}</p>}
       </div>
+      {/* What the card of the thing in the middle says of its registry, over what it runs on (Etap 20 A). */}
+      {middles.map(({ said, name }) => <MiddleWarns key={said.address} said={said} name={name} className="mt-3" />)}
       {!wide && !showPicture && <div className="mt-4">{viewSwitch}</div>}
 
       {showPicture && (
@@ -829,7 +837,7 @@ export function MapPage() {
                 note={view === 'share' && share?.shared.some((t) => t.id === chosen.id) ? MAP_SHARE.both : kin.length > 0 ? mapGoesWith(kin.map(nameOf)) : null}
                 next={next && next.id !== chosen.id ? next : null} onNext={() => next && pick(next.id, 'picture')}
                 opens={opens} onExplore={() => openTool(chosen)} runsOn={mainOf(keptMap(chosen.address))}
-                pasted={!!pasted && view === 'yours'}
+                pasted={!!pasted && view === 'yours'} versions={versionsOf.versions} who={versionsOf.who}
               />
             </div>
           )}
@@ -934,7 +942,7 @@ function ShareRefused({ sides, onRetry, onAsk }: { sides: ReadonlyArray<{ q: str
         <div key={s.q} className="mb-2">
           <p className="font-semibold text-white break-all">{shortName(s.q)}</p>
           {'center' in s.map || s.map.status === 'person'
-            ? <p>{mapShareNotReadable('center' in s.map ? nameOf(s.map.center) : shortName(s.q))}</p>
+            ? <p>{'center' in s.map && isOtherCodeHost(s.map.center.address) ? MAP_GITHUB_ONLY : mapShareNotReadable('center' in s.map ? nameOf(s.map.center) : shortName(s.q))}</p>
             : <AddressSaid map={s.map} asked={s.q} onRetry={onRetry} onAsk={onAsk} />}
         </div>
       ))}
@@ -988,6 +996,7 @@ function ReadNotes({ map, around: tools, drawn }: { map: AddressMap; around: rea
           {f.listCut && <p>{MAP_LIST_CUT}</p>}
           {f.own > 0 && <p>{mapOwnCode(f.own)}</p>}
           {f.unnamed > 0 && <p>{mapUnnamed(f.unnamed)}</p>}
+          {!!f.web && <p data-testid="map-web">{mapFromWeb(f.web)}</p>}
           {f.files.length > 1 && (
             <details data-testid="map-files">
               <summary className="inline-flex min-h-[36px] cursor-pointer items-center text-[#C8963C]">{MAP_WHICH_FILES}</summary>
@@ -1009,6 +1018,12 @@ function ReadNotes({ map, around: tools, drawn }: { map: AddressMap; around: rea
   }
 }
 
+/** A bare name that is one of our examples: offered before anything else that name could be. */
+function Meant({ asked, onAsk }: { asked: string; onAsk: (address: string) => void }) {
+  const address = exampleNamed(asked)
+  return address && <p className="mb-2"><button type="button" onClick={() => onAsk(address)} className="min-h-[44px] text-left text-base font-semibold text-[#E8B84B] hover:underline [overflow-wrap:anywhere]" data-testid="map-did-you-mean">{mapDidYouMean(address)}</button></p>
+}
+
 /** An address that is something else than a repo or a package with tools, or that was not read: what it is, in plain words. */
 function AddressSaid({ map, asked, onRetry, onAsk }: { map: AddressMap; asked: string; onRetry: () => void; onAsk: (address: string) => void }) {
   switch (map.status) {
@@ -1017,7 +1032,7 @@ function AddressSaid({ map, asked, onRetry, onAsk }: { map: AddressMap; asked: s
     case 'alone':
       return (
         <p data-testid="map-alone">
-          {map.repo ? mapAloneRepo(map.repo) : MAP_ALONE}
+          {isOtherCodeHost(map.center.address) ? MAP_GITHUB_ONLY : map.repo ? mapAloneRepo(map.repo) : MAP_ALONE}
           {map.repo && <button type="button" onClick={() => onAsk(map.repo!)} className="ml-1.5 inline-flex min-h-[36px] items-center text-[#C8963C] hover:underline">{MAP_SHOW_REPO}</button>}
         </p>
       )
@@ -1058,7 +1073,7 @@ function AddressSaid({ map, asked, onRetry, onAsk }: { map: AddressMap; asked: s
 /** Why the chosen tool did not open, or that it is being read: one line under the question, and the picture stays as it was. */
 function OpenSaid({ opening, onRetry }: { opening: Opening; onRetry: () => void }) {
   const name = nameOf(opening.tool)
-  if (opening.status !== 'said') return <p className="text-sm [overflow-wrap:anywhere]">{opening.status === 'reading' ? mapOpenReading(name) : opening.status === 'passed' ? mapOpenPassed(name) : MAP_OPEN.notPublic}</p>
+  if (opening.status !== 'said') return <p className="text-sm [overflow-wrap:anywhere]">{opening.status === 'reading' ? mapOpenReading(name) : opening.status === 'passed' ? mapOpenPassed(name) : isOtherCodeHost(opening.tool.address) ? MAP_GITHUB_ONLY : MAP_OPEN.notPublic}</p>
   const { map } = opening
   const again = map.status === 'unread' || map.status === 'slow' || map.status === 'busy'
   const text = map.status === 'package' ? mapOpenNothing(name)
@@ -1081,6 +1096,7 @@ function PastedNotes({ tools, drawn, read, left }: { tools: number; drawn: numbe
       {left > 0 && <p data-testid="map-paste-left">{MAP_PASTE.left(left)}</p>}
       {read.own > 0 && <p>{mapOwnCode(read.own)}</p>}
       {read.unnamed > 0 && <p>{mapUnnamed(read.unnamed)}</p>}
+      {!!read.web && <p data-testid="map-web">{mapFromWeb(read.web)}</p>}
     </>
   )
 }

@@ -160,7 +160,8 @@ export interface GateDecision {
 export interface GateCandidate {
   id: string
   name: string
-  origin: 'agentscore' | 'erc8004' | 'npm' | 'pypi'
+  /** `github`: a package one command installs from a repository (Etap 20 A). */
+  origin: 'agentscore' | 'erc8004' | 'npm' | 'pypi' | 'github'
   peopleVouching: number | null
 }
 

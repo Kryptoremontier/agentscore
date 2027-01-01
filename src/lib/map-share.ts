@@ -49,6 +49,18 @@ export function sharedOf(a: ShareSide, b: ShareSide): Shared {
   }
 }
 
+/**
+ * Which side names a version of a shared tool, and what it names: the first side's word goes first. The registries
+ * were asked about the latest version, so the panel says who asks for another one (Etap 20 A).
+ */
+export function askedBy(tool: MapTool, a: ShareSide, b: ShareSide): { side: ShareSide; versions: Record<string, string> } | null {
+  for (const side of [a, b]) {
+    const versions = side.tools.find((t) => keysOf(t).some((k) => keysOf(tool).includes(k)))?.versions
+    if (versions) return { side, versions }
+  }
+  return null
+}
+
 /** The same thing on both sides: there is nothing to compare. */
 export const sameSide = (a: Pick<MapTool, 'id' | 'address'>, b: Pick<MapTool, 'id' | 'address'>): boolean => keysOf(a).some((k) => keysOf(b).includes(k))
 

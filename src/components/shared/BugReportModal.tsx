@@ -6,6 +6,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Bug, X, Send, CheckCircle, AlertCircle, Loader2 } from 'lucide-react'
 import { useAccount } from 'wagmi'
 import { cn } from '@/lib/cn'
+import { REPORT_BUG } from '@/lib/people-copy'
+import { useDialogFocus } from '@/hooks/use-dialog-focus'
 
 interface BugReportModalProps {
   open: boolean
@@ -29,16 +31,31 @@ export function BugReportModal({ open, onClose, initialMessage = '' }: BugReport
   const [submitting, setSubmitting] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
+  /** The connected wallet goes with the report only when the person ticks it (Etap 20 A). */
+  const [withWallet, setWithWallet] = useState(false)
+  /** Is there anywhere to keep a report? Asked when the form opens. An answer that does not come is not a "no": sending says what happened. */
+  const [keeps, setKeeps] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    setKeeps(null)
+    fetch('/api/feedback/status', { cache: 'no-store' })
+      .then(async (res) => (res.ok ? ((await res.json()) as { keeps?: unknown }).keeps !== false : true))
+      .catch(() => true)
+      .then((yes) => { if (!cancelled) setKeeps(yes) })
+    return () => { cancelled = true }
+  }, [open])
 
-  // Pre-fill sender when address changes or modal opens
   useEffect(() => {
     if (open) {
-      setSender(address ?? '')
+      setSender('')
+      setWithWallet(false)
       setMessage(initialMessage)
       setToast(null)
-      setTimeout(() => textareaRef.current?.focus(), 80)
     }
-  }, [open, address, initialMessage])
+  }, [open, initialMessage])
+  useEffect(() => { if (open && keeps) textareaRef.current?.focus() }, [open, keeps])
 
   // Lock body scroll
   useEffect(() => {
@@ -69,7 +86,7 @@ export function BugReportModal({ open, onClose, initialMessage = '' }: BugReport
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sender: sender.trim() || 'Anonymous',
+          sender: (withWallet && address) || sender.trim() || 'Anonymous',
           message: trimmedMessage,
         }),
       })
@@ -93,6 +110,7 @@ export function BugReportModal({ open, onClose, initialMessage = '' }: BugReport
 
   const [mounted, setMounted] = useState(false)
   useEffect(() => { setMounted(true) }, [])
+  useDialogFocus(dialog, onClose, open && mounted)
 
   const modal = (
     <AnimatePresence>
@@ -114,7 +132,8 @@ export function BugReportModal({ open, onClose, initialMessage = '' }: BugReport
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 16 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 w-full max-w-[760px]"
+            className="relative z-10 max-h-full w-full max-w-[760px] overflow-y-auto focus:outline-none"
+            ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="report-bug-title" data-testid="report-bug-dialog" data-keeps={keeps === null ? 'asking' : String(keeps)}
           >
             <div
               className="glass-card overflow-hidden rounded-2xl"
@@ -134,7 +153,7 @@ export function BugReportModal({ open, onClose, initialMessage = '' }: BugReport
                     <Bug className="h-3.5 w-3.5" />
                     Report Bug
                   </div>
-                  <h2 className="text-2xl text-white font-extrabold tracking-display leading-display">
+                  <h2 id="report-bug-title" className="text-2xl text-white font-extrabold tracking-display leading-display">
                     Help improve <span className="bg-gradient-to-r from-[#C9A84C] via-[#C8963C] to-[#A87820] bg-clip-text text-transparent">AgentScore</span>
                   </h2>
                   <p className="mt-1 text-sm text-slate-400">
@@ -150,26 +169,31 @@ export function BugReportModal({ open, onClose, initialMessage = '' }: BugReport
                 </button>
               </div>
 
-              {/* Form */}
+              {keeps === false ? (
+                <div className="space-y-3 p-5 sm:p-6" data-testid="report-bug-no-store">
+                  <p className="text-white">{REPORT_BUG.noStore}</p>
+                  <a href={REPORT_BUG.issues} target="_blank" rel="noopener noreferrer" className="btn-primary h-11 px-5">{REPORT_BUG.issuesLink}</a>
+                </div>
+              ) : keeps === null ? <p className="p-5 text-sm text-slate-400 sm:p-6" aria-live="polite">{REPORT_BUG.asking}</p> : (
+              /* Form */
               <form onSubmit={handleSubmit} className="space-y-4 p-5 sm:p-6">
                 {/* Sender */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">
-                    Your wallet
-                  </label>
-                  {address ? (
-                    <div
-                      className="w-full rounded-xl px-3 py-2.5 font-mono text-sm text-slate-300"
-                      style={{
-                        background: 'rgba(255,255,255,0.04)',
-                        border: '1px solid rgba(200,150,60,0.14)',
-                      }}
-                    >
-                      {address}
-                    </div>
-                  ) : (
+                  {address && (
+                    <label className="mb-3 flex min-h-[44px] cursor-pointer items-start gap-3 text-sm text-white">
+                      <input type="checkbox" checked={withWallet} onChange={(e) => setWithWallet(e.target.checked)} className="mt-0.5 h-5 w-5 flex-shrink-0 accent-[#C8963C]" data-testid="report-bug-wallet" />
+                      <span className="min-w-0">{REPORT_BUG.addWallet}<span className="block break-all font-mono text-xs text-slate-400">{address}</span></span>
+                    </label>
+                  )}
+                  {!(withWallet && address) && (
+                    <>
+                    <label htmlFor="report-bug-sender" className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">
+                      {REPORT_BUG.sender}
+                    </label>
                     <input
+                      id="report-bug-sender"
                       type="text"
+                      maxLength={200}
                       value={sender}
                       onChange={e => setSender(e.target.value)}
                       placeholder="Anonymous"
@@ -184,16 +208,19 @@ export function BugReportModal({ open, onClose, initialMessage = '' }: BugReport
                       onFocus={e => { e.currentTarget.style.borderColor = 'rgba(200,150,60,0.4)' }}
                       onBlur={e => { e.currentTarget.style.borderColor = 'rgba(200,150,60,0.14)' }}
                     />
+                    </>
                   )}
                 </div>
 
                 {/* Message */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">
+                  <label htmlFor="report-bug-message" className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">
                     Describe the bug <span style={{ color: '#EF4444' }}>*</span>
                   </label>
                   <textarea
                     ref={textareaRef}
+                    id="report-bug-message"
+                    maxLength={4000}
                     value={message}
                     onChange={e => setMessage(e.target.value)}
                     placeholder="What happened? What did you expect? Steps to reproduce..."
@@ -219,6 +246,8 @@ export function BugReportModal({ open, onClose, initialMessage = '' }: BugReport
                     </span>
                   </div>
                 </div>
+
+                <p className="text-sm text-slate-400" data-testid="report-bug-kept">{REPORT_BUG.kept}</p>
 
                 {/* Toast */}
                 <AnimatePresence>
@@ -269,6 +298,7 @@ export function BugReportModal({ open, onClose, initialMessage = '' }: BugReport
                   {submitting ? 'Sending…' : 'Send Bug Report'}
                 </button>
               </form>
+              )}
             </div>
           </motion.div>
         </div>

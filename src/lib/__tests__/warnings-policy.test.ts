@@ -23,11 +23,11 @@ describe('the decision is the registry\'s', () => {
   it('@playwright/mcp: an allow that says what was read, that nobody has spoken, and that no people were asked for', async () => {
     const a = await ask(npm('@playwright/mcp'))
     expect(a.decision).toBe('allow')
-    expect(a.reason).toBe('No warnings from npm, GitHub, OSV. Nobody has said if it works. Your policy asks for no people.')
+    expect(a.reason).toBe('No warnings for its latest version (0.0.88) from npm, GitHub, OSV. Nobody has said if it works. Your policy asks for no people.')
   })
   it('people spoke: their own sentence stands in its place', async () => {
     expect((await ask(npm('@playwright/mcp'), { signal: 'trusted', summary: '1 person trusts it for AI / Coding.' })).reason)
-      .toBe('No warnings from npm, GitHub, OSV. 1 person trusts it for AI / Coding. Your policy asks for no people.')
+      .toBe('No warnings for its latest version (0.0.88) from npm, GitHub, OSV. 1 person trusts it for AI / Coding. Your policy asks for no people.')
   })
   it('a placeholder, a deprecated package, an archived repository and an advisory are each a deny, in the registry\'s words', async () => {
     expect(await ask(npm('crossenv'))).toMatchObject({ decision: 'deny', reason: SECURITY_HOLD_REASON })

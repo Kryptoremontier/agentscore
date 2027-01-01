@@ -79,7 +79,7 @@ describe('1 — the two builder doors: in the footer since 2026-12-30', () => {
 
   it('the found card opens on its builder block', () => {
     expect(BUILDER_ANCHOR).toBe('builder')
-    expect(code('app/check/page.tsx')).toMatch(/redirect\(checkPermalink\(lookup\.resolution\.id\) \+ \(ask \? `\?for=\$\{ask\.slug\}` : ''\) \+ \(builder \? `#\$\{BUILDER_ANCHOR\}` : ''\)\)/)
+    expect(code('app/check/page.tsx')).toMatch(/redirect\(checkPermalink\(lookup\.resolution\.id\) \+ \(kept \? `\?\$\{kept\}` : ''\) \+ \(builder \? `#\$\{BUILDER_ANCHOR\}` : ''\)\)/)
     const door = renderToStaticMarkup(createElement(BuilderDoor, { id: '0x' + 'ab'.repeat(32), name: 'Luda', people: 2, initialSlug: 'social' }))
     // Etap 18: the row is the anchor, and a link that names it opens it (CardRow).
     expect(door).not.toContain('id="builder"')

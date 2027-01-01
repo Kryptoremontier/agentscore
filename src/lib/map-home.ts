@@ -14,15 +14,11 @@ import { placeAround, type Measure, type Places } from './map-layout'
 import { litOf, sceneOf } from './map-scene-data'
 import { familyPlaces } from './map-families'
 import type { SceneData } from './map-scene'
-import { countedOf, drawnOf, inMapOrder, shortName } from './map-tools'
+import { HOME_MAPS, countedOf, drawnOf, inMapOrder, shortName } from './map-tools'
 import { mapHeadingEnd } from './people-copy'
 
 /** The three chips. `name` is what people call it; the address is the repo's own. The first one is on the page when it opens. */
-export const HOME_MAPS = [
-  { name: 'OpenClaw', address: 'github.com/openclaw/openclaw' },
-  { name: 'Claude Code Action', address: 'github.com/anthropics/claude-code-action' },
-  { name: 'Hermes Agent', address: 'github.com/NousResearch/hermes-agent' },
-] as const
+export { HOME_MAPS }
 
 /** The two pictures' own widths; each is scaled to its place. The phone's is a phone's column, 390 less its margins. */
 export const HOME_WIDTHS = { phone: 358, wide: 520 } as const

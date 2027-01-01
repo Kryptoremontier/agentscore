@@ -37,7 +37,7 @@ describe('Trust and Against weigh the same', () => {
 
 describe('a row says its answer', () => {
   const read = (sources: FactsSource[], unread: FactsSource[] = [], warnings = 0, status: RegistryFacts['status'] = unread.length ? 'partial' : 'read') =>
-    ({ status: 'read' as const, block: { facts: { status, sources, unread }, warnings: Array(warnings).fill('w') } })
+    ({ status: 'read' as const, block: { facts: { status, sources, unread, version: null, versionNamed: null }, warnings: Array(warnings).fill('w') } })
   it('the registry: how many warnings, none from whom, or what was not read', () => {
     expect(registryAnswer([read(['npm', 'GitHub', 'OSV'])])).toBe('No warnings from npm, GitHub, OSV')
     expect(registryAnswer([read(['npm', 'OSV'], [], 2)])).toBe('2 warnings')

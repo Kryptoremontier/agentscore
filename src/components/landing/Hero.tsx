@@ -34,7 +34,7 @@ export function Hero({ maps }: { maps: readonly HomeMapData[] }) {
           <p className="mt-3 text-base leading-snug text-slate-300 sm:mt-6 sm:text-xl" data-page-purpose>{STORY_SUB}</p>
           <MapDoor />
         </div>
-        <div className="mx-auto mt-5 w-full max-w-[600px] sm:mt-8 xl:mt-0 xl:self-center">
+        <div className="mx-auto mt-3 w-full max-w-[600px] sm:mt-8 xl:mt-0 xl:self-center">
           <HomeMap maps={maps} />
           {/* The one button under the map (2026-12-30): the config box is the next thing on the page. */}
           <a href="#config-door" className="btn-secondary mt-3 w-full sm:w-auto" data-testid="story-config">

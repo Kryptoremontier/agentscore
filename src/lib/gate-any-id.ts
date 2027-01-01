@@ -122,6 +122,16 @@ async function itemAnswer(item: { address: string; atomId: string }, policy: Gat
   return decided({ status: 'found', attested }, policy, { about, id: item.atomId, trustedWallets: caller.trustedWallets }, item.atomId, usage)
 }
 
+/** At most this many packages of one command are listed. */
+const GATE_CANDIDATES_MAX = 8
+
+/** The packages one command installs, each as an address to ask about next, with its own people. */
+async function packageCandidates(addresses: readonly string[]): Promise<GateCandidate[]> {
+  const asked = addresses.slice(0, GATE_CANDIDATES_MAX)
+  const people = await Promise.all(asked.map((a) => peopleOfAddress(a)))
+  return asked.map((address, i) => ({ id: address, name: address.replace(/^(?:npmjs\.com\/package|pypi\.org\/project|github\.com)\//, ''), origin: address.startsWith('npmjs.com/') ? 'npm' : address.startsWith('pypi.org/') ? 'pypi' : 'github', peopleVouching: people[i].people?.for ?? null }))
+}
+
 export async function trustGateFor(rawId: string, policy: GatePolicy, caller: GateCaller = {}): Promise<GateAnswer> {
   const ctx: GateContext = { trustedWallets: caller.trustedWallets }
   const byHand = toolNamedBy(rawId)
@@ -129,7 +139,13 @@ export async function trustGateFor(rawId: string, policy: GatePolicy, caller: Ga
   if (byHand.status === 'own' || byHand.status === 'unnamed') return aboutNothing(nothingGateAnswer(COMMAND_SAYS[byHand.status], policy, meta(), ctx))
   // More than one command: no decision about any of them.
   if (byHand.status === 'several') return aboutNothing(unknownGateAnswer(COMMAND_SAYS.several, policy, meta(), ctx))
-  const raw = byHand.status === 'tool' ? byHand.address : rawId.trim()
+  // A package file from the web: no registry and no name stand behind it, whatever the policy.
+  if (byHand.status === 'url') return aboutNothing(unknownGateAnswer(COMMAND_SAYS.url, policy, meta(), ctx))
+  // Several packages in one command: what a registry says about the first is not about the command. Each can be asked about.
+  if (byHand.status === 'packages' && isWarningsPolicy(policy)) {
+    return { ...aboutNothing(unknownGateAnswer(COMMAND_SAYS.packages, policy, meta(), ctx)), candidates: await packageCandidates(byHand.addresses) }
+  }
+  const raw = byHand.status === 'tool' || byHand.status === 'packages' ? byHand.address : rawId.trim()
   const q = parseCheckQuery(raw)
 
   if (q.kind === 'termId') {

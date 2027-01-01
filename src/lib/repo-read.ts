@@ -93,6 +93,8 @@ export type RepoAnswer =
       ownPackages: number
       own: number
       unnamed: number
+      /** MCP servers its config installs from a URL (Etap 20 A); left out when there are none. */
+      web?: number
     }
   /** The repo is there, and has none of FILES. */
   | { status: 'no-files'; repo: string }
@@ -344,7 +346,7 @@ export async function readRepo(owner: string, name: string, fetchImpl: FetchLike
       status: 'read', repo: spelled, files: good.map((g) => g.path), unreadFiles: [...unreadFiles, ...broken], moreFiles, moreFolders: children.length - folders.length, listCut, mainOnly,
       looked, skipped: mainOnly ? null : { count: others.length, names: others.slice(0, 3) }, languages: languagesOf([...blobs].filter((b): b is string => typeof b === 'string')),
       deeper: patterns.filter((p) => p.deeper).length + morePatterns,
-      tools, packages: packagesOf(main.length ? main : tools, counted.map((g) => g.ledger)), ownPackages: own.size, own: joined.own, unnamed: joined.unnamed,
+      tools, packages: packagesOf(main.length ? main : tools, counted.map((g) => g.ledger)), ownPackages: own.size, own: joined.own, unnamed: joined.unnamed, ...(joined.web ? { web: joined.web } : {}),
     }
   } catch (err) {
     refused(err)
@@ -380,7 +382,7 @@ function toolsOf(read: ReadonlyArray<{ path: string; text: string }>, spelled: s
 
 /** One repo, kept 6 hours when it was read whole. The key is lowercased: GitHub folds case. */
 export const loadRepo = completeReadCache(
-  'map-repo-5', // renamed when the answer changes shape (runs 1b, 1c, Etap 17: 4 was used while it was being built): an older kept one is never read
+  'map-repo-6', // renamed when the answer changes shape (runs 1b, 1c, Etap 17: 4 was used while it was being built; 6 keeps the versions named, Etap 20 A): an older kept one is never read
   async (key: string) => {
     const [owner, name] = key.split('/')
     const value = await readRepo(owner, name)
@@ -427,7 +429,7 @@ export async function readPackage(host: PackageHost, name: string, fetchImpl: Fe
 
 /** One package, kept as long as a repo. The key is `npm:<name>` or `pypi:<name>`. */
 export const loadPackage = completeReadCache(
-  'map-package-2',
+  'map-package-3', // 3 keeps the versions named (Etap 20 A)
   async (key: string) => {
     const at = key.indexOf(':')
     const value = await readPackage(key.slice(0, at) as PackageHost, key.slice(at + 1))

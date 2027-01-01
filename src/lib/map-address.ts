@@ -25,21 +25,30 @@ import { seedOfAddress } from './seed-items'
 import type { MapTool } from './map-tools'
 import { pictureOf } from './map-svg'
 import { keepGone, keepPicture } from './map-svg-store'
+import { factsOfAddress } from './registry-facts-read'
+import { unreadFacts, type FactWarning, type RegistryFacts } from './registry-facts'
 
 /** What a repo's read says, without the bare names (they are in `tools`). */
 export type RepoFound = Omit<Extract<RepoAnswer, { status: 'read' }>, 'tools' | 'status'>
 
+/**
+ * What the registry says about the thing in the middle (Etap 20 A): what its card says, read with the map. `address`
+ * is the page that was asked: a package's own, also where a listed tool stands in the middle for it. Not read is
+ * `facts.status: 'unread'`. Left out on the home page, which asks only about the tools it draws.
+ */
+export interface MiddleSaid { address: string; facts: RegistryFacts; warnings: FactWarning[] }
+
 export type MapAnswer =
-  | { status: 'repo'; found: RepoFound; center: MapTool; tools: MapTool[] }
+  | { status: 'repo'; found: RepoFound; center: MapTool; tools: MapTool[]; registry?: MiddleSaid }
   /** The repo is there and has none of the files we read. */
-  | { status: 'no-files'; repo: string; center: MapTool }
+  | { status: 'no-files'; repo: string; center: MapTool; registry?: MiddleSaid }
   /** `address`: the package's own. `center` is the tool our list knows it as, when it does. */
-  | { status: 'package'; host: PackageHost; address: string; packages: PackageCount; center: MapTool; tools: MapTool[] }
+  | { status: 'package'; host: PackageHost; address: string; packages: PackageCount; center: MapTool; tools: MapTool[]; registry?: MiddleSaid }
   /**
    * What it runs on is not public. `repo`: the repo we know it by (a listed tool's own server or
    * image, a skill's repository), offered as the next address; null = none known.
    */
-  | { status: 'alone'; repo: string | null; center: MapTool }
+  | { status: 'alone'; repo: string | null; center: MapTool; registry?: MiddleSaid }
   | { status: 'person'; wallet: string; name: string | null }
   /** An ENS name that led to no one wallet: nobody has it, several do, or the read failed. */
   | { status: 'no-person'; why: 'unknown' | 'several' | 'unread'; name: string }
@@ -53,6 +62,21 @@ export type MapAnswer =
   | { status: 'slow' }
   /** `host`: who did not answer; null = our own read failed. */
   | { status: 'unread'; host: 'github' | PackageHost | null }
+
+/** The tools' own reads may take this long; the middle is asked beside them and never makes the map wait longer. */
+const MIDDLE_WAIT_MS = 8_000
+
+/** The whole read its card makes, over the same kept answers. Late or failed = not read, and said so. */
+async function middleSaid(address: string): Promise<MiddleSaid> {
+  const late = { facts: unreadFacts(address.startsWith('npmjs.com/') ? 'npm' : address.startsWith('pypi.org/') ? 'PyPI' : 'GitHub'), warnings: [] }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const { facts, warnings } = await Promise.race([
+    factsOfAddress(address, true).catch(() => late),
+    new Promise<typeof late>((r) => { timer = setTimeout(() => r(late), MIDDLE_WAIT_MS) }),
+  ])
+  clearTimeout(timer)
+  return { address, facts, warnings }
+}
 
 /**
  * `drawnOnly`: the caller shows a repo's picture and its number and nothing else (the home page), so a
@@ -84,7 +108,10 @@ export async function mapAnswerOf(raw: string, drawnOnly = false): Promise<MapAn
   if (parsed.status === 'item' && (parsed.item.kind === 'mcp-server' || parsed.item.kind === 'website' || parsed.item.kind === 'docker')) {
     // The server or image of a tool on our list is that tool, as in any config that names it.
     const seed = parsed.item.kind === 'docker' ? seedOfPackage('image', parsed.item.address.split('/').slice(-2).join('/')) : seedOfPackage('server', parsed.item.address.split('/')[0])
-    if (seed) return { status: 'alone', repo: repoOf(seed) ? seed : null, center: await mapToolOf(seed) }
+    if (seed) {
+      const [center, registry] = await Promise.all([mapToolOf(seed), middleSaid(seed)])
+      return { status: 'alone', repo: repoOf(seed) ? seed : null, center, registry }
+    }
   }
 
   const { resolution, card, address } = await checkLookup(text).catch(() => ({ resolution: { status: 'unread' as const }, card: null, address: null }))
@@ -108,17 +135,18 @@ async function repoAnswer(ref: { owner: string; name: string }, drawnOnly: boole
   // GitHub gives a repo's spelling; when it would not answer, what was typed is kept (the read's key is lowercased).
   const spelled = answer.status === 'read' && answer.mainOnly && answer.repo === `${ref.owner}/${ref.name}`.toLowerCase() ? `${ref.owner}/${ref.name}` : answer.repo
   const center = mapToolOf(`github.com/${spelled}`)
+  const said = drawnOnly ? undefined : middleSaid(`github.com/${spelled}`)
   // The README picture of this repo is made from this read and from no other (lib/map-svg-store.ts).
   const keep = (tools: readonly MapTool[]) => keepPicture(spelled, pictureOf(spelled.split('/')[1], tools)).catch(() => {})
   if (answer.status === 'no-files') {
     await keep([])
-    return { status: 'no-files', repo: answer.repo, center: await center }
+    return { status: 'no-files', repo: answer.repo, center: await center, ...(said ? { registry: await said } : {}) }
   }
   const { tools, status: _read, ...found } = answer
   const [middle, around] = await Promise.all([center, drawnOnly ? drawnToolsOf(tools) : mapToolsOf(tools)])
   // A README's dots are coloured by category: they are made from a read of every tool.
   if (!drawnOnly) await keep(around)
-  return { status: 'repo', found: { ...found, repo: spelled }, center: middle, tools: around }
+  return { status: 'repo', found: { ...found, repo: spelled }, center: middle, tools: around, ...(said ? { registry: await said } : {}) }
 }
 
 async function packageAnswer(host: PackageHost, name: string, address: string): Promise<MapAnswer> {
@@ -127,14 +155,15 @@ async function packageAnswer(host: PackageHost, name: string, address: string): 
   if (answer.status === 'missing') return { status: 'missing', host, address }
   // A package of a tool on our list is that tool, here as in any repo that names it: one tool, one place for its people.
   const center = seedOfPackage(host, name) ?? answer.address
-  const [middle, around] = await Promise.all([mapToolOf(center), mapToolsOf(answer.tools.filter((t) => t.address.toLowerCase() !== center.toLowerCase()))])
-  return { status: 'package', host, address: answer.address, packages: answer.packages, center: middle, tools: around }
+  const [middle, around, registry] = await Promise.all([mapToolOf(center), mapToolsOf(answer.tools.filter((t) => t.address.toLowerCase() !== center.toLowerCase())), middleSaid(answer.address)])
+  return { status: 'package', host, address: answer.address, packages: answer.packages, center: middle, tools: around, registry }
 }
 
 /** A card /check has, as the one thing in the middle. */
 async function aloneAnswer(card: CheckCard): Promise<MapAnswer> {
-  const read = await checkReadOf(card)
+  const [read, registry] = await Promise.all([checkReadOf(card), card.item ? middleSaid(card.item.address) : undefined])
   return {
+    ...(registry ? { registry } : {}),
     status: 'alone', repo: card.item?.kind === 'github-skill' ? card.item.address.split('?')[0] : null,
     center: {
       id: card.id, address: card.item?.address ?? card.name, name: card.item ? null : card.name, kind: read.kind, in: null, from: null,

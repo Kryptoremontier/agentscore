@@ -42,6 +42,7 @@
 - `GET/POST /api/mcp/[transport]` — MCP server (`mcp-handler`), 12 tools wired here (search/detail/trust/domains/evaluators/query/compare/stats/register/timeline/should_i_trust — the trust gate, same answer as REST `/agents/:id/gate`). Agent rows in `search_agents`, `get_agent_trust` (`agent`), `compare_agents`, `trust_query` and `get_domain_ranking` carry the same `scoreBasis` field (domain rows: basis = the domain triple's own stake). `compare_agents` ranks through `lib/agent-compare.ts`. Only measured scores compete: an agent whose score is the prior (or, with `skill`, whose skill triple has no stake, or which lacks the skill) gets `comparedScore: null` with `comparedBasis` `'prior'`/`'missing'`, ranks after every measured agent, and is never the `recommendation` (null when nothing is measured). `get_agent_timeline` follows the REST timeline rule (`currentScore` null + `scoreBasis`).
 - `GET /api/feedback` — list feedback entries (admin-token protected)
 - `POST /api/feedback` — submit feedback (public)
+- `GET /api/feedback/status` — is there a store to keep a report in (public)
 - `PATCH /api/feedback/:id` — mark resolved (admin-token protected)
 
 ### 3. Data Layer

@@ -8,21 +8,21 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { MAP_HREF, askedOf, mapHref } from '@/lib/map-links'
-import { HOME_MAP, ITEM_UNUSABLE, MAP_FIELD_PLACEHOLDER } from '@/lib/people-copy'
+import { HOME_MAP, ITEM_UNUSABLE, MAP_FIELD_PLACEHOLDER, TYPE_AN_ADDRESS } from '@/lib/people-copy'
 import type { ItemUnusableReason } from '@/lib/item-address'
 
 export function MapDoor() {
   const router = useRouter()
   const [typed, setTyped] = useState('')
-  const [refused, setRefused] = useState<ItemUnusableReason | null>(null)
+  const [refused, setRefused] = useState<ItemUnusableReason | 'empty' | null>(null)
   return (
     <form
-      action={MAP_HREF} className="mt-5 max-w-xl" role="search" data-testid="story-map"
+      action={MAP_HREF} className="mt-3 max-w-xl sm:mt-5" role="search" data-testid="story-map"
       onSubmit={(e) => {
         e.preventDefault()
         const asked = askedOf(typed)
-        setRefused(asked.status === 'refused' ? asked.reason : null)
-        if (asked.status !== 'refused') router.push(asked.status === 'ask' ? mapHref(asked.q) : MAP_HREF)
+        setRefused(asked.status === 'refused' ? asked.reason : asked.status === 'empty' ? 'empty' : null)
+        if (asked.status !== 'refused' && asked.status !== 'empty') router.push(asked.status === 'ask' ? mapHref(asked.q) : MAP_HREF)
       }}
     >
       <label htmlFor="story-map-q" className="block text-sm font-medium text-white">{HOME_MAP.field}</label>
@@ -34,7 +34,7 @@ export function MapDoor() {
         />
         <button type="submit" className="btn-primary h-12 flex-shrink-0 px-5"><span className="sm:hidden">{HOME_MAP.buttonShort}</span><span className="hidden sm:inline">{HOME_MAP.button}</span></button>
       </div>
-      {refused && <p className="mt-1.5 text-sm text-slate-300" role="alert">{ITEM_UNUSABLE[refused]}</p>}
+      {refused && <p className="mt-1.5 text-sm text-slate-300" role="alert" data-testid="story-map-refused">{refused === 'empty' ? TYPE_AN_ADDRESS : ITEM_UNUSABLE[refused]}</p>}
     </form>
   )
 }

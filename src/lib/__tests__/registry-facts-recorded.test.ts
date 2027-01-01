@@ -252,7 +252,7 @@ describe('@playwright/mcp: nothing flagged', () => {
     expect(answer).toMatchObject({ decision: 'deny', reason: 'what people said', warnings: [], related: { address: 'github.com/microsoft/playwright-mcp', relation: 'repository' } })
     // The three additions stand after every key the answer had.
     expect(Object.keys(answer).slice(-3)).toEqual(['facts', 'warnings', 'related'])
-    expect(Object.keys(answer.facts)).toEqual(['status', 'sources', 'deprecated', 'securityHold', 'archived', 'advisories', 'repository', 'firstReleaseAt', 'lastReleaseAt', 'readAt', 'yanked', 'unread'])
+    expect(Object.keys(answer.facts)).toEqual(['status', 'sources', 'deprecated', 'securityHold', 'archived', 'advisories', 'repository', 'firstReleaseAt', 'lastReleaseAt', 'readAt', 'yanked', 'unread', 'version', 'versionNamed'])
   })
 })
 
@@ -403,9 +403,9 @@ describe('one request to OSV for a whole config', () => {
 
 describe('the block opens with a fact (2026-12-30)', () => {
   it('no warnings: names the sources that answered, and only those', () => {
-    expect(noWarningsLine({ sources: ['npm', 'GitHub', 'OSV'], unread: [] })).toBe('No warnings from npm, GitHub and OSV.')
-    expect(noWarningsLine({ sources: ['npm', 'GitHub', 'OSV'], unread: ['GitHub'] })).toBe('No warnings from npm and OSV.')
-    expect(noWarningsLine({ sources: ['PyPI'], unread: ['PyPI'] })).toBeNull()
+    expect(noWarningsLine({ sources: ['npm', 'GitHub', 'OSV'], unread: [], version: '1.32.3' })).toBe('No warnings for its latest version (1.32.3) from npm, GitHub and OSV.')
+    expect(noWarningsLine({ sources: ['npm', 'GitHub', 'OSV'], unread: ['GitHub'], version: null })).toBe('No warnings from npm and OSV.')
+    expect(noWarningsLine({ version: null, sources: ['PyPI'], unread: ['PyPI'] })).toBeNull()
   })
   it('worst first: the placeholder, the registry\'s own message, advisories, archived, then the unconfirmed repository', () => {
     const w = WARNING_WEIGHT

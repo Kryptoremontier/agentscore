@@ -21,7 +21,10 @@ export async function fetchConfigRows(tools: readonly NamedTool[]): Promise<Conf
     })
     const body = await res.json().catch(() => null) as { success?: boolean; data?: unknown } | null
     if (!res.ok || !body?.success) return null
-    return decodeFromCache<{ rows: ConfigRow[] }>(body.data)?.rows ?? null
+    const rows = decodeFromCache<{ rows: ConfigRow[] }>(body.data)?.rows
+    // The version the config names was not sent: it is put beside the answer here (Etap 20 A).
+    const named = new Map(tools.flatMap((t) => Object.entries(t.versions ?? {}).map(([page, v]) => [page.toLowerCase(), v] as const)))
+    return rows?.map((r) => ({ ...r, facts: { ...r.facts, versionNamed: named.get(r.asked.toLowerCase()) ?? null } })) ?? null
   } catch {
     return null
   }

@@ -34,6 +34,7 @@ import { workshopEntry } from '../../src/lib/predicate-workshop'
 import { onlySideWordsAreGreenOrRed } from './side-colours'
 import { MAP_SHOTS, SVG_PICTURES, homeMapActs, homeMapReady, homeMapStill } from './map-shots'
 import { REGISTRY_SHOTS } from './registry-shots'
+import { VOICE_SHOTS } from './voice-shots'
 import { WALKS } from './first-visitor'
 import { INSIDE } from './map-inside'
 import { onlyOurHosts, watchHosts } from './outside-hosts'
@@ -430,6 +431,8 @@ const SHOTS: Shot[] = [
   ...MAP_SHOTS,
   // Etap 17, run B: what its registry says (the card, the gate, the map's mark) and the config check.
   ...REGISTRY_SHOTS,
+  // Etap 20 A: the wallet dialog, the keys, the map of a deprecated package, a command with a hidden package.
+  ...VOICE_SHOTS,
   // Etap 12: the frozen sections still work (no link in the menu or the footer, listed on /archive)...
   { name: 'evaluators', url: ROUTES.evaluators },
   { name: 'claims', url: ROUTES.claims },
@@ -511,12 +514,13 @@ test.describe('walks', () => {
     test.skip(testInfo.project.name !== 'mobile', 'a phone: 390 x 844')
     watchHosts(page)
     await paceIndexer(page)
+    page.context().on('page', (beside) => { void paceIndexer(beside).catch(() => {}) })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await hydrated(page)
     let n = 0
-    await walk.run(page, async (step) => {
+    await walk.run(page, async (step, of = page) => {
       const file = path.join(REPO_ROOT, 'screenshots', process.env.SHOTS_DATE!, 'mobile', `${walk.name}-${String(++n).padStart(2, '0')}-${step}.png`)
-      await page.screenshot({ path: file, timeout: SHOT_CAP })
+      await of.screenshot({ path: file, timeout: SHOT_CAP })
       testInfo.annotations.push({ type: 'screenshot', description: path.relative(REPO_ROOT, file) })
     })
   })
@@ -674,7 +678,7 @@ async function gateBothPolicies(page: Page, active: 'people' | 'warnings') {
 async function gatePolicyWarnings(page: Page) {
   await gateBothPolicies(page, 'warnings')
   await expect(page.getByTestId('gate-page')).toHaveAttribute('data-decision', 'allow')
-  await expect(page.getByTestId('gate-reason')).toHaveText(/^No warnings from npm, GitHub, OSV\. .*Your policy asks for no people\.$/)
+  await expect(page.getByTestId('gate-reason')).toHaveText(/^No warnings for its latest version \(\d+\.\d+\.\d+\) from npm, GitHub, OSV\. .*Your policy asks for no people\.$/)
   await expect(page.getByTestId('gate-page')).not.toContainText(/\bis safe\b/i)
   await pageFitsViewport(page)
 }
@@ -1356,7 +1360,7 @@ async function readableCardChecks(page: Page, project: string) {
   await expect(card.getByTestId('people-line')).toHaveText(/^\d+ (person says|people say) it works\./)
   await rowsClosed(card)
   // A row says its answer (2026-12-30), not only its name.
-  await expect(card.getByTestId('row-registry-answer')).toHaveText(/^(No warnings from [\w, ]+|\d+ warnings?|Couldn’t read .+)$/, { timeout: WAIT_CAP })
+  await expect(card.getByTestId('row-registry-answer')).toHaveText(/^(No warnings (for its latest version \([^)]+\)|from [\w, ]+)|\d+ warnings?|Couldn’t read .+)$/, { timeout: WAIT_CAP })
   await expect(card.getByTestId('check-map-link')).toHaveText('Runs on 1 tool')
   expect((await card.locator('[data-testid="card-rows"] > details > summary, [data-testid="card-rows"] > a, [data-testid="card-rows"] > button').allInnerTexts()).map((t) => t.split('\n')[0].trim())).toEqual([
     'What its registry says', 'Runs on 1 tool', 'Reports from agents: none yet', 'Every event so far', 'Built it? Link and badge', 'Something is wrong here',
@@ -1365,8 +1369,8 @@ async function readableCardChecks(page: Page, project: string) {
   const m = await readable(page, `card graphql-request (${project})`)
   if (project === 'mobile') {
     expect(m.height, 'at most 1,600 px in all').toBeLessThanOrEqual(1_600)
-    // 60 until 2026-12-30; the answers on the rows and the two buttons' whole words are the 12 more.
-    expect(m.firstScreenWords, 'at most 72 words on the first screen').toBeLessThanOrEqual(72)
+    // 60 until 2026-12-30; the answers on the rows and the two buttons' whole words are the 12 more, and which version "No warnings" is about one (Etap 20 A).
+    expect(m.firstScreenWords, 'at most 73 words on the first screen').toBeLessThanOrEqual(73)
   }
   await pageFitsViewport(page)
   await phoneEndOfPage(page)

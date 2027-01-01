@@ -11,7 +11,8 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { installMockWallet } from './mock-wallet'
 
 const CAP = 30_000
-type Picture = (step: string) => Promise<void>
+/** `of`: another page than the walk's own (a card in a new tab). */
+type Picture = (step: string, of?: Page) => Promise<void>
 export interface Walk { name: string; run: (page: Page, picture: Picture) => Promise<void> }
 
 /** What keeps `el` from being seen whole: out of the screen, or something standing over it. null = it is all there. */
@@ -176,9 +177,12 @@ async function config(page: Page, picture: Picture) {
   await inSight(worst.getByTestId('config-row-warning').first(), 'the worst warning')
   await picture('list')
 
-  await tap(worst.getByTestId('config-row-card'), '"Its card"')
-  await page.waitForURL(/\/check\?q=/, { timeout: CAP })
-  const card = page.getByTestId('check-result')
+  // The card opens beside the list (Etap 20 A): in a new tab, and the link says so.
+  await expect(worst.getByTestId('config-row-card')).toHaveText('Its card (new tab)')
+  const [beside] = await Promise.all([page.context().waitForEvent('page', { timeout: CAP }), tap(worst.getByTestId('config-row-card'), '"Its card (new tab)"')])
+  await beside.waitForURL(/\/check\?q=/, { timeout: CAP })
+  await beside.waitForFunction(() => document.documentElement.dataset.hydrated === 'true')
+  const card = beside.getByTestId('check-result')
   const warning = card.getByTestId('registry-warning').first()
   await expect(warning).toContainText('npm says: "This is a typosquat', { timeout: CAP })
   await inSight(warning, 'npm’s own words, on the card’s first screen')
@@ -187,7 +191,12 @@ async function config(page: Page, picture: Picture) {
   expect(await y(warning), 'before the people').toBeLessThan(await y(card.getByTestId('people-line')))
   await expect(card.getByTestId('registry-warns-who')).toHaveText('npm warns about this.')
   await expect(card.getByTestId('registry-says')).toHaveCount(1)
-  await picture('card')
+  await picture('card', beside)
+  await beside.close()
+  // Back on the first page: the whole list is still there, and nothing has to be pasted again.
+  await expect(door.getByTestId('config-row')).toHaveCount(2)
+  await inSight(worst.getByTestId('config-row-warning').first(), 'the list, after the card')
+  await picture('list-after-card')
 }
 
 export const WALKS: Walk[] = [

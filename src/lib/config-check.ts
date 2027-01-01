@@ -11,7 +11,7 @@
  */
 
 import type { MapTool } from './map-tools'
-import { NO_WARNING_LINE, WARNING_WEIGHT, type FactWarning, type FactsStatus, type RegistryFacts } from './registry-facts'
+import { NO_WARNING_LINE, WARNING_WEIGHT, noWarningsLine, otherVersionLine, type FactWarning, type FactsStatus, type RegistryFacts } from './registry-facts'
 
 /** At most this many addresses in one check: the gate's batch takes as many (lib/gate-answer.ts; a test holds them equal). */
 export const CONFIG_CHECK_MAX = 20
@@ -76,9 +76,15 @@ export const CONFIG_CHECK = {
   noWarning: NO_WARNING_LINE,
   rowUnread: 'Couldn’t read what its registry says right now.',
   rowNone: 'No registry to ask about this address.',
-  rowNoWarning: 'No registry warning.',
+  /** "No warnings for its latest version (1.32.3) from npm, GitHub and OSV. Your config asks for 1.0.1. That version was not checked." */
+  rowNoWarning: (facts: RegistryFacts) => noWarningsLine(facts) ?? 'No registry warning.',
+  /** Said beside a warning too: the warning is about the latest version. null = the config names none, or the latest. */
+  rowVersion: (facts: RegistryFacts) => otherVersionLine(facts, 'Your config'),
+  /** A server installed from a file on the web. */
+  web: (count: number) => `${n(count, 'server comes', 'servers come')} from a URL, so no registry stands behind ${count === 1 ? 'it and it was' : 'them and they were'} not checked.`,
   peopleUnread: 'Couldn’t read who has spoken about it.',
-  card: 'Its card',
+  /** It opens beside the list, so the list stays (Etap 20 A): nothing of a check is kept anywhere. */
+  card: 'Its card (new tab)',
   /** A package of a listed tool: who has spoken is about the tool, and the row says so. */
   partOf: (tool: string) => `Part of ${tool}. People speak about that address:`,
   again: 'Check another config',

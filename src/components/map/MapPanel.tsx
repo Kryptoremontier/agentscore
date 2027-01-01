@@ -13,7 +13,7 @@ import { useAccount } from 'wagmi'
 import { ChevronRight } from 'lucide-react'
 import { AttestButton, type Side } from '@/components/attest/AttestButton'
 import { PeopleBlock, PeopleRecord } from '@/components/trust/PeopleBlock'
-import { RegistrySays, RegistryWarns, hasWarnings, useRegistries } from '@/components/trust/RegistrySays'
+import { RegistrySays, RegistryWarns, hasWarnings, useRegistries, withVersionNamed } from '@/components/trust/RegistrySays'
 import { CARD_ROW_CLASS, CardRow, CardRowLink, CardRows } from '@/components/trust/CardRow'
 import { SAY_BUTTON } from '@/components/trust/say-button'
 import { Breakable, nameSize } from '@/components/shared/Breakable'
@@ -23,14 +23,14 @@ import type { ToolLookup } from '@/lib/map-data'
 import { groupOf, nameOf, type MapTool } from '@/lib/map-tools'
 import { decodeCategory } from '@/lib/item-category'
 import { itemOfAddress } from '@/lib/item-address'
-import { checkHref } from '@/lib/map-links'
+import { checkHref, isOtherCodeHost } from '@/lib/map-links'
 import { pickerOrder } from '@/lib/trust-contexts'
 import { SIDE_COLOR } from '@/lib/people-block'
 import { registryAnswer } from '@/lib/registry-facts'
 import {
   CARD_ROW, runsOnRow, CATEGORY_NAMES, CATEGORY_NONE, CATEGORY_UNREAD, SHOWN_KIND_LABEL, contextWhen,
   MAP_USED_IT, MAP_SAY, MAP_SAY_CHANGE, MAP_FOR_WHAT, MAP_CHOOSE_CONTEXT, MAP_STATEMENT, MAP_STATEMENT_WORD, MAP_STATEMENT_SIDE, MAP_SAY_IT,
-  MAP_LOOKING_UP, MAP_NOT_ASKED, MAP_ASK_FIRST, MAP_TOOL_MISSING, MAP_TOOL_UNREAD, MAP_RETRY, MAP_OPEN_CARD, MAP_OPEN, mapNext, mapOpenNothing, mapOpenPassed,
+  MAP_GITHUB_ONLY, MAP_LOOKING_UP, MAP_NOT_ASKED, MAP_ASK_FIRST, MAP_TOOL_MISSING, MAP_TOOL_UNREAD, MAP_RETRY, MAP_OPEN_CARD, MAP_OPEN, mapNext, mapOpenNothing, mapOpenPassed,
 } from '@/lib/people-copy'
 
 const NOBODY = { trust: [], against: [], bothSides: [] }
@@ -41,7 +41,7 @@ export type Opens = 'can' | 'reading' | 'nothing' | 'not-public' | 'passed' | nu
 
 export interface MapMark { side: Side; context: string }
 
-export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onExplore, runsOn = null, pasted = false, note = null, say, statement, onSaid, after = null }: {
+export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onExplore, runsOn = null, pasted = false, versions, who, note = null, say, statement, onSaid, after = null }: {
   /** A statement went through and its dialog is still open. `after`: the page's line in that dialog's last step. */
   onSaid?: () => void
   after?: ReactNode
@@ -49,6 +49,9 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onEx
   say?: Ref<HTMLLabelElement>
   /** The whole statement with its button: choosing a context brings it into sight. */
   statement?: Ref<HTMLDivElement>
+  /** The versions named for it, by package page, and who names them (Etap 20 A): what was checked is the latest. */
+  versions?: Record<string, string>
+  who?: string
   /** One short line under the address ("Both run on it.", "Goes with chart.js (npm)."); null = none. */
   note?: string | null
   tool: MapTool
@@ -75,7 +78,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onEx
   // Named by a package that belongs to a listed tool: its registry is asked about the package, and the words say which.
   // A pasted address that was not looked up is asked nothing.
   const pages = tool.name !== null || tool.asked === false ? [] : tool.via?.length ? tool.via : [tool.address]
-  const reads = useRegistries(pages)
+  const reads = withVersionNamed(useRegistries(pages), pages, versions)
   const about = (i: number) => (tool.via?.length ? pages[i] : undefined)
   const warned = reads.some(hasWarnings)
   // On how many tools it runs, when that is known: from its map if it was opened, else from the read of its own registry page.
@@ -83,7 +86,7 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onEx
   const known = runsOn ?? (own?.status === 'read' ? own.block.runsOn ?? null : null)
   const sides = tool.sides ?? NOBODY
   const spoken = tool.people !== null && sides.trust.length + sides.against.length + sides.bothSides.length > 0
-  const cannotOpen = opens === 'not-public' ? MAP_OPEN.notPublic : opens === 'passed' ? mapOpenPassed(name) : opens === 'nothing' && /^(?:npmjs\.com|pypi\.org)\//.test(tool.address) ? mapOpenNothing(name) : null
+  const cannotOpen = opens === 'not-public' ? (isOtherCodeHost(tool.address) ? MAP_GITHUB_ONLY : MAP_OPEN.notPublic) : opens === 'passed' ? mapOpenPassed(name) : opens === 'nothing' && /^(?:npmjs\.com|pypi\.org)\//.test(tool.address) ? mapOpenNothing(name) : null
   return (
     <section
       className="rounded-2xl border border-[#C8963C]/20 bg-[#111318]/95 p-4 sm:p-5 scroll-mt-20" data-testid="map-panel" data-address={tool.address} data-id={tool.id}
@@ -153,8 +156,8 @@ export function MapPanel({ tool, mark, onMark, onDone, next, onNext, opens, onEx
       </div>
       <CardRows className="mt-4">
         {pages.length > 0 && (
-          <CardRow title={CARD_ROW.registry} answer={registryAnswer(reads)} testId="map-row-registry">
-            <div className="space-y-4">{reads.map((read, i) => <RegistrySays key={pages[i]} read={read} about={about(i)} bare />)}</div>
+          <CardRow title={CARD_ROW.registry} answer={registryAnswer(reads, who)} testId="map-row-registry">
+            <div className="space-y-4">{reads.map((read, i) => <RegistrySays key={pages[i]} read={read} about={about(i)} who={who} bare />)}</div>
           </CardRow>
         )}
         {(opens === 'can' || opens === 'reading') && (

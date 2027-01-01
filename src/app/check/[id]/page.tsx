@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   }
 }
 
-export default async function CheckCardPage({ params, searchParams }: { params: { id: string }; searchParams?: { for?: string | string[]; wallet?: string | string[] } }) {
+export default async function CheckCardPage({ params, searchParams }: { params: { id: string }; searchParams?: { for?: string | string[]; v?: string | string[]; wallet?: string | string[] } }) {
   // An ENS name is a person (Etap 16): /check resolves it to their public record.
   const person = nameInPath(params.id)
   if (person) redirect(`/check?q=${encodeURIComponent(person)}`)
@@ -65,7 +65,7 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
   const found = typeof card === 'string' ? null : card
   return (
     <PageBackground image="wave" opacity={0.2} className={found ? '!min-h-0' : undefined}>
-      <main className={`four-sizes max-w-2xl mx-auto px-4 sm:px-6 ${found ? 'pt-20 lg:pt-24 pb-6' : 'pt-24 pb-28 lg:pb-16'}`}>
+      <main className={`four-sizes max-w-2xl mx-auto px-4 sm:px-6 ${found ? 'pt-[4.5rem] lg:pt-24 pb-4 lg:pb-6' : 'pt-24 pb-28 lg:pb-16'}`}>
         {/* Etap 18: the title and the big field fold into one line: what was looked up, and "Change". */}
         {found ? <CheckChange address={found.item?.address ?? `${found.id.slice(0, 10)}…${found.id.slice(-6)}`} q={found.item?.address ?? found.name} /> : <CheckBox />}
         <div className={found ? 'mt-2 space-y-4' : 'mt-8 space-y-4'}>
@@ -78,6 +78,7 @@ export default async function CheckCardPage({ params, searchParams }: { params: 
               usage={usage}
               warnings={warnings}
               read={read}
+              versionNamed={typeof searchParams?.v === 'string' && /^[\w.+!-]{1,60}$/.test(searchParams.v) ? searchParams.v : null}
               // Your trust (Etap 9c): the connected wallet's trust in this agent, and taking it back.
               yourTrust={<CheckYourTrust agentId={found.id} />}
               events={story === null || (story.status === 'ok' && story.events.length === 0) ? null
